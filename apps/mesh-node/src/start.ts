@@ -36,6 +36,19 @@ export interface RunningNode {
   stop(): Promise<void>;
 }
 
+async function healthProbe(baseUrl: string): Promise<boolean> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 300);
+  try {
+    const res = await fetch(`${baseUrl}/health`, { signal: controller.signal });
+    return res.ok;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function startNode(options: StartNodeOptions): Promise<RunningNode> {
   const { host, port, dataDir, executor, ollamaUrl, model, peers } =
     StartNodeOptionsSchema.parse(options);
@@ -65,6 +78,7 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     sessionStore: meshStore.sessionStore,
     peers,
     dial: (peerUrl) => transport.dial(peerUrl),
+    probe: healthProbe,
   });
 
   let baseUrl: string;
