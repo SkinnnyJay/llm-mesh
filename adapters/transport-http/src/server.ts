@@ -53,7 +53,7 @@ export async function startHttpServer(
         if (checkpoint === null) {
           await reply.code(404).send({
             error: {
-              code: MeshErrorCode.SchemaInvalid,
+              code: MeshErrorCode.NotFound,
               message: "no checkpoint for session",
             },
           });

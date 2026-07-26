@@ -62,7 +62,7 @@ describe("GET /v1/sessions/:sessionId/checkpoint", () => {
 
     expect(response.status).toBe(404);
     await expect(response.json()).resolves.toMatchObject({
-      error: { code: MeshErrorCode.SchemaInvalid },
+      error: { code: MeshErrorCode.NotFound },
     });
   });
 

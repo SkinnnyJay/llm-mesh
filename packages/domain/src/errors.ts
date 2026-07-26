@@ -4,6 +4,7 @@ export const MeshErrorCode = {
   Replay: "REPLAY",
   InvalidSignature: "INVALID_SIGNATURE",
   SchemaInvalid: "SCHEMA_INVALID",
+  NotFound: "NOT_FOUND",
   PolicyDeny: "POLICY_DENY",
   ExecutorUnavailable: "EXECUTOR_UNAVAILABLE",
   Cancelled: "CANCELLED",
