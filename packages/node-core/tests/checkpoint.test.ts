@@ -53,6 +53,7 @@ async function createNodeIdentity(offset: number): Promise<IdentityProvider> {
 function createNode(
   identity: IdentityProvider,
   sessionStore: SessionStore,
+  allowedCheckpointIssuers?: readonly string[],
 ): InProcessNode {
   return createInProcessNode({
     identity,
@@ -60,6 +61,7 @@ function createNode(
     replayMemory: createMemoryReplayMemory(),
     sessionStore,
     clock: () => 1_000,
+    ...(allowedCheckpointIssuers === undefined ? {} : { allowedCheckpointIssuers }),
   });
 }
 
@@ -270,6 +272,51 @@ describe("checkpoint rehydrate", () => {
     await expect(targetStore.get(asSessionId("session_1"))).resolves.toMatchObject({
       version: checkpoint.version,
       recentMessages: checkpoint.recentMessages,
+    });
+  });
+
+  it("denies a checkpoint from an issuer outside the allowlist", async () => {
+    const source = createNode(await createNodeIdentity(101), createMemorySessionStore());
+    const checkpoint = await chatOnce(source);
+
+    const targetStore = createMemorySessionStore();
+    const target = createNode(await createNodeIdentity(202), targetStore, [
+      "node_someone_else",
+    ]);
+
+    await expect(target.rehydrateCheckpoint(checkpoint)).resolves.toEqual({
+      ok: false,
+      error: {
+        code: MeshErrorCode.PolicyDeny,
+        message: "checkpoint issuer not allowed",
+      },
+    });
+    await expect(targetStore.get(asSessionId("session_1"))).resolves.toBeNull();
+  });
+
+  it("accepts a checkpoint from an allowlisted issuer", async () => {
+    const sourceIdentity = await createNodeIdentity(101);
+    const source = createNode(sourceIdentity, createMemorySessionStore());
+    const checkpoint = await chatOnce(source);
+
+    const target = createNode(await createNodeIdentity(202), createMemorySessionStore(), [
+      "node_someone_else",
+      await sourceIdentity.getNodeId(),
+    ]);
+
+    await expect(target.rehydrateCheckpoint(checkpoint)).resolves.toMatchObject({
+      ok: true,
+    });
+  });
+
+  it("accepts any verified issuer when no allowlist is configured", async () => {
+    const source = createNode(await createNodeIdentity(101), createMemorySessionStore());
+    const checkpoint = await chatOnce(source);
+
+    const target = createNode(await createNodeIdentity(202), createMemorySessionStore(), []);
+
+    await expect(target.rehydrateCheckpoint(checkpoint)).resolves.toMatchObject({
+      ok: true,
     });
   });
 

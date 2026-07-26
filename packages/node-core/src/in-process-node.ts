@@ -36,6 +36,8 @@ export interface InProcessNodeOptions {
   clock?: () => number;
   peers?: readonly PeerRef[];
   dial?: (baseUrl: string) => Promise<PeerConnection>;
+  /** When non-empty, only these node ids may hand this node a checkpoint. */
+  allowedCheckpointIssuers?: readonly string[];
 }
 
 export interface HandleOptions {
@@ -343,6 +345,13 @@ async function rehydrateCheckpoint(
   if (!verified) {
     return err(
       publicError(MeshErrorCode.InvalidSignature, "invalid checkpoint signature"),
+    );
+  }
+
+  const allowedIssuers = options.allowedCheckpointIssuers ?? [];
+  if (allowedIssuers.length > 0 && !allowedIssuers.includes(checkpoint.issuerNodeId)) {
+    return err(
+      publicError(MeshErrorCode.PolicyDeny, "checkpoint issuer not allowed"),
     );
   }
 
