@@ -23,3 +23,8 @@ export {
 export type { ExecutionEvent } from "./events.js";
 export type { DataPolicy, ChatRequestPayload } from "./chat.js";
 export type { Envelope, SignableEnvelope } from "./envelope.js";
+export type {
+  IncomingExecuteHandler,
+  PeerConnection,
+  PeerTransport,
+} from "./transport.js";
