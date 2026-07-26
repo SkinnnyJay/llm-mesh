@@ -1,11 +1,13 @@
 import type { SessionId } from "@mesh/domain";
-import type { Envelope } from "@mesh/protocol";
+import type { Envelope, SessionCheckpoint } from "@mesh/protocol";
 
 export interface ClientJournalRecord {
   sessionId: SessionId;
   lastAckedSequence: number | null;
   pendingEnvelope: Envelope | null;
   pendingPrompt: string | null;
+  /** Newest signed checkpoint seen for this session; the failover payload. */
+  lastCheckpoint?: SessionCheckpoint | null;
 }
 
 export interface ClientJournal {

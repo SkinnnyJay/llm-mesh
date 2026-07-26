@@ -17,6 +17,7 @@ const ChatOptionsSchema = z
   .object({
     url: z.url(),
     message: z.string().min(1),
+    sessionId: z.string().min(1).optional(),
   })
   .strict();
 
@@ -24,10 +25,10 @@ export type ChatOptions = z.input<typeof ChatOptionsSchema>;
 
 /** Sends a signed prompt to a node and returns the joined token text. */
 export async function chat(options: ChatOptions): Promise<string> {
-  const { url, message } = ChatOptionsSchema.parse(options);
+  const { url, message, sessionId } = ChatOptionsSchema.parse(options);
   const baseUrl = url.replace(/\/+$/, "");
   const identity = await createWebCryptoIdentity();
-  const envelope = await signChatEnvelope(identity, message);
+  const envelope = await signChatEnvelope(identity, message, sessionId);
 
   const transport = createHttpPeerTransport();
   try {
@@ -50,6 +51,7 @@ export async function chat(options: ChatOptions): Promise<string> {
 async function signChatEnvelope(
   identity: IdentityProvider,
   prompt: string,
+  sessionId: string | undefined,
 ): Promise<Envelope> {
   const policy: DataPolicy = { localOnly: false };
   const issuedAtMs = Date.now();
@@ -62,7 +64,7 @@ async function signChatEnvelope(
     issuedAtMs,
     expiresAtMs: issuedAtMs + EXPIRES_IN_MS,
     nonce: randomUUID(),
-    sessionId: asSessionId(`session_${randomUUID()}`),
+    sessionId: asSessionId(sessionId ?? `session_${randomUUID()}`),
     requestId: asRequestId(`req_${randomUUID()}`),
     policyDigest: await computePolicyDigest(policy),
     payload: { prompt, policy },

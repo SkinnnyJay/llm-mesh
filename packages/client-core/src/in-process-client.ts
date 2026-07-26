@@ -83,11 +83,13 @@ async function* streamChat(
     pendingRecord?.pendingEnvelope ??
     (await createSignedEnvelope(text, chatOptions.policy ?? { localOnly: false }, options, sessionId, createIds));
   const lastAckedSequence = pendingRecord?.lastAckedSequence ?? null;
+  let lastCheckpoint = journalRecord?.lastCheckpoint ?? null;
   await options.journal.put({
     sessionId,
     lastAckedSequence,
     pendingEnvelope: envelope,
     pendingPrompt: text,
+    lastCheckpoint,
   });
 
   // Trailing events (such as `checkpoint`) may follow the terminal event, and
@@ -100,11 +102,16 @@ async function* streamChat(
     ...(chatOptions.signal === undefined ? {} : { signal: chatOptions.signal }),
   })) {
     settled ||= event.type === "completed" || event.type === "failed";
+    if (event.type === "checkpoint") {
+      // The event carries only a digest; the blob comes from the node itself.
+      lastCheckpoint = options.node.exportCheckpoint(sessionId);
+    }
     const updatedRecord = {
       sessionId,
       lastAckedSequence: event.sequence,
       pendingEnvelope: settled ? null : envelope,
       pendingPrompt: settled ? null : text,
+      lastCheckpoint,
     } satisfies ClientJournalRecord;
     await options.journal.put(updatedRecord);
     yield event;

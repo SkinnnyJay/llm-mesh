@@ -129,6 +129,76 @@ describe("createInProcessClient", () => {
     });
   });
 
+  it("journals the signed checkpoint the node issued, ready for failover", async () => {
+    const nodeIdentity = await createIdentityFromSeed(
+      Uint8Array.from({ length: 32 }, (_, index) => index + 101),
+    );
+    const clientIdentity = await createIdentityFromSeed(
+      Uint8Array.from({ length: 32 }, (_, index) => index + 1),
+    );
+    const journal = createMemoryClientJournal();
+    const node = createInProcessNode({
+      identity: nodeIdentity,
+      executor: createWordExecutor(),
+      replayMemory: createMemoryReplayMemory(),
+      sessionStore: createMemorySessionStore(),
+      clock: () => 1_000,
+    });
+    const client = createInProcessClient({
+      identity: clientIdentity,
+      journal,
+      node,
+      sessionId: asSessionId("session_ckpt"),
+      clock: () => 1_000,
+    });
+
+    await collect(client.chat("hello mesh"));
+
+    const record = await journal.get(asSessionId("session_ckpt"));
+    expect(record?.lastCheckpoint).toEqual(node.exportCheckpoint(asSessionId("session_ckpt")));
+    expect(record?.lastCheckpoint).toMatchObject({
+      sessionId: "session_ckpt",
+      version: 1,
+      recentMessages: [
+        { role: "user", text: "hello mesh" },
+        { role: "assistant", text: "hello mesh" },
+      ],
+      issuerNodeId: await nodeIdentity.getNodeId(),
+    });
+  });
+
+  it("leaves lastCheckpoint null while a chat is still streaming", async () => {
+    const nodeIdentity = await createIdentityFromSeed(
+      Uint8Array.from({ length: 32 }, (_, index) => index + 101),
+    );
+    const clientIdentity = await createIdentityFromSeed(
+      Uint8Array.from({ length: 32 }, (_, index) => index + 1),
+    );
+    const journal = createMemoryClientJournal();
+    const client = createInProcessClient({
+      identity: clientIdentity,
+      journal,
+      node: createInProcessNode({
+        identity: nodeIdentity,
+        executor: createWordExecutor(),
+        replayMemory: createMemoryReplayMemory(),
+        sessionStore: createMemorySessionStore(),
+        clock: () => 1_000,
+      }),
+      sessionId: asSessionId("session_partial"),
+      clock: () => 1_000,
+    });
+
+    const events = client.chat("hello mesh")[Symbol.asyncIterator]();
+    await events.next();
+
+    await expect(journal.get(asSessionId("session_partial"))).resolves.toMatchObject({
+      lastAckedSequence: 0,
+      lastCheckpoint: null,
+    });
+    await events.return?.(undefined);
+  });
+
   it("resumes from the journal cursor without re-delivering acked sequences", async () => {
     const nodeIdentity = await createIdentityFromSeed(
       Uint8Array.from({ length: 32 }, (_, index) => index + 101),
