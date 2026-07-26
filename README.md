@@ -6,16 +6,18 @@ Local-first, zero-trust **decentralized AI compute mesh**: discover owned nodes,
 
 ## Status
 
-**Milestone 0 — design & research.** Spec approved; implementation not started.
+**Milestone 1a complete — in-process harness green.** Core packages wired; `npm test` passes **30 tests** across protocol, identity, sessions, node-core, and testing harness.
+
+**Next (M1b):** HTTP/SSE transport, CLI apps (`mesh-node` / `mesh-client`), SQLite sessions, signatures + replay.
 
 | Doc | What |
 |---|---|
 | [docs/GOAL.md](docs/GOAL.md) | One-sentence goal + success criteria |
-| [docs/SETUP.md](docs/SETUP.md) | Intended monorepo bootstrap |
+| [docs/SETUP.md](docs/SETUP.md) | Monorepo bootstrap & current repo state |
 | [docs/LIBRARIES.md](docs/LIBRARIES.md) | Phased libs, ports, adopt/defer (Zod, p-*, Nostr, libp2p, …) |
 | [CLAUDE.md](CLAUDE.md) | Agent / contributor operating manual |
 | [Design spec](docs/superpowers/specs/2026-07-25-llm-mesh-design.md) | Locked architecture & roadmap |
-| [M1a plan](docs/superpowers/plans/2026-07-25-m1a-in-process-harness.md) | In-process harness implementation plan |
+| [M1a plan](docs/superpowers/plans/2026-07-25-m1a-in-process-harness.md) | In-process harness implementation plan (complete) |
 | [Research](docs/research/research-02.md) | Full thesis, TDD backlog, threat model |
 
 ## What it is
@@ -56,27 +58,25 @@ docs/                   goal, setup, research, ADRs, specs
 
 Thin packages first. Extract only for a second impl, security boundary, or cycle break.
 
-## Prerequisites (when coding starts)
+## Prerequisites
 
-- Node.js LTS  
+- Node.js ≥ 20.19.3  
 - npm (workspaces)  
-- Ollama (optional until the Ollama adapter milestone; tests use a fake executor first)
+- Ollama (optional until M1d; tests use a fake executor)
 
-## Commands (target)
+## Commands
 
 ```bash
 npm install
 npm run typecheck
-npm run test:unit
-npm run test:contract
-npm run test:e2e
+npm test              # 30 unit tests (vitest)
+npm run build
 
+# M1b+ (not yet wired)
 npm run mesh-node -- start
 npm run mesh-node -- doctor
 npm run mesh-client -- chat
 ```
-
-Exact scripts land with Milestone 1.
 
 ## Roadmap (short)
 

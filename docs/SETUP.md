@@ -1,6 +1,6 @@
 # Setup
 
-Prerequisites and the intended repo bootstrap. Full monorepo scaffolding waits until Milestone 0 decisions are locked and the design/spec is approved.
+Prerequisites and repo bootstrap. **M1a complete:** npm workspaces, TypeScript project references, and in-process harness are wired; `npm test` passes 30 unit tests. HTTP/SSE transport, CLI apps, and SQLite sessions land in M1b.
 
 ## Prerequisites
 
@@ -72,12 +72,15 @@ Do not invent a junk-drawer `utils` package.
 6. M1c: CLI delight; M1d: `adapters/executor-ollama`.  
 7. One-node E2E green before any two-node work.
 
-## Local developer commands (target)
+## Local developer commands
 
 ```bash
 npm install
 npm run typecheck
-npm run test:unit
+npm test              # 30 unit tests (vitest)
+npm run build
+
+# M1b+ (not yet wired)
 npm run mesh-node -- doctor
 npm run mesh-client -- chat
 # orchestration helpers (dev local / two-node) land in M1c
@@ -85,11 +88,14 @@ npm run mesh-client -- chat
 
 ## Current repo state
 
-- Research: `docs/research/research-02.md`  
-- Goal: `docs/GOAL.md`  
-- Libraries: `docs/LIBRARIES.md`  
-- Agent guide: `CLAUDE.md`  
-- Root `package.json` is a placeholder until M1 bootstrap (npm workspaces declared).
+**M1a gate complete** — in-process harness green per [M1a plan](superpowers/plans/2026-07-25-m1a-in-process-harness.md).
+
+- **Packages:** `protocol`, `domain`, `identity`, `sessions`, `node-core`, `testing` (thin; `client-core` and `apps/` deferred to M1b)  
+- **Harness:** `@mesh/testing` fake executor + memory session store; in-process client↔node stream  
+- **Tests:** `npm test` — 30 passing unit tests (Vitest)  
+- **Root scripts:** `build`, `typecheck`, `test`, `test:unit`  
+- **Deferred to M1b:** HTTP/SSE transport, `mesh-node` / `mesh-client` CLIs, SQLite sessions, signatures + replay  
+- **Docs:** research (`docs/research/research-02.md`), goal (`docs/GOAL.md`), libraries (`docs/LIBRARIES.md`), agent guide (`CLAUDE.md`)
 
 ## Security defaults for setup
 
