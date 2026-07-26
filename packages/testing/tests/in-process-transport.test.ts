@@ -114,8 +114,8 @@ describe("createInProcessTransport", () => {
     // Resume from sequence 1 → skip accepted (seq 0) and first token (seq 1)
     const resumed = await collect(conn.execute(envelope, { resumeFromSequence: 1 }));
     expect(resumed).toEqual([
-      { requestId: envelope.requestId, sequence: 2, type: "token", text: "mesh" },
-      { requestId: envelope.requestId, sequence: 3, type: "token", text: "world" },
+      { requestId: envelope.requestId, sequence: 2, type: "token", text: " mesh" },
+      { requestId: envelope.requestId, sequence: 3, type: "token", text: " world" },
       { requestId: envelope.requestId, sequence: 4, type: "completed" },
     ]);
 

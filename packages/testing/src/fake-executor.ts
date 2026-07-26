@@ -21,7 +21,7 @@ export function createFakeExecutor(): Executor {
       }
 
       const words = request.prompt.trim().split(/\s+/).filter(Boolean);
-      for (const word of words) {
+      for (const [i, word] of words.entries()) {
         if (request.signal?.aborted === true) {
           yield {
             requestId: request.requestId,
@@ -36,7 +36,7 @@ export function createFakeExecutor(): Executor {
           requestId: request.requestId,
           sequence,
           type: "token",
-          text: word,
+          text: i === 0 ? word : ` ${word}`,
         };
         sequence += 1;
       }

@@ -41,7 +41,7 @@ function createWordExecutor(): Executor {
           requestId: request.requestId,
           sequence: index + 1,
           type: "token" as const,
-          text: word,
+          text: index === 0 ? word : ` ${word}`,
         };
       }
       yield {
@@ -261,8 +261,8 @@ describe("createInProcessNode", () => {
     const resumed = await collect(node.handle(envelope, { resumeFromSequence: 1 }));
     expect(executions).toBe(1);
     expect(resumed).toEqual([
-      { requestId: envelope.requestId, sequence: 2, type: "token", text: "mesh" },
-      { requestId: envelope.requestId, sequence: 3, type: "token", text: "world" },
+      { requestId: envelope.requestId, sequence: 2, type: "token", text: " mesh" },
+      { requestId: envelope.requestId, sequence: 3, type: "token", text: " world" },
       { requestId: envelope.requestId, sequence: 4, type: "completed" },
     ]);
   });
@@ -356,8 +356,8 @@ describe("createInProcessNode", () => {
     await expect(collect(node.handle(envelope))).resolves.toEqual([
       { requestId: envelope.requestId, sequence: 0, type: "accepted" },
       { requestId: envelope.requestId, sequence: 1, type: "token", text: "hello" },
-      { requestId: envelope.requestId, sequence: 2, type: "token", text: "mesh" },
-      { requestId: envelope.requestId, sequence: 3, type: "token", text: "world" },
+      { requestId: envelope.requestId, sequence: 2, type: "token", text: " mesh" },
+      { requestId: envelope.requestId, sequence: 3, type: "token", text: " world" },
       { requestId: envelope.requestId, sequence: 4, type: "completed" },
     ]);
 

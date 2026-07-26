@@ -25,8 +25,8 @@ describe("createFakeExecutor", () => {
     ).resolves.toEqual([
       { requestId, sequence: 0, type: "accepted" },
       { requestId, sequence: 1, type: "token", text: "hello" },
-      { requestId, sequence: 2, type: "token", text: "mesh" },
-      { requestId, sequence: 3, type: "token", text: "world" },
+      { requestId, sequence: 2, type: "token", text: " mesh" },
+      { requestId, sequence: 3, type: "token", text: " world" },
       { requestId, sequence: 4, type: "completed" },
     ]);
   });

@@ -40,7 +40,7 @@ function createWordExecutor(): Executor {
           requestId: request.requestId,
           sequence: index + 1,
           type: "token" as const,
-          text: word,
+          text: index === 0 ? word : ` ${word}`,
         };
       }
       yield {
@@ -116,7 +116,7 @@ describe("createInProcessClient", () => {
     await expect(collect(client.chat("hello mesh"))).resolves.toEqual([
       { requestId: asRequestId("request_1"), sequence: 0, type: "accepted" },
       { requestId: asRequestId("request_1"), sequence: 1, type: "token", text: "hello" },
-      { requestId: asRequestId("request_1"), sequence: 2, type: "token", text: "mesh" },
+      { requestId: asRequestId("request_1"), sequence: 2, type: "token", text: " mesh" },
       { requestId: asRequestId("request_1"), sequence: 3, type: "completed" },
     ]);
 
@@ -167,13 +167,13 @@ describe("createInProcessClient", () => {
         requestId: asRequestId("request_resume"),
         sequence: 2,
         type: "token",
-        text: "beta",
+        text: " beta",
       },
       {
         requestId: asRequestId("request_resume"),
         sequence: 3,
         type: "token",
-        text: "gamma",
+        text: " gamma",
       },
       {
         requestId: asRequestId("request_resume"),

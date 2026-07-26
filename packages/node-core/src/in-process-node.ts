@@ -123,7 +123,7 @@ async function* handleEnvelope(
     admitted.value.requestId,
     admitted.value.sessionId as SessionId,
     admitted.value.payload.prompt,
-    assistantTokens.join(" "),
+    assistantTokens.join(""),
     admitted.value.policyDigest,
     options,
   );

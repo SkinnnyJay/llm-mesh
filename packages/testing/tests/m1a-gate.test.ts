@@ -215,8 +215,8 @@ describe("M1a gate", () => {
     await expect(collect(harness.client.chat("hello mesh world"))).resolves.toEqual([
       { requestId: asRequestId("request_1"), sequence: 0, type: "accepted" },
       { requestId: asRequestId("request_1"), sequence: 1, type: "token", text: "hello" },
-      { requestId: asRequestId("request_1"), sequence: 2, type: "token", text: "mesh" },
-      { requestId: asRequestId("request_1"), sequence: 3, type: "token", text: "world" },
+      { requestId: asRequestId("request_1"), sequence: 2, type: "token", text: " mesh" },
+      { requestId: asRequestId("request_1"), sequence: 3, type: "token", text: " world" },
       { requestId: asRequestId("request_1"), sequence: 4, type: "completed" },
     ]);
 
