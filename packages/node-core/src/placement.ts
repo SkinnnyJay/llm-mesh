@@ -12,6 +12,17 @@ export type PlacementDecision =
   | { mode: "deny" }
   | { mode: "forward"; baseUrl: string };
 
+/** Returns all peers eligible to receive this work under the given policy. */
+export function selectPeers(options: {
+  peers: readonly PeerRef[];
+  policy: DataPolicy;
+}): PeerRef[] {
+  if (options.policy.sensitivity === "private") {
+    return options.peers.filter((peer) => (peer.trustProfile ?? "owned") === "owned");
+  }
+  return [...options.peers];
+}
+
 export function placeWork(options: {
   peers: readonly PeerRef[];
   policy: DataPolicy;
@@ -20,11 +31,7 @@ export function placeWork(options: {
     return { mode: "local" };
   }
 
-  const eligible =
-    options.policy.sensitivity === "private"
-      ? options.peers.filter((peer) => (peer.trustProfile ?? "owned") === "owned")
-      : options.peers;
-
+  const eligible = selectPeers(options);
   const first = eligible[0];
   if (first !== undefined) {
     return { mode: "forward", baseUrl: first.baseUrl };

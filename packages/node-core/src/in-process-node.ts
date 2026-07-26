@@ -25,7 +25,7 @@ import type { Executor } from "./executor.js";
 import { admitEnvelope } from "./admission.js";
 import { signCheckpoint, verifyCheckpoint } from "./checkpoint.js";
 import { bytesToHex } from "./hex.js";
-import { placeWork, type PeerRef } from "./placement.js";
+import { selectPeers, type PeerRef } from "./placement.js";
 import type { ReplayMemory } from "./replay-memory.js";
 
 export interface InProcessNodeOptions {
@@ -36,6 +36,12 @@ export interface InProcessNodeOptions {
   clock?: () => number;
   peers?: readonly PeerRef[];
   dial?: (baseUrl: string) => Promise<PeerConnection>;
+  /**
+   * Optional preflight check called before dialing each candidate peer.
+   * Return false (or throw) to skip that peer without attempting a dial.
+   * node-core is fetch-free; callers inject this from their runtime.
+   */
+  probe?: (baseUrl: string) => Promise<boolean>;
   /** When non-empty, only these node ids may hand this node a checkpoint. */
   allowedCheckpointIssuers?: readonly string[];
 }
@@ -147,26 +153,29 @@ async function* handleEnvelope(
   );
   rememberConsumed(consumedBySessionId, admitted.value);
 
-  const placement = placeWork({
-    peers: options.peers ?? [],
-    policy: admitted.value.payload.policy,
-  });
-  if (placement.mode === "deny") {
-    yield failureEvent(
-      admitted.value.requestId,
-      publicError(MeshErrorCode.PolicyDeny, "no owned peer for private work"),
-    );
-    return;
-  }
-  if (placement.mode === "forward") {
-    yield* forwardEnvelope(
-      envelope,
-      handleOptions,
-      placement.baseUrl,
-      options.dial!,
-      admitted.value.requestId,
-    );
-    return;
+  const peers = options.peers ?? [];
+  const policy = admitted.value.payload.policy;
+
+  if (!policy.localOnly) {
+    const eligible = selectPeers({ peers, policy });
+    if (eligible.length > 0) {
+      yield* forwardToEligiblePeers(
+        envelope,
+        handleOptions,
+        eligible,
+        options.dial!,
+        options.probe,
+        admitted.value.requestId,
+      );
+      return;
+    }
+    if (peers.length > 0) {
+      yield failureEvent(
+        admitted.value.requestId,
+        publicError(MeshErrorCode.PolicyDeny, "no owned peer for private work"),
+      );
+      return;
+    }
   }
 
   const events: ExecutionEvent[] = [];
@@ -235,28 +244,44 @@ function rememberConsumed(
   consumedBySessionId.set(envelope.sessionId, consumed);
 }
 
-async function* forwardEnvelope(
+/**
+ * Tries each eligible peer in order. On dial failure, moves to the next.
+ * Once a connection is established, mid-stream failure yields
+ * EXECUTOR_UNAVAILABLE without falling over to a further peer (documented).
+ * If every peer fails to dial, yields a single EXECUTOR_UNAVAILABLE event.
+ */
+async function* forwardToEligiblePeers(
   envelope: Envelope,
   handleOptions: HandleOptions,
-  baseUrl: string,
+  peers: readonly PeerRef[],
   dial: (baseUrl: string) => Promise<PeerConnection>,
+  probe: ((baseUrl: string) => Promise<boolean>) | undefined,
   requestId: string,
 ): AsyncIterable<ExecutionEvent> {
-  let connection: PeerConnection;
-  try {
-    connection = await dial(baseUrl);
-  } catch {
-    yield peerUnavailableEvent(requestId);
+  for (const peer of peers) {
+    if (probe !== undefined) {
+      const alive = await probe(peer.baseUrl).catch(() => false);
+      if (!alive) continue;
+    }
+
+    let connection: PeerConnection;
+    try {
+      connection = await dial(peer.baseUrl);
+    } catch {
+      continue;
+    }
+
+    try {
+      yield* connection.execute(envelope, handleOptions);
+    } catch {
+      yield peerUnavailableEvent(requestId);
+    } finally {
+      await connection.close().catch(() => {});
+    }
     return;
   }
 
-  try {
-    yield* connection.execute(envelope, handleOptions);
-  } catch {
-    yield peerUnavailableEvent(requestId);
-  } finally {
-    await connection.close().catch(() => {});
-  }
+  yield peerUnavailableEvent(requestId);
 }
 
 function peerUnavailableEvent(requestId: string): ExecutionEvent {

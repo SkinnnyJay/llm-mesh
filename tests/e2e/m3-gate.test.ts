@@ -133,6 +133,32 @@ describe("M3 gate — static two-node placement", () => {
     }
   });
 
+  it("T6: gateway skips a dead peer and succeeds via the second live worker", async () => {
+    const workerDir = await tempDataDir();
+    const gatewayDir = await tempDataDir();
+    const worker = await start({ port: 0, dataDir: workerDir });
+    const gateway = await start({
+      port: 0,
+      dataDir: gatewayDir,
+      peers: [
+        { baseUrl: "http://127.0.0.1:19999" }, // unreachable port
+        { baseUrl: worker.baseUrl },
+      ],
+    });
+
+    const identity = await createWebCryptoIdentity();
+    const envelope = await signEnvelope(identity, "PING!");
+    const events = await executeAgainst(gateway.baseUrl, envelope);
+
+    expect(events.map((event) => event.type)).toEqual([
+      "accepted",
+      "token",
+      "completed",
+      "checkpoint",
+    ]);
+    expect(events.filter((e) => e.type === "token").map((e) => e.text)).toEqual(["PONG!"]);
+  });
+
   it("T5: duplicate envelope to gateway is rejected as REPLAY over HTTP", async () => {
     const workerDir = await tempDataDir();
     const gatewayDir = await tempDataDir();

@@ -706,4 +706,124 @@ describe("createInProcessNode with static peers", () => {
       { requestId: envelope.requestId, sequence: 3, type: "checkpoint" },
     ]);
   });
+
+  it("skips the first peer on dial failure and succeeds via the second", async () => {
+    const nodeIdentity = await createIdentityFromSeed(
+      Uint8Array.from({ length: 32 }, (_, index) => index + 101),
+    );
+    const envelope = await createSignedEnvelope("PING");
+    const remoteEvents: ExecutionEvent[] = [
+      { requestId: envelope.requestId, sequence: 0, type: "accepted" },
+      { requestId: envelope.requestId, sequence: 1, type: "token", text: "PONG!" },
+      { requestId: envelope.requestId, sequence: 2, type: "completed" },
+    ];
+    const dialedUrls: string[] = [];
+
+    const node = createInProcessNode({
+      identity: nodeIdentity,
+      executor: createWordExecutor(),
+      replayMemory: createMemoryReplayMemory(),
+      sessionStore: createMemorySessionStore(),
+      clock: () => 1_000,
+      peers: [
+        { baseUrl: "http://dead.example:8788" },
+        { baseUrl: "http://127.0.0.1:8789" },
+      ],
+      dial: async (baseUrl): Promise<PeerConnection> => {
+        dialedUrls.push(baseUrl);
+        if (baseUrl.includes("dead")) {
+          throw new Error("connect ECONNREFUSED");
+        }
+        return {
+          async *execute() {
+            yield* remoteEvents;
+          },
+          async close() {},
+        };
+      },
+    });
+
+    await expect(collect(node.handle(envelope))).resolves.toEqual(remoteEvents);
+    expect(dialedUrls).toEqual(["http://dead.example:8788", "http://127.0.0.1:8789"]);
+  });
+
+  it("yields EXECUTOR_UNAVAILABLE once when every peer fails to dial", async () => {
+    const nodeIdentity = await createIdentityFromSeed(
+      Uint8Array.from({ length: 32 }, (_, index) => index + 101),
+    );
+    const envelope = await createSignedEnvelope("PING");
+    let localExecutions = 0;
+    let dialAttempts = 0;
+
+    const node = createInProcessNode({
+      identity: nodeIdentity,
+      executor: {
+        execute(request) {
+          localExecutions += 1;
+          return createWordExecutor().execute(request);
+        },
+      },
+      replayMemory: createMemoryReplayMemory(),
+      sessionStore: createMemorySessionStore(),
+      clock: () => 1_000,
+      peers: [
+        { baseUrl: "http://dead-a.example:8788" },
+        { baseUrl: "http://dead-b.example:8789" },
+      ],
+      dial: async () => {
+        dialAttempts += 1;
+        throw new Error("connect ECONNREFUSED");
+      },
+    });
+
+    await expect(collect(node.handle(envelope))).resolves.toEqual([
+      {
+        requestId: envelope.requestId,
+        sequence: 0,
+        type: "failed",
+        error: {
+          code: MeshErrorCode.ExecutorUnavailable,
+          message: "peer unavailable",
+        },
+      },
+    ]);
+    expect(dialAttempts).toBe(2);
+    expect(localExecutions).toBe(0);
+  });
+
+  it("probe returning false skips a peer without dialing it", async () => {
+    const nodeIdentity = await createIdentityFromSeed(
+      Uint8Array.from({ length: 32 }, (_, index) => index + 101),
+    );
+    const envelope = await createSignedEnvelope("PING");
+    const remoteEvents: ExecutionEvent[] = [
+      { requestId: envelope.requestId, sequence: 0, type: "completed" },
+    ];
+    const dialedUrls: string[] = [];
+
+    const node = createInProcessNode({
+      identity: nodeIdentity,
+      executor: createWordExecutor(),
+      replayMemory: createMemoryReplayMemory(),
+      sessionStore: createMemorySessionStore(),
+      clock: () => 1_000,
+      peers: [
+        { baseUrl: "http://unresponsive.example:8788" },
+        { baseUrl: "http://127.0.0.1:8789" },
+      ],
+      dial: async (baseUrl): Promise<PeerConnection> => {
+        dialedUrls.push(baseUrl);
+        return {
+          async *execute() {
+            yield* remoteEvents;
+          },
+          async close() {},
+        };
+      },
+      probe: async (baseUrl) => !baseUrl.includes("unresponsive"),
+    });
+
+    await expect(collect(node.handle(envelope))).resolves.toEqual(remoteEvents);
+    expect(dialedUrls).toEqual(["http://127.0.0.1:8789"]);
+  });
 });
