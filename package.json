@@ -4,6 +4,7 @@
   "private": true,
   "description": "Local-first decentralized AI compute mesh — protocol, node runtime, and client SDK",
   "license": "UNLICENSED",
+  "type": "module",
   "workspaces": [
     "apps/*",
     "packages/*",
@@ -13,9 +14,17 @@
     "doc": "docs"
   },
   "scripts": {
-    "test": "echo \"Tests land in Milestone 1 — see docs/SETUP.md\" && exit 1"
+    "build": "npm run build --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "vitest run",
+    "test:unit": "vitest run"
   },
   "engines": {
     "node": ">=20.19.3"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.0",
+    "vitest": "^4.1.10",
+    "@types/node": "^22.0.0"
   }
 }
