@@ -32,6 +32,7 @@ Local-first, zero-trust **decentralized AI compute mesh**: discover owned nodes,
 | Protocol | Identity, handshake, capabilities, execution, streams, checkpoints |
 | `mesh-node` | Node daemon CLI — admit, execute, checkpoint |
 | `mesh-client` | Client CLI — chat, sessions, inspect |
+| `@mesh/sdk` | Thin client library — chat, ping, failover (no CLI) |
 | Shared packages | Protocol, domain, identity, sessions, node-core, client-core, testing |
 | Pluggable ports | Executor, transport, discovery, identity, session store, policy |
 
