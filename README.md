@@ -8,7 +8,7 @@ Local-first, zero-trust **decentralized AI compute mesh**: discover owned nodes,
 
 **Milestone 5 complete (POC) — private work stays off public nodes.** Peers carry a trust profile, prompts carry a sensitivity, and a gateway refuses to forward private work to a public peer instead of leaking it or silently running it locally. Milestone 4's north-star demo still runs: a client chats on node B, B is killed, and a fresh node A rehydrates B's signed portable checkpoint and continues the same session. `npm test` passes **172 tests** (1 skipped live Ollama) across protocol, identity, sessions, node-core, placement, trust, checkpoints, transport, CLI, and executor-ollama.
 
-**Next:** M6 attestation, production P2P, and public profiles.
+**Next:** M6 attestation, production P2P, and public profiles. `@mesh/attest` ships a local Ed25519+JCS release-manifest primitive (`signManifest` / `verifySignedManifest`); full Sigstore/SLSA integration is M6+.
 
 | Doc | What |
 |---|---|
