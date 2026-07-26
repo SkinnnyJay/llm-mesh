@@ -5,6 +5,7 @@ import { startHttpServer, type HttpServer } from "./server.js";
 export interface HttpPeerTransportOptions {
   host?: string;
   port?: number;
+  nodeId?: string;
 }
 
 export function createHttpPeerTransport(
@@ -20,7 +21,11 @@ export function createHttpPeerTransport(
       if (server !== null) {
         throw new Error("http transport: listen() already called");
       }
-      server = await startHttpServer(handler, { host, port });
+      server = await startHttpServer(handler, {
+        host,
+        port,
+        ...(options.nodeId !== undefined ? { nodeId: options.nodeId } : {}),
+      });
       return { baseUrl: server.baseUrl };
     },
 

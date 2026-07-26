@@ -82,14 +82,26 @@ async function makeNodeHandler(): Promise<IncomingExecuteHandler> {
 }
 
 describe("createHttpPeerTransport", () => {
-  it("serves GET /health with { ok: true } after listen", async () => {
+  it("serves GET /health with { ok: true, nodeId: 'unknown' } when no nodeId given", async () => {
     const transport = track(createHttpPeerTransport());
     const { baseUrl } = await transport.listen(async function* () {});
 
     const response = await fetch(`${baseUrl}/health`);
 
     expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toEqual({ ok: true });
+    await expect(response.json()).resolves.toEqual({ ok: true, nodeId: "unknown" });
+  });
+
+  it("serves GET /health with provided nodeId", async () => {
+    const identity = await createIdentityFromSeed(NODE_SEED);
+    const expectedNodeId = await identity.getNodeId();
+    const transport = track(createHttpPeerTransport({ nodeId: expectedNodeId }));
+    const { baseUrl } = await transport.listen(async function* () {});
+
+    const response = await fetch(`${baseUrl}/health`);
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ ok: true, nodeId: expectedNodeId });
   });
 
   it("streams PING! to PONG! over HTTP/SSE via a real node", async () => {

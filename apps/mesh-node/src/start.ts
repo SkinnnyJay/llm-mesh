@@ -28,14 +28,16 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
   await mkdir(dataDir, { recursive: true });
   const sessionStore = createSqliteSessionStore(path.join(dataDir, "sessions.sqlite"));
 
+  const identity = await createWebCryptoIdentity();
+  const nodeId = await identity.getNodeId();
   const node = createInProcessNode({
-    identity: await createWebCryptoIdentity(),
+    identity,
     executor: createFakeExecutor(),
     replayMemory: createMemoryReplayMemory(),
     sessionStore,
   });
 
-  const transport = createHttpPeerTransport({ host, port });
+  const transport = createHttpPeerTransport({ host, port, nodeId });
   let baseUrl: string;
   try {
     ({ baseUrl } = await transport.listen((envelope, handleOptions) =>

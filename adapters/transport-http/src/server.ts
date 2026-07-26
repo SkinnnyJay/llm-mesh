@@ -15,12 +15,13 @@ export interface HttpServer {
 
 export async function startHttpServer(
   handler: IncomingExecuteHandler,
-  options: { host: string; port: number },
+  options: { host: string; port: number; nodeId?: string },
 ): Promise<HttpServer> {
   const app = Fastify({ bodyLimit: BODY_LIMIT_BYTES });
   await app.register(fastifySSE);
 
-  app.get("/health", async () => ({ ok: true }));
+  const nodeId = options.nodeId ?? "unknown";
+  app.get("/health", async () => ({ ok: true, nodeId }));
 
   app.post(
     "/v1/execute",
