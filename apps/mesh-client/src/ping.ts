@@ -1,0 +1,70 @@
+import { randomUUID } from "node:crypto";
+import { asRequestId, asSessionId } from "@mesh/domain";
+import { createWebCryptoIdentity, type IdentityProvider } from "@mesh/identity";
+import {
+  buildSignableEnvelope,
+  canonicalBytes,
+  computePolicyDigest,
+  type DataPolicy,
+  type Envelope,
+} from "@mesh/protocol";
+import { createHttpPeerTransport } from "@mesh/transport-http";
+import { z } from "zod";
+
+export const PING_PROMPT = "PING!";
+export const PONG_RESPONSE = "PONG!";
+
+const EXPIRES_IN_MS = 60_000;
+const BaseUrlSchema = z.url();
+
+/** Sends a signed `PING!` to a node and returns the joined token text. */
+export async function ping(url: string): Promise<string> {
+  const baseUrl = BaseUrlSchema.parse(url).replace(/\/+$/, "");
+  const identity = await createWebCryptoIdentity();
+  const envelope = await signPingEnvelope(identity);
+
+  const transport = createHttpPeerTransport();
+  try {
+    const connection = await transport.dial(baseUrl);
+    const tokens: string[] = [];
+    for await (const event of connection.execute(envelope)) {
+      if (event.type === "token") {
+        tokens.push(event.text);
+      }
+      if (event.type === "failed") {
+        throw new Error(`node rejected the request: ${event.error.code}`);
+      }
+    }
+    return tokens.join("");
+  } finally {
+    await transport.close();
+  }
+}
+
+async function signPingEnvelope(identity: IdentityProvider): Promise<Envelope> {
+  const policy: DataPolicy = { localOnly: false };
+  const issuedAtMs = Date.now();
+  const unsigned: Envelope = {
+    protocol: "mesh/1",
+    messageId: `msg_${randomUUID()}`,
+    sender: await identity.getNodeId(),
+    senderPublicKey: bytesToHex(await identity.getPublicKey()),
+    payloadType: "chat",
+    issuedAtMs,
+    expiresAtMs: issuedAtMs + EXPIRES_IN_MS,
+    nonce: randomUUID(),
+    sessionId: asSessionId(`session_${randomUUID()}`),
+    requestId: asRequestId(`req_${randomUUID()}`),
+    policyDigest: await computePolicyDigest(policy),
+    payload: { prompt: PING_PROMPT, policy },
+  };
+  const signature = await identity.sign(
+    canonicalBytes(buildSignableEnvelope(unsigned)),
+  );
+
+  return { ...unsigned, signature: bytesToHex(signature) };
+}
+
+function bytesToHex(bytes: Uint8Array): string {
+  return Buffer.from(bytes).toString("hex");
+}

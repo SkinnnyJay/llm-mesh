@@ -1,0 +1,41 @@
+#!/usr/bin/env node
+import { Command } from "commander";
+import { startNode, type RunningNode } from "./start.js";
+
+const program = new Command();
+
+program.name("mesh-node").description("Run a local mesh node");
+
+program
+  .command("start")
+  .description("Start an HTTP mesh node with a fake executor and SQLite sessions")
+  .option("--host <host>", "bind address", "127.0.0.1")
+  .option("--port <port>", "bind port (0 picks a free port)", "8787")
+  .option("--data-dir <path>", "directory for node state", "./.mesh-data")
+  .action(async (options: { host: string; port: string; dataDir: string }) => {
+    const node = await startNode({
+      host: options.host,
+      port: Number(options.port),
+      dataDir: options.dataDir,
+    });
+    process.stdout.write(`listening ${node.baseUrl}\n`);
+    installShutdownHandlers(node);
+  });
+
+function installShutdownHandlers(node: RunningNode): void {
+  const shutdown = (): void => {
+    void node.stop().then(
+      () => process.exit(0),
+      () => process.exit(1),
+    );
+  };
+  process.once("SIGINT", shutdown);
+  process.once("SIGTERM", shutdown);
+}
+
+try {
+  await program.parseAsync(process.argv);
+} catch (error) {
+  process.stderr.write(`mesh-node: ${(error as Error).message}\n`);
+  process.exitCode = 1;
+}

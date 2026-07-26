@@ -6,6 +6,8 @@ export default defineConfig({
       "packages/*/tests/**/*.test.ts",
       "packages/*/src/**/*.test.ts",
       "adapters/*/tests/**/*.test.ts",
+      "apps/*/tests/**/*.test.ts",
+      "tests/**/*.test.ts",
     ],
     pool: "forks",
     passWithNoTests: true,

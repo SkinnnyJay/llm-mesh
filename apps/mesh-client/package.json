@@ -1,0 +1,33 @@
+{
+  "name": "mesh-client",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "mesh-client": "./dist/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "prebuild": "npm run build --workspace @mesh/domain --workspace @mesh/identity --workspace @mesh/protocol --workspace @mesh/transport-http",
+    "build": "tsc -p tsconfig.json",
+    "pretypecheck": "npm run build --workspace @mesh/domain --workspace @mesh/identity --workspace @mesh/protocol --workspace @mesh/transport-http",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@mesh/domain": "0.0.0",
+    "@mesh/identity": "0.0.0",
+    "@mesh/protocol": "0.0.0",
+    "@mesh/transport-http": "0.0.0",
+    "commander": "15.0.0",
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "mesh-node": "0.0.0"
+  }
+}
