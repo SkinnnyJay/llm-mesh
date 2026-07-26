@@ -4,30 +4,85 @@
  *
  * F6: the session survives the node; no acknowledged output is duplicated
  * F4: a checkpoint that disagrees with local policy is refused (POLICY_DENY)
+ * F8: replay memory travels with the checkpoint, so an acknowledged envelope
+ *     cannot be executed a second time on the replacement node
  */
 
 import { randomBytes, randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { MeshErrorCode, asSessionId } from "@mesh/domain";
-import { computePolicyDigest } from "@mesh/protocol";
+import { MeshErrorCode, asRequestId, asSessionId } from "@mesh/domain";
+import { createWebCryptoIdentity } from "@mesh/identity";
+import {
+  buildSignableEnvelope,
+  canonicalBytes,
+  computePolicyDigest,
+  type Envelope,
+  type ExecutionEvent,
+  type PeerTransport,
+} from "@mesh/protocol";
 import { createSqliteSessionStore } from "@mesh/session-sqlite";
+import { createHttpPeerTransport } from "@mesh/transport-http";
 import { afterEach, describe, expect, it } from "vitest";
 import { chat, fetchCheckpoint, rehydrate } from "../../apps/mesh-client/src/index.js";
 import { startNode, type RunningNode } from "../../apps/mesh-node/src/start.js";
 
 const running: RunningNode[] = [];
 const dataDirs: string[] = [];
+const transports: PeerTransport[] = [];
 
 afterEach(async () => {
   while (running.length > 0) {
     await running.pop()!.stop();
   }
+  while (transports.length > 0) {
+    await transports.pop()!.close();
+  }
   while (dataDirs.length > 0) {
     await rm(dataDirs.pop()!, { recursive: true, force: true });
   }
 });
+
+/** Signs a chat envelope the test can re-send verbatim to a second node. */
+async function signEnvelope(sessionId: string, prompt: string): Promise<Envelope> {
+  const identity = await createWebCryptoIdentity();
+  const issuedAtMs = Date.now();
+  const policy = { localOnly: false };
+  const unsigned: Envelope = {
+    protocol: "mesh/1",
+    messageId: `msg_${randomUUID()}`,
+    sender: await identity.getNodeId(),
+    senderPublicKey: Buffer.from(await identity.getPublicKey()).toString("hex"),
+    payloadType: "chat",
+    issuedAtMs,
+    expiresAtMs: issuedAtMs + 60_000,
+    nonce: randomUUID(),
+    sessionId: asSessionId(sessionId),
+    requestId: asRequestId(`req_${randomUUID()}`),
+    policyDigest: await computePolicyDigest(policy),
+    payload: { prompt, policy },
+    signature: "placeholder",
+  };
+  const signature = await identity.sign(canonicalBytes(buildSignableEnvelope(unsigned)));
+
+  return { ...unsigned, signature: Buffer.from(signature).toString("hex") };
+}
+
+async function execute(baseUrl: string, envelope: Envelope): Promise<ExecutionEvent[]> {
+  const transport = createHttpPeerTransport();
+  transports.push(transport);
+  const connection = await transport.dial(baseUrl);
+  try {
+    const events: ExecutionEvent[] = [];
+    for await (const event of connection.execute(envelope)) {
+      events.push(event);
+    }
+    return events;
+  } finally {
+    await connection.close();
+  }
+}
 
 async function tempDataDir(): Promise<string> {
   const dataDir = await mkdtemp(
@@ -167,5 +222,39 @@ describe("M4 gate — kill-node checkpoint failover", () => {
       error: { code: MeshErrorCode.PolicyDeny },
     });
     await expect(rehydrate(nodeA.baseUrl, checkpoint)).rejects.toThrow(/POLICY_DENY/);
+  });
+
+  it("F8: the replacement node refuses an envelope B already acknowledged", async () => {
+    const sessionId = `session_${randomUUID()}`;
+    const nodeB = await start(await tempDataDir());
+    const envelope = await signEnvelope(sessionId, "hello world");
+
+    const first = await execute(nodeB.baseUrl, envelope);
+    expect(first.at(-1)).toMatchObject({ type: "checkpoint" });
+
+    const checkpoint = (await fetchCheckpoint(nodeB.baseUrl, sessionId))!;
+    expect(checkpoint.consumedMessages).toEqual([
+      {
+        sender: envelope.sender,
+        messageId: envelope.messageId,
+        expiresAtMs: envelope.expiresAtMs,
+      },
+    ]);
+    await kill(nodeB);
+
+    const nodeA = await start(await tempDataDir());
+    await rehydrate(nodeA.baseUrl, checkpoint);
+
+    // The same signed envelope must not buy a second execution on A.
+    await expect(execute(nodeA.baseUrl, envelope)).resolves.toEqual([
+      {
+        requestId: envelope.requestId,
+        sequence: 0,
+        type: "failed",
+        error: { code: MeshErrorCode.Replay, message: "duplicate message id" },
+      },
+    ]);
+    const unchanged = await fetchCheckpoint(nodeA.baseUrl, sessionId);
+    expect(unchanged).toEqual(checkpoint);
   });
 });

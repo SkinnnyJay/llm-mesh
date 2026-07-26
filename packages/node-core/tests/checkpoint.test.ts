@@ -246,6 +246,33 @@ describe("checkpoint rehydrate", () => {
     });
   });
 
+  it("refuses an envelope the issuing node already consumed", async () => {
+    const envelope = await createSignedEnvelope("PING");
+    const source = createNode(await createNodeIdentity(101), createMemorySessionStore());
+    await collect(source.handle(envelope));
+    const checkpoint = source.exportCheckpoint(asSessionId("session_1"))!;
+
+    const targetStore = createMemorySessionStore();
+    const target = createNode(await createNodeIdentity(202), targetStore);
+    await expect(target.rehydrateCheckpoint(checkpoint)).resolves.toMatchObject({
+      ok: true,
+    });
+
+    await expect(collect(target.handle(envelope))).resolves.toEqual([
+      {
+        requestId: "request_1",
+        sequence: 0,
+        type: "failed",
+        error: { code: MeshErrorCode.Replay, message: "duplicate message id" },
+      },
+    ]);
+    // The refused turn left the rehydrated session untouched.
+    await expect(targetStore.get(asSessionId("session_1"))).resolves.toMatchObject({
+      version: checkpoint.version,
+      recentMessages: checkpoint.recentMessages,
+    });
+  });
+
   it("does not regress a session that is already newer than the checkpoint", async () => {
     const source = createNode(await createNodeIdentity(101), createMemorySessionStore());
     const checkpoint = await chatOnce(source);

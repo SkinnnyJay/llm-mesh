@@ -85,7 +85,12 @@ export function createInProcessNode(
       return checkpointsBySessionId.get(sessionId) ?? null;
     },
     rehydrateCheckpoint(checkpoint) {
-      return rehydrateCheckpoint(checkpoint, options, checkpointsBySessionId);
+      return rehydrateCheckpoint(
+        checkpoint,
+        options,
+        checkpointsBySessionId,
+        consumedBySessionId,
+      );
     },
   };
 }
@@ -316,6 +321,7 @@ async function rehydrateCheckpoint(
   candidate: SessionCheckpoint,
   options: InProcessNodeOptions,
   checkpointsBySessionId: Map<string, SessionCheckpoint>,
+  consumedBySessionId: Map<string, ConsumedMessage[]>,
 ): Promise<Result<void, PublicMeshError>> {
   const parsed = SessionCheckpointSchema.safeParse(candidate);
   if (!parsed.success) {
@@ -357,6 +363,17 @@ async function rehydrateCheckpoint(
   if (!saved.ok) {
     return saved;
   }
+
+  // Adopt the issuer's replay memory, so envelopes already acknowledged on the
+  // dead node are refused here instead of being executed a second time.
+  for (const consumed of checkpoint.consumedMessages) {
+    await options.replayMemory.remember(
+      consumed.sender,
+      consumed.messageId,
+      consumed.expiresAtMs,
+    );
+  }
+  consumedBySessionId.set(sessionId, [...checkpoint.consumedMessages]);
 
   checkpointsBySessionId.set(sessionId, checkpoint);
   return ok(undefined);
