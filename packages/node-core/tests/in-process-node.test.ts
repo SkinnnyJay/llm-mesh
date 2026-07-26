@@ -4,6 +4,8 @@ import {
   canonicalBytes,
   computePolicyDigest,
   type Envelope,
+  type ExecutionEvent,
+  type PeerConnection,
 } from "@mesh/protocol";
 import { createIdentityFromSeed } from "@mesh/identity";
 import { createMemorySessionStore } from "@mesh/sessions";
@@ -371,5 +373,247 @@ describe("createInProcessNode", () => {
       ],
       updatedAtMs: 1_000,
     });
+  });
+});
+
+describe("createInProcessNode with static peers", () => {
+  it("forwards to the first peer instead of running the local executor", async () => {
+    const nodeIdentity = await createIdentityFromSeed(
+      Uint8Array.from({ length: 32 }, (_, index) => index + 101),
+    );
+    const envelope = await createSignedEnvelope("PING");
+    const remoteEvents: ExecutionEvent[] = [
+      { requestId: envelope.requestId, sequence: 0, type: "accepted" },
+      { requestId: envelope.requestId, sequence: 1, type: "token", text: "PONG!" },
+      { requestId: envelope.requestId, sequence: 2, type: "completed" },
+    ];
+    let localExecutions = 0;
+    const localExecutor: Executor = {
+      execute(request) {
+        localExecutions += 1;
+        return createWordExecutor().execute(request);
+      },
+    };
+    const dialedUrls: string[] = [];
+    let closes = 0;
+    const sessionStore = createMemorySessionStore();
+
+    const node = createInProcessNode({
+      identity: nodeIdentity,
+      executor: localExecutor,
+      replayMemory: createMemoryReplayMemory(),
+      sessionStore,
+      clock: () => 1_000,
+      peers: [{ baseUrl: "http://127.0.0.1:8788" }],
+      dial: async (baseUrl): Promise<PeerConnection> => {
+        dialedUrls.push(baseUrl);
+        return {
+          async *execute() {
+            yield* remoteEvents;
+          },
+          async close() {
+            closes += 1;
+          },
+        };
+      },
+    });
+
+    await expect(collect(node.handle(envelope))).resolves.toEqual(remoteEvents);
+    expect(localExecutions).toBe(0);
+    expect(dialedUrls).toEqual(["http://127.0.0.1:8788"]);
+    expect(closes).toBe(1);
+    await expect(sessionStore.get(asSessionId("session_1"))).resolves.toBeNull();
+  });
+
+  it("passes the envelope and handle options through to the peer", async () => {
+    const nodeIdentity = await createIdentityFromSeed(
+      Uint8Array.from({ length: 32 }, (_, index) => index + 101),
+    );
+    const envelope = await createSignedEnvelope("PING");
+    let seenEnvelope: Envelope | undefined;
+    let seenResumeFromSequence: number | undefined;
+
+    const node = createInProcessNode({
+      identity: nodeIdentity,
+      executor: createWordExecutor(),
+      replayMemory: createMemoryReplayMemory(),
+      sessionStore: createMemorySessionStore(),
+      clock: () => 1_000,
+      peers: [{ baseUrl: "http://127.0.0.1:8788" }],
+      dial: async (): Promise<PeerConnection> => ({
+        async *execute(forwarded, options) {
+          seenEnvelope = forwarded;
+          seenResumeFromSequence = options?.resumeFromSequence;
+          yield {
+            requestId: forwarded.requestId,
+            sequence: 2,
+            type: "completed" as const,
+          };
+        },
+        async close() {},
+      }),
+    });
+
+    await collect(node.handle(envelope, { resumeFromSequence: 1 }));
+
+    expect(seenEnvelope).toEqual(envelope);
+    expect(seenResumeFromSequence).toBe(1);
+  });
+
+  it("still remembers the message id so duplicates are rejected as replay", async () => {
+    const nodeIdentity = await createIdentityFromSeed(
+      Uint8Array.from({ length: 32 }, (_, index) => index + 101),
+    );
+    const envelope = await createSignedEnvelope("PING");
+    let dials = 0;
+
+    const node = createInProcessNode({
+      identity: nodeIdentity,
+      executor: createWordExecutor(),
+      replayMemory: createMemoryReplayMemory(),
+      sessionStore: createMemorySessionStore(),
+      clock: () => 1_000,
+      peers: [{ baseUrl: "http://127.0.0.1:8788" }],
+      dial: async (): Promise<PeerConnection> => {
+        dials += 1;
+        return {
+          async *execute(forwarded) {
+            yield {
+              requestId: forwarded.requestId,
+              sequence: 0,
+              type: "completed" as const,
+            };
+          },
+          async close() {},
+        };
+      },
+    });
+
+    await collect(node.handle(envelope));
+    await expect(collect(node.handle(envelope))).resolves.toEqual([
+      {
+        requestId: envelope.requestId,
+        sequence: 0,
+        type: "failed",
+        error: { code: MeshErrorCode.Replay, message: "duplicate message id" },
+      },
+    ]);
+    expect(dials).toBe(1);
+  });
+
+  it("fails with EXECUTOR_UNAVAILABLE when dialing the peer rejects", async () => {
+    const nodeIdentity = await createIdentityFromSeed(
+      Uint8Array.from({ length: 32 }, (_, index) => index + 101),
+    );
+    const envelope = await createSignedEnvelope("PING");
+    let localExecutions = 0;
+
+    const node = createInProcessNode({
+      identity: nodeIdentity,
+      executor: {
+        execute(request) {
+          localExecutions += 1;
+          return createWordExecutor().execute(request);
+        },
+      },
+      replayMemory: createMemoryReplayMemory(),
+      sessionStore: createMemorySessionStore(),
+      clock: () => 1_000,
+      peers: [{ baseUrl: "http://127.0.0.1:8788" }],
+      dial: async () => {
+        throw new Error("connect ECONNREFUSED 127.0.0.1:8788");
+      },
+    });
+
+    await expect(collect(node.handle(envelope))).resolves.toEqual([
+      {
+        requestId: envelope.requestId,
+        sequence: 0,
+        type: "failed",
+        error: {
+          code: MeshErrorCode.ExecutorUnavailable,
+          message: "peer unavailable",
+        },
+      },
+    ]);
+    expect(localExecutions).toBe(0);
+  });
+
+  it("fails with EXECUTOR_UNAVAILABLE when the peer stream breaks mid-flight", async () => {
+    const nodeIdentity = await createIdentityFromSeed(
+      Uint8Array.from({ length: 32 }, (_, index) => index + 101),
+    );
+    const envelope = await createSignedEnvelope("PING");
+    let closes = 0;
+
+    const node = createInProcessNode({
+      identity: nodeIdentity,
+      executor: createWordExecutor(),
+      replayMemory: createMemoryReplayMemory(),
+      sessionStore: createMemorySessionStore(),
+      clock: () => 1_000,
+      peers: [{ baseUrl: "http://127.0.0.1:8788" }],
+      dial: async (): Promise<PeerConnection> => ({
+        async *execute(forwarded) {
+          yield { requestId: forwarded.requestId, sequence: 0, type: "accepted" as const };
+          throw new Error("stream aborted");
+        },
+        async close() {
+          closes += 1;
+        },
+      }),
+    });
+
+    await expect(collect(node.handle(envelope))).resolves.toEqual([
+      { requestId: envelope.requestId, sequence: 0, type: "accepted" },
+      {
+        requestId: envelope.requestId,
+        sequence: 0,
+        type: "failed",
+        error: {
+          code: MeshErrorCode.ExecutorUnavailable,
+          message: "peer unavailable",
+        },
+      },
+    ]);
+    expect(closes).toBe(1);
+  });
+
+  it("rejects construction when peers are configured without a dial function", async () => {
+    const nodeIdentity = await createIdentityFromSeed(
+      Uint8Array.from({ length: 32 }, (_, index) => index + 101),
+    );
+
+    expect(() =>
+      createInProcessNode({
+        identity: nodeIdentity,
+        executor: createWordExecutor(),
+        replayMemory: createMemoryReplayMemory(),
+        sessionStore: createMemorySessionStore(),
+        peers: [{ baseUrl: "http://127.0.0.1:8788" }],
+      }),
+    ).toThrow(/dial/);
+  });
+
+  it("runs locally when the peer list is empty", async () => {
+    const nodeIdentity = await createIdentityFromSeed(
+      Uint8Array.from({ length: 32 }, (_, index) => index + 101),
+    );
+    const envelope = await createSignedEnvelope("PING");
+
+    const node = createInProcessNode({
+      identity: nodeIdentity,
+      executor: createWordExecutor(),
+      replayMemory: createMemoryReplayMemory(),
+      sessionStore: createMemorySessionStore(),
+      clock: () => 1_000,
+      peers: [],
+    });
+
+    await expect(collect(node.handle(envelope))).resolves.toEqual([
+      { requestId: envelope.requestId, sequence: 0, type: "accepted" },
+      { requestId: envelope.requestId, sequence: 1, type: "token", text: "PING" },
+      { requestId: envelope.requestId, sequence: 2, type: "completed" },
+    ]);
   });
 });

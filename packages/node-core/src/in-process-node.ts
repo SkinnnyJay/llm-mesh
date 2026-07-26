@@ -7,9 +7,10 @@ import {
 } from "@mesh/domain";
 import type { IdentityProvider } from "@mesh/identity";
 import type { SessionStore } from "@mesh/sessions";
-import type { ExecutionEvent, Envelope } from "@mesh/protocol";
+import type { ExecutionEvent, Envelope, PeerConnection } from "@mesh/protocol";
 import type { Executor } from "./executor.js";
 import { admitEnvelope } from "./admission.js";
+import { placeWork, type PeerRef } from "./placement.js";
 import type { ReplayMemory } from "./replay-memory.js";
 
 export interface InProcessNodeOptions {
@@ -18,6 +19,8 @@ export interface InProcessNodeOptions {
   replayMemory: ReplayMemory;
   sessionStore: SessionStore;
   clock?: () => number;
+  peers?: readonly PeerRef[];
+  dial?: (baseUrl: string) => Promise<PeerConnection>;
 }
 
 export interface HandleOptions {
@@ -35,6 +38,14 @@ export interface InProcessNode {
 export function createInProcessNode(
   options: InProcessNodeOptions,
 ): InProcessNode {
+  if (
+    options.peers !== undefined &&
+    options.peers.length > 0 &&
+    options.dial === undefined
+  ) {
+    throw new TypeError("mesh node: peers configured without a dial function");
+  }
+
   const historyByRequestId = new Map<string, readonly ExecutionEvent[]>();
 
   return {
@@ -96,6 +107,18 @@ async function* handleEnvelope(
     admitted.value.expiresAtMs,
   );
 
+  const placement = placeWork({ peers: options.peers ?? [] });
+  if (placement.mode === "forward") {
+    yield* forwardEnvelope(
+      envelope,
+      handleOptions,
+      placement.baseUrl,
+      options.dial!,
+      admitted.value.requestId,
+    );
+    return;
+  }
+
   const events: ExecutionEvent[] = [];
   const assistantTokens: string[] = [];
   for await (const event of options.executor.execute({
@@ -130,6 +153,37 @@ async function* handleEnvelope(
   if (persisted !== null) {
     yield persisted;
   }
+}
+
+async function* forwardEnvelope(
+  envelope: Envelope,
+  handleOptions: HandleOptions,
+  baseUrl: string,
+  dial: (baseUrl: string) => Promise<PeerConnection>,
+  requestId: string,
+): AsyncIterable<ExecutionEvent> {
+  let connection: PeerConnection;
+  try {
+    connection = await dial(baseUrl);
+  } catch {
+    yield peerUnavailableEvent(requestId);
+    return;
+  }
+
+  try {
+    yield* connection.execute(envelope, handleOptions);
+  } catch {
+    yield peerUnavailableEvent(requestId);
+  } finally {
+    await connection.close().catch(() => {});
+  }
+}
+
+function peerUnavailableEvent(requestId: string): ExecutionEvent {
+  return failureEvent(
+    requestId,
+    publicError(MeshErrorCode.ExecutorUnavailable, "peer unavailable"),
+  );
 }
 
 async function persistSession(
