@@ -1,0 +1,118 @@
+import {
+  MeshErrorCode,
+  err,
+  ok,
+  publicError,
+  type PublicMeshError,
+  type Result,
+} from "@mesh/domain";
+import {
+  ChatRequestPayloadSchema,
+  EnvelopeSchema,
+  buildSignableEnvelope,
+  canonicalBytes,
+  computePolicyDigest,
+  type ChatRequestPayload,
+  type Envelope,
+} from "@mesh/protocol";
+import {
+  deriveNodeIdFromPublicKey,
+  type IdentityProvider,
+} from "@mesh/identity";
+
+export interface AdmittedEnvelope extends Envelope {
+  payload: ChatRequestPayload;
+}
+
+export interface AdmissionOptions {
+  identity: IdentityProvider;
+  clock?: () => number;
+}
+
+export async function admitEnvelope(
+  envelopeInput: Envelope,
+  options: AdmissionOptions,
+): Promise<Result<AdmittedEnvelope, PublicMeshError>> {
+  const parsedEnvelope = EnvelopeSchema.safeParse(envelopeInput);
+  if (!parsedEnvelope.success) {
+    return err(
+      publicError(MeshErrorCode.SchemaInvalid, "invalid envelope"),
+    );
+  }
+
+  const parsedPayload = ChatRequestPayloadSchema.safeParse(
+    parsedEnvelope.data.payload,
+  );
+  if (!parsedPayload.success) {
+    return err(
+      publicError(MeshErrorCode.SchemaInvalid, "invalid chat payload"),
+    );
+  }
+
+  const envelope = {
+    ...parsedEnvelope.data,
+    payload: parsedPayload.data,
+  } satisfies AdmittedEnvelope;
+  const now = options.clock?.() ?? Date.now();
+  if (envelope.expiresAtMs < now) {
+    return err(publicError(MeshErrorCode.Expired, "envelope expired"));
+  }
+
+  const expectedPolicyDigest = await computePolicyDigest(envelope.payload.policy);
+  if (expectedPolicyDigest !== envelope.policyDigest) {
+    return err(
+      publicError(MeshErrorCode.SchemaInvalid, "policy digest mismatch"),
+    );
+  }
+
+  const publicKey = hexToBytes(envelope.senderPublicKey);
+  if (publicKey === null) {
+    return err(
+      publicError(MeshErrorCode.InvalidSignature, "invalid envelope signature"),
+    );
+  }
+
+  const senderNodeId = await deriveNodeIdFromPublicKey(publicKey);
+  if (senderNodeId !== envelope.sender) {
+    return err(
+      publicError(MeshErrorCode.InvalidSignature, "invalid envelope signature"),
+    );
+  }
+
+  const signature = hexToBytes(envelope.signature);
+  if (signature === null) {
+    return err(
+      publicError(MeshErrorCode.InvalidSignature, "invalid envelope signature"),
+    );
+  }
+
+  const verified = await options.identity.verify(
+    publicKey,
+    canonicalBytes(buildSignableEnvelope(envelope)),
+    signature,
+  );
+  if (!verified) {
+    return err(
+      publicError(MeshErrorCode.InvalidSignature, "invalid envelope signature"),
+    );
+  }
+
+  const localNodeId = await options.identity.getNodeId();
+  if (envelope.payload.policy.localOnly && envelope.sender !== localNodeId) {
+    return err(publicError(MeshErrorCode.PolicyDeny, "local-only policy denied"));
+  }
+
+  return ok(envelope);
+}
+
+function hexToBytes(value: string | undefined): Uint8Array | null {
+  if (typeof value !== "string" || value.length === 0 || value.length % 2 !== 0) {
+    return null;
+  }
+
+  try {
+    return new Uint8Array(Buffer.from(value, "hex"));
+  } catch {
+    return null;
+  }
+}

@@ -10,6 +10,7 @@ const minimalEnvelope = {
   protocol: "mesh/1",
   messageId: "msg_1",
   sender: "node_a",
+  senderPublicKey: "abcd",
   payloadType: "execute",
   issuedAtMs: 1,
   expiresAtMs: 2,

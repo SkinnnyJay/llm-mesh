@@ -24,7 +24,9 @@ function bytesToHex(bytes: Uint8Array): string {
   return Buffer.from(bytes).toString("hex");
 }
 
-async function deriveNodeId(publicKey: Uint8Array): Promise<NodeId> {
+export async function deriveNodeIdFromPublicKey(
+  publicKey: Uint8Array,
+): Promise<NodeId> {
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", publicKey));
   return asNodeId(`node_${bytesToHex(digest).slice(0, 32)}`);
 }
@@ -39,7 +41,7 @@ async function createIdentityProvider(
   privateKey: WebCryptoKey,
   publicKey: Uint8Array,
 ): Promise<IdentityProvider> {
-  const nodeId = await deriveNodeId(publicKey);
+  const nodeId = await deriveNodeIdFromPublicKey(publicKey);
 
   return {
     async getNodeId() {

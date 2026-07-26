@@ -10,14 +10,16 @@
     }
   },
   "scripts": {
-    "prebuild": "npm run build --workspace @mesh/protocol",
+    "prebuild": "npm run build --workspace @mesh/protocol --workspace @mesh/identity --workspace @mesh/sessions",
     "build": "tsc -p tsconfig.json",
-    "pretypecheck": "npm run build --workspace @mesh/protocol",
+    "pretypecheck": "npm run build --workspace @mesh/protocol --workspace @mesh/identity --workspace @mesh/sessions",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run"
   },
   "dependencies": {
     "@mesh/domain": "0.0.0",
-    "@mesh/protocol": "0.0.0"
+    "@mesh/identity": "0.0.0",
+    "@mesh/protocol": "0.0.0",
+    "@mesh/sessions": "0.0.0"
   }
 }

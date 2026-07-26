@@ -1,5 +1,9 @@
 export { canonicalBytes, canonicalJson } from "./canonical.js";
 export {
+  ChatRequestPayloadSchema,
+  DataPolicySchema,
+} from "./chat.js";
+export {
   EnvelopeSchema,
   SignableEnvelopeSchema,
   buildSignableEnvelope,
@@ -17,3 +21,5 @@ export {
   TimestampMsSchema,
 } from "./schemas.js";
 export type { ExecutionEvent } from "./events.js";
+export type { DataPolicy, ChatRequestPayload } from "./chat.js";
+export type { Envelope, SignableEnvelope } from "./envelope.js";

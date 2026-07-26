@@ -11,6 +11,7 @@ export const EnvelopeSchema = z
     protocol: ProtocolSchema,
     messageId: NonEmptyStringSchema,
     sender: NonEmptyStringSchema,
+    senderPublicKey: NonEmptyStringSchema,
     payloadType: NonEmptyStringSchema,
     issuedAtMs: TimestampMsSchema,
     expiresAtMs: TimestampMsSchema,

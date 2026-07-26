@@ -1,0 +1,227 @@
+import { MeshErrorCode, asRequestId, asSessionId } from "@mesh/domain";
+import {
+  buildSignableEnvelope,
+  canonicalBytes,
+  computePolicyDigest,
+  type Envelope,
+} from "@mesh/protocol";
+import { createIdentityFromSeed } from "@mesh/identity";
+import { createMemorySessionStore } from "@mesh/sessions";
+import { describe, expect, it } from "vitest";
+import {
+  createInProcessNode,
+  createMemoryReplayMemory,
+  type Executor,
+} from "../src/index.js";
+
+async function collect<T>(iterable: AsyncIterable<T>): Promise<T[]> {
+  const values: T[] = [];
+  for await (const value of iterable) {
+    values.push(value);
+  }
+  return values;
+}
+
+function bytesToHex(bytes: Uint8Array): string {
+  return Buffer.from(bytes).toString("hex");
+}
+
+function createWordExecutor(): Executor {
+  return {
+    async *execute(request) {
+      const words = request.prompt.split(/\s+/).filter(Boolean);
+      yield { requestId: request.requestId, sequence: 0, type: "accepted" as const };
+      for (const [index, word] of words.entries()) {
+        yield {
+          requestId: request.requestId,
+          sequence: index + 1,
+          type: "token" as const,
+          text: word,
+        };
+      }
+      yield {
+        requestId: request.requestId,
+        sequence: words.length + 1,
+        type: "completed" as const,
+      };
+    },
+  };
+}
+
+async function createSignedEnvelope(
+  prompt: string,
+  overrides: Partial<Envelope> = {},
+): Promise<Envelope> {
+  const senderIdentity = await createIdentityFromSeed(
+    Uint8Array.from({ length: 32 }, (_, index) => index + 1),
+  );
+  const sender = await senderIdentity.getNodeId();
+  const senderPublicKey = await senderIdentity.getPublicKey();
+  const policy = { localOnly: false };
+  const envelopeWithoutSignature: Envelope = {
+    protocol: "mesh/1",
+    messageId: "message_1",
+    sender,
+    senderPublicKey: bytesToHex(senderPublicKey),
+    payloadType: "chat",
+    issuedAtMs: 1_000,
+    expiresAtMs: 2_000,
+    nonce: "nonce_1",
+    sessionId: asSessionId("session_1"),
+    requestId: asRequestId("request_1"),
+    policyDigest: await computePolicyDigest(policy),
+    payload: {
+      prompt,
+      policy,
+    },
+    signature: "placeholder",
+    ...overrides,
+  };
+  const signature = await senderIdentity.sign(
+    canonicalBytes(buildSignableEnvelope(envelopeWithoutSignature)),
+  );
+
+  return {
+    ...envelopeWithoutSignature,
+    signature: bytesToHex(signature),
+  };
+}
+
+describe("createInProcessNode", () => {
+  it("rejects expired envelopes before execution", async () => {
+    const nodeIdentity = await createIdentityFromSeed(
+      Uint8Array.from({ length: 32 }, (_, index) => index + 101),
+    );
+    const envelope = await createSignedEnvelope("hello mesh", {
+      expiresAtMs: 999,
+    });
+
+    const node = createInProcessNode({
+      identity: nodeIdentity,
+      executor: createWordExecutor(),
+      replayMemory: createMemoryReplayMemory(),
+      sessionStore: createMemorySessionStore(),
+      clock: () => 1_000,
+    });
+
+    await expect(collect(node.handle(envelope))).resolves.toEqual([
+      {
+        requestId: envelope.requestId,
+        sequence: 0,
+        type: "failed",
+        error: {
+          code: MeshErrorCode.Expired,
+          message: "envelope expired",
+        },
+      },
+    ]);
+  });
+
+  it("rejects a tampered envelope with INVALID_SIGNATURE", async () => {
+    const nodeIdentity = await createIdentityFromSeed(
+      Uint8Array.from({ length: 32 }, (_, index) => index + 101),
+    );
+    const envelope = await createSignedEnvelope("hello mesh");
+
+    const node = createInProcessNode({
+      identity: nodeIdentity,
+      executor: createWordExecutor(),
+      replayMemory: createMemoryReplayMemory(),
+      sessionStore: createMemorySessionStore(),
+      clock: () => 1_000,
+    });
+
+    await expect(
+      collect(
+        node.handle({
+          ...envelope,
+          payload: {
+            prompt: "tampered prompt",
+            policy: { localOnly: false },
+          },
+        }),
+      ),
+    ).resolves.toEqual([
+      {
+        requestId: envelope.requestId,
+        sequence: 0,
+        type: "failed",
+        error: {
+          code: MeshErrorCode.InvalidSignature,
+          message: "invalid envelope signature",
+        },
+      },
+    ]);
+  });
+
+  it("rejects duplicate message ids before executing again", async () => {
+    const nodeIdentity = await createIdentityFromSeed(
+      Uint8Array.from({ length: 32 }, (_, index) => index + 101),
+    );
+    const envelope = await createSignedEnvelope("hello mesh");
+    let executions = 0;
+    const executor: Executor = {
+      execute(request) {
+        executions += 1;
+        return createWordExecutor().execute(request);
+      },
+    };
+
+    const node = createInProcessNode({
+      identity: nodeIdentity,
+      executor,
+      replayMemory: createMemoryReplayMemory(),
+      sessionStore: createMemorySessionStore(),
+      clock: () => 1_000,
+    });
+
+    await collect(node.handle(envelope));
+    await expect(collect(node.handle(envelope))).resolves.toEqual([
+      {
+        requestId: envelope.requestId,
+        sequence: 0,
+        type: "failed",
+        error: {
+          code: MeshErrorCode.Replay,
+          message: "duplicate message id",
+        },
+      },
+    ]);
+    expect(executions).toBe(1);
+  });
+
+  it("streams accepted, tokens, and completion and persists the session", async () => {
+    const nodeIdentity = await createIdentityFromSeed(
+      Uint8Array.from({ length: 32 }, (_, index) => index + 101),
+    );
+    const envelope = await createSignedEnvelope("hello mesh world");
+    const sessionStore = createMemorySessionStore();
+
+    const node = createInProcessNode({
+      identity: nodeIdentity,
+      executor: createWordExecutor(),
+      replayMemory: createMemoryReplayMemory(),
+      sessionStore,
+      clock: () => 1_000,
+    });
+
+    await expect(collect(node.handle(envelope))).resolves.toEqual([
+      { requestId: envelope.requestId, sequence: 0, type: "accepted" },
+      { requestId: envelope.requestId, sequence: 1, type: "token", text: "hello" },
+      { requestId: envelope.requestId, sequence: 2, type: "token", text: "mesh" },
+      { requestId: envelope.requestId, sequence: 3, type: "token", text: "world" },
+      { requestId: envelope.requestId, sequence: 4, type: "completed" },
+    ]);
+
+    await expect(sessionStore.get(asSessionId("session_1"))).resolves.toEqual({
+      sessionId: asSessionId("session_1"),
+      version: 1,
+      policyDigest: envelope.policyDigest,
+      recentMessages: [
+        { role: "user", text: "hello mesh world" },
+        { role: "assistant", text: "hello mesh world" },
+      ],
+      updatedAtMs: 1_000,
+    });
+  });
+});
