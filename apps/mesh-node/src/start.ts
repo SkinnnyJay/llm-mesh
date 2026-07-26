@@ -16,6 +16,7 @@ export const StartNodeOptionsSchema = z
     executor: z.enum(["fake", "ollama"]).default("fake"),
     ollamaUrl: z.url().default("http://127.0.0.1:11434"),
     model: z.string().min(1).default(process.env.MESH_OLLAMA_MODEL ?? "llama3.2"),
+    peers: z.array(z.url()).default([]),
   })
   .strict();
 
@@ -27,7 +28,7 @@ export interface RunningNode {
 }
 
 export async function startNode(options: StartNodeOptions): Promise<RunningNode> {
-  const { host, port, dataDir, executor, ollamaUrl, model } =
+  const { host, port, dataDir, executor, ollamaUrl, model, peers } =
     StartNodeOptionsSchema.parse(options);
 
   await mkdir(dataDir, { recursive: true });
@@ -35,6 +36,7 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
 
   const identity = await createWebCryptoIdentity();
   const nodeId = await identity.getNodeId();
+  const transport = createHttpPeerTransport({ host, port, nodeId });
   const node = createInProcessNode({
     identity,
     executor:
@@ -43,9 +45,10 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
         : createFakeExecutor(),
     replayMemory: meshStore.replayMemory,
     sessionStore: meshStore.sessionStore,
+    peers: peers.map((peerUrl) => ({ baseUrl: peerUrl })),
+    dial: (peerUrl) => transport.dial(peerUrl),
   });
 
-  const transport = createHttpPeerTransport({ host, port, nodeId });
   let baseUrl: string;
   try {
     ({ baseUrl } = await transport.listen((envelope, handleOptions) =>

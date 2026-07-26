@@ -12,24 +12,38 @@ import {
   type Envelope,
   type ExecutionEvent,
 } from "@mesh/protocol";
+import { createSqliteSessionStore } from "@mesh/session-sqlite";
 import { createHttpPeerTransport } from "@mesh/transport-http";
 import { afterEach, describe, expect, it } from "vitest";
-import { startNode, type RunningNode } from "../src/start.js";
+import { startNode, type RunningNode, type StartNodeOptions } from "../src/start.js";
 
-let running: RunningNode | null = null;
-let dataDir: string | null = null;
+const running: RunningNode[] = [];
+const dataDirs: string[] = [];
+
+async function stopNodes(): Promise<void> {
+  while (running.length > 0) {
+    await running.pop()!.stop();
+  }
+}
 
 afterEach(async () => {
-  await running?.stop();
-  running = null;
-  if (dataDir !== null) {
-    await rm(dataDir, { recursive: true, force: true });
-    dataDir = null;
+  await stopNodes();
+  while (dataDirs.length > 0) {
+    await rm(dataDirs.pop()!, { recursive: true, force: true });
   }
 });
 
+async function start(options: StartNodeOptions): Promise<RunningNode> {
+  const node = await startNode(options);
+  running.push(node);
+  return node;
+}
+
 async function tempDataDir(): Promise<string> {
-  dataDir = await mkdtemp(path.join(os.tmpdir(), `mesh-node-${randomBytes(4).toString("hex")}-`));
+  const dataDir = await mkdtemp(
+    path.join(os.tmpdir(), `mesh-node-${randomBytes(4).toString("hex")}-`),
+  );
+  dataDirs.push(dataDir);
   return dataDir;
 }
 
@@ -51,7 +65,11 @@ async function closedPortUrl(): Promise<string> {
   return `http://127.0.0.1:${port}`;
 }
 
-async function signEnvelope(identity: IdentityProvider, prompt: string): Promise<Envelope> {
+async function signEnvelope(
+  identity: IdentityProvider,
+  prompt: string,
+  sessionId = `session_${randomUUID()}`,
+): Promise<Envelope> {
   const policy = { localOnly: false };
   const issuedAtMs = Date.now();
   const unsigned: Envelope = {
@@ -63,7 +81,7 @@ async function signEnvelope(identity: IdentityProvider, prompt: string): Promise
     issuedAtMs,
     expiresAtMs: issuedAtMs + 60_000,
     nonce: randomUUID(),
-    sessionId: asSessionId(`session_${randomUUID()}`),
+    sessionId: asSessionId(sessionId),
     requestId: asRequestId(`req_${randomUUID()}`),
     policyDigest: await computePolicyDigest(policy),
     payload: { prompt, policy },
@@ -72,9 +90,13 @@ async function signEnvelope(identity: IdentityProvider, prompt: string): Promise
   return { ...unsigned, signature: Buffer.from(signature).toString("hex") };
 }
 
-async function executeAgainst(baseUrl: string, prompt: string): Promise<ExecutionEvent[]> {
+async function executeAgainst(
+  baseUrl: string,
+  prompt: string,
+  sessionId?: string,
+): Promise<ExecutionEvent[]> {
   const identity = await createWebCryptoIdentity();
-  const envelope = await signEnvelope(identity, prompt);
+  const envelope = await signEnvelope(identity, prompt, sessionId);
   const transport = createHttpPeerTransport();
   try {
     const connection = await transport.dial(baseUrl);
@@ -90,9 +112,9 @@ async function executeAgainst(baseUrl: string, prompt: string): Promise<Executio
 
 describe("startNode executor selection", () => {
   it("defaults to the fake executor and answers PING! with PONG!", async () => {
-    running = await startNode({ port: 0, dataDir: await tempDataDir() });
+    const node = await start({ port: 0, dataDir: await tempDataDir() });
 
-    const events = await executeAgainst(running.baseUrl, "PING!");
+    const events = await executeAgainst(node.baseUrl, "PING!");
 
     expect(events.map((event) => event.type)).toEqual(["accepted", "token", "completed"]);
     expect(events.filter((event) => event.type === "token").map((event) => event.text)).toEqual([
@@ -101,7 +123,7 @@ describe("startNode executor selection", () => {
   });
 
   it("uses the Ollama executor when selected, failing EXECUTOR_UNAVAILABLE if the daemon is down", async () => {
-    running = await startNode({
+    const node = await start({
       port: 0,
       dataDir: await tempDataDir(),
       executor: "ollama",
@@ -109,7 +131,7 @@ describe("startNode executor selection", () => {
       model: "llama3.2",
     });
 
-    const events = await executeAgainst(running.baseUrl, "hello");
+    const events = await executeAgainst(node.baseUrl, "hello");
 
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({
@@ -125,6 +147,61 @@ describe("startNode executor selection", () => {
         dataDir: await tempDataDir(),
         executor: "gpu-farm" as "fake",
       }),
+    ).rejects.toThrow();
+  });
+});
+
+describe("startNode static peers", () => {
+  it("forwards work to the peer, which owns the session", async () => {
+    const workerDir = await tempDataDir();
+    const gatewayDir = await tempDataDir();
+    const worker = await start({ port: 0, dataDir: workerDir });
+    const gateway = await start({ port: 0, dataDir: gatewayDir, peers: [worker.baseUrl] });
+
+    const sessionId = `session_${randomUUID()}`;
+    const events = await executeAgainst(gateway.baseUrl, "PING!", sessionId);
+
+    expect(events.filter((event) => event.type === "token").map((event) => event.text)).toEqual([
+      "PONG!",
+    ]);
+
+    // Only the executing node persists the session, so the store proves who ran the work.
+    await stopNodes();
+    const workerStore = createSqliteSessionStore(path.join(workerDir, "sessions.sqlite"));
+    const gatewayStore = createSqliteSessionStore(path.join(gatewayDir, "sessions.sqlite"));
+    try {
+      await expect(workerStore.get(asSessionId(sessionId))).resolves.toMatchObject({
+        recentMessages: [
+          { role: "user", text: "PING!" },
+          { role: "assistant", text: "PONG!" },
+        ],
+      });
+      await expect(gatewayStore.get(asSessionId(sessionId))).resolves.toBeNull();
+    } finally {
+      workerStore.close();
+      gatewayStore.close();
+    }
+  });
+
+  it("reports EXECUTOR_UNAVAILABLE when the peer is not reachable", async () => {
+    const gateway = await start({
+      port: 0,
+      dataDir: await tempDataDir(),
+      peers: [await closedPortUrl()],
+    });
+
+    const events = await executeAgainst(gateway.baseUrl, "PING!");
+
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({
+      type: "failed",
+      error: { code: MeshErrorCode.ExecutorUnavailable },
+    });
+  });
+
+  it("rejects a peer that is not a url", async () => {
+    await expect(
+      startNode({ port: 0, dataDir: await tempDataDir(), peers: ["node-b"] }),
     ).rejects.toThrow();
   });
 });

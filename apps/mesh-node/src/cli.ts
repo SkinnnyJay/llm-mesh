@@ -15,6 +15,7 @@ program
   .option("--executor <name>", "executor to run: fake or ollama", "fake")
   .option("--ollama-url <url>", "base url of the Ollama daemon", "http://127.0.0.1:11434")
   .option("--model <name>", "model name for the ollama executor")
+  .option("--peer <url>", "peer node to forward work to (repeatable)", collectPeer, [])
   .action(
     async (options: {
       host: string;
@@ -23,6 +24,7 @@ program
       executor: string;
       ollamaUrl: string;
       model?: string;
+      peer: string[];
     }) => {
       const node = await startNode({
         host: options.host,
@@ -31,11 +33,16 @@ program
         executor: options.executor as "fake" | "ollama",
         ollamaUrl: options.ollamaUrl,
         ...(options.model === undefined ? {} : { model: options.model }),
+        peers: options.peer,
       });
       process.stdout.write(`listening ${node.baseUrl}\n`);
       installShutdownHandlers(node);
     },
   );
+
+function collectPeer(value: string, previous: string[]): string[] {
+  return [...previous, value];
+}
 
 function installShutdownHandlers(node: RunningNode): void {
   const shutdown = (): void => {
