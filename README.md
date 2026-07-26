@@ -6,9 +6,9 @@ Local-first, zero-trust **decentralized AI compute mesh**: discover owned nodes,
 
 ## Status
 
-**Milestone 1a complete — in-process harness green.** Core packages wired; `npm test` passes **30 tests** across protocol, identity, sessions, node-core, and testing harness.
+**Milestone 1b complete — signed PING/PONG over HTTP/SSE.** Apps, adapters, and SQLite sessions wired; `npm test` passes **59 tests** across protocol, identity, sessions, node-core, transport, and CLI.
 
-**Next (M1b):** HTTP/SSE transport, CLI apps (`mesh-node` / `mesh-client`), SQLite sessions, signatures + replay.
+**Next:** M1d Ollama adapter (real local model chat); M1c CLI polish (`doctor`, `chat`, dev orchestration).
 
 | Doc | What |
 |---|---|
@@ -18,6 +18,7 @@ Local-first, zero-trust **decentralized AI compute mesh**: discover owned nodes,
 | [CLAUDE.md](CLAUDE.md) | Agent / contributor operating manual |
 | [Design spec](docs/superpowers/specs/2026-07-25-llm-mesh-design.md) | Locked architecture & roadmap |
 | [M1a plan](docs/superpowers/plans/2026-07-25-m1a-in-process-harness.md) | In-process harness implementation plan (complete) |
+| [M1b plan](docs/superpowers/plans/2026-07-26-m1b-http-ping-pong.md) | HTTP PING/PONG POC implementation plan (complete) |
 | [Research](docs/research/research-02.md) | Full thesis, TDD backlog, threat model |
 
 ## What it is
@@ -69,11 +70,17 @@ Thin packages first. Extract only for a second impl, security boundary, or cycle
 ```bash
 npm install
 npm run typecheck
-npm test              # 30 unit tests (vitest)
+npm test              # 59 unit tests (vitest)
 npm run build
 
-# M1b+ (not yet wired)
-npm run mesh-node -- start
+# Terminal 1 — start node (HTTP + SQLite + fake executor)
+npm run mesh-node -- start --port 8787
+
+# Terminal 2 — signed PING/PONG
+npm run mesh-client -- ping --url http://127.0.0.1:8787
+# → PONG!
+
+# M1c+ (not yet wired)
 npm run mesh-node -- doctor
 npm run mesh-client -- chat
 ```

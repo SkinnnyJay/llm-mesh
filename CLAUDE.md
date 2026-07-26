@@ -206,12 +206,16 @@ Threat classes that matter early: Sybil, eclipse, capability fraud, prompt theft
 
 ---
 
-## Commands (target; wire during M1)
+## Commands
 
 ```bash
 npm run typecheck
+npm run test:unit          # 59 tests (M1b green)
+npm run mesh-node -- start --port 8787
+npm run mesh-client -- ping --url http://127.0.0.1:8787
+
+# M1c+
 npm run lint
-npm run test:unit
 npm run test:contract
 npm run test:integration
 npm run test:e2e

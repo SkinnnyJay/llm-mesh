@@ -1,6 +1,6 @@
 # Setup
 
-Prerequisites and repo bootstrap. **M1a complete:** npm workspaces, TypeScript project references, and in-process harness are wired; `npm test` passes 30 unit tests. HTTP/SSE transport, CLI apps, and SQLite sessions land in M1b.
+Prerequisites and repo bootstrap. **M1b complete:** npm workspaces, apps, adapters, HTTP/SSE transport, SQLite sessions, and signed PING/PONG are wired; `npm test` passes 59 unit tests.
 
 ## Prerequisites
 
@@ -33,7 +33,8 @@ llm-mesh/
 ```
 
 Approved design: `docs/superpowers/specs/2026-07-25-llm-mesh-design.md`.  
-M1a implementation plan: `docs/superpowers/plans/2026-07-25-m1a-in-process-harness.md`.
+M1a plan: `docs/superpowers/plans/2026-07-25-m1a-in-process-harness.md`.  
+M1b plan: `docs/superpowers/plans/2026-07-26-m1b-http-ping-pong.md`.
 
 ## Package dependency rule
 
@@ -77,10 +78,14 @@ Do not invent a junk-drawer `utils` package.
 ```bash
 npm install
 npm run typecheck
-npm test              # 30 unit tests (vitest)
+npm test              # 59 unit tests (vitest)
 npm run build
 
-# M1b+ (not yet wired)
+# start node, then ping from another terminal
+npm run mesh-node -- start --port 8787
+npm run mesh-client -- ping --url http://127.0.0.1:8787
+
+# M1c+ (not yet wired)
 npm run mesh-node -- doctor
 npm run mesh-client -- chat
 # orchestration helpers (dev local / two-node) land in M1c
@@ -88,13 +93,15 @@ npm run mesh-client -- chat
 
 ## Current repo state
 
-**M1a gate complete** — in-process harness green per [M1a plan](superpowers/plans/2026-07-25-m1a-in-process-harness.md).
+**M1b gate complete** — signed PING/PONG over HTTP per [M1b plan](superpowers/plans/2026-07-26-m1b-http-ping-pong.md).
 
-- **Packages:** `protocol`, `domain`, `identity`, `sessions`, `node-core`, `testing` (thin; `client-core` and `apps/` deferred to M1b)  
-- **Harness:** `@mesh/testing` fake executor + memory session store; in-process client↔node stream  
-- **Tests:** `npm test` — 30 passing unit tests (Vitest)  
-- **Root scripts:** `build`, `typecheck`, `test`, `test:unit`  
-- **Deferred to M1b:** HTTP/SSE transport, `mesh-node` / `mesh-client` CLIs, SQLite sessions, signatures + replay  
+- **Apps:** `mesh-node` (`start`), `mesh-client` (`ping`)  
+- **Adapters:** `transport-http`, `session-sqlite`  
+- **Packages:** `protocol`, `domain`, `identity`, `sessions`, `node-core`, `client-core`, `testing`  
+- **Harness:** `@mesh/testing` fake executor + in-process transport; SQLite for app bootstrap  
+- **Tests:** `npm test` — 59 passing unit tests (Vitest)  
+- **Root scripts:** `build`, `typecheck`, `test`, `test:unit`, `mesh-node`, `mesh-client`  
+- **Next:** M1d Ollama adapter; M1c CLI delight (`doctor`, `chat`, dev orchestration)  
 - **Docs:** research (`docs/research/research-02.md`), goal (`docs/GOAL.md`), libraries (`docs/LIBRARIES.md`), agent guide (`CLAUDE.md`)
 
 ## Security defaults for setup
