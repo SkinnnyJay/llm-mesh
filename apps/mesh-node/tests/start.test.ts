@@ -198,6 +198,36 @@ describe("startNode checkpoint routes", () => {
   });
 });
 
+describe("startNode persistent identity", () => {
+  it("keeps the same nodeId across a stop/restart with the same data-dir", async () => {
+    const dataDir = await tempDataDir();
+
+    const first = await start({ port: 0, dataDir });
+    const firstNodeId = first.nodeId;
+    const firstHealth = await (await fetch(`${first.baseUrl}/health`)).json();
+    await first.stop();
+    running.pop();
+
+    const second = await start({ port: 0, dataDir });
+    const secondNodeId = second.nodeId;
+    const secondHealth = await (await fetch(`${second.baseUrl}/health`)).json();
+
+    expect(secondNodeId).toBe(firstNodeId);
+    expect(secondHealth).toMatchObject({ ok: true, nodeId: firstNodeId });
+    expect(firstHealth).toMatchObject({ ok: true, nodeId: firstNodeId });
+  });
+
+  it("assigns a different nodeId for a different data-dir", async () => {
+    const dirA = await tempDataDir();
+    const dirB = await tempDataDir();
+
+    const nodeA = await start({ port: 0, dataDir: dirA });
+    const nodeB = await start({ port: 0, dataDir: dirB });
+
+    expect(nodeA.nodeId).not.toBe(nodeB.nodeId);
+  });
+});
+
 describe("startNode static peers", () => {
   it("reports EXECUTOR_UNAVAILABLE when the peer is not reachable", async () => {
     const gateway = await start({

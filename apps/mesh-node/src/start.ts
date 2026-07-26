@@ -2,7 +2,7 @@ import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { asSessionId } from "@mesh/domain";
 import { createOllamaExecutor } from "@mesh/executor-ollama";
-import { createWebCryptoIdentity } from "@mesh/identity";
+import { loadOrCreateIdentity } from "@mesh/identity";
 import { createInProcessNode, type InProcessNode } from "@mesh/node-core";
 import { createSqliteMeshStore } from "@mesh/session-sqlite";
 import { createFakeExecutor } from "@mesh/testing";
@@ -32,6 +32,7 @@ export type StartNodeOptions = z.input<typeof StartNodeOptionsSchema>;
 
 export interface RunningNode {
   readonly baseUrl: string;
+  readonly nodeId: string;
   stop(): Promise<void>;
 }
 
@@ -42,7 +43,7 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
   await mkdir(dataDir, { recursive: true });
   const meshStore = createSqliteMeshStore(path.join(dataDir, "sessions.sqlite"));
 
-  const identity = await createWebCryptoIdentity();
+  const identity = await loadOrCreateIdentity(path.join(dataDir, "identity.json"));
   const nodeId = await identity.getNodeId();
   // The transport must exist before the node (which dials through it), so the
   // checkpoint routes reach the node lazily.
@@ -78,6 +79,7 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
 
   return {
     baseUrl,
+    nodeId: nodeId as string,
     async stop() {
       await transport.close();
       meshStore.close();
