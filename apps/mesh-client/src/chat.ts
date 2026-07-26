@@ -1,0 +1,79 @@
+import { randomUUID } from "node:crypto";
+import { asRequestId, asSessionId } from "@mesh/domain";
+import { createWebCryptoIdentity, type IdentityProvider } from "@mesh/identity";
+import {
+  buildSignableEnvelope,
+  canonicalBytes,
+  computePolicyDigest,
+  type DataPolicy,
+  type Envelope,
+} from "@mesh/protocol";
+import { createHttpPeerTransport } from "@mesh/transport-http";
+import { z } from "zod";
+
+const EXPIRES_IN_MS = 60_000;
+
+const ChatOptionsSchema = z
+  .object({
+    url: z.url(),
+    message: z.string().min(1),
+  })
+  .strict();
+
+export type ChatOptions = z.input<typeof ChatOptionsSchema>;
+
+/** Sends a signed prompt to a node and returns the joined token text. */
+export async function chat(options: ChatOptions): Promise<string> {
+  const { url, message } = ChatOptionsSchema.parse(options);
+  const baseUrl = url.replace(/\/+$/, "");
+  const identity = await createWebCryptoIdentity();
+  const envelope = await signChatEnvelope(identity, message);
+
+  const transport = createHttpPeerTransport();
+  try {
+    const connection = await transport.dial(baseUrl);
+    const tokens: string[] = [];
+    for await (const event of connection.execute(envelope)) {
+      if (event.type === "token") {
+        tokens.push(event.text);
+      }
+      if (event.type === "failed") {
+        throw new Error(`node rejected the request: ${event.error.code}`);
+      }
+    }
+    return tokens.join("");
+  } finally {
+    await transport.close();
+  }
+}
+
+async function signChatEnvelope(
+  identity: IdentityProvider,
+  prompt: string,
+): Promise<Envelope> {
+  const policy: DataPolicy = { localOnly: false };
+  const issuedAtMs = Date.now();
+  const unsigned: Envelope = {
+    protocol: "mesh/1",
+    messageId: `msg_${randomUUID()}`,
+    sender: await identity.getNodeId(),
+    senderPublicKey: bytesToHex(await identity.getPublicKey()),
+    payloadType: "chat",
+    issuedAtMs,
+    expiresAtMs: issuedAtMs + EXPIRES_IN_MS,
+    nonce: randomUUID(),
+    sessionId: asSessionId(`session_${randomUUID()}`),
+    requestId: asRequestId(`req_${randomUUID()}`),
+    policyDigest: await computePolicyDigest(policy),
+    payload: { prompt, policy },
+  };
+  const signature = await identity.sign(
+    canonicalBytes(buildSignableEnvelope(unsigned)),
+  );
+
+  return { ...unsigned, signature: bytesToHex(signature) };
+}
+
+function bytesToHex(bytes: Uint8Array): string {
+  return Buffer.from(bytes).toString("hex");
+}

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { Command } from "commander";
+import { chat } from "./chat.js";
 import { PONG_RESPONSE, ping } from "./ping.js";
 
 const program = new Command();
@@ -16,6 +17,16 @@ program
       throw new Error(`expected ${PONG_RESPONSE} but received ${JSON.stringify(text)}`);
     }
     process.stdout.write(`${PONG_RESPONSE}\n`);
+  });
+
+program
+  .command("chat")
+  .description("Send a signed prompt and print the streamed answer")
+  .requiredOption("--url <url>", "base url of the node, e.g. http://127.0.0.1:8787")
+  .requiredOption("--message <text>", "prompt to send")
+  .action(async (options: { url: string; message: string }) => {
+    const answer = await chat({ url: options.url, message: options.message });
+    process.stdout.write(`${answer}\n`);
   });
 
 try {

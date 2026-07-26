@@ -75,3 +75,15 @@ describe("mesh-client ping CLI", () => {
     expect(result.code).toBe(1);
   }, 20_000);
 });
+
+describe("mesh-client chat CLI", () => {
+  it("prints the streamed answer and exits 0", async () => {
+    const baseUrl = await startNodeCli();
+
+    const result = await runClientCli(["chat", "--url", baseUrl, "--message", "hello world"]);
+
+    expect(result.stdout.trim()).toContain("hello");
+    expect(result.stdout.trim()).toContain("world");
+    expect(result.code).toBe(0);
+  }, 20_000);
+});
