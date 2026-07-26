@@ -6,9 +6,9 @@ Local-first, zero-trust **decentralized AI compute mesh**: discover owned nodes,
 
 ## Status
 
-**Milestone 1d complete — Ollama executor adapter.** Fake and Ollama executor paths wired; `npm test` passes **86 tests** (1 skipped live Ollama) across protocol, identity, sessions, node-core, transport, CLI, and executor-ollama.
+**Milestone 3 complete — static two-node placement.** A gateway node started with `--peer <url>` admits work locally and forwards it to a worker node, which executes and owns the session; `npm test` passes **102 tests** (1 skipped live Ollama) across protocol, identity, sessions, node-core, placement, transport, CLI, and executor-ollama.
 
-**Next:** M3 two-node LAN routing — client→A, execute on B.
+**Next:** M4 kill-and-failover — kill the executing node, continue the session.
 
 | Doc | What |
 |---|---|
@@ -20,6 +20,7 @@ Local-first, zero-trust **decentralized AI compute mesh**: discover owned nodes,
 | [M1a plan](docs/superpowers/plans/2026-07-25-m1a-in-process-harness.md) | In-process harness implementation plan (complete) |
 | [M1b plan](docs/superpowers/plans/2026-07-26-m1b-http-ping-pong.md) | HTTP PING/PONG POC implementation plan (complete) |
 | [M1d plan](docs/superpowers/plans/2026-07-26-m1d-ollama-executor.md) | Ollama executor adapter implementation plan (complete) |
+| [M3 plan](docs/superpowers/plans/2026-07-26-m3-static-two-node.md) | Static two-node placement implementation plan (complete) |
 | [Research](docs/research/research-02.md) | Full thesis, TDD backlog, threat model |
 
 ## What it is
@@ -71,7 +72,7 @@ Thin packages first. Extract only for a second impl, security boundary, or cycle
 ```bash
 npm install
 npm run typecheck
-npm test              # 86 tests (1 skipped live Ollama)
+npm test              # 102 tests (1 skipped live Ollama)
 npm run build
 
 # Terminal 1 — start node with fake executor (default)
@@ -91,6 +92,17 @@ npm run mesh-node -- start --port 8787 --executor ollama
 # Terminal 2 — chat with real local model
 npm run mesh-client -- chat --url http://127.0.0.1:8787 --message "hello"
 
+# Two-node mesh (M3): B executes, A only routes
+# Terminal 1 — worker B
+npm run mesh-node -- start --port 8788 --data-dir ./.mesh-b
+
+# Terminal 2 — gateway A, forwarding to B (--peer is repeatable; first peer wins)
+npm run mesh-node -- start --port 8787 --data-dir ./.mesh-a --peer http://127.0.0.1:8788
+
+# Terminal 3 — client talks to A, B does the work and owns the session
+npm run mesh-client -- ping --url http://127.0.0.1:8787
+# → PONG!
+
 # M1c+ (not yet wired)
 npm run mesh-node -- doctor
 ```
@@ -100,7 +112,7 @@ npm run mesh-node -- doctor
 | Band | Exit |
 |---|---|
 | **M1** ✓ | Signed one-node stream + SQLite + Ollama executor |
-| **M3** | Two-node LAN — client→A, execute on B |
+| **M3** ✓ | Static two-node — client→A, execute on B (mDNS deferred) |
 | **M4** | Kill execution node; session continues |
 | **M5** | Real trust/policy — private work stays off public nodes |
 | **M6+** | Attestation, production P2P, public profiles |
