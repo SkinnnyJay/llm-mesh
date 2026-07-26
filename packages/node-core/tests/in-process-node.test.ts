@@ -7,12 +7,17 @@ import {
 } from "@mesh/protocol";
 import { createIdentityFromSeed } from "@mesh/identity";
 import { createMemorySessionStore } from "@mesh/sessions";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   createInProcessNode,
   createMemoryReplayMemory,
   type Executor,
 } from "../src/index.js";
+
+vi.mock("@mesh/protocol", async (importActual) => {
+  const actual = await importActual<typeof import("@mesh/protocol")>();
+  return { ...actual, computePolicyDigest: vi.fn(actual.computePolicyDigest) };
+});
 
 async function collect<T>(iterable: AsyncIterable<T>): Promise<T[]> {
   const values: T[] = [];
@@ -260,6 +265,77 @@ describe("createInProcessNode", () => {
       { requestId: envelope.requestId, sequence: 3, type: "token", text: "world" },
       { requestId: envelope.requestId, sequence: 4, type: "completed" },
     ]);
+  });
+
+  it("replay rejection does not invoke computePolicyDigest", async () => {
+    const nodeIdentity = await createIdentityFromSeed(
+      Uint8Array.from({ length: 32 }, (_, index) => index + 101),
+    );
+    const envelope = await createSignedEnvelope("hello mesh");
+
+    const node = createInProcessNode({
+      identity: nodeIdentity,
+      executor: createWordExecutor(),
+      replayMemory: createMemoryReplayMemory(),
+      sessionStore: createMemorySessionStore(),
+      clock: () => 1_000,
+    });
+
+    await collect(node.handle(envelope));
+
+    const digestSpy = vi.mocked(computePolicyDigest);
+    digestSpy.mockClear();
+
+    await expect(collect(node.handle(envelope))).resolves.toMatchObject([
+      { type: "failed", error: { code: MeshErrorCode.Replay } },
+    ]);
+
+    expect(digestSpy).not.toHaveBeenCalled();
+  });
+
+  it("resumeFromSequence on a fresh node with no cache is rejected as replay", async () => {
+    const sharedReplayMemory = createMemoryReplayMemory();
+    const nodeIdentity = await createIdentityFromSeed(
+      Uint8Array.from({ length: 32 }, (_, index) => index + 101),
+    );
+    const envelope = await createSignedEnvelope("hello mesh");
+    let executions = 0;
+    const executor: Executor = {
+      execute(request) {
+        executions += 1;
+        return createWordExecutor().execute(request);
+      },
+    };
+
+    const nodeA = createInProcessNode({
+      identity: nodeIdentity,
+      executor,
+      replayMemory: sharedReplayMemory,
+      sessionStore: createMemorySessionStore(),
+      clock: () => 1_000,
+    });
+    await collect(nodeA.handle(envelope));
+    expect(executions).toBe(1);
+
+    const nodeB = createInProcessNode({
+      identity: nodeIdentity,
+      executor,
+      replayMemory: sharedReplayMemory,
+      sessionStore: createMemorySessionStore(),
+      clock: () => 1_000,
+    });
+
+    await expect(
+      collect(nodeB.handle(envelope, { resumeFromSequence: 0 })),
+    ).resolves.toEqual([
+      {
+        requestId: envelope.requestId,
+        sequence: 0,
+        type: "failed",
+        error: { code: MeshErrorCode.Replay, message: "duplicate message id" },
+      },
+    ]);
+    expect(executions).toBe(1);
   });
 
   it("streams accepted, tokens, and completion and persists the session", async () => {

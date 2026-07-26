@@ -28,6 +28,15 @@ export interface AdmittedEnvelope extends Envelope {
 export interface AdmissionOptions {
   identity: IdentityProvider;
   replayMemory: ReplayMemory;
+  /**
+   * When `true`, the replay-memory check is bypassed for this message.
+   *
+   * **Only** set this when the caller holds a `resumeFromSequence` cursor
+   * AND already has cached events for that `requestId` in its local
+   * in-process history.  Signature verification is **never** skipped
+   * regardless of this flag.  History is populated only after the executor
+   * completes (post-completion resume), never mid-stream.
+   */
   skipReplay?: boolean;
   clock?: () => number;
 }

@@ -49,15 +49,25 @@ export function createInProcessNode(
   };
 }
 
+function isResumeWithCache(
+  resumeFromSequence: number | undefined,
+  requestId: string,
+  historyByRequestId: Map<string, readonly ExecutionEvent[]>,
+): boolean {
+  return resumeFromSequence !== undefined && historyByRequestId.has(requestId);
+}
+
 async function* handleEnvelope(
   envelope: Envelope,
   handleOptions: HandleOptions,
   options: InProcessNodeOptions,
   historyByRequestId: Map<string, readonly ExecutionEvent[]>,
 ): AsyncIterable<ExecutionEvent> {
-  const skipReplay =
-    handleOptions.resumeFromSequence !== undefined &&
-    historyByRequestId.has(envelope.requestId as string);
+  const skipReplay = isResumeWithCache(
+    handleOptions.resumeFromSequence,
+    envelope.requestId as string,
+    historyByRequestId,
+  );
 
   const admitted = await admitEnvelope(envelope, {
     identity: options.identity,
@@ -70,13 +80,10 @@ async function* handleEnvelope(
     return;
   }
 
-  const cachedEvents = historyByRequestId.get(admitted.value.requestId);
-  if (
-    cachedEvents !== undefined &&
-    handleOptions.resumeFromSequence !== undefined
-  ) {
+  if (isResumeWithCache(handleOptions.resumeFromSequence, admitted.value.requestId, historyByRequestId)) {
+    const cachedEvents = historyByRequestId.get(admitted.value.requestId)!;
     for (const event of cachedEvents) {
-      if (event.sequence > handleOptions.resumeFromSequence) {
+      if (event.sequence > handleOptions.resumeFromSequence!) {
         yield event;
       }
     }
