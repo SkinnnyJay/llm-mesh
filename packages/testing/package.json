@@ -7,6 +7,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./executor-contract": {
+      "types": "./dist/executor-contract.d.ts",
+      "import": "./dist/executor-contract.js"
     }
   },
   "scripts": {
@@ -23,5 +27,8 @@
     "@mesh/node-core": "0.0.0",
     "@mesh/protocol": "0.0.0",
     "@mesh/sessions": "0.0.0"
+  },
+  "devDependencies": {
+    "vitest": "^4.1.10"
   }
 }
