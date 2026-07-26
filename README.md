@@ -69,54 +69,136 @@ Thin packages first. Extract only for a second impl, security boundary, or cycle
 - npm (workspaces)  
 - Ollama (optional until M1d; tests use a fake executor)
 
-## Commands
+## Quick start
 
 ```bash
 npm install
-npm run typecheck
-npm test              # 172 tests (1 skipped live Ollama)
 npm run build
+npm test              # 172 tests (1 skipped live Ollama)
+npm run typecheck
+```
 
-# Terminal 1 — start node with fake executor (default)
+## Automated demo (recommended)
+
+The easiest way to see the full demo is the included script.  
+It runs both milestone phases and cleans up all PIDs on exit.
+
+```bash
+./scripts/demo-local-mesh.sh
+```
+
+Output is divided into two clearly labelled phases:
+
+```
+=== Phase 1: two-node route (M3) ===   # client→A, A routes to B, B executes
+=== Phase 2: kill-node failover (M4) == # chat on B, kill B, rehydrate onto C
+```
+
+## Manual terminal steps
+
+### Single node
+
+```bash
+# Terminal 1 — node with fake executor (default; echoes prompt back)
 npm run mesh-node -- start --port 8787
 
 # Terminal 2 — signed PING/PONG
 npm run mesh-client -- ping --url http://127.0.0.1:8787
 # → PONG!
 
-# Terminal 2 — chat with fake executor (echoes words back)
+# Terminal 2 — chat (session-id printed to stderr; reuse with --session-id)
 npm run mesh-client -- chat --url http://127.0.0.1:8787 --message "hello world"
-# → hello world
+# stderr: sessionId=session_<uuid>
+# stdout: hello world
 
-# Terminal 1 — start node with Ollama executor (requires Ollama running)
-npm run mesh-node -- start --port 8787 --executor ollama
+# Terminal 2 — continue the same session
+npm run mesh-client -- chat --url http://127.0.0.1:8787 --message "next turn" \
+  --session-id session_<uuid>
+```
 
-# Terminal 2 — chat with real local model
-npm run mesh-client -- chat --url http://127.0.0.1:8787 --message "hello"
+### Two-node mesh (M3)
 
-# Two-node mesh (M3): B executes, A only routes
-# Terminal 1 — worker B
+```bash
+# Terminal 1 — worker B (executes, owns the session)
 npm run mesh-node -- start --port 8788 --data-dir ./.mesh-b
 
-# Terminal 2 — gateway A, forwarding to B (--peer is repeatable; first peer wins)
+# Terminal 2 — gateway A (routes to B; --peer is repeatable)
 npm run mesh-node -- start --port 8787 --data-dir ./.mesh-a --peer http://127.0.0.1:8788
 
-# Terminal 3 — client talks to A, B does the work and owns the session
-npm run mesh-client -- ping --url http://127.0.0.1:8787
-# → PONG!
+# Terminal 3 — chat via A; B does the work
+npm run mesh-client -- chat --url http://127.0.0.1:8787 --message "hello" \
+  --session-id my-session
+```
 
-# Trust profiles (M5): a peer you do not own is declared public
-npm run mesh-node -- start --port 8787 --data-dir ./.mesh-a --public-peer http://127.0.0.1:8788
+### Kill-node failover (M4)
 
-# Normal work still goes to the public peer
+```bash
+# Step 1: chat on B with a fixed session-id
+npm run mesh-client -- chat --url http://127.0.0.1:8788 --message "hello" \
+  --session-id my-session
+
+# Step 2: save B's checkpoint before killing it
+npm run mesh-client -- checkpoint get \
+  --url http://127.0.0.1:8788 --session-id my-session \
+  --out /tmp/checkpoint.json
+
+# Step 3: kill B
+# (Ctrl-C the mesh-node process, or: kill <pid>)
+
+# Step 4: start a replacement node C
+npm run mesh-node -- start --port 8789 --data-dir ./.mesh-c
+
+# Step 5: failover — rehydrate onto C and continue
+npm run mesh-client -- failover \
+  --checkpoint /tmp/checkpoint.json \
+  --to http://127.0.0.1:8789 \
+  --session-id my-session \
+  --message "continued after kill"
+
+# OR: fetch+rehydrate+chat in one shot when B is still alive
+npm run mesh-client -- failover \
+  --from http://127.0.0.1:8788 \
+  --to http://127.0.0.1:8789 \
+  --session-id my-session \
+  --message "continued"
+```
+
+### Checkpoint inspection
+
+```bash
+# Print checkpoint JSON to stdout
+npm run mesh-client -- checkpoint get \
+  --url http://127.0.0.1:8788 --session-id my-session
+
+# Save to file
+npm run mesh-client -- checkpoint get \
+  --url http://127.0.0.1:8788 --session-id my-session --out /tmp/cp.json
+
+# Push a saved checkpoint to a new node
+npm run mesh-client -- checkpoint rehydrate \
+  --url http://127.0.0.1:8789 --file /tmp/cp.json
+```
+
+### Ollama executor
+
+```bash
+# Requires Ollama running locally
+npm run mesh-node -- start --port 8787 --executor ollama
+npm run mesh-client -- chat --url http://127.0.0.1:8787 --message "hello"
+```
+
+### Trust profiles (M5)
+
+```bash
+# Public peer — never receives private work
+npm run mesh-node -- start --port 8787 --data-dir ./.mesh-a \
+  --public-peer http://127.0.0.1:8788
+
 npm run mesh-client -- chat --url http://127.0.0.1:8787 --message "hello world"
+# → hello world  (routed to public peer)
 
-# Private work refuses to travel there
-npm run mesh-client -- chat --url http://127.0.0.1:8787 --message "our api key rotation plan" --private
+npm run mesh-client -- chat --url http://127.0.0.1:8787 --message "our api key" --private
 # → mesh-client: node rejected the request: POLICY_DENY
-
-# M1c+ (not yet wired)
-npm run mesh-node -- doctor
 ```
 
 ## Kill-node failover (M4)
@@ -134,7 +216,7 @@ The narrative, end to end ([`tests/e2e/m4-gate.test.ts`](tests/e2e/m4-gate.test.
 5. Client chats `next turn` on A with the same `sessionId`. A answers, persists v2, and signs its own checkpoint.
 6. A's session reads `hello world` → `next turn` — every acknowledged turn appears exactly once and `policyDigest` is byte-identical to B's.
 
-Not yet: automatic discovery of the replacement peer, sticky placement, real KV-cache migration, and carrying replay memory across the failover (a client could re-send an already-acked envelope to the new node).
+Not yet: automatic discovery of the replacement peer, sticky placement, and real KV-cache migration. Replay memory (consumed messages) travels with the checkpoint via `recentMessages`; the client does not need to re-send already-acknowledged turns.
 
 ## Private work placement (M5)
 
