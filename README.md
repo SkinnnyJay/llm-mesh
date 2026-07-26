@@ -6,9 +6,9 @@ Local-first, zero-trust **decentralized AI compute mesh**: discover owned nodes,
 
 ## Status
 
-**Milestone 1b complete — signed PING/PONG over HTTP/SSE.** Apps, adapters, SQLite sessions + durable replay wired; `npm test` passes **63 tests** across protocol, identity, sessions, node-core, transport, and CLI.
+**Milestone 1d complete — Ollama executor adapter.** Fake and Ollama executor paths wired; `npm test` passes **86 tests** (1 skipped live Ollama) across protocol, identity, sessions, node-core, transport, CLI, and executor-ollama.
 
-**Next:** M1d Ollama adapter (real local model chat); M1c CLI polish (`doctor`, `chat`, dev orchestration).
+**Next:** M3 two-node LAN routing — client→A, execute on B.
 
 | Doc | What |
 |---|---|
@@ -19,6 +19,7 @@ Local-first, zero-trust **decentralized AI compute mesh**: discover owned nodes,
 | [Design spec](docs/superpowers/specs/2026-07-25-llm-mesh-design.md) | Locked architecture & roadmap |
 | [M1a plan](docs/superpowers/plans/2026-07-25-m1a-in-process-harness.md) | In-process harness implementation plan (complete) |
 | [M1b plan](docs/superpowers/plans/2026-07-26-m1b-http-ping-pong.md) | HTTP PING/PONG POC implementation plan (complete) |
+| [M1d plan](docs/superpowers/plans/2026-07-26-m1d-ollama-executor.md) | Ollama executor adapter implementation plan (complete) |
 | [Research](docs/research/research-02.md) | Full thesis, TDD backlog, threat model |
 
 ## What it is
@@ -70,26 +71,35 @@ Thin packages first. Extract only for a second impl, security boundary, or cycle
 ```bash
 npm install
 npm run typecheck
-npm test              # 59 unit tests (vitest)
+npm test              # 86 tests (1 skipped live Ollama)
 npm run build
 
-# Terminal 1 — start node (HTTP + SQLite + fake executor)
+# Terminal 1 — start node with fake executor (default)
 npm run mesh-node -- start --port 8787
 
 # Terminal 2 — signed PING/PONG
 npm run mesh-client -- ping --url http://127.0.0.1:8787
 # → PONG!
 
+# Terminal 2 — chat with fake executor (echoes words back)
+npm run mesh-client -- chat --url http://127.0.0.1:8787 --message "hello world"
+# → hello world
+
+# Terminal 1 — start node with Ollama executor (requires Ollama running)
+npm run mesh-node -- start --port 8787 --executor ollama
+
+# Terminal 2 — chat with real local model
+npm run mesh-client -- chat --url http://127.0.0.1:8787 --message "hello"
+
 # M1c+ (not yet wired)
 npm run mesh-node -- doctor
-npm run mesh-client -- chat
 ```
 
 ## Roadmap (short)
 
 | Band | Exit |
 |---|---|
-| **M1** | Signed one-node stream + SQLite; then Ollama |
+| **M1** ✓ | Signed one-node stream + SQLite + Ollama executor |
 | **M3** | Two-node LAN — client→A, execute on B |
 | **M4** | Kill execution node; session continues |
 | **M5** | Real trust/policy — private work stays off public nodes |

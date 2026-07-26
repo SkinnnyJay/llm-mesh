@@ -1,6 +1,6 @@
 # Setup
 
-Prerequisites and repo bootstrap. **M1b complete:** npm workspaces, apps, adapters, HTTP/SSE transport, SQLite sessions, and signed PING/PONG are wired; `npm test` passes 63 unit tests.
+Prerequisites and repo bootstrap. **M1d complete:** npm workspaces, apps, adapters, HTTP/SSE transport, SQLite sessions, Ollama executor, and signed PING/PONG are wired; `npm test` passes 86 tests (1 skipped live Ollama).
 
 ## Prerequisites
 
@@ -34,7 +34,8 @@ llm-mesh/
 
 Approved design: `docs/superpowers/specs/2026-07-25-llm-mesh-design.md`.  
 M1a plan: `docs/superpowers/plans/2026-07-25-m1a-in-process-harness.md`.  
-M1b plan: `docs/superpowers/plans/2026-07-26-m1b-http-ping-pong.md`.
+M1b plan: `docs/superpowers/plans/2026-07-26-m1b-http-ping-pong.md`.  
+M1d plan: `docs/superpowers/plans/2026-07-26-m1d-ollama-executor.md`.
 
 ## Package dependency rule
 
@@ -78,30 +79,34 @@ Do not invent a junk-drawer `utils` package.
 ```bash
 npm install
 npm run typecheck
-npm test              # 63 unit tests (vitest)
+npm test              # 86 tests (1 skipped live Ollama)
 npm run build
 
-# start node, then ping from another terminal
+# start node (fake executor, default), then test from another terminal
 npm run mesh-node -- start --port 8787
 npm run mesh-client -- ping --url http://127.0.0.1:8787
+npm run mesh-client -- chat --url http://127.0.0.1:8787 --message "hello world"
+
+# start node with Ollama executor (requires Ollama running locally)
+npm run mesh-node -- start --port 8787 --executor ollama
+npm run mesh-client -- chat --url http://127.0.0.1:8787 --message "hello"
 
 # M1c+ (not yet wired)
 npm run mesh-node -- doctor
-npm run mesh-client -- chat
 # orchestration helpers (dev local / two-node) land in M1c
 ```
 
 ## Current repo state
 
-**M1b gate complete** — signed PING/PONG over HTTP per [M1b plan](superpowers/plans/2026-07-26-m1b-http-ping-pong.md).
+**M1d complete** — Ollama executor adapter wired per [M1d plan](superpowers/plans/2026-07-26-m1d-ollama-executor.md).
 
-- **Apps:** `mesh-node` (`start`), `mesh-client` (`ping`)  
-- **Adapters:** `transport-http`, `session-sqlite`  
+- **Apps:** `mesh-node` (`start --executor fake|ollama`), `mesh-client` (`ping`, `chat`)  
+- **Adapters:** `transport-http`, `session-sqlite`, `executor-ollama`  
 - **Packages:** `protocol`, `domain`, `identity`, `sessions`, `node-core`, `client-core`, `testing`  
 - **Harness:** `@mesh/testing` fake executor + in-process transport; SQLite for app bootstrap  
-- **Tests:** `npm test` — 63 passing unit tests (Vitest)  
+- **Tests:** `npm test` — 86 passing tests (1 skipped: live Ollama) (Vitest)  
 - **Root scripts:** `build`, `typecheck`, `test`, `test:unit`, `mesh-node`, `mesh-client`  
-- **Next:** M1d Ollama adapter; M1c CLI delight (`doctor`, `chat`, dev orchestration)  
+- **Next:** M3 two-node LAN routing — client→A, execute on B  
 - **Docs:** research (`docs/research/research-02.md`), goal (`docs/GOAL.md`), libraries (`docs/LIBRARIES.md`), agent guide (`CLAUDE.md`)
 
 ## Security defaults for setup
