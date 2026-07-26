@@ -99,7 +99,7 @@ describe("M3 gate — static two-node placement", () => {
     const workerDir = await tempDataDir();
     const gatewayDir = await tempDataDir();
     const worker = await start({ port: 0, dataDir: workerDir });
-    const gateway = await start({ port: 0, dataDir: gatewayDir, peers: [worker.baseUrl] });
+    const gateway = await start({ port: 0, dataDir: gatewayDir, peers: [{ baseUrl: worker.baseUrl }] });
 
     const sessionId = `session_${randomUUID()}`;
     const identity = await createWebCryptoIdentity();
@@ -137,7 +137,7 @@ describe("M3 gate — static two-node placement", () => {
     const workerDir = await tempDataDir();
     const gatewayDir = await tempDataDir();
     const worker = await start({ port: 0, dataDir: workerDir });
-    const gateway = await start({ port: 0, dataDir: gatewayDir, peers: [worker.baseUrl] });
+    const gateway = await start({ port: 0, dataDir: gatewayDir, peers: [{ baseUrl: worker.baseUrl }] });
 
     const sessionId = `session_${randomUUID()}`;
     const identity = await createWebCryptoIdentity();

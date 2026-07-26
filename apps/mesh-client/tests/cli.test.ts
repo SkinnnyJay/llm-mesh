@@ -25,9 +25,17 @@ afterEach(async () => {
   }
 });
 
-async function startNodeCli(): Promise<string> {
+async function startNodeCli(extraArgs: string[] = []): Promise<string> {
   dataDir = await mkdtemp(path.join(os.tmpdir(), "mesh-cli-"));
-  nodeProcess = spawn(process.execPath, [nodeCli, "start", "--port", "0", "--data-dir", dataDir]);
+  nodeProcess = spawn(process.execPath, [
+    nodeCli,
+    "start",
+    "--port",
+    "0",
+    "--data-dir",
+    dataDir,
+    ...extraArgs,
+  ]);
 
   return new Promise<string>((resolve, reject) => {
     let stdout = "";
@@ -48,14 +56,20 @@ async function startNodeCli(): Promise<string> {
   });
 }
 
-function runClientCli(args: string[]): Promise<{ code: number | null; stdout: string }> {
+function runClientCli(
+  args: string[],
+): Promise<{ code: number | null; stdout: string; stderr: string }> {
   return new Promise((resolve) => {
     const child = spawn(process.execPath, [clientCli, ...args]);
     let stdout = "";
+    let stderr = "";
     child.stdout.on("data", (chunk: Buffer) => {
       stdout += chunk.toString();
     });
-    child.once("exit", (code) => resolve({ code, stdout }));
+    child.stderr.on("data", (chunk: Buffer) => {
+      stderr += chunk.toString();
+    });
+    child.once("exit", (code) => resolve({ code, stdout, stderr }));
   });
 }
 
@@ -85,5 +99,21 @@ describe("mesh-client chat CLI", () => {
     expect(result.stdout.trim()).toContain("hello");
     expect(result.stdout.trim()).toContain("world");
     expect(result.code).toBe(0);
+  }, 20_000);
+
+  it("exits 1 when --private work would reach a --public-peer node", async () => {
+    const baseUrl = await startNodeCli(["--public-peer", "http://public.example:8790"]);
+
+    const result = await runClientCli([
+      "chat",
+      "--url",
+      baseUrl,
+      "--message",
+      "secret",
+      "--private",
+    ]);
+
+    expect(result.stderr).toContain("POLICY_DENY");
+    expect(result.code).toBe(1);
   }, 20_000);
 });

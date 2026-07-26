@@ -15,7 +15,13 @@ program
   .option("--executor <name>", "executor to run: fake or ollama", "fake")
   .option("--ollama-url <url>", "base url of the Ollama daemon", "http://127.0.0.1:11434")
   .option("--model <name>", "model name for the ollama executor")
-  .option("--peer <url>", "peer node to forward work to (repeatable)", collectPeer, [])
+  .option("--peer <url>", "owned peer node to forward work to (repeatable)", collectPeer, [])
+  .option(
+    "--public-peer <url>",
+    "public peer node; never receives private work (repeatable)",
+    collectPeer,
+    [],
+  )
   .action(
     async (options: {
       host: string;
@@ -25,6 +31,7 @@ program
       ollamaUrl: string;
       model?: string;
       peer: string[];
+      publicPeer: string[];
     }) => {
       const node = await startNode({
         host: options.host,
@@ -33,7 +40,14 @@ program
         executor: options.executor as "fake" | "ollama",
         ollamaUrl: options.ollamaUrl,
         ...(options.model === undefined ? {} : { model: options.model }),
-        peers: options.peer,
+        // Owned peers come first, so private work prefers them.
+        peers: [
+          ...options.peer.map((baseUrl) => ({ baseUrl, trustProfile: "owned" as const })),
+          ...options.publicPeer.map((baseUrl) => ({
+            baseUrl,
+            trustProfile: "public" as const,
+          })),
+        ],
       });
       process.stdout.write(`listening ${node.baseUrl}\n`);
       installShutdownHandlers(node);

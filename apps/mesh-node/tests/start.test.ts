@@ -9,6 +9,7 @@ import {
   buildSignableEnvelope,
   canonicalBytes,
   computePolicyDigest,
+  type DataPolicy,
   type Envelope,
   type ExecutionEvent,
 } from "@mesh/protocol";
@@ -68,8 +69,8 @@ async function signEnvelope(
   identity: IdentityProvider,
   prompt: string,
   sessionId = `session_${randomUUID()}`,
+  policy: DataPolicy = { localOnly: false },
 ): Promise<Envelope> {
-  const policy = { localOnly: false };
   const issuedAtMs = Date.now();
   const unsigned: Envelope = {
     protocol: "mesh/1",
@@ -93,9 +94,10 @@ async function executeAgainst(
   baseUrl: string,
   prompt: string,
   sessionId?: string,
+  policy?: DataPolicy,
 ): Promise<ExecutionEvent[]> {
   const identity = await createWebCryptoIdentity();
-  const envelope = await signEnvelope(identity, prompt, sessionId);
+  const envelope = await signEnvelope(identity, prompt, sessionId, policy);
   const transport = createHttpPeerTransport();
   try {
     const connection = await transport.dial(baseUrl);
@@ -201,7 +203,7 @@ describe("startNode static peers", () => {
     const gateway = await start({
       port: 0,
       dataDir: await tempDataDir(),
-      peers: [await closedPortUrl()],
+      peers: [{ baseUrl: await closedPortUrl() }],
     });
 
     const events = await executeAgainst(gateway.baseUrl, "PING!");
@@ -215,7 +217,70 @@ describe("startNode static peers", () => {
 
   it("rejects a peer that is not a url", async () => {
     await expect(
-      startNode({ port: 0, dataDir: await tempDataDir(), peers: ["node-b"] }),
+      startNode({
+        port: 0,
+        dataDir: await tempDataDir(),
+        peers: [{ baseUrl: "node-b" }],
+      }),
     ).rejects.toThrow();
+  });
+
+  it("rejects an unknown trust profile", async () => {
+    await expect(
+      startNode({
+        port: 0,
+        dataDir: await tempDataDir(),
+        peers: [
+          {
+            baseUrl: "http://127.0.0.1:8788",
+            trustProfile: "friendly" as "public",
+          },
+        ],
+      }),
+    ).rejects.toThrow();
+  });
+
+  it("denies private work instead of dialing a public peer", async () => {
+    const gateway = await start({
+      port: 0,
+      dataDir: await tempDataDir(),
+      peers: [{ baseUrl: await closedPortUrl(), trustProfile: "public" }],
+    });
+
+    const events = await executeAgainst(gateway.baseUrl, "secret", undefined, {
+      localOnly: false,
+      sensitivity: "private",
+    });
+
+    // A dial attempt would surface EXECUTOR_UNAVAILABLE from the closed port.
+    expect(events).toEqual([
+      {
+        requestId: expect.any(String),
+        sequence: 0,
+        type: "failed",
+        error: {
+          code: MeshErrorCode.PolicyDeny,
+          message: "no owned peer for private work",
+        },
+      },
+    ]);
+  });
+
+  it("forwards private work to an owned peer", async () => {
+    const worker = await start({ port: 0, dataDir: await tempDataDir() });
+    const gateway = await start({
+      port: 0,
+      dataDir: await tempDataDir(),
+      peers: [{ baseUrl: worker.baseUrl, trustProfile: "owned" }],
+    });
+
+    const events = await executeAgainst(gateway.baseUrl, "PING!", undefined, {
+      localOnly: false,
+      sensitivity: "private",
+    });
+
+    expect(events.filter((event) => event.type === "token").map((event) => event.text)).toEqual([
+      "PONG!",
+    ]);
   });
 });

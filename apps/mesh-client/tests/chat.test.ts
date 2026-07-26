@@ -6,22 +6,28 @@ import { startNode, type RunningNode } from "mesh-node";
 import { afterEach, describe, expect, it } from "vitest";
 import { chat } from "../src/chat.js";
 
-let running: RunningNode | null = null;
-let dataDir: string | null = null;
+const running: RunningNode[] = [];
+const dataDirs: string[] = [];
 
 afterEach(async () => {
-  await running?.stop();
-  running = null;
-  if (dataDir !== null) {
-    await rm(dataDir, { recursive: true, force: true });
-    dataDir = null;
+  while (running.length > 0) {
+    await running.pop()!.stop().catch(() => {});
+  }
+  while (dataDirs.length > 0) {
+    await rm(dataDirs.pop()!, { recursive: true, force: true });
   }
 });
 
-async function startFakeNode(): Promise<RunningNode> {
-  dataDir = await mkdtemp(path.join(os.tmpdir(), `mesh-chat-${randomBytes(4).toString("hex")}-`));
-  running = await startNode({ port: 0, dataDir });
-  return running;
+async function startFakeNode(
+  peers: { baseUrl: string; trustProfile?: "owned" | "public" }[] = [],
+): Promise<RunningNode> {
+  const dataDir = await mkdtemp(
+    path.join(os.tmpdir(), `mesh-chat-${randomBytes(4).toString("hex")}-`),
+  );
+  dataDirs.push(dataDir);
+  const node = await startNode({ port: 0, dataDir, peers });
+  running.push(node);
+  return node;
 }
 
 describe("chat", () => {
@@ -34,11 +40,32 @@ describe("chat", () => {
     expect(answer).toContain("world");
   });
 
+  it("refuses to let a private prompt reach a public peer", async () => {
+    const node = await startFakeNode([
+      { baseUrl: "http://public.example:8790", trustProfile: "public" },
+    ]);
+
+    await expect(
+      chat({ url: node.baseUrl, message: "secret", private: true }),
+    ).rejects.toThrow(/POLICY_DENY/);
+  });
+
+  it("sends a non-private prompt to a public peer", async () => {
+    const worker = await startFakeNode();
+    const gateway = await startFakeNode([
+      { baseUrl: worker.baseUrl, trustProfile: "public" },
+    ]);
+
+    await expect(chat({ url: gateway.baseUrl, message: "hello" })).resolves.toContain(
+      "hello",
+    );
+  });
+
   it("rejects when the node fails the request", async () => {
     const node = await startFakeNode();
     const deadUrl = node.baseUrl;
     await node.stop();
-    running = null;
+    running.pop();
 
     await expect(chat({ url: deadUrl, message: "hello" })).rejects.toThrow();
   });

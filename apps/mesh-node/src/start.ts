@@ -9,6 +9,13 @@ import { createFakeExecutor } from "@mesh/testing";
 import { createHttpPeerTransport } from "@mesh/transport-http";
 import { z } from "zod";
 
+const PeerOptionSchema = z
+  .object({
+    baseUrl: z.url(),
+    trustProfile: z.enum(["owned", "public"]).default("owned"),
+  })
+  .strict();
+
 export const StartNodeOptionsSchema = z
   .object({
     host: z.string().min(1).default("127.0.0.1"),
@@ -17,7 +24,7 @@ export const StartNodeOptionsSchema = z
     executor: z.enum(["fake", "ollama"]).default("fake"),
     ollamaUrl: z.url().default("http://127.0.0.1:11434"),
     model: z.string().min(1).default(process.env.MESH_OLLAMA_MODEL ?? "llama3.2"),
-    peers: z.array(z.url()).default([]),
+    peers: z.array(PeerOptionSchema).default([]),
   })
   .strict();
 
@@ -55,7 +62,7 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
         : createFakeExecutor(),
     replayMemory: meshStore.replayMemory,
     sessionStore: meshStore.sessionStore,
-    peers: peers.map((peerUrl) => ({ baseUrl: peerUrl })),
+    peers,
     dial: (peerUrl) => transport.dial(peerUrl),
   });
 

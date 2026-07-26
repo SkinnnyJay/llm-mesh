@@ -18,6 +18,7 @@ const ChatOptionsSchema = z
     url: z.url(),
     message: z.string().min(1),
     sessionId: z.string().min(1).optional(),
+    private: z.boolean().default(false),
   })
   .strict();
 
@@ -25,10 +26,11 @@ export type ChatOptions = z.input<typeof ChatOptionsSchema>;
 
 /** Sends a signed prompt to a node and returns the joined token text. */
 export async function chat(options: ChatOptions): Promise<string> {
-  const { url, message, sessionId } = ChatOptionsSchema.parse(options);
+  const { url, message, sessionId, private: isPrivate } =
+    ChatOptionsSchema.parse(options);
   const baseUrl = url.replace(/\/+$/, "");
   const identity = await createWebCryptoIdentity();
-  const envelope = await signChatEnvelope(identity, message, sessionId);
+  const envelope = await signChatEnvelope(identity, message, sessionId, isPrivate);
 
   const transport = createHttpPeerTransport();
   try {
@@ -52,8 +54,11 @@ async function signChatEnvelope(
   identity: IdentityProvider,
   prompt: string,
   sessionId: string | undefined,
+  isPrivate: boolean,
 ): Promise<Envelope> {
-  const policy: DataPolicy = { localOnly: false };
+  const policy: DataPolicy = isPrivate
+    ? { localOnly: false, sensitivity: "private" }
+    : { localOnly: false };
   const issuedAtMs = Date.now();
   const unsigned: Envelope = {
     protocol: "mesh/1",

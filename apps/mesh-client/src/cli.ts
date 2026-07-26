@@ -24,8 +24,13 @@ program
   .description("Send a signed prompt and print the streamed answer")
   .requiredOption("--url <url>", "base url of the node, e.g. http://127.0.0.1:8787")
   .requiredOption("--message <text>", "prompt to send")
-  .action(async (options: { url: string; message: string }) => {
-    const answer = await chat({ url: options.url, message: options.message });
+  .option("--private", "mark the prompt private so it never reaches a public peer")
+  .action(async (options: { url: string; message: string; private?: boolean }) => {
+    const answer = await chat({
+      url: options.url,
+      message: options.message,
+      private: options.private ?? false,
+    });
     process.stdout.write(`${answer}\n`);
   });
 
