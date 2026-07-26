@@ -1,0 +1,209 @@
+import { asRequestId, asSessionId } from "@mesh/domain";
+import { createIdentityFromSeed } from "@mesh/identity";
+import { createInProcessNode, createMemoryReplayMemory } from "@mesh/node-core";
+import {
+  buildSignableEnvelope,
+  canonicalBytes,
+  computePolicyDigest,
+  type Envelope,
+  type ExecutionEvent,
+  type IncomingExecuteHandler,
+  type PeerTransport,
+} from "@mesh/protocol";
+import { createMemorySessionStore } from "@mesh/sessions";
+import { afterEach, describe, expect, it } from "vitest";
+import { createFakeExecutor } from "./fake-executor.js";
+
+const CLOCK = 1_000;
+const CLIENT_SEED = Uint8Array.from({ length: 32 }, (_, i) => i + 1);
+const NODE_SEED = Uint8Array.from({ length: 32 }, (_, i) => i + 101);
+
+/**
+ * A listener and a dialer for the transport under test. They may be the same
+ * instance for transports that can dial themselves, but libp2p-style transports
+ * refuse self-dial and need two nodes.
+ */
+export interface PeerTransportPair {
+  listener: PeerTransport;
+  dialer: PeerTransport;
+}
+
+function hex(bytes: Uint8Array): string {
+  return Buffer.from(bytes).toString("hex");
+}
+
+async function buildEnvelope(prompt: string, suffix: string): Promise<Envelope> {
+  const senderIdentity = await createIdentityFromSeed(CLIENT_SEED);
+  const policy = { localOnly: false };
+  const base: Envelope = {
+    protocol: "mesh/1",
+    messageId: `msg_${suffix}`,
+    sender: await senderIdentity.getNodeId(),
+    senderPublicKey: hex(await senderIdentity.getPublicKey()),
+    payloadType: "chat",
+    issuedAtMs: CLOCK,
+    expiresAtMs: CLOCK + 60_000,
+    nonce: `nonce_${suffix}`,
+    sessionId: asSessionId("session_contract"),
+    requestId: asRequestId(`req_${suffix}`),
+    policyDigest: await computePolicyDigest(policy),
+    payload: { prompt, policy },
+    signature: "placeholder",
+  };
+  const signature = await senderIdentity.sign(
+    canonicalBytes(buildSignableEnvelope(base)),
+  );
+  return { ...base, signature: hex(signature) };
+}
+
+async function makeNodeHandler(): Promise<IncomingExecuteHandler> {
+  const node = createInProcessNode({
+    identity: await createIdentityFromSeed(NODE_SEED),
+    executor: createFakeExecutor(),
+    replayMemory: createMemoryReplayMemory(),
+    sessionStore: createMemorySessionStore(),
+    clock: () => CLOCK,
+  });
+  return (envelope, options) => node.handle(envelope, options);
+}
+
+async function collect(source: AsyncIterable<ExecutionEvent>): Promise<ExecutionEvent[]> {
+  const events: ExecutionEvent[] = [];
+  for await (const event of source) events.push(event);
+  return events;
+}
+
+/**
+ * Behavioural contract every {@link PeerTransport} adapter must satisfy: it
+ * must carry an envelope to a handler without mutating it (a signing node
+ * rejects any tampering) and must forward the resume cursor.
+ */
+export function describePeerTransportContract(
+  name: string,
+  factory: () => Promise<PeerTransportPair>,
+): void {
+  describe(`PeerTransport contract: ${name}`, () => {
+    const open: PeerTransport[] = [];
+
+    async function pair(): Promise<PeerTransportPair> {
+      const created = await factory();
+      open.push(created.listener, created.dialer);
+      return created;
+    }
+
+    afterEach(async () => {
+      while (open.length > 0) {
+        await open.pop()!.close();
+      }
+    });
+
+    it("carries PING! to a signing node and streams PONG! back", async () => {
+      const { listener, dialer } = await pair();
+      const { baseUrl } = await listener.listen(await makeNodeHandler());
+      const connection = await dialer.dial(baseUrl);
+
+      const events = await collect(
+        connection.execute(await buildEnvelope("PING!", "contract_ping")),
+      );
+
+      expect(events).toMatchObject([
+        { requestId: "req_contract_ping", sequence: 0, type: "accepted" },
+        { requestId: "req_contract_ping", sequence: 1, type: "token", text: "PONG!" },
+        { requestId: "req_contract_ping", sequence: 2, type: "completed" },
+        { requestId: "req_contract_ping", sequence: 3, type: "checkpoint" },
+      ]);
+
+      await connection.close();
+    });
+
+    it("forwards resumeFromSequence so earlier events are skipped", async () => {
+      const seen: Array<number | undefined> = [];
+      const handler: IncomingExecuteHandler = async function* (envelope, options) {
+        seen.push(options?.resumeFromSequence);
+        const all: ExecutionEvent[] = [
+          { requestId: envelope.requestId, sequence: 0, type: "accepted" },
+          { requestId: envelope.requestId, sequence: 1, type: "token", text: "PONG!" },
+          { requestId: envelope.requestId, sequence: 2, type: "completed" },
+        ];
+        for (const event of all) {
+          const from = options?.resumeFromSequence;
+          if (from === undefined || event.sequence > from) {
+            yield event;
+          }
+        }
+      };
+
+      const { listener, dialer } = await pair();
+      const { baseUrl } = await listener.listen(handler);
+      const connection = await dialer.dial(baseUrl);
+
+      const events = await collect(
+        connection.execute(await buildEnvelope("PING!", "contract_resume"), {
+          resumeFromSequence: 0,
+        }),
+      );
+
+      expect(seen).toEqual([0]);
+      expect(events).toEqual([
+        { requestId: "req_contract_resume", sequence: 1, type: "token", text: "PONG!" },
+        { requestId: "req_contract_resume", sequence: 2, type: "completed" },
+      ]);
+
+      await connection.close();
+    });
+
+    it("aborts the handler signal when the caller stops mid-stream", async () => {
+      let aborted = false;
+      const handler: IncomingExecuteHandler = async function* (envelope, options) {
+        yield { requestId: envelope.requestId, sequence: 0, type: "accepted" };
+        await new Promise<void>((resolve) => {
+          options?.signal?.addEventListener("abort", () => {
+            aborted = true;
+            resolve();
+          });
+        });
+      };
+
+      const { listener, dialer } = await pair();
+      const { baseUrl } = await listener.listen(handler);
+      const connection = await dialer.dial(baseUrl);
+
+      const controller = new AbortController();
+      const events = connection.execute(await buildEnvelope("PING!", "contract_cancel"), {
+        signal: controller.signal,
+      });
+      const iterator = events[Symbol.asyncIterator]();
+      await expect(iterator.next()).resolves.toMatchObject({
+        value: { sequence: 0, type: "accepted" },
+      });
+
+      controller.abort();
+      await iterator.return?.(undefined);
+
+      await expect.poll(() => aborted).toBe(true);
+      await connection.close();
+    });
+
+    it("serves two sequential executes over one dialled connection", async () => {
+      const { listener, dialer } = await pair();
+      const { baseUrl } = await listener.listen(await makeNodeHandler());
+      const connection = await dialer.dial(baseUrl);
+
+      const first = await collect(
+        connection.execute(await buildEnvelope("PING!", "contract_seq_a")),
+      );
+      const second = await collect(
+        connection.execute(await buildEnvelope("PING!", "contract_seq_b")),
+      );
+
+      expect(first.map((event) => event.type)).toEqual(
+        second.map((event) => event.type),
+      );
+      expect(second).toContainEqual(
+        expect.objectContaining({ type: "token", text: "PONG!" }),
+      );
+
+      await connection.close();
+    });
+  });
+}

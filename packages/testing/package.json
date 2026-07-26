@@ -11,6 +11,10 @@
     "./executor-contract": {
       "types": "./dist/executor-contract.d.ts",
       "import": "./dist/executor-contract.js"
+    },
+    "./transport-contract": {
+      "types": "./dist/transport-contract.d.ts",
+      "import": "./dist/transport-contract.js"
     }
   },
   "scripts": {

@@ -1,6 +1,7 @@
-// ./executor-contract.js imports vitest; it stays off this barrel so runtime
-// consumers (mesh-node) never load the test runner. Import it via
-// "@mesh/testing/executor-contract".
+// ./executor-contract.js and ./transport-contract.js import vitest; they stay
+// off this barrel so runtime consumers (mesh-node) never load the test runner.
+// Import them via "@mesh/testing/executor-contract" and
+// "@mesh/testing/transport-contract".
 export { createFakeExecutor } from "./fake-executor.js";
 export { createInProcessTransport } from "./in-process-transport.js";
 export { MeshTestHarness } from "./mesh-test-harness.js";

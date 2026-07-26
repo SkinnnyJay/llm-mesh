@@ -539,8 +539,8 @@ export interface DiscoveryProvider {
 | Field | Value |
 |---|---|
 | Phase | **M7+** production P2P (after HTTP POC + failover) |
-| Decision | **Defer implement**; **evaluate** pinned js-libp2p stack together |
-| Snapshot (2026-07) | `libp2p@3.3.6`, `@chainsafe/libp2p-gossipsub@14.1.2`, `@libp2p/mdns@12.0.27`, `@libp2p/tcp@11.0.24`, `@chainsafe/libp2p-noise@17.0.0` |
+| Decision | **Defer implement**; **evaluate** pinned js-libp2p stack together. Spike landed: `adapters/transport-libp2p` (see below) |
+| Snapshot (2026-07) | `libp2p@3.3.6`, `@chainsafe/libp2p-gossipsub@14.1.2`, `@libp2p/mdns@12.0.27`, `@libp2p/tcp@11.0.24`, `@chainsafe/libp2p-noise@17.0.0`, `@chainsafe/libp2p-yamux@8.0.1` |
 | Ports | `PeerTransport`, `DiscoveryProvider` (and optionally gossip control-plane bus) |
 
 ### Role
@@ -558,6 +558,18 @@ Same `PeerTransport` contract as HTTP adapter. Domain must not import `libp2p` t
 3. Data plane still prefers direct authenticated streams; relays are fallback.  
 4. GossipSub topics carry signed expiring records only.  
 5. Must pass transport/discovery contract suites.  
+
+### Spike status (`@mesh/transport-libp2p`)
+
+`createLibp2pPeerTransport()` implements `PeerTransport` over tcp + noise + yamux and passes
+`describePeerTransportContract` (`@mesh/testing/transport-contract`), the same suite the HTTP
+adapter passes. `baseUrl` is a dialable multiaddr including the peer id; the execute stream is
+NDJSON over protocol `/mesh/1/execute`.
+
+Deliberately **not** done — still M7+ work: no CLI/`mesh-node` wiring (HTTP stays the default),
+no PeerId ↔ `NodeId` binding ADR, no peer-id allowlist or connection gating, no relay/NAT
+traversal or DHT/mDNS peer routing, no GossipSub, no capabilities/checkpoint routes (HTTP-only
+today), and no backpressure/limit tuning beyond libp2p defaults.
 
 ### Section review (self)
 
