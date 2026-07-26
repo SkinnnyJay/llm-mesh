@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { Command } from "commander";
+import { createMdnsDiscovery } from "@mesh/discovery-mdns";
 import { runDoctor } from "./doctor.js";
 import { startNode, type RunningNode } from "./start.js";
 
@@ -24,6 +25,8 @@ program
     [],
   )
   .option("--insecure", "allow non-loopback cleartext bind (dev only)", false)
+  .option("--mdns", "advertise this node via mDNS after binding (supplemental; --peer still works without mDNS)", false)
+  .option("--mdns-host <ip>", "LAN interface IP to advertise via mDNS (default: listen host; 127.0.0.1 is loopback-only)")
   .action(
     async (options: {
       host: string;
@@ -35,6 +38,8 @@ program
       peer: string[];
       publicPeer: string[];
       insecure: boolean;
+      mdns: boolean;
+      mdnsHost?: string;
     }) => {
       const node = await startNode({
         host: options.host,
@@ -52,11 +57,41 @@ program
             trustProfile: "public" as const,
           })),
         ],
+        mdns: options.mdns,
+        ...(options.mdnsHost === undefined ? {} : { mdnsHost: options.mdnsHost }),
       });
       process.stdout.write(`listening ${node.baseUrl}\n`);
+      if (options.mdns) {
+        process.stdout.write(`mDNS advertised on _mesh-node._tcp (${options.mdnsHost ?? options.host}:${new URL(node.baseUrl).port})\n`);
+      }
       installShutdownHandlers(node);
     },
   );
+
+program
+  .command("discover")
+  .description("Browse for mesh nodes advertised via mDNS on the local network")
+  .option("--timeout <ms>", "how long to listen for peers (milliseconds)", "2000")
+  .action(async (options: { timeout: string }) => {
+    const timeoutMs = Number(options.timeout);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const discovery = createMdnsDiscovery({ nodeId: "discover-cli", port: 0 });
+    let found = 0;
+    try {
+      for await (const peer of discovery.browse(controller.signal)) {
+        const nodeLabel = peer.nodeId !== undefined ? ` nodeId=${peer.nodeId}` : "";
+        process.stdout.write(`peer${nodeLabel} baseUrl=${peer.baseUrl}\n`);
+        found++;
+      }
+    } finally {
+      clearTimeout(timer);
+      await discovery.close();
+    }
+    if (found === 0) {
+      process.stdout.write("no mesh nodes found\n");
+    }
+  });
 
 program
   .command("doctor")

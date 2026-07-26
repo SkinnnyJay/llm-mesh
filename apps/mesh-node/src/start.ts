@@ -1,6 +1,7 @@
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { asSessionId } from "@mesh/domain";
+import { createMdnsDiscovery } from "@mesh/discovery-mdns";
 import { createOllamaExecutor } from "@mesh/executor-ollama";
 import { loadOrCreateIdentity } from "@mesh/identity";
 import { createInProcessNode, type InProcessNode } from "@mesh/node-core";
@@ -26,6 +27,13 @@ export const StartNodeOptionsSchema = z
     ollamaUrl: z.url().default("http://127.0.0.1:11434"),
     model: z.string().min(1).default(process.env.MESH_OLLAMA_MODEL ?? "llama3.2"),
     peers: z.array(PeerOptionSchema).default([]),
+    /**
+     * When true, advertises this node via mDNS after binding.
+     * Static --peer URLs remain sufficient; mDNS is supplemental.
+     */
+    mdns: z.boolean().default(false),
+    /** LAN interface IP to advertise via mDNS. Defaults to the listen host. */
+    mdnsHost: z.string().optional(),
   })
   .strict();
 
@@ -64,7 +72,7 @@ async function healthProbe(baseUrl: string): Promise<boolean> {
 }
 
 export async function startNode(options: StartNodeOptions): Promise<RunningNode> {
-  const { host, port, insecure, dataDir, executor, ollamaUrl, model, peers } =
+  const { host, port, insecure, dataDir, executor, ollamaUrl, model, peers, mdns, mdnsHost } =
     StartNodeOptionsSchema.parse(options);
 
   assertBindAllowed(host, insecure);
@@ -113,10 +121,23 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     throw error;
   }
 
+  // Advertise via mDNS after binding so the real port is known.
+  let discovery: Awaited<ReturnType<typeof createMdnsDiscovery>> | null = null;
+  if (mdns) {
+    const boundPort = Number(new URL(baseUrl).port);
+    discovery = createMdnsDiscovery({
+      nodeId: nodeId as string,
+      port: boundPort,
+      host: mdnsHost ?? host,
+    });
+    await discovery.advertise();
+  }
+
   return {
     baseUrl,
     nodeId: nodeId as string,
     async stop() {
+      if (discovery !== null) await discovery.close();
       await transport.close();
       meshStore.close();
     },
