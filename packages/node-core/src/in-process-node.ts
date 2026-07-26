@@ -145,7 +145,17 @@ async function* handleEnvelope(
   );
   rememberConsumed(consumedBySessionId, admitted.value);
 
-  const placement = placeWork({ peers: options.peers ?? [] });
+  const placement = placeWork({
+    peers: options.peers ?? [],
+    policy: admitted.value.payload.policy,
+  });
+  if (placement.mode === "deny") {
+    yield failureEvent(
+      admitted.value.requestId,
+      publicError(MeshErrorCode.PolicyDeny, "no owned peer for private work"),
+    );
+    return;
+  }
   if (placement.mode === "forward") {
     yield* forwardEnvelope(
       envelope,

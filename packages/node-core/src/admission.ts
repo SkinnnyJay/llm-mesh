@@ -103,9 +103,11 @@ export async function admitEnvelope(
     );
   }
 
+  // Signature and digest cover the envelope exactly as it arrived; parsing
+  // fills in defaults (`sensitivity`) that the sender never signed or hashed.
   const verified = await options.identity.verify(
     publicKey,
-    canonicalBytes(buildSignableEnvelope(envelope)),
+    canonicalBytes(buildSignableEnvelope(parsedEnvelope.data)),
     signature,
   );
   if (!verified) {
@@ -114,7 +116,10 @@ export async function admitEnvelope(
     );
   }
 
-  const expectedPolicyDigest = await computePolicyDigest(envelope.payload.policy);
+  const { policy: wirePolicy } = parsedEnvelope.data.payload as {
+    policy: unknown;
+  };
+  const expectedPolicyDigest = await computePolicyDigest(wirePolicy);
   if (expectedPolicyDigest !== envelope.policyDigest) {
     return err(
       publicError(MeshErrorCode.SchemaInvalid, "policy digest mismatch"),
