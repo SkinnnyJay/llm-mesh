@@ -27,9 +27,22 @@ export interface SqliteSessionStore extends SessionStore {
   close(): void;
 }
 
-export function createSqliteSessionStore(dbPath: string): SqliteSessionStore {
-  const sqlite = new BetterSqlite3(dbPath);
+export interface SqliteReplayMemory {
+  has(sender: string, messageId: string): Promise<boolean>;
+  remember(sender: string, messageId: string, expiresAtMs: number): Promise<void>;
+}
 
+export interface SqliteMeshStore {
+  sessionStore: SqliteSessionStore;
+  replayMemory: SqliteReplayMemory;
+  close(): void;
+}
+
+function buildSessionStore(
+  sqlite: BetterSqlite3.Database,
+  db: Kysely<DB>,
+  ownClose: (() => void) | null,
+): SqliteSessionStore {
   sqlite.exec(`
     CREATE TABLE IF NOT EXISTS sessions (
       session_id   TEXT PRIMARY KEY,
@@ -39,10 +52,6 @@ export function createSqliteSessionStore(dbPath: string): SqliteSessionStore {
       updated_at_ms INTEGER NOT NULL
     )
   `);
-
-  const db = new Kysely<DB>({
-    dialect: new SqliteDialect({ database: sqlite }),
-  });
 
   return {
     async get(sessionId: SessionId): Promise<SessionRecord | null> {
@@ -110,6 +119,61 @@ export function createSqliteSessionStore(dbPath: string): SqliteSessionStore {
     },
 
     close(): void {
+      ownClose?.();
+    },
+  };
+}
+
+function buildReplayMemory(sqlite: BetterSqlite3.Database): SqliteReplayMemory {
+  sqlite.exec(`
+    CREATE TABLE IF NOT EXISTS replay_keys (
+      sender       TEXT NOT NULL,
+      message_id   TEXT NOT NULL,
+      expires_at_ms INTEGER NOT NULL,
+      PRIMARY KEY (sender, message_id)
+    )
+  `);
+
+  const stmtHas = sqlite.prepare<[string, string, number], { found: number }>(
+    `SELECT 1 AS found FROM replay_keys WHERE sender = ? AND message_id = ? AND expires_at_ms > ?`,
+  );
+  const stmtRemember = sqlite.prepare<[string, string, number], void>(
+    `INSERT OR REPLACE INTO replay_keys (sender, message_id, expires_at_ms) VALUES (?, ?, ?)`,
+  );
+  const stmtClean = sqlite.prepare<[number], void>(
+    `DELETE FROM replay_keys WHERE expires_at_ms <= ?`,
+  );
+
+  return {
+    async has(sender, messageId) {
+      const now = Date.now();
+      stmtClean.run(now);
+      const row = stmtHas.get(sender, messageId, now);
+      return row !== undefined;
+    },
+    async remember(sender, messageId, expiresAtMs) {
+      stmtClean.run(Date.now());
+      stmtRemember.run(sender, messageId, expiresAtMs);
+    },
+  };
+}
+
+export function createSqliteSessionStore(dbPath: string): SqliteSessionStore {
+  const sqlite = new BetterSqlite3(dbPath);
+  const db = new Kysely<DB>({ dialect: new SqliteDialect({ database: sqlite }) });
+  return buildSessionStore(sqlite, db, () => sqlite.close());
+}
+
+export function createSqliteMeshStore(dbPath: string): SqliteMeshStore {
+  const sqlite = new BetterSqlite3(dbPath);
+  const db = new Kysely<DB>({ dialect: new SqliteDialect({ database: sqlite }) });
+  const sessionStore = buildSessionStore(sqlite, db, null);
+  const replayMemory = buildReplayMemory(sqlite);
+
+  return {
+    sessionStore,
+    replayMemory,
+    close() {
       sqlite.close();
     },
   };
