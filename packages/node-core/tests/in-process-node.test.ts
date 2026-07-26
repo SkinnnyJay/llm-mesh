@@ -190,6 +190,78 @@ describe("createInProcessNode", () => {
     expect(executions).toBe(1);
   });
 
+  it("rejects replay without calling signature verify on second attempt", async () => {
+    const baseIdentity = await createIdentityFromSeed(
+      Uint8Array.from({ length: 32 }, (_, index) => index + 101),
+    );
+    let verifyCalls = 0;
+    const countingIdentity = {
+      getNodeId: () => baseIdentity.getNodeId(),
+      getPublicKey: () => baseIdentity.getPublicKey(),
+      sign: (msg: Uint8Array) => baseIdentity.sign(msg),
+      verify: (pk: Uint8Array, msg: Uint8Array, sig: Uint8Array) => {
+        verifyCalls += 1;
+        return baseIdentity.verify(pk, msg, sig);
+      },
+    };
+    const envelope = await createSignedEnvelope("hello mesh");
+
+    const node = createInProcessNode({
+      identity: countingIdentity,
+      executor: createWordExecutor(),
+      replayMemory: createMemoryReplayMemory(),
+      sessionStore: createMemorySessionStore(),
+      clock: () => 1_000,
+    });
+
+    await collect(node.handle(envelope));
+    const verifiesAfterFirst = verifyCalls;
+
+    await expect(collect(node.handle(envelope))).resolves.toEqual([
+      {
+        requestId: envelope.requestId,
+        sequence: 0,
+        type: "failed",
+        error: { code: MeshErrorCode.Replay, message: "duplicate message id" },
+      },
+    ]);
+
+    expect(verifyCalls).toBe(verifiesAfterFirst);
+  });
+
+  it("resume serves cached events without re-executing", async () => {
+    const nodeIdentity = await createIdentityFromSeed(
+      Uint8Array.from({ length: 32 }, (_, index) => index + 101),
+    );
+    const envelope = await createSignedEnvelope("hello mesh world");
+    let executions = 0;
+    const executor: Executor = {
+      execute(request) {
+        executions += 1;
+        return createWordExecutor().execute(request);
+      },
+    };
+
+    const node = createInProcessNode({
+      identity: nodeIdentity,
+      executor,
+      replayMemory: createMemoryReplayMemory(),
+      sessionStore: createMemorySessionStore(),
+      clock: () => 1_000,
+    });
+
+    await collect(node.handle(envelope));
+    expect(executions).toBe(1);
+
+    const resumed = await collect(node.handle(envelope, { resumeFromSequence: 1 }));
+    expect(executions).toBe(1);
+    expect(resumed).toEqual([
+      { requestId: envelope.requestId, sequence: 2, type: "token", text: "mesh" },
+      { requestId: envelope.requestId, sequence: 3, type: "token", text: "world" },
+      { requestId: envelope.requestId, sequence: 4, type: "completed" },
+    ]);
+  });
+
   it("streams accepted, tokens, and completion and persists the session", async () => {
     const nodeIdentity = await createIdentityFromSeed(
       Uint8Array.from({ length: 32 }, (_, index) => index + 101),

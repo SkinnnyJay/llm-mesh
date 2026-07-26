@@ -55,8 +55,14 @@ async function* handleEnvelope(
   options: InProcessNodeOptions,
   historyByRequestId: Map<string, readonly ExecutionEvent[]>,
 ): AsyncIterable<ExecutionEvent> {
+  const skipReplay =
+    handleOptions.resumeFromSequence !== undefined &&
+    historyByRequestId.has(envelope.requestId as string);
+
   const admitted = await admitEnvelope(envelope, {
     identity: options.identity,
+    replayMemory: options.replayMemory,
+    skipReplay,
     ...(options.clock === undefined ? {} : { clock: options.clock }),
   });
   if (!admitted.ok) {
@@ -74,18 +80,6 @@ async function* handleEnvelope(
         yield event;
       }
     }
-    return;
-  }
-
-  const replayed = await options.replayMemory.has(
-    admitted.value.sender,
-    admitted.value.messageId,
-  );
-  if (replayed) {
-    yield failureEvent(
-      admitted.value.requestId,
-      publicError(MeshErrorCode.Replay, "duplicate message id"),
-    );
     return;
   }
 

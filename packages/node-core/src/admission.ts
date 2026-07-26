@@ -19,6 +19,7 @@ import {
   deriveNodeIdFromPublicKey,
   type IdentityProvider,
 } from "@mesh/identity";
+import type { ReplayMemory } from "./replay-memory.js";
 
 export interface AdmittedEnvelope extends Envelope {
   payload: ChatRequestPayload;
@@ -26,6 +27,8 @@ export interface AdmittedEnvelope extends Envelope {
 
 export interface AdmissionOptions {
   identity: IdentityProvider;
+  replayMemory: ReplayMemory;
+  skipReplay?: boolean;
   clock?: () => number;
 }
 
@@ -53,16 +56,20 @@ export async function admitEnvelope(
     ...parsedEnvelope.data,
     payload: parsedPayload.data,
   } satisfies AdmittedEnvelope;
+
   const now = options.clock?.() ?? Date.now();
   if (envelope.expiresAtMs < now) {
     return err(publicError(MeshErrorCode.Expired, "envelope expired"));
   }
 
-  const expectedPolicyDigest = await computePolicyDigest(envelope.payload.policy);
-  if (expectedPolicyDigest !== envelope.policyDigest) {
-    return err(
-      publicError(MeshErrorCode.SchemaInvalid, "policy digest mismatch"),
+  if (!options.skipReplay) {
+    const replayed = await options.replayMemory.has(
+      envelope.sender,
+      envelope.messageId,
     );
+    if (replayed) {
+      return err(publicError(MeshErrorCode.Replay, "duplicate message id"));
+    }
   }
 
   const publicKey = hexToBytes(envelope.senderPublicKey);
@@ -94,6 +101,13 @@ export async function admitEnvelope(
   if (!verified) {
     return err(
       publicError(MeshErrorCode.InvalidSignature, "invalid envelope signature"),
+    );
+  }
+
+  const expectedPolicyDigest = await computePolicyDigest(envelope.payload.policy);
+  if (expectedPolicyDigest !== envelope.policyDigest) {
+    return err(
+      publicError(MeshErrorCode.SchemaInvalid, "policy digest mismatch"),
     );
   }
 
