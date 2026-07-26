@@ -155,6 +155,47 @@ describe("startNode executor selection", () => {
   });
 });
 
+describe("startNode checkpoint routes", () => {
+  it("exports a signed checkpoint after a chat and rehydrates it onto a fresh node", async () => {
+    const sessionId = `session_${randomUUID()}`;
+    const source = await start({ port: 0, dataDir: await tempDataDir() });
+    await executeAgainst(source.baseUrl, "PING!", sessionId);
+
+    const exported = await fetch(`${source.baseUrl}/v1/sessions/${sessionId}/checkpoint`);
+    expect(exported.status).toBe(200);
+    const checkpoint = await exported.json();
+    expect(checkpoint).toMatchObject({
+      sessionId,
+      version: 1,
+      recentMessages: [
+        { role: "user", text: "PING!" },
+        { role: "assistant", text: "PONG!" },
+      ],
+    });
+
+    const target = await start({ port: 0, dataDir: await tempDataDir() });
+    const rehydrated = await fetch(`${target.baseUrl}/v1/sessions/rehydrate`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(checkpoint),
+    });
+
+    expect(rehydrated.status).toBe(200);
+    await expect(rehydrated.json()).resolves.toEqual({ ok: true });
+    const reexported = await fetch(`${target.baseUrl}/v1/sessions/${sessionId}/checkpoint`);
+    await expect(reexported.json()).resolves.toEqual(checkpoint);
+  });
+
+  it("returns 404 for a session the node has never seen", async () => {
+    const node = await start({ port: 0, dataDir: await tempDataDir() });
+
+    const response = await fetch(`${node.baseUrl}/v1/sessions/session_unknown/checkpoint`);
+
+    expect(response.status).toBe(404);
+    await response.body?.cancel();
+  });
+});
+
 describe("startNode static peers", () => {
   it("reports EXECUTOR_UNAVAILABLE when the peer is not reachable", async () => {
     const gateway = await start({

@@ -1,8 +1,10 @@
 import type { PeerConnection, PeerTransport } from "@mesh/protocol";
 import { createHttpPeerConnection } from "./client.js";
-import { startHttpServer, type HttpServer } from "./server.js";
+import { startHttpServer, type CheckpointHooks, type HttpServer } from "./server.js";
 
-export interface HttpPeerTransportOptions {
+export type { CheckpointHooks } from "./server.js";
+
+export interface HttpPeerTransportOptions extends CheckpointHooks {
   host?: string;
   port?: number;
   nodeId?: string;
@@ -25,6 +27,14 @@ export function createHttpPeerTransport(
         host,
         port,
         ...(options.nodeId !== undefined ? { nodeId: options.nodeId } : {}),
+        checkpoints: {
+          ...(options.exportCheckpoint !== undefined
+            ? { exportCheckpoint: options.exportCheckpoint }
+            : {}),
+          ...(options.rehydrateCheckpoint !== undefined
+            ? { rehydrateCheckpoint: options.rehydrateCheckpoint }
+            : {}),
+        },
       });
       return { baseUrl: server.baseUrl };
     },

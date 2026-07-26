@@ -1,8 +1,9 @@
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
+import { asSessionId } from "@mesh/domain";
 import { createOllamaExecutor } from "@mesh/executor-ollama";
 import { createWebCryptoIdentity } from "@mesh/identity";
-import { createInProcessNode } from "@mesh/node-core";
+import { createInProcessNode, type InProcessNode } from "@mesh/node-core";
 import { createSqliteMeshStore } from "@mesh/session-sqlite";
 import { createFakeExecutor } from "@mesh/testing";
 import { createHttpPeerTransport } from "@mesh/transport-http";
@@ -36,8 +37,17 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
 
   const identity = await createWebCryptoIdentity();
   const nodeId = await identity.getNodeId();
-  const transport = createHttpPeerTransport({ host, port, nodeId });
-  const node = createInProcessNode({
+  // The transport must exist before the node (which dials through it), so the
+  // checkpoint routes reach the node lazily.
+  let node: InProcessNode;
+  const transport = createHttpPeerTransport({
+    host,
+    port,
+    nodeId,
+    exportCheckpoint: (sessionId) => node.exportCheckpoint(asSessionId(sessionId)),
+    rehydrateCheckpoint: (checkpoint) => node.rehydrateCheckpoint(checkpoint),
+  });
+  node = createInProcessNode({
     identity,
     executor:
       executor === "ollama"

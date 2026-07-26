@@ -1,12 +1,28 @@
 import { fastifySSE, type SSEMessage } from "@fastify/sse";
+import { MeshErrorCode, type PublicMeshError, type Result } from "@mesh/domain";
 import {
   EnvelopeSchema,
+  SessionCheckpointSchema,
   type ExecutionEvent,
   type IncomingExecuteHandler,
+  type SessionCheckpoint,
 } from "@mesh/protocol";
 import Fastify from "fastify";
 
 const BODY_LIMIT_BYTES = 1_048_576;
+
+/**
+ * Optional node callbacks that back the checkpoint routes. Omitting one leaves
+ * its route unregistered, so a transport without a node answers 404.
+ */
+export interface CheckpointHooks {
+  exportCheckpoint?: (
+    sessionId: string,
+  ) => SessionCheckpoint | null | Promise<SessionCheckpoint | null>;
+  rehydrateCheckpoint?: (
+    checkpoint: SessionCheckpoint,
+  ) => Promise<Result<void, PublicMeshError>>;
+}
 
 export interface HttpServer {
   readonly baseUrl: string;
@@ -15,13 +31,61 @@ export interface HttpServer {
 
 export async function startHttpServer(
   handler: IncomingExecuteHandler,
-  options: { host: string; port: number; nodeId?: string },
+  options: {
+    host: string;
+    port: number;
+    nodeId?: string;
+    checkpoints?: CheckpointHooks;
+  },
 ): Promise<HttpServer> {
   const app = Fastify({ bodyLimit: BODY_LIMIT_BYTES });
   await app.register(fastifySSE);
 
   const nodeId = options.nodeId ?? "unknown";
   app.get("/health", async () => ({ ok: true, nodeId }));
+
+  const exportCheckpoint = options.checkpoints?.exportCheckpoint;
+  if (exportCheckpoint !== undefined) {
+    app.get<{ Params: { sessionId: string } }>(
+      "/v1/sessions/:sessionId/checkpoint",
+      async (request, reply) => {
+        const checkpoint = await exportCheckpoint(request.params.sessionId);
+        if (checkpoint === null) {
+          await reply.code(404).send({
+            error: {
+              code: MeshErrorCode.SchemaInvalid,
+              message: "no checkpoint for session",
+            },
+          });
+          return;
+        }
+        await reply.code(200).send(checkpoint);
+      },
+    );
+  }
+
+  const rehydrateCheckpoint = options.checkpoints?.rehydrateCheckpoint;
+  if (rehydrateCheckpoint !== undefined) {
+    app.post("/v1/sessions/rehydrate", async (request, reply) => {
+      const parsed = SessionCheckpointSchema.safeParse(request.body);
+      if (!parsed.success) {
+        await reply.code(400).send({
+          error: {
+            code: MeshErrorCode.SchemaInvalid,
+            message: "checkpoint failed schema validation",
+          },
+        });
+        return;
+      }
+
+      const result = await rehydrateCheckpoint(parsed.data);
+      if (!result.ok) {
+        await reply.code(400).send({ error: result.error });
+        return;
+      }
+      await reply.code(200).send({ ok: true });
+    });
+  }
 
   app.post(
     "/v1/execute",

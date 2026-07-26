@@ -13,13 +13,14 @@
     }
   },
   "scripts": {
-    "prebuild": "npm run build --workspace @mesh/identity --workspace @mesh/node-core --workspace @mesh/testing --workspace @mesh/session-sqlite --workspace @mesh/transport-http --workspace @mesh/executor-ollama",
+    "prebuild": "npm run build --workspace @mesh/domain --workspace @mesh/identity --workspace @mesh/node-core --workspace @mesh/testing --workspace @mesh/session-sqlite --workspace @mesh/transport-http --workspace @mesh/executor-ollama",
     "build": "tsc -p tsconfig.json",
-    "pretypecheck": "npm run build --workspace @mesh/identity --workspace @mesh/node-core --workspace @mesh/testing --workspace @mesh/session-sqlite --workspace @mesh/transport-http --workspace @mesh/executor-ollama",
+    "pretypecheck": "npm run build --workspace @mesh/domain --workspace @mesh/identity --workspace @mesh/node-core --workspace @mesh/testing --workspace @mesh/session-sqlite --workspace @mesh/transport-http --workspace @mesh/executor-ollama",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run"
   },
   "dependencies": {
+    "@mesh/domain": "0.0.0",
     "@mesh/executor-ollama": "0.0.0",
     "@mesh/identity": "0.0.0",
     "@mesh/node-core": "0.0.0",
