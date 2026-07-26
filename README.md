@@ -6,9 +6,9 @@ Local-first, zero-trust **decentralized AI compute mesh**: discover owned nodes,
 
 ## Status
 
-**Milestone 4 complete (POC) — the north-star demo runs.** A client chats on node B, B is killed, and a fresh node A rehydrates B's signed portable checkpoint and continues the same session — same policy digest, one copy of every acknowledged turn. `npm test` passes **143 tests** (1 skipped live Ollama) across protocol, identity, sessions, node-core, placement, checkpoints, transport, CLI, and executor-ollama.
+**Milestone 5 complete (POC) — private work stays off public nodes.** Peers carry a trust profile, prompts carry a sensitivity, and a gateway refuses to forward private work to a public peer instead of leaking it or silently running it locally. Milestone 4's north-star demo still runs: a client chats on node B, B is killed, and a fresh node A rehydrates B's signed portable checkpoint and continues the same session. `npm test` passes **172 tests** (1 skipped live Ollama) across protocol, identity, sessions, node-core, placement, trust, checkpoints, transport, CLI, and executor-ollama.
 
-**Next:** M5 trust and policy — private work stays off public nodes.
+**Next:** M6 attestation, production P2P, and public profiles.
 
 | Doc | What |
 |---|---|
@@ -22,6 +22,7 @@ Local-first, zero-trust **decentralized AI compute mesh**: discover owned nodes,
 | [M1d plan](docs/superpowers/plans/2026-07-26-m1d-ollama-executor.md) | Ollama executor adapter implementation plan (complete) |
 | [M3 plan](docs/superpowers/plans/2026-07-26-m3-static-two-node.md) | Static two-node placement implementation plan (complete) |
 | [M4 plan](docs/superpowers/plans/2026-07-26-m4-failover.md) | Kill-node checkpoint failover implementation plan (complete) |
+| [M5 plan](docs/superpowers/plans/2026-07-26-m5-trust-policy.md) | Trust profiles & private work placement plan (complete) |
 | [Research](docs/research/research-02.md) | Full thesis, TDD backlog, threat model |
 
 ## What it is
@@ -73,7 +74,7 @@ Thin packages first. Extract only for a second impl, security boundary, or cycle
 ```bash
 npm install
 npm run typecheck
-npm test              # 143 tests (1 skipped live Ollama)
+npm test              # 172 tests (1 skipped live Ollama)
 npm run build
 
 # Terminal 1 — start node with fake executor (default)
@@ -104,6 +105,16 @@ npm run mesh-node -- start --port 8787 --data-dir ./.mesh-a --peer http://127.0.
 npm run mesh-client -- ping --url http://127.0.0.1:8787
 # → PONG!
 
+# Trust profiles (M5): a peer you do not own is declared public
+npm run mesh-node -- start --port 8787 --data-dir ./.mesh-a --public-peer http://127.0.0.1:8788
+
+# Normal work still goes to the public peer
+npm run mesh-client -- chat --url http://127.0.0.1:8787 --message "hello world"
+
+# Private work refuses to travel there
+npm run mesh-client -- chat --url http://127.0.0.1:8787 --message "our api key rotation plan" --private
+# → mesh-client: node rejected the request: POLICY_DENY
+
 # M1c+ (not yet wired)
 npm run mesh-node -- doctor
 ```
@@ -125,6 +136,23 @@ The narrative, end to end ([`tests/e2e/m4-gate.test.ts`](tests/e2e/m4-gate.test.
 
 Not yet: automatic discovery of the replacement peer, sticky placement, real KV-cache migration, and carrying replay memory across the failover (a client could re-send an already-acked envelope to the new node).
 
+## Private work placement (M5)
+
+Two knobs decide where a prompt may run, and both are evaluated **before any prompt bytes leave the admitting node**:
+
+| Knob | Where | Values |
+|---|---|---|
+| `trustProfile` | per peer, on the node — `--peer` (owned) or `--public-peer` | `owned` (default) · `public` |
+| `sensitivity` | per prompt, in the signed `DataPolicy` — `mesh-client chat --private` | `normal` (default) · `private` |
+
+Placement ([`packages/node-core/src/placement.ts`](packages/node-core/src/placement.ts)) resolves them in one pass: `localOnly` work always executes on the admitting node; private work only considers owned peers; normal work considers every peer. When peers are configured but none are eligible, the node answers `POLICY_DENY` and never dials — **it does not fall back to local execution**, because silently ignoring the operator's routing intent is the wrong kind of surprise. With no peers at all, private work simply runs locally.
+
+`sensitivity` is part of the signed policy, so it is covered by `policyDigest` and cannot be stripped in flight; a node verifies both the signature and the digest over the envelope exactly as it arrived, and only then applies the parsed defaults. A node may also pin `allowedCheckpointIssuers`, refusing to rehydrate a session from any node id outside that list even when the checkpoint signature verifies.
+
+Evidence, end to end ([`tests/e2e/m5-gate.test.ts`](tests/e2e/m5-gate.test.ts)): a gateway whose only peer is public denies a private chat and neither node persists the session; the same gateway with an owned peer forwards it; and a public peer still receives normal work.
+
+Not yet: secret scanning of prompt content, a full policy engine, trust bundles, and org allowlists beyond the checkpoint issuer list.
+
 ## Roadmap (short)
 
 | Band | Exit |
@@ -132,7 +160,7 @@ Not yet: automatic discovery of the replacement peer, sticky placement, real KV-
 | **M1** ✓ | Signed one-node stream + SQLite + Ollama executor |
 | **M3** ✓ | Static two-node — client→A, execute on B (mDNS deferred) |
 | **M4** ✓ | Kill execution node; session continues from a signed checkpoint |
-| **M5** | Real trust/policy — private work stays off public nodes |
+| **M5** ✓ | Real trust/policy — private work stays off public nodes |
 | **M6+** | Attestation, production P2P, public profiles |
 
 Audience ramp: **personal owned LAN → org allowlist → public later**.
