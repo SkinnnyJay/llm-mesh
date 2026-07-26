@@ -1,5 +1,5 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -101,6 +101,32 @@ describe("mesh-client chat CLI", () => {
     expect(result.code).toBe(0);
   }, 20_000);
 
+  it("prints sessionId to stderr when --session-id is omitted", async () => {
+    const baseUrl = await startNodeCli();
+
+    const result = await runClientCli(["chat", "--url", baseUrl, "--message", "hello"]);
+
+    expect(result.stderr).toMatch(/^sessionId=session_[0-9a-f-]+/m);
+    expect(result.code).toBe(0);
+  }, 20_000);
+
+  it("does not print sessionId to stderr when --session-id is supplied", async () => {
+    const baseUrl = await startNodeCli();
+
+    const result = await runClientCli([
+      "chat",
+      "--url",
+      baseUrl,
+      "--message",
+      "hello",
+      "--session-id",
+      "session_explicit",
+    ]);
+
+    expect(result.stderr).not.toContain("sessionId=");
+    expect(result.code).toBe(0);
+  }, 20_000);
+
   it("exits 1 when --private work would reach a --public-peer node", async () => {
     const baseUrl = await startNodeCli(["--public-peer", "http://public.example:8790"]);
 
@@ -116,4 +142,342 @@ describe("mesh-client chat CLI", () => {
     expect(result.stderr).toContain("POLICY_DENY");
     expect(result.code).toBe(1);
   }, 20_000);
+});
+
+describe("mesh-client checkpoint CLI", () => {
+  it("checkpoint get writes JSON to stdout", async () => {
+    const baseUrl = await startNodeCli();
+    const sessionId = "session_cli_get_test";
+    await runClientCli([
+      "chat",
+      "--url",
+      baseUrl,
+      "--message",
+      "hello",
+      "--session-id",
+      sessionId,
+    ]);
+
+    const result = await runClientCli([
+      "checkpoint",
+      "get",
+      "--url",
+      baseUrl,
+      "--session-id",
+      sessionId,
+    ]);
+
+    expect(result.code).toBe(0);
+    const parsed = JSON.parse(result.stdout) as { sessionId: string; protocol: string };
+    expect(parsed.sessionId).toBe(sessionId);
+    expect(parsed.protocol).toBe("mesh/1");
+  }, 20_000);
+
+  it("checkpoint get --out writes JSON to file", async () => {
+    const baseUrl = await startNodeCli();
+    const sessionId = "session_cli_out_test";
+    const tmpDir = await mkdtemp(path.join(os.tmpdir(), "mesh-cpget-"));
+    const outFile = path.join(tmpDir, "checkpoint.json");
+    try {
+      await runClientCli([
+        "chat",
+        "--url",
+        baseUrl,
+        "--message",
+        "hello",
+        "--session-id",
+        sessionId,
+      ]);
+
+      const result = await runClientCli([
+        "checkpoint",
+        "get",
+        "--url",
+        baseUrl,
+        "--session-id",
+        sessionId,
+        "--out",
+        outFile,
+      ]);
+
+      expect(result.code).toBe(0);
+      expect(result.stderr).toContain(outFile);
+      const { readFile } = await import("node:fs/promises");
+      const raw = await readFile(outFile, "utf8");
+      const parsed = JSON.parse(raw) as { sessionId: string };
+      expect(parsed.sessionId).toBe(sessionId);
+    } finally {
+      await rm(tmpDir, { recursive: true, force: true });
+    }
+  }, 20_000);
+
+  it("checkpoint get exits 1 when session is missing", async () => {
+    const baseUrl = await startNodeCli();
+
+    const result = await runClientCli([
+      "checkpoint",
+      "get",
+      "--url",
+      baseUrl,
+      "--session-id",
+      "session_nonexistent",
+    ]);
+
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain("no checkpoint found");
+  }, 20_000);
+
+  it("checkpoint rehydrate posts a checkpoint file to the node", async () => {
+    const sourceDir = await mkdtemp(path.join(os.tmpdir(), "mesh-cprehy-src-"));
+    const targetDir = await mkdtemp(path.join(os.tmpdir(), "mesh-cprehy-tgt-"));
+    const cpFile = path.join(sourceDir, "checkpoint.json");
+    // Use a second nodeProcess for the target node
+    let targetProcess: ChildProcessWithoutNullStreams | null = null;
+    try {
+      const sessionId = "session_rehydrate_cli";
+
+      // Chat on the source node (already started in afterEach's nodeProcess)
+      const sourceUrl = await startNodeCli();
+      await runClientCli([
+        "chat",
+        "--url",
+        sourceUrl,
+        "--message",
+        "hello",
+        "--session-id",
+        sessionId,
+      ]);
+
+      // Save checkpoint to file
+      await runClientCli([
+        "checkpoint",
+        "get",
+        "--url",
+        sourceUrl,
+        "--session-id",
+        sessionId,
+        "--out",
+        cpFile,
+      ]);
+
+      // Start a fresh target node
+      targetProcess = spawn(process.execPath, [
+        nodeCli,
+        "start",
+        "--port",
+        "0",
+        "--data-dir",
+        targetDir,
+      ]);
+      const targetUrl = await new Promise<string>((resolve, reject) => {
+        let stdout = "";
+        targetProcess?.stdout.on("data", (chunk: Buffer) => {
+          stdout += chunk.toString();
+          const m = /^listening (\S+)$/m.exec(stdout);
+          if (m?.[1]) resolve(m[1]);
+        });
+        targetProcess?.once("exit", (code) =>
+          reject(new Error(`target node exited with ${code}`)),
+        );
+      });
+
+      const result = await runClientCli([
+        "checkpoint",
+        "rehydrate",
+        "--url",
+        targetUrl,
+        "--file",
+        cpFile,
+      ]);
+
+      expect(result.code).toBe(0);
+      expect(result.stderr).toContain("rehydrated session");
+
+      // Verify the session is available on the target
+      const getResult = await runClientCli([
+        "checkpoint",
+        "get",
+        "--url",
+        targetUrl,
+        "--session-id",
+        sessionId,
+      ]);
+      expect(getResult.code).toBe(0);
+      const parsed = JSON.parse(getResult.stdout) as { sessionId: string };
+      expect(parsed.sessionId).toBe(sessionId);
+    } finally {
+      if (targetProcess !== null) {
+        const exited = new Promise<void>((resolve) => targetProcess?.once("exit", () => resolve()));
+        targetProcess.kill("SIGINT");
+        await exited;
+      }
+      await rm(sourceDir, { recursive: true, force: true });
+      await rm(targetDir, { recursive: true, force: true });
+    }
+  }, 30_000);
+});
+
+describe("mesh-client failover CLI", () => {
+  it("migrates a session and continues chat on the replacement node", async () => {
+    const nodeADir = await mkdtemp(path.join(os.tmpdir(), "mesh-fo-a-"));
+    let nodeAProcess: ChildProcessWithoutNullStreams | null = null;
+    try {
+      // Start node B (source) — this uses afterEach's nodeProcess
+      const nodeBUrl = await startNodeCli();
+      const sessionId = "session_failover_cli";
+      await runClientCli([
+        "chat",
+        "--url",
+        nodeBUrl,
+        "--message",
+        "hello world",
+        "--session-id",
+        sessionId,
+      ]);
+
+      // Start node A (replacement)
+      nodeAProcess = spawn(process.execPath, [
+        nodeCli,
+        "start",
+        "--port",
+        "0",
+        "--data-dir",
+        nodeADir,
+      ]);
+      const nodeAUrl = await new Promise<string>((resolve, reject) => {
+        let stdout = "";
+        nodeAProcess?.stdout.on("data", (chunk: Buffer) => {
+          stdout += chunk.toString();
+          const m = /^listening (\S+)$/m.exec(stdout);
+          if (m?.[1]) resolve(m[1]);
+        });
+        nodeAProcess?.once("exit", (code) =>
+          reject(new Error(`node A exited with ${code}`)),
+        );
+      });
+
+      // Run failover: fetch from B, rehydrate onto A, continue chat
+      const result = await runClientCli([
+        "failover",
+        "--from",
+        nodeBUrl,
+        "--to",
+        nodeAUrl,
+        "--session-id",
+        sessionId,
+        "--message",
+        "next turn",
+      ]);
+
+      expect(result.code).toBe(0);
+      expect(result.stderr).toContain("rehydrated session");
+      expect(result.stdout.trim()).toBeTruthy();
+    } finally {
+      if (nodeAProcess !== null) {
+        const exited = new Promise<void>((resolve) => nodeAProcess?.once("exit", () => resolve()));
+        nodeAProcess.kill("SIGINT");
+        await exited;
+      }
+      await rm(nodeADir, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  it("uses --checkpoint file when --from is omitted", async () => {
+    const tmpDir = await mkdtemp(path.join(os.tmpdir(), "mesh-fo-cp-"));
+    const cpFile = path.join(tmpDir, "cp.json");
+    let nodeAProcess: ChildProcessWithoutNullStreams | null = null;
+    const nodeADir = await mkdtemp(path.join(os.tmpdir(), "mesh-fo-a2-"));
+    try {
+      // Start node B, chat, save checkpoint, kill B
+      const nodeBUrl = await startNodeCli();
+      const sessionId = "session_failover_file_cli";
+      await runClientCli([
+        "chat",
+        "--url",
+        nodeBUrl,
+        "--message",
+        "hello world",
+        "--session-id",
+        sessionId,
+      ]);
+      await runClientCli([
+        "checkpoint",
+        "get",
+        "--url",
+        nodeBUrl,
+        "--session-id",
+        sessionId,
+        "--out",
+        cpFile,
+      ]);
+
+      // Kill node B
+      if (nodeProcess !== null) {
+        const exited = new Promise<void>((resolve) => nodeProcess?.once("exit", () => resolve()));
+        nodeProcess.kill("SIGINT");
+        await exited;
+        nodeProcess = null;
+      }
+
+      // Start node A (replacement)
+      nodeAProcess = spawn(process.execPath, [
+        nodeCli,
+        "start",
+        "--port",
+        "0",
+        "--data-dir",
+        nodeADir,
+      ]);
+      const nodeAUrl = await new Promise<string>((resolve, reject) => {
+        let stdout = "";
+        nodeAProcess?.stdout.on("data", (chunk: Buffer) => {
+          stdout += chunk.toString();
+          const m = /^listening (\S+)$/m.exec(stdout);
+          if (m?.[1]) resolve(m[1]);
+        });
+        nodeAProcess?.once("exit", (code) =>
+          reject(new Error(`node A exited with ${code}`)),
+        );
+      });
+
+      const result = await runClientCli([
+        "failover",
+        "--checkpoint",
+        cpFile,
+        "--to",
+        nodeAUrl,
+        "--session-id",
+        sessionId,
+        "--message",
+        "continued after kill",
+      ]);
+
+      expect(result.code).toBe(0);
+      expect(result.stderr).toContain("rehydrated session");
+      expect(result.stdout.trim()).toBeTruthy();
+    } finally {
+      if (nodeAProcess !== null) {
+        const exited = new Promise<void>((resolve) => nodeAProcess?.once("exit", () => resolve()));
+        nodeAProcess.kill("SIGINT");
+        await exited;
+      }
+      await rm(tmpDir, { recursive: true, force: true });
+      await rm(nodeADir, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  it("exits 1 when neither --from nor --checkpoint is provided", async () => {
+    const result = await runClientCli([
+      "failover",
+      "--to",
+      "http://127.0.0.1:1",
+      "--session-id",
+      "session_x",
+      "--message",
+      "hi",
+    ]);
+
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain("--from or --checkpoint");
+  }, 10_000);
 });
