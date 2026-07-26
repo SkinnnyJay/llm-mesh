@@ -1,0 +1,122 @@
+import { MeshErrorCode, asSessionId } from "@mesh/domain";
+import os from "node:os";
+import path from "node:path";
+import { randomBytes } from "node:crypto";
+import { afterEach, describe, expect, it } from "vitest";
+import { createSqliteSessionStore } from "../src/index.js";
+
+function tempDbPath(): string {
+  return path.join(os.tmpdir(), `mesh-test-${randomBytes(8).toString("hex")}.db`);
+}
+
+describe("createSqliteSessionStore", () => {
+  const stores: ReturnType<typeof createSqliteSessionStore>[] = [];
+
+  afterEach(() => {
+    for (const store of stores) {
+      store.close();
+    }
+    stores.length = 0;
+  });
+
+  function makeStore() {
+    const store = createSqliteSessionStore(tempDbPath());
+    stores.push(store);
+    return store;
+  }
+
+  it("round-trips a stored session record", async () => {
+    const store = makeStore();
+    const record = {
+      sessionId: asSessionId("session_1"),
+      version: 1,
+      policyDigest: "digest_abc",
+      recentMessages: [
+        { role: "user" as const, text: "hello" },
+        { role: "assistant" as const, text: "world" },
+      ],
+      updatedAtMs: 1234567890,
+    };
+
+    await expect(store.put(record)).resolves.toEqual({ ok: true, value: undefined });
+    await expect(store.get(record.sessionId)).resolves.toEqual(record);
+  });
+
+  it("returns null for an unknown session", async () => {
+    const store = makeStore();
+    await expect(store.get(asSessionId("no_such_session"))).resolves.toBeNull();
+  });
+
+  it("returns a conflict error when expectedVersion mismatches", async () => {
+    const store = makeStore();
+    const sessionId = asSessionId("session_cas");
+
+    await expect(
+      store.put({
+        sessionId,
+        version: 1,
+        policyDigest: "digest_1",
+        recentMessages: [],
+        updatedAtMs: 100,
+      }),
+    ).resolves.toEqual({ ok: true, value: undefined });
+
+    await expect(
+      store.put(
+        {
+          sessionId,
+          version: 2,
+          policyDigest: "digest_2",
+          recentMessages: [],
+          updatedAtMs: 200,
+        },
+        0,
+      ),
+    ).resolves.toEqual({
+      ok: false,
+      error: { code: MeshErrorCode.Conflict, message: "version conflict" },
+    });
+  });
+
+  it("first put without expectedVersion succeeds even when no prior record", async () => {
+    const store = makeStore();
+    const sessionId = asSessionId("session_new");
+
+    await expect(
+      store.put({
+        sessionId,
+        version: 1,
+        policyDigest: "digest_x",
+        recentMessages: [],
+        updatedAtMs: 999,
+      }),
+    ).resolves.toEqual({ ok: true, value: undefined });
+  });
+
+  it("put with correct expectedVersion succeeds and updates the record", async () => {
+    const store = makeStore();
+    const sessionId = asSessionId("session_update");
+
+    await store.put({
+      sessionId,
+      version: 1,
+      policyDigest: "digest_v1",
+      recentMessages: [{ role: "user" as const, text: "first" }],
+      updatedAtMs: 1000,
+    });
+
+    const updated = {
+      sessionId,
+      version: 2,
+      policyDigest: "digest_v2",
+      recentMessages: [
+        { role: "user" as const, text: "first" },
+        { role: "assistant" as const, text: "second" },
+      ],
+      updatedAtMs: 2000,
+    };
+
+    await expect(store.put(updated, 1)).resolves.toEqual({ ok: true, value: undefined });
+    await expect(store.get(sessionId)).resolves.toEqual(updated);
+  });
+});
