@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { Command } from "commander";
+import { runDoctor } from "./doctor.js";
 import { startNode, type RunningNode } from "./start.js";
 
 const program = new Command();
@@ -53,6 +54,21 @@ program
       installShutdownHandlers(node);
     },
   );
+
+program
+  .command("doctor")
+  .description("Check node mesh-readiness; exits non-zero if any check fails")
+  .requiredOption("--data-dir <path>", "directory for node state")
+  .option("--url <baseUrl>", "base URL of a running node to health-check")
+  .action(async (options: { dataDir: string; url?: string }) => {
+    const result = await runDoctor({ dataDir: options.dataDir, url: options.url });
+    for (const line of result.lines) {
+      process.stdout.write(`${line}\n`);
+    }
+    if (!result.ok) {
+      process.exitCode = 1;
+    }
+  });
 
 function collectPeer(value: string, previous: string[]): string[] {
   return [...previous, value];

@@ -1,0 +1,117 @@
+import { access, constants, mkdir, unlink, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { loadOrCreateIdentity } from "@mesh/identity";
+import { createSqliteMeshStore } from "@mesh/session-sqlite";
+import { z } from "zod";
+
+export const DoctorOptionsSchema = z
+  .object({
+    dataDir: z.string().min(1),
+    url: z.string().url().optional(),
+  })
+  .strict();
+
+export type DoctorOptions = z.input<typeof DoctorOptionsSchema>;
+
+export interface DoctorResult {
+  ok: boolean;
+  lines: string[];
+}
+
+function row(status: "ok" | "warn" | "fail", check: string, detail?: string): string {
+  const tag = status.padEnd(4);
+  return detail ? `${tag} ${check.padEnd(10)} ${detail}` : `${tag} ${check}`;
+}
+
+export async function runDoctor(options: DoctorOptions): Promise<DoctorResult> {
+  const { dataDir, url } = DoctorOptionsSchema.parse(options);
+  const lines: string[] = [];
+  let failed = false;
+
+  // 1. data-dir: must exist (or be creatable) and writable
+  try {
+    await mkdir(dataDir, { recursive: true });
+    const probe = path.join(dataDir, `.doctor-probe-${process.pid}`);
+    await writeFile(probe, "");
+    await unlink(probe);
+    lines.push(row("ok", "data-dir"));
+  } catch (err) {
+    lines.push(row("fail", "data-dir", (err as Error).message));
+    failed = true;
+  }
+
+  // 2. identity: warn if missing, fail if corrupt
+  const identityPath = path.join(dataDir, "identity.json");
+  let nodeId: string | undefined;
+  try {
+    await access(identityPath, constants.F_OK);
+    // File exists — load and validate (won't create since file is present)
+    const identity = await loadOrCreateIdentity(identityPath);
+    nodeId = await identity.getNodeId();
+    lines.push(row("ok", "identity", nodeId));
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+      lines.push(row("warn", "identity", "missing (will be created on start)"));
+    } else {
+      lines.push(row("fail", "identity", (err as Error).message));
+      failed = true;
+    }
+  }
+
+  // 3. sqlite: warn if missing, fail if corrupt
+  const dbPath = path.join(dataDir, "sessions.sqlite");
+  let sqliteExists = false;
+  try {
+    await access(dbPath, constants.F_OK);
+    sqliteExists = true;
+  } catch {
+    // missing is expected before first start
+  }
+
+  if (sqliteExists) {
+    let store: ReturnType<typeof createSqliteMeshStore> | undefined;
+    try {
+      store = createSqliteMeshStore(dbPath);
+      lines.push(row("ok", "sqlite"));
+    } catch (err) {
+      lines.push(row("fail", "sqlite", (err as Error).message));
+      failed = true;
+    } finally {
+      store?.close();
+    }
+  } else {
+    lines.push(row("warn", "sqlite", "missing (ok before first start)"));
+  }
+
+  // 4. optional health check
+  if (url !== undefined) {
+    try {
+      const response = await fetch(`${url}/health`);
+      const body = (await response.json()) as { ok?: boolean; nodeId?: string };
+      if (!body.ok) {
+        lines.push(row("fail", "health", "response ok=false"));
+        failed = true;
+      } else if (nodeId !== undefined && body.nodeId !== nodeId) {
+        lines.push(
+          row("fail", "health", `nodeId ${body.nodeId} does not match identity ${nodeId}`),
+        );
+        failed = true;
+      } else {
+        const detail =
+          body.nodeId !== undefined
+            ? nodeId !== undefined
+              ? `${body.nodeId} matches identity`
+              : body.nodeId
+            : "ok";
+        lines.push(row("ok", "health", detail));
+      }
+    } catch (err) {
+      lines.push(row("fail", "health", (err as Error).message));
+      failed = true;
+    }
+  }
+
+  lines.push(failed ? "doctor: unhealthy" : "doctor: healthy");
+
+  return { ok: !failed, lines };
+}
