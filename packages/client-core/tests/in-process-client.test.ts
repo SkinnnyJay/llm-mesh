@@ -113,16 +113,17 @@ describe("createInProcessClient", () => {
       clock: () => 1_000,
     });
 
-    await expect(collect(client.chat("hello mesh"))).resolves.toEqual([
+    await expect(collect(client.chat("hello mesh"))).resolves.toMatchObject([
       { requestId: asRequestId("request_1"), sequence: 0, type: "accepted" },
       { requestId: asRequestId("request_1"), sequence: 1, type: "token", text: "hello" },
       { requestId: asRequestId("request_1"), sequence: 2, type: "token", text: " mesh" },
       { requestId: asRequestId("request_1"), sequence: 3, type: "completed" },
+      { requestId: asRequestId("request_1"), sequence: 4, type: "checkpoint" },
     ]);
 
     await expect(journal.get(asSessionId("session_1"))).resolves.toMatchObject({
       sessionId: asSessionId("session_1"),
-      lastAckedSequence: 3,
+      lastAckedSequence: 4,
       pendingEnvelope: null,
       pendingPrompt: null,
     });

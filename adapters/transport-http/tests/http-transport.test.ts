@@ -112,10 +112,11 @@ describe("createHttpPeerTransport", () => {
     const envelope = await buildEnvelope("PING!");
     const events = await collect(connection.execute(envelope));
 
-    expect(events).toEqual([
+    expect(events).toMatchObject([
       { requestId: "req_h1", sequence: 0, type: "accepted" },
       { requestId: "req_h1", sequence: 1, type: "token", text: "PONG!" },
       { requestId: "req_h1", sequence: 2, type: "completed" },
+      { requestId: "req_h1", sequence: 3, type: "checkpoint" },
     ]);
 
     await connection.close();

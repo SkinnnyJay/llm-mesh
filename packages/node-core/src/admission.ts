@@ -19,6 +19,7 @@ import {
   deriveNodeIdFromPublicKey,
   type IdentityProvider,
 } from "@mesh/identity";
+import { hexToBytes } from "./hex.js";
 import type { ReplayMemory } from "./replay-memory.js";
 
 export interface AdmittedEnvelope extends Envelope {
@@ -126,16 +127,4 @@ export async function admitEnvelope(
   }
 
   return ok(envelope);
-}
-
-function hexToBytes(value: string | undefined): Uint8Array | null {
-  if (typeof value !== "string" || value.length === 0 || value.length % 2 !== 0) {
-    return null;
-  }
-
-  try {
-    return new Uint8Array(Buffer.from(value, "hex"));
-  } catch {
-    return null;
-  }
 }

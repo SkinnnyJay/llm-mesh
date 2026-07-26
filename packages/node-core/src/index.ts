@@ -1,6 +1,7 @@
 export type { ExecutionEvent } from "@mesh/protocol";
 export { ExecutionEventSchema } from "@mesh/protocol";
 export { admitEnvelope } from "./admission.js";
+export { signCheckpoint, verifyCheckpoint } from "./checkpoint.js";
 export type { Executor, ExecutorRequest } from "./executor.js";
 export { createInProcessNode } from "./in-process-node.js";
 export { createMemoryReplayMemory } from "./replay-memory.js";

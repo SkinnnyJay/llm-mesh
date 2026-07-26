@@ -89,10 +89,11 @@ describe("createInProcessTransport", () => {
     const envelope = await buildEnvelope("PING!");
     const events = await collect(conn.execute(envelope));
 
-    expect(events).toEqual([
+    expect(events).toMatchObject([
       { requestId: asRequestId("req_t1"), sequence: 0, type: "accepted" },
       { requestId: asRequestId("req_t1"), sequence: 1, type: "token", text: "PONG!" },
       { requestId: asRequestId("req_t1"), sequence: 2, type: "completed" },
+      { requestId: asRequestId("req_t1"), sequence: 3, type: "checkpoint" },
     ]);
 
     await conn.close();
@@ -109,7 +110,7 @@ describe("createInProcessTransport", () => {
 
     // First full execution
     const first = await collect(conn.execute(envelope));
-    expect(first).toHaveLength(5); // accepted + 3 tokens + completed
+    expect(first).toHaveLength(6); // accepted + 3 tokens + completed + checkpoint
 
     // Resume from sequence 1 → skip accepted (seq 0) and first token (seq 1)
     const resumed = await collect(conn.execute(envelope, { resumeFromSequence: 1 }));

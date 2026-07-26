@@ -115,7 +115,12 @@ describe("startNode executor selection", () => {
 
     const events = await executeAgainst(node.baseUrl, "PING!");
 
-    expect(events.map((event) => event.type)).toEqual(["accepted", "token", "completed"]);
+    expect(events.map((event) => event.type)).toEqual([
+      "accepted",
+      "token",
+      "completed",
+      "checkpoint",
+    ]);
     expect(events.filter((event) => event.type === "token").map((event) => event.text)).toEqual([
       "PONG!",
     ]);

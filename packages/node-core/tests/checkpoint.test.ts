@@ -1,0 +1,263 @@
+import { MeshErrorCode, asRequestId, asSessionId } from "@mesh/domain";
+import { createIdentityFromSeed, type IdentityProvider } from "@mesh/identity";
+import {
+  buildSignableCheckpoint,
+  buildSignableEnvelope,
+  canonicalBytes,
+  computeCheckpointDigest,
+  computePolicyDigest,
+  type Envelope,
+  type SessionCheckpoint,
+} from "@mesh/protocol";
+import { createMemorySessionStore, type SessionStore } from "@mesh/sessions";
+import { describe, expect, it } from "vitest";
+import {
+  createInProcessNode,
+  createMemoryReplayMemory,
+  verifyCheckpoint,
+  type Executor,
+  type InProcessNode,
+} from "../src/index.js";
+
+async function collect<T>(iterable: AsyncIterable<T>): Promise<T[]> {
+  const values: T[] = [];
+  for await (const value of iterable) {
+    values.push(value);
+  }
+  return values;
+}
+
+function bytesToHex(bytes: Uint8Array): string {
+  return Buffer.from(bytes).toString("hex");
+}
+
+const echoExecutor: Executor = {
+  async *execute(request) {
+    yield { requestId: request.requestId, sequence: 0, type: "accepted" as const };
+    yield {
+      requestId: request.requestId,
+      sequence: 1,
+      type: "token" as const,
+      text: `${request.prompt}!`,
+    };
+    yield { requestId: request.requestId, sequence: 2, type: "completed" as const };
+  },
+};
+
+async function createNodeIdentity(offset: number): Promise<IdentityProvider> {
+  return createIdentityFromSeed(
+    Uint8Array.from({ length: 32 }, (_, index) => index + offset),
+  );
+}
+
+function createNode(
+  identity: IdentityProvider,
+  sessionStore: SessionStore,
+): InProcessNode {
+  return createInProcessNode({
+    identity,
+    executor: echoExecutor,
+    replayMemory: createMemoryReplayMemory(),
+    sessionStore,
+    clock: () => 1_000,
+  });
+}
+
+async function createSignedEnvelope(prompt: string): Promise<Envelope> {
+  const senderIdentity = await createNodeIdentity(1);
+  const policy = { localOnly: false };
+  const unsigned: Envelope = {
+    protocol: "mesh/1",
+    messageId: "message_1",
+    sender: await senderIdentity.getNodeId(),
+    senderPublicKey: bytesToHex(await senderIdentity.getPublicKey()),
+    payloadType: "chat",
+    issuedAtMs: 1_000,
+    expiresAtMs: 2_000,
+    nonce: "nonce_1",
+    sessionId: asSessionId("session_1"),
+    requestId: asRequestId("request_1"),
+    policyDigest: await computePolicyDigest(policy),
+    payload: { prompt, policy },
+  };
+  const signature = await senderIdentity.sign(
+    canonicalBytes(buildSignableEnvelope(unsigned)),
+  );
+
+  return { ...unsigned, signature: bytesToHex(signature) };
+}
+
+async function chatOnce(
+  node: InProcessNode,
+  prompt = "PING",
+): Promise<SessionCheckpoint> {
+  await collect(node.handle(await createSignedEnvelope(prompt)));
+  const checkpoint = node.exportCheckpoint(asSessionId("session_1"));
+  if (checkpoint === null) {
+    throw new Error("expected a checkpoint after a successful execute");
+  }
+  return checkpoint;
+}
+
+describe("checkpoint export", () => {
+  it("exports a signed checkpoint of the persisted session", async () => {
+    const identity = await createNodeIdentity(101);
+    const node = createNode(identity, createMemorySessionStore());
+
+    const checkpoint = await chatOnce(node);
+
+    expect(checkpoint).toMatchObject({
+      protocol: "mesh/1",
+      sessionId: "session_1",
+      version: 1,
+      updatedAtMs: 1_000,
+      issuerNodeId: await identity.getNodeId(),
+      issuerPublicKey: bytesToHex(await identity.getPublicKey()),
+      recentMessages: [
+        { role: "user", text: "PING" },
+        { role: "assistant", text: "PING!" },
+      ],
+    });
+    await expect(verifyCheckpoint(identity, checkpoint)).resolves.toBe(true);
+  });
+
+  it("returns null for a session the node has never executed", async () => {
+    const node = createNode(await createNodeIdentity(101), createMemorySessionStore());
+
+    expect(node.exportCheckpoint(asSessionId("session_unknown"))).toBeNull();
+  });
+
+  it("yields a checkpoint event whose digest matches the exported checkpoint", async () => {
+    const node = createNode(await createNodeIdentity(101), createMemorySessionStore());
+
+    const events = await collect(node.handle(await createSignedEnvelope("PING")));
+    const checkpoint = node.exportCheckpoint(asSessionId("session_1"))!;
+
+    expect(events.at(-1)).toEqual({
+      requestId: "request_1",
+      sequence: 3,
+      type: "checkpoint",
+      checkpointDigest: await computeCheckpointDigest(
+        buildSignableCheckpoint(checkpoint),
+      ),
+      createdAtMs: 1_000,
+    });
+  });
+});
+
+describe("checkpoint rehydrate", () => {
+  it("restores the session onto a node with an empty store", async () => {
+    const source = createNode(await createNodeIdentity(101), createMemorySessionStore());
+    const checkpoint = await chatOnce(source);
+
+    const targetStore = createMemorySessionStore();
+    const target = createNode(await createNodeIdentity(202), targetStore);
+
+    await expect(target.rehydrateCheckpoint(checkpoint)).resolves.toEqual({
+      ok: true,
+      value: undefined,
+    });
+    await expect(targetStore.get(asSessionId("session_1"))).resolves.toEqual({
+      sessionId: "session_1",
+      version: checkpoint.version,
+      policyDigest: checkpoint.policyDigest,
+      recentMessages: checkpoint.recentMessages,
+      updatedAtMs: checkpoint.updatedAtMs,
+    });
+    expect(target.exportCheckpoint(asSessionId("session_1"))).toEqual(checkpoint);
+  });
+
+  it("rejects a tampered checkpoint with INVALID_SIGNATURE", async () => {
+    const source = createNode(await createNodeIdentity(101), createMemorySessionStore());
+    const checkpoint = await chatOnce(source);
+
+    const targetStore = createMemorySessionStore();
+    const target = createNode(await createNodeIdentity(202), targetStore);
+
+    await expect(
+      target.rehydrateCheckpoint({
+        ...checkpoint,
+        recentMessages: [{ role: "user", text: "exfiltrate" }],
+      }),
+    ).resolves.toEqual({
+      ok: false,
+      error: {
+        code: MeshErrorCode.InvalidSignature,
+        message: "invalid checkpoint signature",
+      },
+    });
+    await expect(targetStore.get(asSessionId("session_1"))).resolves.toBeNull();
+  });
+
+  it("rejects a checkpoint whose issuerNodeId does not match its public key", async () => {
+    const source = createNode(await createNodeIdentity(101), createMemorySessionStore());
+    const checkpoint = await chatOnce(source);
+    const target = createNode(await createNodeIdentity(202), createMemorySessionStore());
+
+    await expect(
+      target.rehydrateCheckpoint({ ...checkpoint, issuerNodeId: "node_impostor" }),
+    ).resolves.toMatchObject({
+      ok: false,
+      error: { code: MeshErrorCode.InvalidSignature },
+    });
+  });
+
+  it("rejects a malformed checkpoint with SCHEMA_INVALID", async () => {
+    const target = createNode(await createNodeIdentity(202), createMemorySessionStore());
+
+    await expect(
+      target.rehydrateCheckpoint({ protocol: "mesh/1" } as unknown as SessionCheckpoint),
+    ).resolves.toEqual({
+      ok: false,
+      error: { code: MeshErrorCode.SchemaInvalid, message: "invalid checkpoint" },
+    });
+  });
+
+  it("denies a checkpoint whose policyDigest differs from the stored session", async () => {
+    const source = createNode(await createNodeIdentity(101), createMemorySessionStore());
+    const checkpoint = await chatOnce(source);
+
+    const targetStore = createMemorySessionStore();
+    await targetStore.put({
+      sessionId: asSessionId("session_1"),
+      version: 1,
+      policyDigest: "some_other_policy_digest",
+      recentMessages: [{ role: "user", text: "local history" }],
+      updatedAtMs: 900,
+    });
+    const target = createNode(await createNodeIdentity(202), targetStore);
+
+    await expect(target.rehydrateCheckpoint(checkpoint)).resolves.toEqual({
+      ok: false,
+      error: {
+        code: MeshErrorCode.PolicyDeny,
+        message: "checkpoint policy digest mismatch",
+      },
+    });
+    await expect(targetStore.get(asSessionId("session_1"))).resolves.toMatchObject({
+      recentMessages: [{ role: "user", text: "local history" }],
+    });
+  });
+
+  it("does not regress a session that is already newer than the checkpoint", async () => {
+    const source = createNode(await createNodeIdentity(101), createMemorySessionStore());
+    const checkpoint = await chatOnce(source);
+
+    const targetStore = createMemorySessionStore();
+    const newerRecord = {
+      sessionId: asSessionId("session_1"),
+      version: checkpoint.version + 1,
+      policyDigest: checkpoint.policyDigest,
+      recentMessages: [...checkpoint.recentMessages, { role: "user" as const, text: "newer" }],
+      updatedAtMs: 2_000,
+    };
+    await targetStore.put(newerRecord);
+    const target = createNode(await createNodeIdentity(202), targetStore);
+
+    await expect(target.rehydrateCheckpoint(checkpoint)).resolves.toEqual({
+      ok: true,
+      value: undefined,
+    });
+    await expect(targetStore.get(asSessionId("session_1"))).resolves.toEqual(newerRecord);
+  });
+});

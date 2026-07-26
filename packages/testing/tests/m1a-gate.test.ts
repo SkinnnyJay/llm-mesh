@@ -212,12 +212,15 @@ describe("M1a gate", () => {
     const harness = await MeshTestHarness.create();
     await harness.start();
 
-    await expect(collect(harness.client.chat("hello mesh world"))).resolves.toEqual([
+    await expect(
+      collect(harness.client.chat("hello mesh world")),
+    ).resolves.toMatchObject([
       { requestId: asRequestId("request_1"), sequence: 0, type: "accepted" },
       { requestId: asRequestId("request_1"), sequence: 1, type: "token", text: "hello" },
       { requestId: asRequestId("request_1"), sequence: 2, type: "token", text: " mesh" },
       { requestId: asRequestId("request_1"), sequence: 3, type: "token", text: " world" },
       { requestId: asRequestId("request_1"), sequence: 4, type: "completed" },
+      { requestId: asRequestId("request_1"), sequence: 5, type: "checkpoint" },
     ]);
 
     await harness.stop();

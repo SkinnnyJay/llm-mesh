@@ -90,18 +90,21 @@ async function* streamChat(
     pendingPrompt: text,
   });
 
+  // Trailing events (such as `checkpoint`) may follow the terminal event, and
+  // must not resurrect the pending request.
+  let settled = false;
   for await (const event of options.node.handle(envelope, {
     ...(lastAckedSequence === null
       ? {}
       : { resumeFromSequence: lastAckedSequence }),
     ...(chatOptions.signal === undefined ? {} : { signal: chatOptions.signal }),
   })) {
-    const isTerminal = event.type === "completed" || event.type === "failed";
+    settled ||= event.type === "completed" || event.type === "failed";
     const updatedRecord = {
       sessionId,
       lastAckedSequence: event.sequence,
-      pendingEnvelope: isTerminal ? null : envelope,
-      pendingPrompt: isTerminal ? null : text,
+      pendingEnvelope: settled ? null : envelope,
+      pendingPrompt: settled ? null : text,
     } satisfies ClientJournalRecord;
     await options.journal.put(updatedRecord);
     yield event;

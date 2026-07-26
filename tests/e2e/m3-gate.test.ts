@@ -106,7 +106,12 @@ describe("M3 gate — static two-node placement", () => {
     const envelope = await signEnvelope(identity, "PING!", sessionId);
     const events = await executeAgainst(gateway.baseUrl, envelope);
 
-    expect(events.map((event) => event.type)).toEqual(["accepted", "token", "completed"]);
+    expect(events.map((event) => event.type)).toEqual([
+      "accepted",
+      "token",
+      "completed",
+      "checkpoint",
+    ]);
     expect(events.filter((event) => event.type === "token").map((event) => event.text)).toEqual([
       "PONG!",
     ]);
@@ -139,7 +144,7 @@ describe("M3 gate — static two-node placement", () => {
     const envelope = await signEnvelope(identity, "PING!", sessionId);
 
     const first = await executeAgainst(gateway.baseUrl, envelope);
-    expect(first.at(-1)).toMatchObject({ type: "completed" });
+    expect(first.at(-1)).toMatchObject({ type: "checkpoint" });
 
     const second = await executeAgainst(gateway.baseUrl, envelope);
     expect(second).toEqual([

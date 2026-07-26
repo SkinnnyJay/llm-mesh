@@ -355,12 +355,13 @@ describe("createInProcessNode", () => {
       clock: () => 1_000,
     });
 
-    await expect(collect(node.handle(envelope))).resolves.toEqual([
+    await expect(collect(node.handle(envelope))).resolves.toMatchObject([
       { requestId: envelope.requestId, sequence: 0, type: "accepted" },
       { requestId: envelope.requestId, sequence: 1, type: "token", text: "hello" },
       { requestId: envelope.requestId, sequence: 2, type: "token", text: " mesh" },
       { requestId: envelope.requestId, sequence: 3, type: "token", text: " world" },
       { requestId: envelope.requestId, sequence: 4, type: "completed" },
+      { requestId: envelope.requestId, sequence: 5, type: "checkpoint" },
     ]);
 
     await expect(sessionStore.get(asSessionId("session_1"))).resolves.toEqual({
@@ -610,10 +611,11 @@ describe("createInProcessNode with static peers", () => {
       peers: [],
     });
 
-    await expect(collect(node.handle(envelope))).resolves.toEqual([
+    await expect(collect(node.handle(envelope))).resolves.toMatchObject([
       { requestId: envelope.requestId, sequence: 0, type: "accepted" },
       { requestId: envelope.requestId, sequence: 1, type: "token", text: "PING" },
       { requestId: envelope.requestId, sequence: 2, type: "completed" },
+      { requestId: envelope.requestId, sequence: 3, type: "checkpoint" },
     ]);
   });
 });

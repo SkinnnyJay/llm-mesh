@@ -1,15 +1,29 @@
 import {
   MeshErrorCode,
+  err,
+  ok,
   publicError,
   type PublicMeshError,
   type RequestId,
+  type Result,
   type SessionId,
 } from "@mesh/domain";
 import type { IdentityProvider } from "@mesh/identity";
-import type { SessionStore } from "@mesh/sessions";
-import type { ExecutionEvent, Envelope, PeerConnection } from "@mesh/protocol";
+import type { SessionRecord, SessionStore } from "@mesh/sessions";
+import {
+  MESH_PROTOCOL,
+  SessionCheckpointSchema,
+  buildSignableCheckpoint,
+  computeCheckpointDigest,
+  type ExecutionEvent,
+  type Envelope,
+  type PeerConnection,
+  type SessionCheckpoint,
+} from "@mesh/protocol";
 import type { Executor } from "./executor.js";
 import { admitEnvelope } from "./admission.js";
+import { signCheckpoint, verifyCheckpoint } from "./checkpoint.js";
+import { bytesToHex } from "./hex.js";
 import { placeWork, type PeerRef } from "./placement.js";
 import type { ReplayMemory } from "./replay-memory.js";
 
@@ -33,6 +47,11 @@ export interface InProcessNode {
     envelope: Envelope,
     options?: HandleOptions,
   ): AsyncIterable<ExecutionEvent>;
+  /** Last signed checkpoint this node produced or accepted for the session. */
+  exportCheckpoint(sessionId: SessionId): SessionCheckpoint | null;
+  rehydrateCheckpoint(
+    checkpoint: SessionCheckpoint,
+  ): Promise<Result<void, PublicMeshError>>;
 }
 
 export function createInProcessNode(
@@ -47,6 +66,7 @@ export function createInProcessNode(
   }
 
   const historyByRequestId = new Map<string, readonly ExecutionEvent[]>();
+  const checkpointsBySessionId = new Map<string, SessionCheckpoint>();
 
   return {
     handle(envelope, handleOptions = {}) {
@@ -55,7 +75,14 @@ export function createInProcessNode(
         handleOptions,
         options,
         historyByRequestId,
+        checkpointsBySessionId,
       );
+    },
+    exportCheckpoint(sessionId) {
+      return checkpointsBySessionId.get(sessionId) ?? null;
+    },
+    rehydrateCheckpoint(checkpoint) {
+      return rehydrateCheckpoint(checkpoint, options, checkpointsBySessionId);
     },
   };
 }
@@ -73,6 +100,7 @@ async function* handleEnvelope(
   handleOptions: HandleOptions,
   options: InProcessNodeOptions,
   historyByRequestId: Map<string, readonly ExecutionEvent[]>,
+  checkpointsBySessionId: Map<string, SessionCheckpoint>,
 ): AsyncIterable<ExecutionEvent> {
   const skipReplay = isResumeWithCache(
     handleOptions.resumeFromSequence,
@@ -143,16 +171,32 @@ async function* handleEnvelope(
 
   historyByRequestId.set(admitted.value.requestId, events);
   const persisted = await persistSession(
-    admitted.value.requestId,
     admitted.value.sessionId as SessionId,
     admitted.value.payload.prompt,
     assistantTokens.join(""),
     admitted.value.policyDigest,
     options,
   );
-  if (persisted !== null) {
-    yield persisted;
+  if (!persisted.ok) {
+    yield failureEvent(
+      admitted.value.requestId,
+      publicError(MeshErrorCode.Conflict, "session persistence failed"),
+    );
+    return;
   }
+
+  const lastEvent = events.at(-1);
+  if (lastEvent?.type === "failed") {
+    return;
+  }
+
+  yield await issueCheckpoint(
+    admitted.value.requestId,
+    (lastEvent?.sequence ?? 0) + 1,
+    persisted.value,
+    options,
+    checkpointsBySessionId,
+  );
 }
 
 async function* forwardEnvelope(
@@ -187,13 +231,12 @@ function peerUnavailableEvent(requestId: string): ExecutionEvent {
 }
 
 async function persistSession(
-  requestId: string,
   sessionId: SessionId,
   prompt: string,
   assistantText: string,
   policyDigest: string,
   options: InProcessNodeOptions,
-): Promise<ExecutionEvent | null> {
+): Promise<Result<SessionRecord, PublicMeshError>> {
   const current = await options.sessionStore.get(sessionId);
   const record = {
     sessionId,
@@ -205,16 +248,90 @@ async function persistSession(
       { role: "assistant" as const, text: assistantText },
     ],
     updatedAtMs: options.clock?.() ?? Date.now(),
-  };
+  } satisfies SessionRecord;
   const saved = await options.sessionStore.put(record, current?.version ?? 0);
-  if (saved.ok) {
-    return null;
+
+  return saved.ok ? ok(record) : saved;
+}
+
+async function issueCheckpoint(
+  requestId: string,
+  sequence: number,
+  record: SessionRecord,
+  options: InProcessNodeOptions,
+  checkpointsBySessionId: Map<string, SessionCheckpoint>,
+): Promise<ExecutionEvent> {
+  const checkpoint = await signCheckpoint(options.identity, {
+    protocol: MESH_PROTOCOL,
+    sessionId: record.sessionId,
+    version: record.version,
+    policyDigest: record.policyDigest,
+    recentMessages: [...record.recentMessages],
+    updatedAtMs: record.updatedAtMs,
+    issuerNodeId: await options.identity.getNodeId(),
+    issuerPublicKey: bytesToHex(await options.identity.getPublicKey()),
+  });
+  checkpointsBySessionId.set(record.sessionId, checkpoint);
+
+  return {
+    requestId,
+    sequence,
+    type: "checkpoint",
+    checkpointDigest: await computeCheckpointDigest(
+      buildSignableCheckpoint(checkpoint),
+    ),
+    createdAtMs: record.updatedAtMs,
+  };
+}
+
+async function rehydrateCheckpoint(
+  candidate: SessionCheckpoint,
+  options: InProcessNodeOptions,
+  checkpointsBySessionId: Map<string, SessionCheckpoint>,
+): Promise<Result<void, PublicMeshError>> {
+  const parsed = SessionCheckpointSchema.safeParse(candidate);
+  if (!parsed.success) {
+    return err(publicError(MeshErrorCode.SchemaInvalid, "invalid checkpoint"));
   }
 
-  return failureEvent(
-    requestId,
-    publicError(MeshErrorCode.Conflict, "session persistence failed"),
+  const checkpoint = parsed.data;
+  const verified = await verifyCheckpoint(options.identity, checkpoint);
+  if (!verified) {
+    return err(
+      publicError(MeshErrorCode.InvalidSignature, "invalid checkpoint signature"),
+    );
+  }
+
+  const sessionId = checkpoint.sessionId as SessionId;
+  const current = await options.sessionStore.get(sessionId);
+  if (current !== null && current.policyDigest !== checkpoint.policyDigest) {
+    return err(
+      publicError(MeshErrorCode.PolicyDeny, "checkpoint policy digest mismatch"),
+    );
+  }
+
+  // A checkpoint that is not newer than local state would roll the session
+  // back, so accept it as a no-op instead.
+  if (current !== null && current.version >= checkpoint.version) {
+    return ok(undefined);
+  }
+
+  const saved = await options.sessionStore.put(
+    {
+      sessionId,
+      version: checkpoint.version,
+      policyDigest: checkpoint.policyDigest,
+      recentMessages: checkpoint.recentMessages,
+      updatedAtMs: checkpoint.updatedAtMs,
+    },
+    current?.version ?? 0,
   );
+  if (!saved.ok) {
+    return saved;
+  }
+
+  checkpointsBySessionId.set(sessionId, checkpoint);
+  return ok(undefined);
 }
 
 function failureEvent(

@@ -111,10 +111,11 @@ describe("G5/G8 — PING→PONG streams over HTTP/SSE", () => {
     await connection.close();
     sessionStore.close();
 
-    expect(events).toEqual([
+    expect(events).toMatchObject([
       { requestId: asRequestId("req_m1b"), sequence: 0, type: "accepted" },
       { requestId: asRequestId("req_m1b"), sequence: 1, type: "token", text: "PONG!" },
       { requestId: asRequestId("req_m1b"), sequence: 2, type: "completed" },
+      { requestId: asRequestId("req_m1b"), sequence: 3, type: "checkpoint" },
     ]);
   });
 
@@ -194,7 +195,7 @@ describe("G7 — replay rejection", () => {
 
     // First execution succeeds
     const first = await collect(connection.execute(envelope));
-    expect(first.at(-1)).toMatchObject({ type: "completed" });
+    expect(first.at(-1)).toMatchObject({ type: "checkpoint" });
 
     // Second execution of the same envelope is rejected as replay
     const second = await collect(connection.execute(envelope));
