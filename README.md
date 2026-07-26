@@ -6,9 +6,9 @@ Local-first, zero-trust **decentralized AI compute mesh**: discover owned nodes,
 
 ## Status
 
-**Milestone 3 complete — static two-node placement.** A gateway node started with `--peer <url>` admits work locally and forwards it to a worker node, which executes and owns the session; `npm test` passes **102 tests** (1 skipped live Ollama) across protocol, identity, sessions, node-core, placement, transport, CLI, and executor-ollama.
+**Milestone 4 complete (POC) — the north-star demo runs.** A client chats on node B, B is killed, and a fresh node A rehydrates B's signed portable checkpoint and continues the same session — same policy digest, one copy of every acknowledged turn. `npm test` passes **143 tests** (1 skipped live Ollama) across protocol, identity, sessions, node-core, placement, checkpoints, transport, CLI, and executor-ollama.
 
-**Next:** M4 kill-and-failover — kill the executing node, continue the session.
+**Next:** M5 trust and policy — private work stays off public nodes.
 
 | Doc | What |
 |---|---|
@@ -21,6 +21,7 @@ Local-first, zero-trust **decentralized AI compute mesh**: discover owned nodes,
 | [M1b plan](docs/superpowers/plans/2026-07-26-m1b-http-ping-pong.md) | HTTP PING/PONG POC implementation plan (complete) |
 | [M1d plan](docs/superpowers/plans/2026-07-26-m1d-ollama-executor.md) | Ollama executor adapter implementation plan (complete) |
 | [M3 plan](docs/superpowers/plans/2026-07-26-m3-static-two-node.md) | Static two-node placement implementation plan (complete) |
+| [M4 plan](docs/superpowers/plans/2026-07-26-m4-failover.md) | Kill-node checkpoint failover implementation plan (complete) |
 | [Research](docs/research/research-02.md) | Full thesis, TDD backlog, threat model |
 
 ## What it is
@@ -72,7 +73,7 @@ Thin packages first. Extract only for a second impl, security boundary, or cycle
 ```bash
 npm install
 npm run typecheck
-npm test              # 102 tests (1 skipped live Ollama)
+npm test              # 143 tests (1 skipped live Ollama)
 npm run build
 
 # Terminal 1 — start node with fake executor (default)
@@ -107,13 +108,30 @@ npm run mesh-client -- ping --url http://127.0.0.1:8787
 npm run mesh-node -- doctor
 ```
 
+## Kill-node failover (M4)
+
+A session lives in a **signed portable checkpoint**, not in the node that produced it. After each turn the executing node signs `{ sessionId, version, policyDigest, recentMessages, issuerNodeId, issuerPublicKey }` with its Ed25519 identity and serves it at `GET /v1/sessions/:sessionId/checkpoint`. Any other owned node accepts it at `POST /v1/sessions/rehydrate`.
+
+The receiving node re-derives the issuer's node id from the embedded public key and verifies the signature over canonical JSON, so a tampered transcript is refused with `INVALID_SIGNATURE`. If it already holds that session under a different `policyDigest` it refuses with `POLICY_DENY` — **failover never renegotiates policy** — and a checkpoint older than local state is a no-op rather than a rollback.
+
+The narrative, end to end ([`tests/e2e/m4-gate.test.ts`](tests/e2e/m4-gate.test.ts)):
+
+1. Client chats `hello world` on node **B**, which executes, persists, and signs checkpoint v1.
+2. Client pulls the checkpoint (`fetchCheckpoint`) and keeps it in its journal next to the last acked sequence.
+3. **B dies.** Further chats to B fail.
+4. Client starts/dials node **A** with an empty data dir and posts the checkpoint (`rehydrate`).
+5. Client chats `next turn` on A with the same `sessionId`. A answers, persists v2, and signs its own checkpoint.
+6. A's session reads `hello world` → `next turn` — every acknowledged turn appears exactly once and `policyDigest` is byte-identical to B's.
+
+Not yet: automatic discovery of the replacement peer, sticky placement, real KV-cache migration, and carrying replay memory across the failover (a client could re-send an already-acked envelope to the new node).
+
 ## Roadmap (short)
 
 | Band | Exit |
 |---|---|
 | **M1** ✓ | Signed one-node stream + SQLite + Ollama executor |
 | **M3** ✓ | Static two-node — client→A, execute on B (mDNS deferred) |
-| **M4** | Kill execution node; session continues |
+| **M4** ✓ | Kill execution node; session continues from a signed checkpoint |
 | **M5** | Real trust/policy — private work stays off public nodes |
 | **M6+** | Attestation, production P2P, public profiles |
 
