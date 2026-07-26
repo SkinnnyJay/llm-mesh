@@ -117,6 +117,13 @@ describe("checkpoint export", () => {
         { role: "user", text: "PING" },
         { role: "assistant", text: "PING!" },
       ],
+      consumedMessages: [
+        {
+          sender: await (await createNodeIdentity(1)).getNodeId(),
+          messageId: "message_1",
+          expiresAtMs: 2_000,
+        },
+      ],
     });
     await expect(verifyCheckpoint(identity, checkpoint)).resolves.toBe(true);
   });

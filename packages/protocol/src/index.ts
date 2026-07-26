@@ -30,6 +30,7 @@ export {
 export type { ExecutionEvent } from "./events.js";
 export type { DataPolicy, ChatRequestPayload } from "./chat.js";
 export type {
+  ConsumedMessage,
   SessionCheckpoint,
   SignableCheckpoint,
 } from "./checkpoint.js";

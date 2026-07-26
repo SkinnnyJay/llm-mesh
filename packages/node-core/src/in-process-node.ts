@@ -15,6 +15,7 @@ import {
   SessionCheckpointSchema,
   buildSignableCheckpoint,
   computeCheckpointDigest,
+  type ConsumedMessage,
   type ExecutionEvent,
   type Envelope,
   type PeerConnection,
@@ -67,6 +68,7 @@ export function createInProcessNode(
 
   const historyByRequestId = new Map<string, readonly ExecutionEvent[]>();
   const checkpointsBySessionId = new Map<string, SessionCheckpoint>();
+  const consumedBySessionId = new Map<string, ConsumedMessage[]>();
 
   return {
     handle(envelope, handleOptions = {}) {
@@ -76,6 +78,7 @@ export function createInProcessNode(
         options,
         historyByRequestId,
         checkpointsBySessionId,
+        consumedBySessionId,
       );
     },
     exportCheckpoint(sessionId) {
@@ -101,6 +104,7 @@ async function* handleEnvelope(
   options: InProcessNodeOptions,
   historyByRequestId: Map<string, readonly ExecutionEvent[]>,
   checkpointsBySessionId: Map<string, SessionCheckpoint>,
+  consumedBySessionId: Map<string, ConsumedMessage[]>,
 ): AsyncIterable<ExecutionEvent> {
   const skipReplay = isResumeWithCache(
     handleOptions.resumeFromSequence,
@@ -134,6 +138,7 @@ async function* handleEnvelope(
     admitted.value.messageId,
     admitted.value.expiresAtMs,
   );
+  rememberConsumed(consumedBySessionId, admitted.value);
 
   const placement = placeWork({ peers: options.peers ?? [] });
   if (placement.mode === "forward") {
@@ -196,7 +201,21 @@ async function* handleEnvelope(
     persisted.value,
     options,
     checkpointsBySessionId,
+    consumedBySessionId,
   );
+}
+
+function rememberConsumed(
+  consumedBySessionId: Map<string, ConsumedMessage[]>,
+  envelope: Envelope,
+): void {
+  const consumed = consumedBySessionId.get(envelope.sessionId) ?? [];
+  consumed.push({
+    sender: envelope.sender,
+    messageId: envelope.messageId,
+    expiresAtMs: envelope.expiresAtMs,
+  });
+  consumedBySessionId.set(envelope.sessionId, consumed);
 }
 
 async function* forwardEnvelope(
@@ -260,13 +279,22 @@ async function issueCheckpoint(
   record: SessionRecord,
   options: InProcessNodeOptions,
   checkpointsBySessionId: Map<string, SessionCheckpoint>,
+  consumedBySessionId: Map<string, ConsumedMessage[]>,
 ): Promise<ExecutionEvent> {
+  // Expired ids are rejected by admission anyway, so dropping them keeps the
+  // travelling replay memory bounded for long-lived sessions.
+  const now = options.clock?.() ?? Date.now();
+  const consumedMessages = (
+    consumedBySessionId.get(record.sessionId) ?? []
+  ).filter((consumed) => consumed.expiresAtMs >= now);
+
   const checkpoint = await signCheckpoint(options.identity, {
     protocol: MESH_PROTOCOL,
     sessionId: record.sessionId,
     version: record.version,
     policyDigest: record.policyDigest,
     recentMessages: [...record.recentMessages],
+    consumedMessages,
     updatedAtMs: record.updatedAtMs,
     issuerNodeId: await options.identity.getNodeId(),
     issuerPublicKey: bytesToHex(await options.identity.getPublicKey()),

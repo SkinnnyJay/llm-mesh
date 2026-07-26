@@ -35,6 +35,9 @@ async function buildCheckpoint(
       { role: "user", text: "PING!" },
       { role: "assistant", text: "PONG!" },
     ],
+    consumedMessages: [
+      { sender: "node_client", messageId: "msg_c1", expiresAtMs: 61_000 },
+    ],
     updatedAtMs: 1_000,
     issuerNodeId: await identity.getNodeId(),
     issuerPublicKey: Buffer.from(await identity.getPublicKey()).toString("hex"),

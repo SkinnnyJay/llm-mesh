@@ -16,6 +16,9 @@ const checkpoint: SessionCheckpoint = {
     { role: "user", text: "hello" },
     { role: "assistant", text: "hello" },
   ],
+  consumedMessages: [
+    { sender: "node_client", messageId: "message_1", expiresAtMs: 2_000 },
+  ],
   updatedAtMs: 1_000,
   issuerNodeId: "node_a",
   issuerPublicKey: "abcd",
@@ -65,6 +68,21 @@ describe("SessionCheckpointSchema", () => {
       }),
     ).toThrow();
   });
+
+  it("defaults consumedMessages to an empty list", () => {
+    const { consumedMessages: _omitted, ...withoutConsumed } = checkpoint;
+
+    expect(SessionCheckpointSchema.parse(withoutConsumed).consumedMessages).toEqual([]);
+  });
+
+  it("rejects a malformed consumed message", () => {
+    expect(() =>
+      SessionCheckpointSchema.parse({
+        ...checkpoint,
+        consumedMessages: [{ sender: "node_client", messageId: "message_1" }],
+      }),
+    ).toThrow();
+  });
 });
 
 describe("buildSignableCheckpoint", () => {
@@ -81,6 +99,7 @@ describe("canonicalCheckpointBytes", () => {
       issuerPublicKey: signable.issuerPublicKey,
       updatedAtMs: signable.updatedAtMs,
       recentMessages: signable.recentMessages,
+      consumedMessages: signable.consumedMessages,
       issuerNodeId: signable.issuerNodeId,
       policyDigest: signable.policyDigest,
       version: signable.version,
@@ -95,7 +114,7 @@ describe("canonicalCheckpointBytes", () => {
 
   it("emits JCS-sorted keys", () => {
     expect(decode(canonicalCheckpointBytes(buildSignableCheckpoint(checkpoint)))).toBe(
-      '{"issuerNodeId":"node_a","issuerPublicKey":"abcd","policyDigest":"policy_digest","protocol":"mesh/1","recentMessages":[{"role":"user","text":"hello"},{"role":"assistant","text":"hello"}],"sessionId":"session_1","updatedAtMs":1000,"version":2}',
+      '{"consumedMessages":[{"expiresAtMs":2000,"messageId":"message_1","sender":"node_client"}],"issuerNodeId":"node_a","issuerPublicKey":"abcd","policyDigest":"policy_digest","protocol":"mesh/1","recentMessages":[{"role":"user","text":"hello"},{"role":"assistant","text":"hello"}],"sessionId":"session_1","updatedAtMs":1000,"version":2}',
     );
   });
 });
