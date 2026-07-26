@@ -1,4 +1,6 @@
 export { chat } from "./chat.js";
 export type { ChatOptions } from "./chat.js";
+export { chatWithFailover } from "./auto-failover.js";
+export type { ChatWithFailoverOptions } from "./auto-failover.js";
 export { fetchCheckpoint, rehydrate } from "./failover.js";
 export { PING_PROMPT, PONG_RESPONSE, ping } from "./ping.js";

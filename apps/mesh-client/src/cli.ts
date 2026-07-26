@@ -3,8 +3,13 @@ import { readFile, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { Command } from "commander";
 import { chat } from "./chat.js";
+import { chatWithFailover } from "./auto-failover.js";
 import { fetchCheckpoint, rehydrate } from "./failover.js";
 import { PONG_RESPONSE, ping } from "./ping.js";
+
+function collect(value: string, previous: string[]): string[] {
+  return [...previous, value];
+}
 
 const program = new Command();
 
@@ -29,18 +34,37 @@ program
   .requiredOption("--message <text>", "prompt to send")
   .option("--session-id <id>", "session id to continue (generated and printed to stderr if omitted)")
   .option("--private", "mark the prompt private so it never reaches a public peer")
+  .option("--fallback-url <url>", "fallback node URL (repeatable); enables auto-failover", collect, [])
+  .option("--state-dir <dir>", "directory for caching checkpoints; enables auto-failover")
   .action(
-    async (options: { url: string; message: string; sessionId?: string; private?: boolean }) => {
+    async (options: {
+      url: string;
+      message: string;
+      sessionId?: string;
+      private?: boolean;
+      fallbackUrl: string[];
+      stateDir?: string;
+    }) => {
       const sessionId = options.sessionId ?? `session_${randomUUID()}`;
       if (options.sessionId === undefined) {
         process.stderr.write(`sessionId=${sessionId}\n`);
       }
-      const answer = await chat({
-        url: options.url,
+      const useFailover = options.fallbackUrl.length > 0 || options.stateDir !== undefined;
+      const failoverOpts = {
+        urls: [options.url, ...options.fallbackUrl],
         message: options.message,
         sessionId,
         private: options.private ?? false,
-      });
+        ...(options.stateDir !== undefined ? { stateDir: options.stateDir } : {}),
+      };
+      const answer = useFailover
+        ? await chatWithFailover(failoverOpts)
+        : await chat({
+            url: options.url,
+            message: options.message,
+            sessionId,
+            private: options.private ?? false,
+          });
       process.stdout.write(`${answer}\n`);
     },
   );

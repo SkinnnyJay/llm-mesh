@@ -481,3 +481,69 @@ describe("mesh-client failover CLI", () => {
     expect(result.stderr).toContain("--from or --checkpoint");
   }, 10_000);
 });
+
+describe("mesh-client chat --fallback-url CLI (auto-failover)", () => {
+  it("continues session on fallback node when primary dies between turns", async () => {
+    const nodeADir = await mkdtemp(path.join(os.tmpdir(), "mesh-af-cli-a-"));
+    const stateDir = await mkdtemp(path.join(os.tmpdir(), "mesh-af-cli-state-"));
+    let nodeAProcess: ChildProcessWithoutNullStreams | null = null;
+    try {
+      // Start node B (primary) and chat once to build a checkpoint in stateDir.
+      const nodeBUrl = await startNodeCli();
+      const sessionId = "session_af_cli";
+
+      const firstResult = await runClientCli([
+        "chat",
+        "--url", nodeBUrl,
+        "--message", "hello world",
+        "--session-id", sessionId,
+        "--state-dir", stateDir,
+        "--fallback-url", "http://127.0.0.1:1", // placeholder — not needed yet
+      ]);
+      expect(firstResult.code).toBe(0);
+      expect(firstResult.stdout.trim()).toBeTruthy();
+
+      // Wait for async checkpoint write then kill node B.
+      await new Promise((r) => setTimeout(r, 300));
+      if (nodeProcess !== null) {
+        const exited = new Promise<void>((resolve) => nodeProcess?.once("exit", () => resolve()));
+        nodeProcess.kill("SIGINT");
+        await exited;
+        nodeProcess = null;
+      }
+
+      // Start fresh node A as the fallback.
+      nodeAProcess = spawn(process.execPath, [nodeCli, "start", "--port", "0", "--data-dir", nodeADir]);
+      const nodeAUrl = await new Promise<string>((resolve, reject) => {
+        let stdout = "";
+        nodeAProcess?.stdout.on("data", (chunk: Buffer) => {
+          stdout += chunk.toString();
+          const m = /^listening (\S+)$/m.exec(stdout);
+          if (m?.[1]) resolve(m[1]);
+        });
+        nodeAProcess?.once("exit", (code) => reject(new Error(`node A exited with ${code}`)));
+      });
+
+      // Second turn: primary B is dead, fallback A has the checkpoint from stateDir.
+      const secondResult = await runClientCli([
+        "chat",
+        "--url", nodeBUrl,
+        "--message", "next turn",
+        "--session-id", sessionId,
+        "--state-dir", stateDir,
+        "--fallback-url", nodeAUrl,
+      ]);
+
+      expect(secondResult.code).toBe(0);
+      expect(secondResult.stdout.trim()).toBeTruthy();
+    } finally {
+      if (nodeAProcess !== null) {
+        const exited = new Promise<void>((resolve) => nodeAProcess?.once("exit", () => resolve()));
+        nodeAProcess.kill("SIGINT");
+        await exited;
+      }
+      await rm(nodeADir, { recursive: true, force: true });
+      await rm(stateDir, { recursive: true, force: true });
+    }
+  }, 30_000);
+});
