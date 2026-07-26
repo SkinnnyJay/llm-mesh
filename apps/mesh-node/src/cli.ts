@@ -23,6 +23,7 @@ program
     collectPeer,
     [],
   )
+  .option("--insecure", "allow non-loopback cleartext bind (dev only)", false)
   .action(
     async (options: {
       host: string;
@@ -33,10 +34,12 @@ program
       model?: string;
       peer: string[];
       publicPeer: string[];
+      insecure: boolean;
     }) => {
       const node = await startNode({
         host: options.host,
         port: Number(options.port),
+        insecure: options.insecure,
         dataDir: options.dataDir,
         executor: options.executor as "fake" | "ollama",
         ollamaUrl: options.ollamaUrl,

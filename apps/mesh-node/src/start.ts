@@ -20,6 +20,7 @@ export const StartNodeOptionsSchema = z
   .object({
     host: z.string().min(1).default("127.0.0.1"),
     port: z.number().int().min(0).max(65535).default(8787),
+    insecure: z.boolean().default(false),
     dataDir: z.string().min(1),
     executor: z.enum(["fake", "ollama"]).default("fake"),
     ollamaUrl: z.url().default("http://127.0.0.1:11434"),
@@ -27,6 +28,19 @@ export const StartNodeOptionsSchema = z
     peers: z.array(PeerOptionSchema).default([]),
   })
   .strict();
+
+function isLoopback(host: string): boolean {
+  return host === "127.0.0.1" || host === "localhost" || host === "::1";
+}
+
+function assertBindAllowed(host: string, insecure: boolean): void {
+  if (isLoopback(host)) return;
+  if (!insecure) {
+    throw new Error(
+      "refusing non-loopback cleartext bind; pass --insecure or use 127.0.0.1",
+    );
+  }
+}
 
 export type StartNodeOptions = z.input<typeof StartNodeOptionsSchema>;
 
@@ -50,8 +64,10 @@ async function healthProbe(baseUrl: string): Promise<boolean> {
 }
 
 export async function startNode(options: StartNodeOptions): Promise<RunningNode> {
-  const { host, port, dataDir, executor, ollamaUrl, model, peers } =
+  const { host, port, insecure, dataDir, executor, ollamaUrl, model, peers } =
     StartNodeOptionsSchema.parse(options);
+
+  assertBindAllowed(host, insecure);
 
   await mkdir(dataDir, { recursive: true });
   const meshStore = createSqliteMeshStore(path.join(dataDir, "sessions.sqlite"));

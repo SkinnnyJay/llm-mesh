@@ -111,6 +111,24 @@ async function executeAgainst(
   }
 }
 
+describe("startNode bind hardening", () => {
+  it("rejects a non-loopback host without --insecure", async () => {
+    await expect(
+      startNode({ host: "0.0.0.0", insecure: false, port: 0, dataDir: await tempDataDir() }),
+    ).rejects.toThrow("refusing non-loopback cleartext bind");
+  });
+
+  it("allows 127.0.0.1 without --insecure", async () => {
+    const node = await start({ host: "127.0.0.1", port: 0, dataDir: await tempDataDir() });
+    expect(node.baseUrl).toMatch(/^http:\/\/127\.0\.0\.1:/);
+  });
+
+  it("allows a non-loopback host when --insecure is set", async () => {
+    const node = await start({ host: "0.0.0.0", insecure: true, port: 0, dataDir: await tempDataDir() });
+    expect(node.baseUrl).toMatch(/^http:\/\//);
+  });
+});
+
 describe("startNode executor selection", () => {
   it("defaults to the fake executor and answers PING! with PONG!", async () => {
     const node = await start({ port: 0, dataDir: await tempDataDir() });
