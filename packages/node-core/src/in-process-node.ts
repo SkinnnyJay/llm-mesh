@@ -77,6 +77,7 @@ export function createInProcessNode(
   const historyByRequestId = new Map<string, readonly ExecutionEvent[]>();
   const checkpointsBySessionId = new Map<string, SessionCheckpoint>();
   const consumedBySessionId = new Map<string, ConsumedMessage[]>();
+  const preferredPeerBySessionId = new Map<string, string>();
 
   return {
     handle(envelope, handleOptions = {}) {
@@ -87,6 +88,7 @@ export function createInProcessNode(
         historyByRequestId,
         checkpointsBySessionId,
         consumedBySessionId,
+        preferredPeerBySessionId,
       );
     },
     exportCheckpoint(sessionId) {
@@ -118,6 +120,7 @@ async function* handleEnvelope(
   historyByRequestId: Map<string, readonly ExecutionEvent[]>,
   checkpointsBySessionId: Map<string, SessionCheckpoint>,
   consumedBySessionId: Map<string, ConsumedMessage[]>,
+  preferredPeerBySessionId: Map<string, string>,
 ): AsyncIterable<ExecutionEvent> {
   const skipReplay = isResumeWithCache(
     handleOptions.resumeFromSequence,
@@ -159,6 +162,14 @@ async function* handleEnvelope(
   if (!policy.localOnly) {
     const eligible = selectPeers({ peers, policy });
     if (eligible.length > 0) {
+      const sessionId = admitted.value.sessionId as string;
+      const preferred = preferredPeerBySessionId.get(sessionId);
+      if (preferred !== undefined) {
+        const preferredIdx = eligible.findIndex((p) => p.baseUrl === preferred);
+        if (preferredIdx > 0) {
+          eligible.unshift(...eligible.splice(preferredIdx, 1));
+        }
+      }
       yield* forwardToEligiblePeers(
         envelope,
         handleOptions,
@@ -166,6 +177,8 @@ async function* handleEnvelope(
         options.dial!,
         options.probe,
         admitted.value.requestId,
+        sessionId,
+        preferredPeerBySessionId,
       );
       return;
     }
@@ -177,6 +190,8 @@ async function* handleEnvelope(
       return;
     }
   }
+
+  preferredPeerBySessionId.delete(admitted.value.sessionId as string);
 
   const events: ExecutionEvent[] = [];
   const assistantTokens: string[] = [];
@@ -249,6 +264,8 @@ function rememberConsumed(
  * Once a connection is established, mid-stream failure yields
  * EXECUTOR_UNAVAILABLE without falling over to a further peer (documented).
  * If every peer fails to dial, yields a single EXECUTOR_UNAVAILABLE event.
+ * On clean stream completion, records the successful peer as preferred for
+ * the session so subsequent requests are routed there first.
  */
 async function* forwardToEligiblePeers(
   envelope: Envelope,
@@ -257,6 +274,8 @@ async function* forwardToEligiblePeers(
   dial: (baseUrl: string) => Promise<PeerConnection>,
   probe: ((baseUrl: string) => Promise<boolean>) | undefined,
   requestId: string,
+  sessionId: string,
+  preferredPeerBySessionId: Map<string, string>,
 ): AsyncIterable<ExecutionEvent> {
   for (const peer of peers) {
     if (probe !== undefined) {
@@ -271,12 +290,17 @@ async function* forwardToEligiblePeers(
       continue;
     }
 
+    let streamSucceeded = false;
     try {
       yield* connection.execute(envelope, handleOptions);
+      streamSucceeded = true;
     } catch {
       yield peerUnavailableEvent(requestId);
     } finally {
       await connection.close().catch(() => {});
+    }
+    if (streamSucceeded) {
+      preferredPeerBySessionId.set(sessionId, peer.baseUrl);
     }
     return;
   }

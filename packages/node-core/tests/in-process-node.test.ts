@@ -1,4 +1,5 @@
 import { MeshErrorCode, asRequestId, asSessionId } from "@mesh/domain";
+import type { PeerRef } from "../src/index.js";
 import {
   buildSignableEnvelope,
   canonicalBytes,
@@ -825,5 +826,161 @@ describe("createInProcessNode with static peers", () => {
 
     await expect(collect(node.handle(envelope))).resolves.toEqual(remoteEvents);
     expect(dialedUrls).toEqual(["http://127.0.0.1:8789"]);
+  });
+
+  it("second request for the same session prefers the previously successful peer even when listed later", async () => {
+    const nodeIdentity = await createIdentityFromSeed(
+      Uint8Array.from({ length: 32 }, (_, i) => i + 101),
+    );
+    const peersList: PeerRef[] = [
+      { baseUrl: "http://peer-a.example:8001" },
+      { baseUrl: "http://peer-b.example:8002" },
+    ];
+    const envelope1 = await createSignedEnvelope("turn 1");
+    const envelope2 = await createSignedEnvelope("turn 2", {
+      messageId: "message_2",
+      requestId: asRequestId("request_2"),
+    });
+    const dialOrder: string[] = [];
+
+    const node = createInProcessNode({
+      identity: nodeIdentity,
+      executor: createWordExecutor(),
+      replayMemory: createMemoryReplayMemory(),
+      sessionStore: createMemorySessionStore(),
+      clock: () => 1_000,
+      peers: peersList,
+      dial: async (url): Promise<PeerConnection> => {
+        dialOrder.push(url);
+        return {
+          async *execute(fwd) {
+            yield { requestId: fwd.requestId, sequence: 0, type: "completed" as const };
+          },
+          async close() {},
+        };
+      },
+    });
+
+    // First call: peer-a listed first → dialed first → becomes sticky
+    await collect(node.handle(envelope1));
+    expect(dialOrder).toEqual(["http://peer-a.example:8001"]);
+
+    // Reverse so peer-b is now first in list
+    peersList.reverse();
+    dialOrder.length = 0;
+
+    // Second call, same session: sticky promotes peer-a ahead of peer-b
+    await collect(node.handle(envelope2));
+    expect(dialOrder[0]).toBe("http://peer-a.example:8001");
+  });
+
+  it("falls through to a live peer when the sticky peer is dead, then updates sticky to the new peer", async () => {
+    const nodeIdentity = await createIdentityFromSeed(
+      Uint8Array.from({ length: 32 }, (_, i) => i + 101),
+    );
+    const envelope1 = await createSignedEnvelope("turn 1");
+    const envelope2 = await createSignedEnvelope("turn 2", {
+      messageId: "message_2",
+      requestId: asRequestId("request_2"),
+    });
+    const envelope3 = await createSignedEnvelope("turn 3", {
+      messageId: "message_3",
+      requestId: asRequestId("request_3"),
+    });
+    const dialOrder: string[] = [];
+    let peerAAlive = true;
+
+    const node = createInProcessNode({
+      identity: nodeIdentity,
+      executor: createWordExecutor(),
+      replayMemory: createMemoryReplayMemory(),
+      sessionStore: createMemorySessionStore(),
+      clock: () => 1_000,
+      peers: [
+        { baseUrl: "http://peer-a.example:8001" },
+        { baseUrl: "http://peer-b.example:8002" },
+      ],
+      dial: async (url): Promise<PeerConnection> => {
+        dialOrder.push(url);
+        return {
+          async *execute(fwd) {
+            yield { requestId: fwd.requestId, sequence: 0, type: "completed" as const };
+          },
+          async close() {},
+        };
+      },
+      probe: async (url) => (url.includes("peer-a") ? peerAAlive : true),
+    });
+
+    // Turn 1: peer-a is alive and first → sticky = peer-a
+    await collect(node.handle(envelope1));
+    expect(dialOrder).toEqual(["http://peer-a.example:8001"]);
+
+    // Peer-a goes down
+    peerAAlive = false;
+    dialOrder.length = 0;
+
+    // Turn 2: probe skips peer-a, dials peer-b → sticky = peer-b
+    await collect(node.handle(envelope2));
+    expect(dialOrder).toEqual(["http://peer-b.example:8002"]);
+
+    // Peer-a comes back but peer-b is now sticky
+    peerAAlive = true;
+    dialOrder.length = 0;
+
+    // Turn 3: sticky = peer-b → peer-b dialed first despite peer-a being listed first
+    await collect(node.handle(envelope3));
+    expect(dialOrder[0]).toBe("http://peer-b.example:8002");
+  });
+
+  it("sticky public peer is bypassed when policy restricts to owned peers only", async () => {
+    const nodeIdentity = await createIdentityFromSeed(
+      Uint8Array.from({ length: 32 }, (_, i) => i + 101),
+    );
+    const publicPolicy = { localOnly: false };
+    const privatePolicy = { localOnly: false, sensitivity: "private" as const };
+    const envelope1 = await createSignedEnvelope("public turn", {
+      payload: { prompt: "public turn", policy: publicPolicy },
+      policyDigest: await computePolicyDigest(publicPolicy),
+    });
+    const envelope2 = await createSignedEnvelope("private turn", {
+      messageId: "message_2",
+      requestId: asRequestId("request_2"),
+      payload: { prompt: "private turn", policy: privatePolicy },
+      policyDigest: await computePolicyDigest(privatePolicy),
+    });
+    const dialedUrls: string[] = [];
+
+    const node = createInProcessNode({
+      identity: nodeIdentity,
+      executor: createWordExecutor(),
+      replayMemory: createMemoryReplayMemory(),
+      sessionStore: createMemorySessionStore(),
+      clock: () => 1_000,
+      peers: [
+        { baseUrl: "http://public.example:8790", trustProfile: "public" },
+        { baseUrl: "http://owned.example:8791", trustProfile: "owned" },
+      ],
+      dial: async (url): Promise<PeerConnection> => {
+        dialedUrls.push(url);
+        return {
+          async *execute(fwd) {
+            yield { requestId: fwd.requestId, sequence: 0, type: "completed" as const };
+          },
+          async close() {},
+        };
+      },
+    });
+
+    // Turn 1: public policy → public peer eligible → dialed → sticky = public peer
+    await collect(node.handle(envelope1));
+    expect(dialedUrls).toEqual(["http://public.example:8790"]);
+
+    dialedUrls.length = 0;
+
+    // Turn 2: private policy → only owned peer eligible → sticky public peer is not in eligible
+    // → owned peer is dialed, not the sticky public peer
+    await collect(node.handle(envelope2));
+    expect(dialedUrls).toEqual(["http://owned.example:8791"]);
   });
 });
