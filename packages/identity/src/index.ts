@@ -1,6 +1,11 @@
+import { randomBytes } from "node:crypto";
+import { chmod, readFile, rename, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import { asNodeId, type NodeId } from "@mesh/domain";
 import { ed25519 } from "@noble/curves/ed25519.js";
 import type { webcrypto } from "node:crypto";
+import { z } from "zod";
 
 export interface IdentityProvider {
   getNodeId(): Promise<NodeId>;
@@ -97,4 +102,55 @@ export async function createIdentityFromSeed(
   const publicKey = ed25519.getPublicKey(seed);
 
   return createIdentityProvider(privateKey, publicKey);
+}
+
+const IdentityFileSchema = z
+  .object({
+    version: z.literal(1),
+    algorithm: z.literal("ed25519"),
+    seedHex: z.string().regex(/^[0-9a-f]{64}$/, "seedHex must be 64 lowercase hex chars"),
+  })
+  .strict();
+
+/**
+ * Loads a persistent Ed25519 identity from `identityPath`, or creates one and
+ * writes it atomically if the file does not yet exist.
+ *
+ * Same path → same nodeId across process restarts.
+ */
+export async function loadOrCreateIdentity(
+  identityPath: string,
+): Promise<IdentityProvider> {
+  let raw: string;
+  try {
+    raw = await readFile(identityPath, "utf8");
+  } catch (err: unknown) {
+    if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+
+    const seed = randomBytes(32);
+    const seedHex = seed.toString("hex");
+    const contents = JSON.stringify({ version: 1, algorithm: "ed25519", seedHex }, null, 2);
+
+    const tmpPath = path.join(
+      path.dirname(identityPath),
+      `.${path.basename(identityPath)}.${randomBytes(4).toString("hex")}.tmp`,
+    );
+    await writeFile(tmpPath, contents, { encoding: "utf8", mode: 0o600 });
+    if (os.platform() !== "win32") {
+      await chmod(tmpPath, 0o600);
+    }
+    await rename(tmpPath, identityPath);
+
+    return createIdentityFromSeed(seed);
+  }
+
+  const parsed = IdentityFileSchema.safeParse(JSON.parse(raw));
+  if (!parsed.success) {
+    throw new Error(
+      `identity file at ${identityPath} is invalid: ${parsed.error.message}`,
+    );
+  }
+
+  const seed = Buffer.from(parsed.data.seedHex, "hex");
+  return createIdentityFromSeed(seed);
 }

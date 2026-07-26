@@ -18,6 +18,7 @@
     "@mesh/domain": "0.0.0",
     "@mesh/protocol": "0.0.0",
     "@noble/curves": "^2.2.0",
-    "@noble/hashes": "^2.2.0"
+    "@noble/hashes": "^2.2.0",
+    "zod": "^4.4.3"
   }
 }
