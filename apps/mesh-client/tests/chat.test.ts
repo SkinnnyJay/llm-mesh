@@ -1,3 +1,4 @@
+import { createServer } from "node:http";
 import { randomBytes } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
@@ -68,5 +69,34 @@ describe("chat", () => {
     running.pop();
 
     await expect(chat({ url: deadUrl, message: "hello" })).rejects.toThrow();
+  });
+
+  it("throws a clear error when the peer advertises an incompatible protocol", async () => {
+    const badCaps = JSON.stringify({
+      protocol: "mesh/99",
+      nodeId: "node_foreign",
+      executors: ["fake"],
+      trustProfile: "owned",
+    });
+    const server = createServer((req, res) => {
+      if (req.url === "/v1/capabilities") {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(badCaps);
+      } else {
+        res.writeHead(404).end();
+      }
+    });
+    const port = await new Promise<number>((resolve) =>
+      server.listen(0, "127.0.0.1", () =>
+        resolve((server.address() as { port: number }).port),
+      ),
+    );
+    try {
+      await expect(
+        chat({ url: `http://127.0.0.1:${port}`, message: "hello" }),
+      ).rejects.toThrow(/incompatible/);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
   });
 });

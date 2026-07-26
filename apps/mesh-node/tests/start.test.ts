@@ -198,6 +198,22 @@ describe("startNode checkpoint routes", () => {
   });
 });
 
+describe("startNode capabilities", () => {
+  it("exposes GET /v1/capabilities with nodeId matching identity and selected executor", async () => {
+    const node = await start({ port: 0, dataDir: await tempDataDir(), executor: "fake" });
+
+    const response = await fetch(`${node.baseUrl}/v1/capabilities`);
+    expect(response.status).toBe(200);
+    const caps = await response.json();
+    expect(caps).toEqual({
+      protocol: "mesh/1",
+      nodeId: node.nodeId,
+      executors: ["fake"],
+      trustProfile: "owned",
+    });
+  });
+});
+
 describe("startNode persistent identity", () => {
   it("keeps the same nodeId across a stop/restart with the same data-dir", async () => {
     const dataDir = await tempDataDir();

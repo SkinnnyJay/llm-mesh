@@ -222,4 +222,32 @@ describe("createHttpPeerTransport", () => {
 
     await expect(fetch(`${baseUrl}/health`)).rejects.toThrow();
   });
+
+  it("serves GET /v1/capabilities with the provided capabilities object", async () => {
+    const caps = {
+      protocol: "mesh/1" as const,
+      nodeId: "node_test123",
+      executors: ["fake" as const],
+      trustProfile: "owned" as const,
+    };
+    const transport = track(
+      createHttpPeerTransport({ getCapabilities: () => caps }),
+    );
+    const { baseUrl } = await transport.listen(async function* () {});
+
+    const response = await fetch(`${baseUrl}/v1/capabilities`);
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual(caps);
+  });
+
+  it("returns 404 for GET /v1/capabilities when getCapabilities is not provided", async () => {
+    const transport = track(createHttpPeerTransport());
+    const { baseUrl } = await transport.listen(async function* () {});
+
+    const response = await fetch(`${baseUrl}/v1/capabilities`);
+
+    expect(response.status).toBe(404);
+    await response.body?.cancel();
+  });
 });

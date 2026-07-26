@@ -1,9 +1,29 @@
 import {
   ExecutionEventSchema,
+  NodeCapabilitiesSchema,
   type Envelope,
   type ExecutionEvent,
+  type NodeCapabilities,
   type PeerConnection,
 } from "@mesh/protocol";
+
+export async function fetchCapabilities(baseUrl: string): Promise<NodeCapabilities> {
+  const response = await fetch(`${baseUrl}/v1/capabilities`);
+  if (!response.ok) {
+    throw new Error(
+      `mesh: capabilities fetch failed with status ${response.status} from ${baseUrl}`,
+    );
+  }
+  const raw = (await response.json()) as Record<string, unknown>;
+  const parsed = NodeCapabilitiesSchema.safeParse(raw);
+  if (!parsed.success) {
+    const proto = typeof raw.protocol === "string" ? raw.protocol : "unknown";
+    throw new Error(
+      `mesh: incompatible peer protocol "${proto}", expected "mesh/1"`,
+    );
+  }
+  return parsed.data;
+}
 
 export function createHttpPeerConnection(baseUrl: string): PeerConnection {
   const connection = new AbortController();

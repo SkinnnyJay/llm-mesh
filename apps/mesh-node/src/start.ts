@@ -65,6 +65,12 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     host,
     port,
     nodeId,
+    getCapabilities: () => ({
+      protocol: "mesh/1",
+      nodeId,
+      executors: [executor],
+      trustProfile: "owned",
+    }),
     exportCheckpoint: (sessionId) => node.exportCheckpoint(asSessionId(sessionId)),
     rehydrateCheckpoint: (checkpoint) => node.rehydrateCheckpoint(checkpoint),
   });

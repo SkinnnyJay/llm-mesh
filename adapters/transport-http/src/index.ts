@@ -1,13 +1,15 @@
-import type { PeerConnection, PeerTransport } from "@mesh/protocol";
-import { createHttpPeerConnection } from "./client.js";
+import type { NodeCapabilities, PeerConnection, PeerTransport } from "@mesh/protocol";
+import { createHttpPeerConnection, fetchCapabilities } from "./client.js";
 import { startHttpServer, type CheckpointHooks, type HttpServer } from "./server.js";
 
 export type { CheckpointHooks } from "./server.js";
+export { fetchCapabilities };
 
 export interface HttpPeerTransportOptions extends CheckpointHooks {
   host?: string;
   port?: number;
   nodeId?: string;
+  getCapabilities?: () => NodeCapabilities | Promise<NodeCapabilities>;
 }
 
 export function createHttpPeerTransport(
@@ -27,6 +29,9 @@ export function createHttpPeerTransport(
         host,
         port,
         ...(options.nodeId !== undefined ? { nodeId: options.nodeId } : {}),
+        ...(options.getCapabilities !== undefined
+          ? { getCapabilities: options.getCapabilities }
+          : {}),
         checkpoints: {
           ...(options.exportCheckpoint !== undefined
             ? { exportCheckpoint: options.exportCheckpoint }

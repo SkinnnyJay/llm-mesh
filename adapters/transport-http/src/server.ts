@@ -5,6 +5,7 @@ import {
   SessionCheckpointSchema,
   type ExecutionEvent,
   type IncomingExecuteHandler,
+  type NodeCapabilities,
   type SessionCheckpoint,
 } from "@mesh/protocol";
 import Fastify from "fastify";
@@ -36,6 +37,7 @@ export async function startHttpServer(
     port: number;
     nodeId?: string;
     checkpoints?: CheckpointHooks;
+    getCapabilities?: () => NodeCapabilities | Promise<NodeCapabilities>;
   },
 ): Promise<HttpServer> {
   const app = Fastify({ bodyLimit: BODY_LIMIT_BYTES });
@@ -43,6 +45,11 @@ export async function startHttpServer(
 
   const nodeId = options.nodeId ?? "unknown";
   app.get("/health", async () => ({ ok: true, nodeId }));
+
+  if (options.getCapabilities !== undefined) {
+    const getCapabilities = options.getCapabilities;
+    app.get("/v1/capabilities", async () => getCapabilities());
+  }
 
   const exportCheckpoint = options.checkpoints?.exportCheckpoint;
   if (exportCheckpoint !== undefined) {

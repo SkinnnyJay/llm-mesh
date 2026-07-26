@@ -8,7 +8,7 @@ import {
   type DataPolicy,
   type Envelope,
 } from "@mesh/protocol";
-import { createHttpPeerTransport } from "@mesh/transport-http";
+import { createHttpPeerTransport, fetchCapabilities } from "@mesh/transport-http";
 import { z } from "zod";
 
 const EXPIRES_IN_MS = 60_000;
@@ -31,6 +31,8 @@ export async function chat(options: ChatOptions): Promise<string> {
   const baseUrl = url.replace(/\/+$/, "");
   const identity = await createWebCryptoIdentity();
   const envelope = await signChatEnvelope(identity, message, sessionId, isPrivate);
+
+  await fetchCapabilities(baseUrl);
 
   const transport = createHttpPeerTransport();
   try {

@@ -1,4 +1,6 @@
 export { canonicalBytes, canonicalJson } from "./canonical.js";
+export { NodeCapabilitiesSchema } from "./capabilities.js";
+export type { NodeCapabilities } from "./capabilities.js";
 export {
   ChatRequestPayloadSchema,
   DataPolicySchema,
