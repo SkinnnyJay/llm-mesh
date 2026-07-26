@@ -26,6 +26,7 @@ import { admitEnvelope } from "./admission.js";
 import { signCheckpoint, verifyCheckpoint } from "./checkpoint.js";
 import { bytesToHex } from "./hex.js";
 import { selectPeers, type PeerRef } from "./placement.js";
+import { looksLikeSecretPrompt } from "./secret-pattern.js";
 import type { ReplayMemory } from "./replay-memory.js";
 
 export interface InProcessNodeOptions {
@@ -158,9 +159,14 @@ async function* handleEnvelope(
 
   const peers = options.peers ?? [];
   const policy = admitted.value.payload.policy;
+  const prompt = admitted.value.payload.prompt;
 
   if (!policy.localOnly) {
-    const eligible = selectPeers({ peers, policy });
+    const effectivePolicy =
+      looksLikeSecretPrompt(prompt) && policy.sensitivity !== "private"
+        ? { ...policy, sensitivity: "private" as const }
+        : policy;
+    const eligible = selectPeers({ peers, policy: effectivePolicy });
     if (eligible.length > 0) {
       const sessionId = admitted.value.sessionId as string;
       const preferred = preferredPeerBySessionId.get(sessionId);

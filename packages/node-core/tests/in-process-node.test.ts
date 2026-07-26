@@ -983,4 +983,123 @@ describe("createInProcessNode with static peers", () => {
     await collect(node.handle(envelope2));
     expect(dialedUrls).toEqual(["http://owned.example:8791"]);
   });
+
+  it("denies secret-like prompt with normal policy when every peer is public, without dialing", async () => {
+    const nodeIdentity = await createIdentityFromSeed(
+      Uint8Array.from({ length: 32 }, (_, index) => index + 101),
+    );
+    const secretPrompt = "my api key is sk-abcdefghijklmnopqrstuvwxyz here";
+    const policy = { localOnly: false };
+    const envelope = await createSignedEnvelope(secretPrompt, {
+      payload: { prompt: secretPrompt, policy },
+      policyDigest: await computePolicyDigest(policy),
+    });
+    let dials = 0;
+    let localExecutions = 0;
+
+    const node = createInProcessNode({
+      identity: nodeIdentity,
+      executor: {
+        execute(request) {
+          localExecutions += 1;
+          return createWordExecutor().execute(request);
+        },
+      },
+      replayMemory: createMemoryReplayMemory(),
+      sessionStore: createMemorySessionStore(),
+      clock: () => 1_000,
+      peers: [{ baseUrl: "http://public.example:8790", trustProfile: "public" }],
+      dial: async (): Promise<PeerConnection> => {
+        dials += 1;
+        throw new Error("must not dial for secret prompt");
+      },
+    });
+
+    await expect(collect(node.handle(envelope))).resolves.toEqual([
+      {
+        requestId: envelope.requestId,
+        sequence: 0,
+        type: "failed",
+        error: {
+          code: MeshErrorCode.PolicyDeny,
+          message: "no owned peer for private work",
+        },
+      },
+    ]);
+    expect(dials).toBe(0);
+    expect(localExecutions).toBe(0);
+  });
+
+  it("forwards secret-like prompt with normal policy to an owned peer", async () => {
+    const nodeIdentity = await createIdentityFromSeed(
+      Uint8Array.from({ length: 32 }, (_, index) => index + 101),
+    );
+    const secretPrompt = "my api key is sk-abcdefghijklmnopqrstuvwxyz here";
+    const policy = { localOnly: false };
+    const envelope = await createSignedEnvelope(secretPrompt, {
+      payload: { prompt: secretPrompt, policy },
+      policyDigest: await computePolicyDigest(policy),
+    });
+    const dialedUrls: string[] = [];
+
+    const node = createInProcessNode({
+      identity: nodeIdentity,
+      executor: createWordExecutor(),
+      replayMemory: createMemoryReplayMemory(),
+      sessionStore: createMemorySessionStore(),
+      clock: () => 1_000,
+      peers: [
+        { baseUrl: "http://public.example:8790", trustProfile: "public" },
+        { baseUrl: "http://127.0.0.1:8789", trustProfile: "owned" },
+      ],
+      dial: async (baseUrl): Promise<PeerConnection> => {
+        dialedUrls.push(baseUrl);
+        return {
+          async *execute(forwarded) {
+            yield { requestId: forwarded.requestId, sequence: 0, type: "completed" as const };
+          },
+          async close() {},
+        };
+      },
+    });
+
+    await collect(node.handle(envelope));
+
+    expect(dialedUrls).toEqual(["http://127.0.0.1:8789"]);
+  });
+
+  it("forwards normal prompt to a public peer (secret-upgrade regression)", async () => {
+    const nodeIdentity = await createIdentityFromSeed(
+      Uint8Array.from({ length: 32 }, (_, index) => index + 101),
+    );
+    const normalPrompt = "What is the capital of France?";
+    const policy = { localOnly: false };
+    const envelope = await createSignedEnvelope(normalPrompt, {
+      payload: { prompt: normalPrompt, policy },
+      policyDigest: await computePolicyDigest(policy),
+    });
+    const dialedUrls: string[] = [];
+
+    const node = createInProcessNode({
+      identity: nodeIdentity,
+      executor: createWordExecutor(),
+      replayMemory: createMemoryReplayMemory(),
+      sessionStore: createMemorySessionStore(),
+      clock: () => 1_000,
+      peers: [{ baseUrl: "http://public.example:8790", trustProfile: "public" }],
+      dial: async (baseUrl): Promise<PeerConnection> => {
+        dialedUrls.push(baseUrl);
+        return {
+          async *execute(forwarded) {
+            yield { requestId: forwarded.requestId, sequence: 0, type: "completed" as const };
+          },
+          async close() {},
+        };
+      },
+    });
+
+    await collect(node.handle(envelope));
+
+    expect(dialedUrls).toEqual(["http://public.example:8790"]);
+  });
 });
