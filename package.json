@@ -1,0 +1,21 @@
+{
+  "name": "llm-mesh",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Local-first decentralized AI compute mesh — protocol, node runtime, and client SDK",
+  "license": "UNLICENSED",
+  "workspaces": [
+    "apps/*",
+    "packages/*",
+    "adapters/*"
+  ],
+  "directories": {
+    "doc": "docs"
+  },
+  "scripts": {
+    "test": "echo \"Tests land in Milestone 1 — see docs/SETUP.md\" && exit 1"
+  },
+  "engines": {
+    "node": ">=20.19.3"
+  }
+}

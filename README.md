@@ -1,0 +1,95 @@
+# LLM Mesh
+
+Local-first, zero-trust **decentralized AI compute mesh**: discover owned nodes, admit work under local policy, route inference, stream results, and recover sessions — **with no required central service**.
+
+> **North star:** Start a streamed chat on one owned node. Kill that node. Another owned peer rehydrates a signed portable checkpoint and continues the same session — no duplicated acknowledged tokens, policy unchanged.
+
+## Status
+
+**Milestone 0 — design & research.** Spec approved; implementation not started.
+
+| Doc | What |
+|---|---|
+| [docs/GOAL.md](docs/GOAL.md) | One-sentence goal + success criteria |
+| [docs/SETUP.md](docs/SETUP.md) | Intended monorepo bootstrap |
+| [docs/LIBRARIES.md](docs/LIBRARIES.md) | Phased libs, ports, adopt/defer (Zod, p-*, Nostr, libp2p, …) |
+| [CLAUDE.md](CLAUDE.md) | Agent / contributor operating manual |
+| [Design spec](docs/superpowers/specs/2026-07-25-llm-mesh-design.md) | Locked architecture & roadmap |
+| [M1a plan](docs/superpowers/plans/2026-07-25-m1a-in-process-harness.md) | In-process harness implementation plan |
+| [Research](docs/research/research-02.md) | Full thesis, TDD backlog, threat model |
+
+## What it is
+
+| Piece | Role |
+|---|---|
+| Protocol | Identity, handshake, capabilities, execution, streams, checkpoints |
+| `mesh-node` | Node daemon CLI — admit, execute, checkpoint |
+| `mesh-client` | Client CLI — chat, sessions, inspect |
+| Shared packages | Protocol, domain, identity, sessions, node-core, client-core, testing |
+| Pluggable ports | Executor, transport, discovery, identity, session store, policy |
+
+**First path:** fake executor → signed stream → SQLite → Ollama → two-node LAN → kill-and-failover.  
+**HTTP/SSE is a middle stop** to prove the protocol; later transport is libp2p/P2P. Goal stays decentralized (no required central service).
+
+## What it is not (yet)
+
+Distributed tensor parallelism · blockchain / tokens · global consensus · trustless confidential inference · required libp2p/Nostr/registry · marketplace · dashboard.
+
+## Design stance
+
+- **No required central service** — static peers + direct links always work  
+- **Claims ≠ facts** — self-report, observation, crypto proof, and attestation stay separate  
+- **Trust is local** — allow/deny lists win; bundles are advice  
+- **Policy before plaintext** — never send prompts until admit passes  
+- **KISS at the edge** — HTTP/SSE, SQLite, Ollama; strict at wire and trust boundaries  
+- **Harness-first → CLI delight → protocol fortress**
+
+## Intended layout
+
+```text
+apps/mesh-node          apps/mesh-client
+packages/               protocol · domain · identity · sessions
+                        node-core · client-core · testing
+adapters/               grow when a second implementation appears
+docs/                   goal, setup, research, ADRs, specs
+```
+
+Thin packages first. Extract only for a second impl, security boundary, or cycle break.
+
+## Prerequisites (when coding starts)
+
+- Node.js LTS  
+- npm (workspaces)  
+- Ollama (optional until the Ollama adapter milestone; tests use a fake executor first)
+
+## Commands (target)
+
+```bash
+npm install
+npm run typecheck
+npm run test:unit
+npm run test:contract
+npm run test:e2e
+
+npm run mesh-node -- start
+npm run mesh-node -- doctor
+npm run mesh-client -- chat
+```
+
+Exact scripts land with Milestone 1.
+
+## Roadmap (short)
+
+| Band | Exit |
+|---|---|
+| **M1** | Signed one-node stream + SQLite; then Ollama |
+| **M3** | Two-node LAN — client→A, execute on B |
+| **M4** | Kill execution node; session continues |
+| **M5** | Real trust/policy — private work stays off public nodes |
+| **M6+** | Attestation, production P2P, public profiles |
+
+Audience ramp: **personal owned LAN → org allowlist → public later**.
+
+## Contributing / agents
+
+Read [CLAUDE.md](CLAUDE.md) before changing code. Foundational choices need an ADR under `docs/adr/`. Prefer value-added tests (behavior, security, protocol, failover) over coverage theater. Core packages must not import adapters.
