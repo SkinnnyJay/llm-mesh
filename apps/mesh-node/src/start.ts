@@ -1,8 +1,8 @@
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { createWebCryptoIdentity } from "@mesh/identity";
-import { createInProcessNode, createMemoryReplayMemory } from "@mesh/node-core";
-import { createSqliteSessionStore } from "@mesh/session-sqlite";
+import { createInProcessNode } from "@mesh/node-core";
+import { createSqliteMeshStore } from "@mesh/session-sqlite";
 import { createFakeExecutor } from "@mesh/testing";
 import { createHttpPeerTransport } from "@mesh/transport-http";
 import { z } from "zod";
@@ -26,15 +26,15 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
   const { host, port, dataDir } = StartNodeOptionsSchema.parse(options);
 
   await mkdir(dataDir, { recursive: true });
-  const sessionStore = createSqliteSessionStore(path.join(dataDir, "sessions.sqlite"));
+  const meshStore = createSqliteMeshStore(path.join(dataDir, "sessions.sqlite"));
 
   const identity = await createWebCryptoIdentity();
   const nodeId = await identity.getNodeId();
   const node = createInProcessNode({
     identity,
     executor: createFakeExecutor(),
-    replayMemory: createMemoryReplayMemory(),
-    sessionStore,
+    replayMemory: meshStore.replayMemory,
+    sessionStore: meshStore.sessionStore,
   });
 
   const transport = createHttpPeerTransport({ host, port, nodeId });
@@ -44,7 +44,7 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
       node.handle(envelope, handleOptions),
     ));
   } catch (error) {
-    sessionStore.close();
+    meshStore.close();
     throw error;
   }
 
@@ -52,7 +52,7 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     baseUrl,
     async stop() {
       await transport.close();
-      sessionStore.close();
+      meshStore.close();
     },
   };
 }
