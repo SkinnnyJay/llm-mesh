@@ -31,6 +31,24 @@ describe("createFakeExecutor", () => {
     ]);
   });
 
+  it('maps PING! prompt to accepted, single PONG! token, then completed', async () => {
+    const executor = createFakeExecutor();
+    const requestId = asRequestId("request_ping");
+
+    await expect(
+      collect(
+        executor.execute({
+          requestId,
+          prompt: "PING!",
+        }),
+      ),
+    ).resolves.toEqual([
+      { requestId, sequence: 0, type: "accepted" },
+      { requestId, sequence: 1, type: "token", text: "PONG!" },
+      { requestId, sequence: 2, type: "completed" },
+    ]);
+  });
+
   it("emits a cancelled failure when aborted mid-stream", async () => {
     const executor = createFakeExecutor();
     const requestId = asRequestId("request_2");

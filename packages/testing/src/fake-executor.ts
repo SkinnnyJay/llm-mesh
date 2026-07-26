@@ -4,7 +4,6 @@ import type { Executor } from "@mesh/node-core";
 export function createFakeExecutor(): Executor {
   return {
     async *execute(request) {
-      const words = request.prompt.trim().split(/\s+/).filter(Boolean);
       let sequence = 0;
 
       yield {
@@ -14,6 +13,14 @@ export function createFakeExecutor(): Executor {
       };
       sequence += 1;
 
+      if (request.prompt === "PING!") {
+        yield { requestId: request.requestId, sequence, type: "token", text: "PONG!" };
+        sequence += 1;
+        yield { requestId: request.requestId, sequence, type: "completed" };
+        return;
+      }
+
+      const words = request.prompt.trim().split(/\s+/).filter(Boolean);
       for (const word of words) {
         if (request.signal?.aborted === true) {
           yield {
