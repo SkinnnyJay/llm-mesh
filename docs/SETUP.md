@@ -1,6 +1,6 @@
 # Setup
 
-Prerequisites and repo bootstrap. **M1b complete:** npm workspaces, apps, adapters, HTTP/SSE transport, SQLite sessions, and signed PING/PONG are wired; `npm test` passes 59 unit tests.
+Prerequisites and repo bootstrap. **M1b complete:** npm workspaces, apps, adapters, HTTP/SSE transport, SQLite sessions, and signed PING/PONG are wired; `npm test` passes 63 unit tests.
 
 ## Prerequisites
 
@@ -78,7 +78,7 @@ Do not invent a junk-drawer `utils` package.
 ```bash
 npm install
 npm run typecheck
-npm test              # 59 unit tests (vitest)
+npm test              # 63 unit tests (vitest)
 npm run build
 
 # start node, then ping from another terminal
@@ -99,7 +99,7 @@ npm run mesh-client -- chat
 - **Adapters:** `transport-http`, `session-sqlite`  
 - **Packages:** `protocol`, `domain`, `identity`, `sessions`, `node-core`, `client-core`, `testing`  
 - **Harness:** `@mesh/testing` fake executor + in-process transport; SQLite for app bootstrap  
-- **Tests:** `npm test` — 59 passing unit tests (Vitest)  
+- **Tests:** `npm test` — 63 passing unit tests (Vitest)  
 - **Root scripts:** `build`, `typecheck`, `test`, `test:unit`, `mesh-node`, `mesh-client`  
 - **Next:** M1d Ollama adapter; M1c CLI delight (`doctor`, `chat`, dev orchestration)  
 - **Docs:** research (`docs/research/research-02.md`), goal (`docs/GOAL.md`), libraries (`docs/LIBRARIES.md`), agent guide (`CLAUDE.md`)

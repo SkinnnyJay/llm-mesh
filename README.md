@@ -6,7 +6,7 @@ Local-first, zero-trust **decentralized AI compute mesh**: discover owned nodes,
 
 ## Status
 
-**Milestone 1b complete — signed PING/PONG over HTTP/SSE.** Apps, adapters, and SQLite sessions wired; `npm test` passes **59 tests** across protocol, identity, sessions, node-core, transport, and CLI.
+**Milestone 1b complete — signed PING/PONG over HTTP/SSE.** Apps, adapters, SQLite sessions + durable replay wired; `npm test` passes **63 tests** across protocol, identity, sessions, node-core, transport, and CLI.
 
 **Next:** M1d Ollama adapter (real local model chat); M1c CLI polish (`doctor`, `chat`, dev orchestration).
 
