@@ -128,11 +128,12 @@ ok "Phase 1 nodes stopped"
 # === Phase 2: kill-node failover (M4) ===
 # ---------------------------------------------------------------------------
 
-log "=== Phase 2: kill-node failover (M4) ==="
-log "Worker B alone on :$NODE_B_PORT  (no peers — owns the session)"
+log "=== Phase 2: kill-node auto-failover (M4) ==="
+log "Worker B alone on :$NODE_B_PORT  ·  Fresh node C on :$NODE_C_PORT (fallback)"
 
-rm -rf "$NODE_B_DIR"
-mkdir -p "$NODE_B_DIR"
+DEMO_STATE_DIR=/tmp/mesh-demo-state
+rm -rf "$NODE_B_DIR" "$NODE_C_DIR" "$DEMO_STATE_DIR"
+mkdir -p "$NODE_B_DIR" "$NODE_C_DIR" "$DEMO_STATE_DIR"
 
 # Start fresh worker B (standalone)
 "$NODE_BIN" "$NODE_CLI" start \
@@ -142,21 +143,27 @@ mkdir -p "$NODE_B_DIR"
 NODE_B_PID=$!
 wait_for_node "$NODE_B_PID" "$NODE_B_PORT" "worker-B"
 
-log "Chatting directly on worker B with fixed session-id…"
+# Start fresh node C early so it is ready when B dies
+"$NODE_BIN" "$NODE_CLI" start \
+  --port "$NODE_C_PORT" \
+  --data-dir "$NODE_C_DIR" \
+  >"$NODE_C_DIR.log" 2>&1 &
+NODE_C_PID=$!
+wait_for_node "$NODE_C_PID" "$NODE_C_PORT" "node-C"
+
+log "First turn on B via auto-failover (saves checkpoint to state dir)…"
 ANSWER=$("$NODE_BIN" "$CLIENT_CLI" chat \
   --url "http://127.0.0.1:$NODE_B_PORT" \
+  --fallback-url "http://127.0.0.1:$NODE_C_PORT" \
   --message "hello from the mesh" \
   --session-id "demo-session-m4" \
+  --state-dir "$DEMO_STATE_DIR" \
   2>/dev/null)
 echo "  Answer: $ANSWER"
-ok "First turn on B succeeded"
+ok "First turn on B succeeded; checkpoint cached in $DEMO_STATE_DIR"
 
-log "Saving checkpoint from B before kill…"
-"$NODE_BIN" "$CLIENT_CLI" checkpoint get \
-  --url "http://127.0.0.1:$NODE_B_PORT" \
-  --session-id "demo-session-m4" \
-  --out "$CHECKPOINT_FILE"
-ok "Checkpoint saved to $CHECKPOINT_FILE"
+# Give the async checkpoint write time to land before kill
+sleep 0.5
 
 log ">>> KILLING worker B (pid $NODE_B_PID) <<<"
 kill "$NODE_B_PID"; wait "$NODE_B_PID" 2>/dev/null || true; NODE_B_PID=""
@@ -169,27 +176,22 @@ if curl -sf "http://127.0.0.1:$NODE_B_PORT/health" >/dev/null 2>&1; then
 fi
 ok "B is unreachable as expected"
 
-log "Starting fresh node C on :$NODE_C_PORT (empty data dir)…"
-rm -rf "$NODE_C_DIR"
-mkdir -p "$NODE_C_DIR"
-"$NODE_BIN" "$NODE_CLI" start \
-  --port "$NODE_C_PORT" \
-  --data-dir "$NODE_C_DIR" \
-  >"$NODE_C_DIR.log" 2>&1 &
-NODE_C_PID=$!
-wait_for_node "$NODE_C_PID" "$NODE_C_PORT" "node-C"
-
-log "Running failover: rehydrate onto C from saved checkpoint, send next turn…"
-ANSWER=$("$NODE_BIN" "$CLIENT_CLI" failover \
-  --checkpoint "$CHECKPOINT_FILE" \
-  --to "http://127.0.0.1:$NODE_C_PORT" \
-  --session-id "demo-session-m4" \
+log "Second turn via auto-failover: B dead → rehydrate C from cached checkpoint…"
+ANSWER=$("$NODE_BIN" "$CLIENT_CLI" chat \
+  --url "http://127.0.0.1:$NODE_B_PORT" \
+  --fallback-url "http://127.0.0.1:$NODE_C_PORT" \
   --message "continued after B was killed" \
+  --session-id "demo-session-m4" \
+  --state-dir "$DEMO_STATE_DIR" \
   2>/tmp/mesh-failover-stderr.txt)
 FSTDERR=$(cat /tmp/mesh-failover-stderr.txt)
 echo "  stderr: $FSTDERR"
 echo "  Answer: $ANSWER"
-ok "Failover succeeded — session continues on C after B was killed"
+ok "Auto-failover succeeded — session continues on C after B was killed"
+
+# Optional: manual failover path still works (kept as a comment for reference)
+# "$NODE_BIN" "$CLIENT_CLI" checkpoint get --url <node> --session-id <id> --out /tmp/cp.json
+# "$NODE_BIN" "$CLIENT_CLI" failover --checkpoint /tmp/cp.json --to <target> --session-id <id> --message <msg>
 
 log "Verifying session on C has both turns…"
 "$NODE_BIN" "$CLIENT_CLI" checkpoint get \
@@ -206,4 +208,4 @@ ok "Session transcript verified on C"
 
 log "=== Demo complete ==="
 ok "Phase 1 (M3 two-node route): client→A, A routes to B, B executes"
-ok "Phase 2 (M4 kill failover): chat on B, kill B, rehydrate onto C, continue"
+ok "Phase 2 (M4 auto-failover): chat --fallback-url C; B dies; session continues on C automatically"
