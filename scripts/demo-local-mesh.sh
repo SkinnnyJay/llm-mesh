@@ -49,7 +49,7 @@ wait_for_node() {
   printf "  waiting for %s (pid %s) on :%s" "$label" "$pid" "$port"
   local i
   for i in $(seq 1 30); do
-    if curl -sf "http://127.0.0.1:${port}/v1/ping" >/dev/null 2>&1; then
+    if curl -sf "http://127.0.0.1:${port}/health" >/dev/null 2>&1; then
       printf ' ready\n'
       return 0
     fi
@@ -80,6 +80,7 @@ log "=== Phase 1: two-node route (M3) ==="
 log "Worker B on :$NODE_B_PORT  ·  Gateway A on :$NODE_A_PORT (--peer B)"
 
 rm -rf "$NODE_B_DIR" "$NODE_A_DIR"
+mkdir -p "$NODE_B_DIR" "$NODE_A_DIR"
 
 # Start worker B
 "$NODE_BIN" "$NODE_CLI" start \
@@ -87,7 +88,6 @@ rm -rf "$NODE_B_DIR" "$NODE_A_DIR"
   --data-dir "$NODE_B_DIR" \
   >"$NODE_B_DIR.log" 2>&1 &
 NODE_B_PID=$!
-mkdir -p "$NODE_B_DIR"
 wait_for_node "$NODE_B_PID" "$NODE_B_PORT" "worker-B"
 
 # Start gateway A with peer = B
@@ -97,7 +97,6 @@ wait_for_node "$NODE_B_PID" "$NODE_B_PORT" "worker-B"
   --peer "http://127.0.0.1:$NODE_B_PORT" \
   >"$NODE_A_DIR.log" 2>&1 &
 NODE_A_PID=$!
-mkdir -p "$NODE_A_DIR"
 wait_for_node "$NODE_A_PID" "$NODE_A_PORT" "gateway-A"
 
 log "Pinging gateway A…"
@@ -133,6 +132,7 @@ log "=== Phase 2: kill-node failover (M4) ==="
 log "Worker B alone on :$NODE_B_PORT  (no peers — owns the session)"
 
 rm -rf "$NODE_B_DIR"
+mkdir -p "$NODE_B_DIR"
 
 # Start fresh worker B (standalone)
 "$NODE_BIN" "$NODE_CLI" start \
@@ -140,7 +140,6 @@ rm -rf "$NODE_B_DIR"
   --data-dir "$NODE_B_DIR" \
   >"$NODE_B_DIR.log" 2>&1 &
 NODE_B_PID=$!
-mkdir -p "$NODE_B_DIR"
 wait_for_node "$NODE_B_PID" "$NODE_B_PORT" "worker-B"
 
 log "Chatting directly on worker B with fixed session-id…"
@@ -164,7 +163,7 @@ kill "$NODE_B_PID"; wait "$NODE_B_PID" 2>/dev/null || true; NODE_B_PID=""
 ok "Worker B is dead"
 
 log "Verifying B is unreachable…"
-if curl -sf "http://127.0.0.1:$NODE_B_PORT/v1/ping" >/dev/null 2>&1; then
+if curl -sf "http://127.0.0.1:$NODE_B_PORT/health" >/dev/null 2>&1; then
   err "B still responds — something is wrong"
   exit 1
 fi
@@ -172,12 +171,12 @@ ok "B is unreachable as expected"
 
 log "Starting fresh node C on :$NODE_C_PORT (empty data dir)…"
 rm -rf "$NODE_C_DIR"
+mkdir -p "$NODE_C_DIR"
 "$NODE_BIN" "$NODE_CLI" start \
   --port "$NODE_C_PORT" \
   --data-dir "$NODE_C_DIR" \
   >"$NODE_C_DIR.log" 2>&1 &
 NODE_C_PID=$!
-mkdir -p "$NODE_C_DIR"
 wait_for_node "$NODE_C_PID" "$NODE_C_PORT" "node-C"
 
 log "Running failover: rehydrate onto C from saved checkpoint, send next turn…"
