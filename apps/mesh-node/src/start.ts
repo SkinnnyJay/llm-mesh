@@ -1,5 +1,6 @@
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
+import { createOllamaExecutor } from "@mesh/executor-ollama";
 import { createWebCryptoIdentity } from "@mesh/identity";
 import { createInProcessNode } from "@mesh/node-core";
 import { createSqliteMeshStore } from "@mesh/session-sqlite";
@@ -12,6 +13,9 @@ export const StartNodeOptionsSchema = z
     host: z.string().min(1).default("127.0.0.1"),
     port: z.number().int().min(0).max(65535).default(8787),
     dataDir: z.string().min(1),
+    executor: z.enum(["fake", "ollama"]).default("fake"),
+    ollamaUrl: z.url().default("http://127.0.0.1:11434"),
+    model: z.string().min(1).default(process.env.MESH_OLLAMA_MODEL ?? "llama3.2"),
   })
   .strict();
 
@@ -23,7 +27,8 @@ export interface RunningNode {
 }
 
 export async function startNode(options: StartNodeOptions): Promise<RunningNode> {
-  const { host, port, dataDir } = StartNodeOptionsSchema.parse(options);
+  const { host, port, dataDir, executor, ollamaUrl, model } =
+    StartNodeOptionsSchema.parse(options);
 
   await mkdir(dataDir, { recursive: true });
   const meshStore = createSqliteMeshStore(path.join(dataDir, "sessions.sqlite"));
@@ -32,7 +37,10 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
   const nodeId = await identity.getNodeId();
   const node = createInProcessNode({
     identity,
-    executor: createFakeExecutor(),
+    executor:
+      executor === "ollama"
+        ? createOllamaExecutor({ baseUrl: ollamaUrl, model })
+        : createFakeExecutor(),
     replayMemory: meshStore.replayMemory,
     sessionStore: meshStore.sessionStore,
   });

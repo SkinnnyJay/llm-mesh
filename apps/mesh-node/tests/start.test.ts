@@ -1,0 +1,130 @@
+import { randomBytes, randomUUID } from "node:crypto";
+import { mkdtemp, rm } from "node:fs/promises";
+import net from "node:net";
+import os from "node:os";
+import path from "node:path";
+import { MeshErrorCode, asRequestId, asSessionId } from "@mesh/domain";
+import { createWebCryptoIdentity, type IdentityProvider } from "@mesh/identity";
+import {
+  buildSignableEnvelope,
+  canonicalBytes,
+  computePolicyDigest,
+  type Envelope,
+  type ExecutionEvent,
+} from "@mesh/protocol";
+import { createHttpPeerTransport } from "@mesh/transport-http";
+import { afterEach, describe, expect, it } from "vitest";
+import { startNode, type RunningNode } from "../src/start.js";
+
+let running: RunningNode | null = null;
+let dataDir: string | null = null;
+
+afterEach(async () => {
+  await running?.stop();
+  running = null;
+  if (dataDir !== null) {
+    await rm(dataDir, { recursive: true, force: true });
+    dataDir = null;
+  }
+});
+
+async function tempDataDir(): Promise<string> {
+  dataDir = await mkdtemp(path.join(os.tmpdir(), `mesh-node-${randomBytes(4).toString("hex")}-`));
+  return dataDir;
+}
+
+/** Binds an ephemeral port and releases it, so nothing is listening there. */
+async function closedPortUrl(): Promise<string> {
+  const server = net.createServer();
+  const port = await new Promise<number>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      const address = server.address();
+      if (address === null || typeof address === "string") {
+        reject(new Error("expected a TCP address"));
+        return;
+      }
+      resolve(address.port);
+    });
+  });
+  await new Promise<void>((resolve) => server.close(() => resolve()));
+  return `http://127.0.0.1:${port}`;
+}
+
+async function signEnvelope(identity: IdentityProvider, prompt: string): Promise<Envelope> {
+  const policy = { localOnly: false };
+  const issuedAtMs = Date.now();
+  const unsigned: Envelope = {
+    protocol: "mesh/1",
+    messageId: `msg_${randomUUID()}`,
+    sender: await identity.getNodeId(),
+    senderPublicKey: Buffer.from(await identity.getPublicKey()).toString("hex"),
+    payloadType: "chat",
+    issuedAtMs,
+    expiresAtMs: issuedAtMs + 60_000,
+    nonce: randomUUID(),
+    sessionId: asSessionId(`session_${randomUUID()}`),
+    requestId: asRequestId(`req_${randomUUID()}`),
+    policyDigest: await computePolicyDigest(policy),
+    payload: { prompt, policy },
+  };
+  const signature = await identity.sign(canonicalBytes(buildSignableEnvelope(unsigned)));
+  return { ...unsigned, signature: Buffer.from(signature).toString("hex") };
+}
+
+async function executeAgainst(baseUrl: string, prompt: string): Promise<ExecutionEvent[]> {
+  const identity = await createWebCryptoIdentity();
+  const envelope = await signEnvelope(identity, prompt);
+  const transport = createHttpPeerTransport();
+  try {
+    const connection = await transport.dial(baseUrl);
+    const events: ExecutionEvent[] = [];
+    for await (const event of connection.execute(envelope)) {
+      events.push(event);
+    }
+    return events;
+  } finally {
+    await transport.close();
+  }
+}
+
+describe("startNode executor selection", () => {
+  it("defaults to the fake executor and answers PING! with PONG!", async () => {
+    running = await startNode({ port: 0, dataDir: await tempDataDir() });
+
+    const events = await executeAgainst(running.baseUrl, "PING!");
+
+    expect(events.map((event) => event.type)).toEqual(["accepted", "token", "completed"]);
+    expect(events.filter((event) => event.type === "token").map((event) => event.text)).toEqual([
+      "PONG!",
+    ]);
+  });
+
+  it("uses the Ollama executor when selected, failing EXECUTOR_UNAVAILABLE if the daemon is down", async () => {
+    running = await startNode({
+      port: 0,
+      dataDir: await tempDataDir(),
+      executor: "ollama",
+      ollamaUrl: await closedPortUrl(),
+      model: "llama3.2",
+    });
+
+    const events = await executeAgainst(running.baseUrl, "hello");
+
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({
+      type: "failed",
+      error: { code: MeshErrorCode.ExecutorUnavailable },
+    });
+  });
+
+  it("rejects an unknown executor name", async () => {
+    await expect(
+      startNode({
+        port: 0,
+        dataDir: await tempDataDir(),
+        executor: "gpu-farm" as "fake",
+      }),
+    ).rejects.toThrow();
+  });
+});

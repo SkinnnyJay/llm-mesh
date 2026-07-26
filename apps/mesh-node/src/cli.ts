@@ -8,19 +8,34 @@ program.name("mesh-node").description("Run a local mesh node");
 
 program
   .command("start")
-  .description("Start an HTTP mesh node with a fake executor and SQLite sessions")
+  .description("Start an HTTP mesh node with SQLite sessions")
   .option("--host <host>", "bind address", "127.0.0.1")
   .option("--port <port>", "bind port (0 picks a free port)", "8787")
   .option("--data-dir <path>", "directory for node state", "./.mesh-data")
-  .action(async (options: { host: string; port: string; dataDir: string }) => {
-    const node = await startNode({
-      host: options.host,
-      port: Number(options.port),
-      dataDir: options.dataDir,
-    });
-    process.stdout.write(`listening ${node.baseUrl}\n`);
-    installShutdownHandlers(node);
-  });
+  .option("--executor <name>", "executor to run: fake or ollama", "fake")
+  .option("--ollama-url <url>", "base url of the Ollama daemon", "http://127.0.0.1:11434")
+  .option("--model <name>", "model name for the ollama executor")
+  .action(
+    async (options: {
+      host: string;
+      port: string;
+      dataDir: string;
+      executor: string;
+      ollamaUrl: string;
+      model?: string;
+    }) => {
+      const node = await startNode({
+        host: options.host,
+        port: Number(options.port),
+        dataDir: options.dataDir,
+        executor: options.executor as "fake" | "ollama",
+        ollamaUrl: options.ollamaUrl,
+        ...(options.model === undefined ? {} : { model: options.model }),
+      });
+      process.stdout.write(`listening ${node.baseUrl}\n`);
+      installShutdownHandlers(node);
+    },
+  );
 
 function installShutdownHandlers(node: RunningNode): void {
   const shutdown = (): void => {
