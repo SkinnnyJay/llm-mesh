@@ -16,3 +16,4 @@ export {
   SignatureSchema,
   TimestampMsSchema,
 } from "./schemas.js";
+export type { ExecutionEvent } from "./events.js";
