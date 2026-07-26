@@ -12,7 +12,6 @@ import {
   type Envelope,
   type ExecutionEvent,
 } from "@mesh/protocol";
-import { createSqliteSessionStore } from "@mesh/session-sqlite";
 import { createHttpPeerTransport } from "@mesh/transport-http";
 import { afterEach, describe, expect, it } from "vitest";
 import { startNode, type RunningNode, type StartNodeOptions } from "../src/start.js";
@@ -152,37 +151,6 @@ describe("startNode executor selection", () => {
 });
 
 describe("startNode static peers", () => {
-  it("forwards work to the peer, which owns the session", async () => {
-    const workerDir = await tempDataDir();
-    const gatewayDir = await tempDataDir();
-    const worker = await start({ port: 0, dataDir: workerDir });
-    const gateway = await start({ port: 0, dataDir: gatewayDir, peers: [worker.baseUrl] });
-
-    const sessionId = `session_${randomUUID()}`;
-    const events = await executeAgainst(gateway.baseUrl, "PING!", sessionId);
-
-    expect(events.filter((event) => event.type === "token").map((event) => event.text)).toEqual([
-      "PONG!",
-    ]);
-
-    // Only the executing node persists the session, so the store proves who ran the work.
-    await stopNodes();
-    const workerStore = createSqliteSessionStore(path.join(workerDir, "sessions.sqlite"));
-    const gatewayStore = createSqliteSessionStore(path.join(gatewayDir, "sessions.sqlite"));
-    try {
-      await expect(workerStore.get(asSessionId(sessionId))).resolves.toMatchObject({
-        recentMessages: [
-          { role: "user", text: "PING!" },
-          { role: "assistant", text: "PONG!" },
-        ],
-      });
-      await expect(gatewayStore.get(asSessionId(sessionId))).resolves.toBeNull();
-    } finally {
-      workerStore.close();
-      gatewayStore.close();
-    }
-  });
-
   it("reports EXECUTOR_UNAVAILABLE when the peer is not reachable", async () => {
     const gateway = await start({
       port: 0,

@@ -1,185 +1,163 @@
 /**
- * M3 layer gate — proves static two-node placement:
- *   client → Node A (gateway, admits + forwards) → Node B (worker, executes)
+ * M3 gate — static two-node placement over real HTTP nodes:
+ *   client → gateway (admit + forward) → worker (execute + persist)
  *
- * T3: B's executor runs, A's does not
- * T4: streamed tokens reach the client intact through the forward
- * T5: replay is still enforced at the gateway
+ * T3/T4: PING! via gateway → PONG!; only worker owns the session
+ * T5: duplicate envelope to gateway → REPLAY (HTTP level)
  */
 
+import { randomBytes, randomUUID } from "node:crypto";
+import { mkdtemp, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import { MeshErrorCode, asRequestId, asSessionId } from "@mesh/domain";
-import { createIdentityFromSeed } from "@mesh/identity";
-import {
-  createInProcessNode,
-  createMemoryReplayMemory,
-  type Executor,
-} from "@mesh/node-core";
+import { createWebCryptoIdentity, type IdentityProvider } from "@mesh/identity";
 import {
   buildSignableEnvelope,
   canonicalBytes,
   computePolicyDigest,
   type Envelope,
   type ExecutionEvent,
-  type PeerTransport,
 } from "@mesh/protocol";
-import { createMemorySessionStore } from "@mesh/sessions";
-import { createFakeExecutor } from "@mesh/testing";
+import { createSqliteSessionStore } from "@mesh/session-sqlite";
 import { createHttpPeerTransport } from "@mesh/transport-http";
 import { afterEach, describe, expect, it } from "vitest";
+import { startNode, type RunningNode } from "../../apps/mesh-node/src/start.js";
 
-const CLIENT_SEED = Uint8Array.from({ length: 32 }, (_, i) => i + 1);
-const GATEWAY_SEED = Uint8Array.from({ length: 32 }, (_, i) => i + 201);
-const WORKER_SEED = Uint8Array.from({ length: 32 }, (_, i) => i + 301);
+const running: RunningNode[] = [];
+const dataDirs: string[] = [];
 
-// Frozen clock so envelopes never expire
-const CLOCK = 1_000;
-const EXPIRES = CLOCK + 60_000;
-
-const openTransports: PeerTransport[] = [];
+async function stopNodes(): Promise<void> {
+  while (running.length > 0) {
+    await running.pop()!.stop();
+  }
+}
 
 afterEach(async () => {
-  while (openTransports.length > 0) {
-    await openTransports.pop()!.close();
+  await stopNodes();
+  while (dataDirs.length > 0) {
+    await rm(dataDirs.pop()!, { recursive: true, force: true });
   }
 });
 
-function hex(bytes: Uint8Array): string {
-  return Buffer.from(bytes).toString("hex");
+async function start(options: Parameters<typeof startNode>[0]): Promise<RunningNode> {
+  const node = await startNode(options);
+  running.push(node);
+  return node;
 }
 
-async function collect<T>(source: AsyncIterable<T>): Promise<T[]> {
-  const out: T[] = [];
-  for await (const item of source) out.push(item);
-  return out;
+async function tempDataDir(): Promise<string> {
+  const dataDir = await mkdtemp(
+    path.join(os.tmpdir(), `mesh-m3-${randomBytes(4).toString("hex")}-`),
+  );
+  dataDirs.push(dataDir);
+  return dataDir;
 }
 
-async function buildEnvelope(
+async function signEnvelope(
+  identity: IdentityProvider,
   prompt: string,
-  sessionId: string,
-  requestId: string,
-  messageId: string,
+  sessionId = `session_${randomUUID()}`,
+  messageId = `msg_${randomUUID()}`,
 ): Promise<Envelope> {
-  const senderIdentity = await createIdentityFromSeed(CLIENT_SEED);
   const policy = { localOnly: false };
-  const base: Envelope = {
+  const issuedAtMs = Date.now();
+  const unsigned: Envelope = {
     protocol: "mesh/1",
     messageId,
-    sender: await senderIdentity.getNodeId(),
-    senderPublicKey: hex(await senderIdentity.getPublicKey()),
+    sender: await identity.getNodeId(),
+    senderPublicKey: Buffer.from(await identity.getPublicKey()).toString("hex"),
     payloadType: "chat",
-    issuedAtMs: CLOCK,
-    expiresAtMs: EXPIRES,
-    nonce: `nonce_${messageId}`,
+    issuedAtMs,
+    expiresAtMs: issuedAtMs + 60_000,
+    nonce: randomUUID(),
     sessionId: asSessionId(sessionId),
-    requestId: asRequestId(requestId),
+    requestId: asRequestId(`req_${randomUUID()}`),
     policyDigest: await computePolicyDigest(policy),
     payload: { prompt, policy },
-    signature: "placeholder",
   };
-  const signature = await senderIdentity.sign(canonicalBytes(buildSignableEnvelope(base)));
-  return { ...base, signature: hex(signature) };
-}
-
-interface MeshNodeUnderTest {
-  readonly baseUrl: string;
-  /** How many times this node's own executor was invoked. */
-  runs(): number;
-}
-
-async function startMeshNode(
-  seed: Uint8Array,
-  peers: readonly string[] = [],
-): Promise<MeshNodeUnderTest> {
-  const fake = createFakeExecutor();
-  let runs = 0;
-  const executor: Executor = {
-    execute(request) {
-      runs += 1;
-      return fake.execute(request);
-    },
-  };
-
-  const transport = createHttpPeerTransport();
-  openTransports.push(transport);
-
-  const node = createInProcessNode({
-    identity: await createIdentityFromSeed(seed),
-    executor,
-    replayMemory: createMemoryReplayMemory(),
-    sessionStore: createMemorySessionStore(),
-    clock: () => CLOCK,
-    peers: peers.map((baseUrl) => ({ baseUrl })),
-    dial: (baseUrl) => transport.dial(baseUrl),
-  });
-
-  const { baseUrl } = await transport.listen((env, opts) => node.handle(env, opts));
-  return { baseUrl, runs: () => runs };
+  const signature = await identity.sign(canonicalBytes(buildSignableEnvelope(unsigned)));
+  return { ...unsigned, signature: Buffer.from(signature).toString("hex") };
 }
 
 async function executeAgainst(baseUrl: string, envelope: Envelope): Promise<ExecutionEvent[]> {
   const transport = createHttpPeerTransport();
-  openTransports.push(transport);
-  const connection = await transport.dial(baseUrl);
-  return collect(connection.execute(envelope));
+  try {
+    const connection = await transport.dial(baseUrl);
+    const events: ExecutionEvent[] = [];
+    for await (const event of connection.execute(envelope)) {
+      events.push(event);
+    }
+    return events;
+  } finally {
+    await transport.close();
+  }
 }
 
-// ─── T3/T4: A routes, B executes, tokens survive the hop ────────────────────
+describe("M3 gate — static two-node placement", () => {
+  it("T3/T4: gateway forwards to worker; client receives PONG! and only worker persists PING!", async () => {
+    const workerDir = await tempDataDir();
+    const gatewayDir = await tempDataDir();
+    const worker = await start({ port: 0, dataDir: workerDir });
+    const gateway = await start({ port: 0, dataDir: gatewayDir, peers: [worker.baseUrl] });
 
-describe("T3/T4 — client → gateway A → worker B", () => {
-  it("executes on the worker and streams PONG! back through the gateway", async () => {
-    const worker = await startMeshNode(WORKER_SEED);
-    const gateway = await startMeshNode(GATEWAY_SEED, [worker.baseUrl]);
-
-    const envelope = await buildEnvelope("PING!", "session_m3", "req_m3", "msg_m3");
+    const sessionId = `session_${randomUUID()}`;
+    const identity = await createWebCryptoIdentity();
+    const envelope = await signEnvelope(identity, "PING!", sessionId);
     const events = await executeAgainst(gateway.baseUrl, envelope);
 
-    expect(events).toEqual([
-      { requestId: asRequestId("req_m3"), sequence: 0, type: "accepted" },
-      { requestId: asRequestId("req_m3"), sequence: 1, type: "token", text: "PONG!" },
-      { requestId: asRequestId("req_m3"), sequence: 2, type: "completed" },
+    expect(events.map((event) => event.type)).toEqual(["accepted", "token", "completed"]);
+    expect(events.filter((event) => event.type === "token").map((event) => event.text)).toEqual([
+      "PONG!",
     ]);
-    expect(worker.runs()).toBe(1);
-    expect(gateway.runs()).toBe(0);
+
+    await stopNodes();
+    const workerStore = createSqliteSessionStore(path.join(workerDir, "sessions.sqlite"));
+    const gatewayStore = createSqliteSessionStore(path.join(gatewayDir, "sessions.sqlite"));
+    try {
+      await expect(workerStore.get(asSessionId(sessionId))).resolves.toMatchObject({
+        recentMessages: [
+          { role: "user", text: "PING!" },
+          { role: "assistant", text: "PONG!" },
+        ],
+      });
+      await expect(gatewayStore.get(asSessionId(sessionId))).resolves.toBeNull();
+    } finally {
+      workerStore.close();
+      gatewayStore.close();
+    }
   });
-});
 
-// ─── T5: replay still enforced at the gateway ───────────────────────────────
+  it("T5: duplicate envelope to gateway is rejected as REPLAY over HTTP", async () => {
+    const workerDir = await tempDataDir();
+    const gatewayDir = await tempDataDir();
+    const worker = await start({ port: 0, dataDir: workerDir });
+    const gateway = await start({ port: 0, dataDir: gatewayDir, peers: [worker.baseUrl] });
 
-describe("T5 — replay rejection survives forwarding", () => {
-  it("rejects a duplicate envelope at the gateway without re-running the worker", async () => {
-    const worker = await startMeshNode(WORKER_SEED);
-    const gateway = await startMeshNode(GATEWAY_SEED, [worker.baseUrl]);
+    const sessionId = `session_${randomUUID()}`;
+    const identity = await createWebCryptoIdentity();
+    const envelope = await signEnvelope(identity, "PING!", sessionId);
 
-    const envelope = await buildEnvelope("PING!", "session_m3r", "req_m3r", "msg_m3r");
     const first = await executeAgainst(gateway.baseUrl, envelope);
     expect(first.at(-1)).toMatchObject({ type: "completed" });
 
     const second = await executeAgainst(gateway.baseUrl, envelope);
-
     expect(second).toEqual([
       {
-        requestId: asRequestId("req_m3r"),
+        requestId: envelope.requestId,
         sequence: 0,
         type: "failed",
         error: { code: MeshErrorCode.Replay, message: "duplicate message id" },
       },
     ]);
-    expect(worker.runs()).toBe(1);
-  });
-});
 
-// ─── Regression: a node without peers still executes locally ────────────────
-
-describe("no peers — local execution regression", () => {
-  it("runs its own executor when no peer is configured", async () => {
-    const solo = await startMeshNode(GATEWAY_SEED);
-
-    const envelope = await buildEnvelope("PING!", "session_m3s", "req_m3s", "msg_m3s");
-    const events = await executeAgainst(solo.baseUrl, envelope);
-
-    expect(events.filter((event) => event.type === "token").map((event) => event.text)).toEqual([
-      "PONG!",
-    ]);
-    expect(solo.runs()).toBe(1);
+    await stopNodes();
+    const workerStore = createSqliteSessionStore(path.join(workerDir, "sessions.sqlite"));
+    try {
+      const record = await workerStore.get(asSessionId(sessionId));
+      expect(record?.recentMessages.filter((message) => message.role === "user")).toHaveLength(1);
+    } finally {
+      workerStore.close();
+    }
   });
 });
