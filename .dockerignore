@@ -1,0 +1,11 @@
+# Build context for docker/m7-multihost. node_modules is excluded because the
+# image installs its own (better-sqlite3 is native, and the host's build is for
+# the host's platform).
+node_modules
+**/node_modules
+**/dist
+.git
+.logs
+.worktrees
+tmp
+*.log

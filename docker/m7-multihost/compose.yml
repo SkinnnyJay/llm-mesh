@@ -1,0 +1,153 @@
+# M7 multi-host proof — two networks that cannot see each other, bridged only
+# by a relay (ADR 0010).
+#
+#   mesh-a (172.31.10.0/24)        mesh-b (172.31.11.0/24)
+#     worker .10                     gateway .10
+#     relay .2  ─────── same container ─────── relay .2
+#     nostr-relay .3 ─── same container ─── nostr-relay .3
+#
+# `worker` and `gateway` share no network, so nothing they do can be explained
+# by a direct dial: Docker drops traffic between bridge networks. Only `relay`
+# and `nostr-relay` are dual-homed, and each is reached at the *name* `relay` /
+# `nostr-relay`, which resolves to a different address on each side. That is
+# why the relay announces `/dns4/relay/tcp/4001`: one address string that both
+# halves of the topology can dial, the way a real relay has one public name.
+#
+# Driven by scripts/prove-m7-multihost.sh, which fills MESH_RELAY_PEER_ID and
+# MESH_GATEWAY_ARGS. Not a deployment template: --insecure and
+# --allow-open-rehydrate are here because this is a sealed test topology.
+
+name: mesh-m7-multihost
+
+x-mesh-image: &mesh-image
+  image: mesh-m7-multihost:latest
+  build:
+    context: ../..
+    dockerfile: docker/m7-multihost/Dockerfile
+  init: true
+
+networks:
+  mesh-a:
+    name: mesh-m7-a
+    ipam:
+      config:
+        - subnet: 172.31.10.0/24
+  mesh-b:
+    name: mesh-m7-b
+    ipam:
+      config:
+        - subnet: 172.31.11.0/24
+
+services:
+  # The only node both halves can reach. Binds every interface, but announces
+  # one name, so the circuit addresses it hands out work from either side.
+  relay:
+    <<: *mesh-image
+    container_name: mesh-m7-relay
+    networks:
+      mesh-a:
+        ipv4_address: 172.31.10.2
+      mesh-b:
+        ipv4_address: 172.31.11.2
+    command:
+      - node
+      - apps/mesh-node/dist/cli.js
+      - start
+      - --transport=libp2p
+      - --host=0.0.0.0
+      - --libp2p-port=4001
+      - --announce=/dns4/relay/tcp/4001
+      - --relay
+      - --relay-server
+      - --dht
+      - --allow-open-rehydrate
+
+  # A relay for announcements, not for traffic: it never sees mesh work.
+  nostr-relay:
+    <<: *mesh-image
+    container_name: mesh-m7-nostr-relay
+    networks:
+      mesh-a:
+        ipv4_address: 172.31.10.3
+      mesh-b:
+        ipv4_address: 172.31.11.3
+    command:
+      - node
+      - scripts/nostr-relay-mock.mjs
+      - --host=0.0.0.0
+      - --port=7447
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - fetch('http://127.0.0.1:7447/').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  # Executes the work. On mesh-a only: unreachable from the gateway except
+  # through the relay it reserves a slot on.
+  worker:
+    <<: *mesh-image
+    container_name: mesh-m7-worker
+    depends_on:
+      nostr-relay:
+        condition: service_healthy
+    networks:
+      mesh-a:
+        ipv4_address: 172.31.10.10
+    # Host-side inspection only (session ownership). No container reaches it.
+    ports:
+      - "${MESH_WORKER_HOST_PORT:-18790}:8787"
+    environment:
+      MESH_CHECKPOINT_TOKEN: ${MESH_CHECKPOINT_TOKEN:-m7-multihost-token}
+    command:
+      - node
+      - apps/mesh-node/dist/cli.js
+      - start
+      - --transport=both
+      - --host=0.0.0.0
+      - --port=8787
+      - --insecure
+      - --allow-open-rehydrate
+      - --relay
+      # Unset (not merely empty) is the "you started this by hand" case: the
+      # relay's peer id is only knowable once the relay is running, so the
+      # script discovers it and exports it before starting this service.
+      - --relay-peer=/dns4/relay/tcp/4001/p2p/${MESH_RELAY_PEER_ID?start this topology with scripts/prove-m7-multihost.sh, which discovers the relay peer id}
+      - --dht
+      - --bootstrap=/dns4/relay/tcp/4001/p2p/${MESH_RELAY_PEER_ID}
+      - --nostr
+      - --nostr-relay=ws://nostr-relay:7447
+
+  # Recreated per scenario with different discovery flags; the client talks to
+  # it from the host over the published port.
+  gateway:
+    <<: *mesh-image
+    container_name: mesh-m7-gateway
+    networks:
+      mesh-b:
+        ipv4_address: 172.31.11.10
+    ports:
+      - "${MESH_GATEWAY_HOST_PORT:-18787}:8787"
+    environment:
+      MESH_CHECKPOINT_TOKEN: ${MESH_CHECKPOINT_TOKEN:-m7-multihost-token}
+    entrypoint:
+      - /bin/sh
+      - -c
+    command:
+      - >-
+        exec node apps/mesh-node/dist/cli.js start
+        --transport both --host 0.0.0.0 --port 8787
+        --insecure --allow-open-rehydrate
+        ${MESH_GATEWAY_ARGS:-}
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - fetch('http://127.0.0.1:8787/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))
+      interval: 2s
+      timeout: 3s
+      retries: 20
