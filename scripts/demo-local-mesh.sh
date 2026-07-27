@@ -6,6 +6,8 @@
 # Phase 1 demonstrates M3 two-node routing: client → gateway A → worker B.
 # Phase 2 demonstrates M4 kill-node failover: chat on B, kill B, rehydrate
 # onto a fresh node C, continue the same session.
+# Phase 3 demonstrates the three-node layout: client only ever dials gateway
+# N1, work runs on N3, N3 dies, and the session continues on N2.
 
 set -euo pipefail
 
@@ -22,9 +24,20 @@ NODE_B_DIR=/tmp/mesh-demo-node-b
 NODE_C_DIR=/tmp/mesh-demo-node-c
 CHECKPOINT_FILE=/tmp/mesh-demo-checkpoint.json
 
+# Phase 3 uses the operator layout: one gateway plus two workers.
+NODE_N1_PORT=8787
+NODE_N2_PORT=8790
+NODE_N3_PORT=8791
+NODE_N1_DIR=/tmp/mesh-demo-node-n1
+NODE_N2_DIR=/tmp/mesh-demo-node-n2
+NODE_N3_DIR=/tmp/mesh-demo-node-n3
+
 NODE_A_PID=""
 NODE_B_PID=""
 NODE_C_PID=""
+NODE_N1_PID=""
+NODE_N2_PID=""
+NODE_N3_PID=""
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -39,6 +52,9 @@ cleanup() {
   [ -n "$NODE_A_PID" ] && kill "$NODE_A_PID" 2>/dev/null && wait "$NODE_A_PID" 2>/dev/null || true
   [ -n "$NODE_B_PID" ] && kill "$NODE_B_PID" 2>/dev/null && wait "$NODE_B_PID" 2>/dev/null || true
   [ -n "$NODE_C_PID" ] && kill "$NODE_C_PID" 2>/dev/null && wait "$NODE_C_PID" 2>/dev/null || true
+  [ -n "$NODE_N1_PID" ] && kill "$NODE_N1_PID" 2>/dev/null && wait "$NODE_N1_PID" 2>/dev/null || true
+  [ -n "$NODE_N2_PID" ] && kill "$NODE_N2_PID" 2>/dev/null && wait "$NODE_N2_PID" 2>/dev/null || true
+  [ -n "$NODE_N3_PID" ] && kill "$NODE_N3_PID" 2>/dev/null && wait "$NODE_N3_PID" 2>/dev/null || true
   rm -f "$CHECKPOINT_FILE"
   ok "All nodes stopped."
 }
@@ -206,6 +222,98 @@ for m in msgs:
 "
 ok "Session transcript verified on C"
 
+log "Stopping node C…"
+kill "$NODE_C_PID" 2>/dev/null; wait "$NODE_C_PID" 2>/dev/null || true; NODE_C_PID=""
+ok "Phase 2 nodes stopped"
+
+# ---------------------------------------------------------------------------
+# === Phase 3: three-node failover (N3 → N2) ===
+# ---------------------------------------------------------------------------
+
+log "=== Phase 3: three-node failover (N3 → N2) ==="
+log "Workers N2 on :$NODE_N2_PORT and N3 on :$NODE_N3_PORT  ·  Gateway N1 on :$NODE_N1_PORT (--peer N3 --peer N2)"
+
+rm -rf "$NODE_N1_DIR" "$NODE_N2_DIR" "$NODE_N3_DIR"
+mkdir -p "$NODE_N1_DIR" "$NODE_N2_DIR" "$NODE_N3_DIR"
+
+# Worker N2 — the fallback
+"$NODE_BIN" "$NODE_CLI" start \
+  --port "$NODE_N2_PORT" \
+  --data-dir "$NODE_N2_DIR" \
+  >"$NODE_N2_DIR.log" 2>&1 &
+NODE_N2_PID=$!
+wait_for_node "$NODE_N2_PID" "$NODE_N2_PORT" "worker-N2"
+
+# Worker N3 — preferred, and the one we kill
+"$NODE_BIN" "$NODE_CLI" start \
+  --port "$NODE_N3_PORT" \
+  --data-dir "$NODE_N3_DIR" \
+  >"$NODE_N3_DIR.log" 2>&1 &
+NODE_N3_PID=$!
+wait_for_node "$NODE_N3_PID" "$NODE_N3_PORT" "worker-N3"
+
+# Gateway N1 — N3 first, N2 second
+"$NODE_BIN" "$NODE_CLI" start \
+  --port "$NODE_N1_PORT" \
+  --data-dir "$NODE_N1_DIR" \
+  --peer "http://127.0.0.1:$NODE_N3_PORT" \
+  --peer "http://127.0.0.1:$NODE_N2_PORT" \
+  >"$NODE_N1_DIR.log" 2>&1 &
+NODE_N1_PID=$!
+wait_for_node "$NODE_N1_PID" "$NODE_N1_PORT" "gateway-N1"
+
+log "Gateway stats and round-trip latency…"
+"$NODE_BIN" "$NODE_CLI" stats --url "http://127.0.0.1:$NODE_N1_PORT"
+"$NODE_BIN" "$CLIENT_CLI" ping --url "http://127.0.0.1:$NODE_N1_PORT" --json
+ok "N1 is reachable and knows both workers"
+
+log "First turn via N1 (N3 executes and owns the session)…"
+ANSWER=$("$NODE_BIN" "$CLIENT_CLI" chat \
+  --url "http://127.0.0.1:$NODE_N1_PORT" \
+  --message "hello from the mesh" \
+  --session-id "demo-session-n3" \
+  2>/dev/null)
+echo "  Answer: $ANSWER"
+
+if ! "$NODE_BIN" "$CLIENT_CLI" checkpoint get \
+  --url "http://127.0.0.1:$NODE_N3_PORT" \
+  --session-id "demo-session-n3" >/dev/null 2>&1; then
+  err "N3 does not own the session — placement did not prefer the first peer"
+  exit 1
+fi
+ok "N3 owns demo-session-n3"
+
+log ">>> KILLING worker N3 (pid $NODE_N3_PID) <<<"
+kill "$NODE_N3_PID"; wait "$NODE_N3_PID" 2>/dev/null || true; NODE_N3_PID=""
+if curl -sf "http://127.0.0.1:$NODE_N3_PORT/health" >/dev/null 2>&1; then
+  err "N3 still responds — something is wrong"
+  exit 1
+fi
+ok "N3 is unreachable as expected"
+
+log "Second turn via the same gateway N1 (dead peer skipped → N2 executes)…"
+ANSWER=$("$NODE_BIN" "$CLIENT_CLI" chat \
+  --url "http://127.0.0.1:$NODE_N1_PORT" \
+  --message "continued after N3 was killed" \
+  --session-id "demo-session-n3" \
+  2>/dev/null)
+echo "  Answer: $ANSWER"
+
+log "Verifying N2 answered and did not replay N3's acknowledged turn…"
+"$NODE_BIN" "$CLIENT_CLI" checkpoint get \
+  --url "http://127.0.0.1:$NODE_N2_PORT" \
+  --session-id "demo-session-n3" | python3 -c "
+import sys, json
+cp = json.load(sys.stdin)
+msgs = cp.get('recentMessages', [])
+users = [m for m in msgs if m['role'] == 'user']
+for m in msgs:
+    print(f'    [{m[\"role\"]}] {m[\"text\"][:60]}')
+assert len(users) == 1, f'expected one user turn on N2, got {len(users)}'
+"
+ok "N2 continued the session after N3 died — client never changed its URL"
+
 log "=== Demo complete ==="
 ok "Phase 1 (M3 two-node route): client→A, A routes to B, B executes"
 ok "Phase 2 (M4 auto-failover): chat --fallback-url C; B dies; session continues on C automatically"
+ok "Phase 3 (three-node N3→N2): client→N1 only; N3 dies; N1 routes the next turn to N2"
