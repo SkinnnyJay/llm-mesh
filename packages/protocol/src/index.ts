@@ -13,6 +13,11 @@ export {
   ChatRequestPayloadSchema,
   DataPolicySchema,
 } from "./chat.js";
+export { decideCheckpointExport, parseBearerToken } from "./checkpoint-access.js";
+export type {
+  CheckpointExportDecision,
+  CheckpointExportPolicy,
+} from "./checkpoint-access.js";
 export {
   SessionCheckpointSchema,
   SignableCheckpointSchema,

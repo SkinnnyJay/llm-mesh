@@ -10,13 +10,18 @@ const ErrorBodySchema = z.object({ error: PublicMeshErrorSchema }).loose();
 /**
  * Reads a node's signed checkpoint for a session, or null when that node does
  * not hold one. This is the blob a client carries to a replacement node.
+ * `token` is the shared secret a node guarding its export expects.
  */
 export async function fetchCheckpoint(
   url: string,
   sessionId: string,
+  options?: { token?: string },
 ): Promise<SessionCheckpoint | null> {
   const response = await fetch(
     `${trimUrl(url)}/v1/sessions/${encodeURIComponent(sessionId)}/checkpoint`,
+    options?.token === undefined
+      ? {}
+      : { headers: { authorization: `Bearer ${options.token}` } },
   );
   if (response.status === 404) {
     await response.body?.cancel();

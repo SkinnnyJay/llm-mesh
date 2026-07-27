@@ -14,6 +14,8 @@ export interface ChatWithFailoverOptions {
   private?: boolean;
   /** When set, last checkpoint per sessionId is cached here as checkpoints/{sessionId}.json */
   stateDir?: string;
+  /** Shared secret for nodes that guard their checkpoint export. */
+  checkpointToken?: string;
 }
 
 /**
@@ -42,6 +44,8 @@ export async function chatWithFailover(
 ): Promise<string> {
   const { urls, message, sessionId, stateDir } = options;
   const isPrivate = options.private ?? false;
+  const auth =
+    options.checkpointToken === undefined ? {} : { token: options.checkpointToken };
 
   if (urls.length === 0) {
     throw new Error("chatWithFailover: at least one URL is required");
@@ -60,7 +64,7 @@ export async function chatWithFailover(
     // Best-effort checkpoint save after a successful turn.
     if (stateDir !== undefined) {
       const sd = stateDir;
-      void fetchCheckpoint(primaryUrl, sessionId)
+      void fetchCheckpoint(primaryUrl, sessionId, auth)
         .then((cp) => (cp !== null ? saveCheckpoint(sd, sessionId, cp) : undefined))
         .catch(() => {
           /* non-fatal */
@@ -73,7 +77,13 @@ export async function chatWithFailover(
   }
 
   // --- Obtain checkpoint ---
-  const checkpoint = await loadCheckpoint(primaryUrl, fallbackUrls, sessionId, stateDir);
+  const checkpoint = await loadCheckpoint(
+    primaryUrl,
+    fallbackUrls,
+    sessionId,
+    stateDir,
+    auth,
+  );
   if (checkpoint === null) {
     throw new Error(
       `chatWithFailover: primary node ${primaryUrl} is unreachable and no checkpoint is available for session ${sessionId}`,
@@ -99,7 +109,7 @@ export async function chatWithFailover(
       // Best-effort checkpoint save after successful failover turn.
       if (stateDir !== undefined) {
         const sd = stateDir;
-        void fetchCheckpoint(url, sessionId)
+        void fetchCheckpoint(url, sessionId, auth)
           .then((cp) => (cp !== null ? saveCheckpoint(sd, sessionId, cp) : undefined))
           .catch(() => {
             /* non-fatal */
@@ -126,6 +136,7 @@ async function loadCheckpoint(
   fallbackUrls: string[],
   sessionId: string,
   stateDir: string | undefined,
+  auth: { token?: string },
 ): Promise<SessionCheckpoint | null> {
   // 1. Disk cache (fastest and works when primary is dead)
   if (stateDir !== undefined) {
@@ -134,12 +145,14 @@ async function loadCheckpoint(
   }
 
   // 2. Try to fetch from the primary (it may have died mid-request but stored the cp)
-  const fromPrimary = await fetchCheckpoint(primaryUrl, sessionId).catch(() => null);
+  const fromPrimary = await fetchCheckpoint(primaryUrl, sessionId, auth).catch(
+    () => null,
+  );
   if (fromPrimary !== null) return fromPrimary;
 
   // 3. Try fetching from any fallback that is still up
   for (const url of fallbackUrls) {
-    const cp = await fetchCheckpoint(url, sessionId).catch(() => null);
+    const cp = await fetchCheckpoint(url, sessionId, auth).catch(() => null);
     if (cp !== null) return cp;
   }
 

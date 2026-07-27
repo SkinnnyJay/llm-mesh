@@ -8,6 +8,7 @@ import { loadOrCreateIdentity } from "@mesh/identity";
 import { createSilentLogger, type MeshLogger } from "@mesh/logging";
 import { createInProcessNode, type InProcessNode } from "@mesh/node-core";
 import type {
+  CheckpointExportPolicy,
   IncomingExecuteHandler,
   NodeCapabilities,
   SessionCheckpoint,
@@ -120,6 +121,16 @@ export const StartNodeOptionsSchema = z
      * The dangerous choice, so it has to be made out loud.
      */
     allowOpenRehydrate: z.boolean().default(false),
+    /**
+     * Shared secret a caller must present to pull a session checkpoint off
+     * this node, and the one this node presents to its peers.
+     */
+    checkpointToken: z.string().min(1).optional(),
+    /**
+     * Serve checkpoints to anyone while bound beyond loopback. The dev escape
+     * hatch for a token-less LAN demo.
+     */
+    allowOpenCheckpoints: z.boolean().default(false),
     /** Content-free operational log; defaults to a sink that discards output. */
     logger: z
       .custom<MeshLogger>((value) => typeof value === "object" && value !== null)
@@ -140,6 +151,20 @@ type BrowsePeers = () => AsyncIterable<PeerAnnouncement>;
 
 function isLoopback(host: string): boolean {
   return host === "127.0.0.1" || host === "localhost" || host === "::1";
+}
+
+/**
+ * A checkpoint is the session transcript, so the export route follows the
+ * reach of the node: open on loopback, secret-gated when a token is set, and
+ * shut on a reachable node that named neither.
+ */
+function resolveCheckpointExport(
+  host: string,
+  token: string | undefined,
+  allowOpen: boolean,
+): CheckpointExportPolicy {
+  if (token !== undefined) return { mode: "token", token };
+  return isLoopback(host) || allowOpen ? { mode: "open" } : { mode: "closed" };
 }
 
 function assertBindAllowed(host: string, insecure: boolean, hasTls: boolean): void {
@@ -208,6 +233,8 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     allowedCheckpointIssuers,
     requireAllowedIssuers,
     allowOpenRehydrate,
+    checkpointToken,
+    allowOpenCheckpoints,
     browsePeers,
     tlsCertPath,
     tlsKeyPath,
@@ -311,6 +338,15 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
   const rehydrateCheckpoint = (checkpoint: SessionCheckpoint) =>
     node.rehydrateCheckpoint(checkpoint);
 
+  const checkpointExport = resolveCheckpointExport(
+    host,
+    checkpointToken,
+    allowOpenCheckpoints,
+  );
+  // The same secret authenticates this node to a peer that guards its own.
+  const peerCheckpointAuth =
+    checkpointToken === undefined ? undefined : { token: checkpointToken };
+
   // Always built: it is also the dial path to http peers of a libp2p-only node.
   const httpTransport = createHttpPeerTransport({
     host,
@@ -329,6 +365,7 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     getAttestation: () => attestation.issue(),
     getProfile,
     exportCheckpoint,
+    checkpointExport,
     rehydrateCheckpoint,
   });
   const libp2pTransport: Libp2pPeerTransport | null = wantsLibp2p
@@ -342,6 +379,7 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
         allowedPeers: allowedPeers.map(toMultiaddr),
         getCapabilities,
         exportCheckpoint,
+        checkpointExport,
         rehydrateCheckpoint,
       })
     : null;
@@ -372,8 +410,9 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
             requireLibp2p(libp2pTransport, peerUrl),
             toMultiaddr(peerUrl),
             sessionId,
+            peerCheckpointAuth,
           )
-        : fetchCheckpointHttp(peerUrl, sessionId),
+        : fetchCheckpointHttp(peerUrl, sessionId, peerCheckpointAuth),
     pushPeerCheckpoint: (peerUrl, checkpoint) =>
       isLibp2pAddress(peerUrl)
         ? rehydrateCheckpointLibp2p(

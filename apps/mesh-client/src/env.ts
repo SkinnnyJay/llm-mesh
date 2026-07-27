@@ -15,6 +15,7 @@ export function loadMeshEnv(cwd: string = process.cwd()): void {
 
 export interface ClientEnvDefaults {
   url: string | undefined;
+  checkpointToken: string | undefined;
   logDir: string | undefined;
   logName: string | undefined;
   logLevel: string | undefined;
@@ -26,6 +27,7 @@ export function clientEnvDefaults(
 ): ClientEnvDefaults {
   return {
     url: env.MESH_NODE_URL,
+    checkpointToken: env.MESH_CHECKPOINT_TOKEN,
     logDir: env.MESH_LOG_DIR,
     logName: env.MESH_LOG_NAME,
     logLevel: env.MESH_LOG_LEVEL,

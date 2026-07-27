@@ -24,7 +24,11 @@ export const CapabilitiesResponseSchema = z.union([
   ErrorFrameSchema,
 ]);
 
-export const CheckpointGetRequestSchema = z.object({ sessionId: z.string().min(1) });
+export const CheckpointGetRequestSchema = z.object({
+  sessionId: z.string().min(1),
+  /** Shared secret, when the serving node guards its export. */
+  auth: z.string().min(1).max(512).optional(),
+});
 
 export const CheckpointGetResponseSchema = z.union([
   z.object({ checkpoint: SessionCheckpointSchema }),

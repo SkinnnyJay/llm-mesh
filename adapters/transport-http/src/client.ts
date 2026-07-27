@@ -36,13 +36,20 @@ export async function fetchCapabilities(baseUrl: string): Promise<NodeCapabiliti
   return parsed.data;
 }
 
-/** Null when the peer holds no checkpoint for the session. */
+/**
+ * Null when the peer holds no checkpoint for the session. `token` is the
+ * shared secret a peer guarding its export route expects.
+ */
 export async function fetchCheckpointHttp(
   baseUrl: string,
   sessionId: string,
+  options?: { token?: string },
 ): Promise<SessionCheckpoint | null> {
   const response = await fetch(
     `${baseUrl}/v1/sessions/${encodeURIComponent(sessionId)}/checkpoint`,
+    options?.token === undefined
+      ? {}
+      : { headers: { authorization: `Bearer ${options.token}` } },
   );
   if (!response.ok) {
     await response.body?.cancel();

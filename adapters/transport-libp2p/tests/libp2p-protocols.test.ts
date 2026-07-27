@@ -188,6 +188,57 @@ describe("checkpoint protocols", () => {
     ).resolves.toBeNull();
   });
 
+  // The libp2p link is encrypted, not authorized: any peer that can dial may
+  // ask for a session transcript unless the export is guarded.
+  it("serves a guarded export only to the matching shared secret", async () => {
+    const nodeA = await makeNode(NODE_A_SEED);
+    const listener = track(
+      createLibp2pPeerTransport({
+        seed: NODE_A_SEED,
+        checkpointExport: { mode: "token", token: "s3cret" },
+        exportCheckpoint: (sessionId) =>
+          nodeA.exportCheckpoint(asSessionId(sessionId)),
+      }),
+    );
+    const dialer = track(createLibp2pPeerTransport());
+    const { baseUrl } = await listener.listen((envelope, options) =>
+      nodeA.handle(envelope, options),
+    );
+
+    const connection = await dialer.dial(baseUrl);
+    for await (const _event of connection.execute(await buildEnvelope("PING!"))) {
+      // drain so node A checkpoints the session
+    }
+    await connection.close();
+
+    await expect(
+      fetchCheckpointLibp2p(dialer, baseUrl, SESSION_ID, { token: "s3cret" }),
+    ).resolves.toMatchObject({ sessionId: SESSION_ID });
+    await expect(
+      fetchCheckpointLibp2p(dialer, baseUrl, SESSION_ID, { token: "guess" }),
+    ).rejects.toThrow(/POLICY_DENY/);
+    await expect(
+      fetchCheckpointLibp2p(dialer, baseUrl, SESSION_ID),
+    ).rejects.toThrow(/POLICY_DENY/);
+  });
+
+  it("refuses a closed export even to a caller with a secret", async () => {
+    const listener = track(
+      createLibp2pPeerTransport({
+        checkpointExport: { mode: "closed" },
+        exportCheckpoint: () => {
+          throw new Error("export must not be reached");
+        },
+      }),
+    );
+    const dialer = track(createLibp2pPeerTransport());
+    const { baseUrl } = await listener.listen(async function* () {});
+
+    await expect(
+      fetchCheckpointLibp2p(dialer, baseUrl, SESSION_ID, { token: "s3cret" }),
+    ).rejects.toThrow(/POLICY_DENY/);
+  });
+
   it("surfaces the node's rejection instead of accepting a bad checkpoint", async () => {
     const nodeA = await makeNode(NODE_A_SEED);
     const nodeB = await makeNode(NODE_B_SEED);

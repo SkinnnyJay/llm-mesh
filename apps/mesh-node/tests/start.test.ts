@@ -48,6 +48,11 @@ async function tempDataDir(): Promise<string> {
   return dataDir;
 }
 
+/** A wildcard bind is reachable at 127.0.0.1; fetch wants a real address. */
+function loopbackUrl(baseUrl: string): string {
+  return baseUrl.replace("0.0.0.0", "127.0.0.1");
+}
+
 /** Binds an ephemeral port and releases it, so nothing is listening there. */
 async function closedPortUrl(): Promise<string> {
   const server = net.createServer();
@@ -285,6 +290,108 @@ describe("startNode checkpoint routes", () => {
     await expect(rehydrated.json()).resolves.toEqual({ ok: true });
     const reexported = await fetch(`${target.baseUrl}/v1/sessions/${sessionId}/checkpoint`);
     await expect(reexported.json()).resolves.toEqual(checkpoint);
+  });
+
+  it("keeps the export open on loopback with no token, for local demos", async () => {
+    const sessionId = `session_${randomUUID()}`;
+    const node = await start({ port: 0, dataDir: await tempDataDir() });
+    await executeAgainst(node.baseUrl, "PING!", sessionId);
+
+    const response = await fetch(`${node.baseUrl}/v1/sessions/${sessionId}/checkpoint`);
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({ sessionId });
+  });
+
+  // A reachable node with no shared secret would hand any caller a transcript.
+  it("refuses to export beyond loopback until a token or an opt-out is set", async () => {
+    const sessionId = `session_${randomUUID()}`;
+    const node = await start({
+      host: "0.0.0.0",
+      insecure: true,
+      port: 0,
+      dataDir: await tempDataDir(),
+      allowOpenRehydrate: true,
+    });
+    await executeAgainst(loopbackUrl(node.baseUrl), "PING!", sessionId);
+
+    const response = await fetch(
+      `${loopbackUrl(node.baseUrl)}/v1/sessions/${sessionId}/checkpoint`,
+    );
+
+    expect(response.status).toBe(403);
+    await expect(response.json()).resolves.toMatchObject({
+      error: { code: MeshErrorCode.PolicyDeny },
+    });
+  });
+
+  it("exports beyond loopback to the configured token only", async () => {
+    const sessionId = `session_${randomUUID()}`;
+    const node = await start({
+      host: "0.0.0.0",
+      insecure: true,
+      port: 0,
+      dataDir: await tempDataDir(),
+      allowOpenRehydrate: true,
+      checkpointToken: "s3cret",
+    });
+    const url = `${loopbackUrl(node.baseUrl)}/v1/sessions/${sessionId}/checkpoint`;
+    await executeAgainst(loopbackUrl(node.baseUrl), "PING!", sessionId);
+
+    const authorized = await fetch(url, {
+      headers: { authorization: "Bearer s3cret" },
+    });
+    expect(authorized.status).toBe(200);
+    await expect(authorized.json()).resolves.toMatchObject({ sessionId });
+
+    const wrong = await fetch(url, { headers: { authorization: "Bearer guess" } });
+    expect(wrong.status).toBe(401);
+    await wrong.body?.cancel();
+  });
+
+  it("exports beyond loopback without a token under --allow-open-checkpoints", async () => {
+    const sessionId = `session_${randomUUID()}`;
+    const node = await start({
+      host: "0.0.0.0",
+      insecure: true,
+      port: 0,
+      dataDir: await tempDataDir(),
+      allowOpenRehydrate: true,
+      allowOpenCheckpoints: true,
+    });
+    await executeAgainst(loopbackUrl(node.baseUrl), "PING!", sessionId);
+
+    const response = await fetch(
+      `${loopbackUrl(node.baseUrl)}/v1/sessions/${sessionId}/checkpoint`,
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({ sessionId });
+  });
+
+  it("hands a gateway its worker's checkpoint when both share the token", async () => {
+    const sessionId = `session_${randomUUID()}`;
+    const worker = await start({
+      port: 0,
+      dataDir: await tempDataDir(),
+      checkpointToken: "s3cret",
+    });
+    const gateway = await start({
+      port: 0,
+      dataDir: await tempDataDir(),
+      checkpointToken: "s3cret",
+      peers: [{ baseUrl: worker.baseUrl }],
+    });
+
+    await executeAgainst(gateway.baseUrl, "PING!", sessionId);
+
+    // The gateway caches what it pulled from the worker, so its own export
+    // proves the guarded fetch succeeded.
+    const cached = await fetch(`${gateway.baseUrl}/v1/sessions/${sessionId}/checkpoint`, {
+      headers: { authorization: "Bearer s3cret" },
+    });
+    expect(cached.status).toBe(200);
+    await expect(cached.json()).resolves.toMatchObject({ sessionId });
   });
 
   it("returns 404 for a session the node has never seen", async () => {

@@ -19,12 +19,16 @@ afterEach(async () => {
   }
 });
 
-async function startFakeNode(): Promise<RunningNode> {
+async function startFakeNode(checkpointToken?: string): Promise<RunningNode> {
   const dataDir = await mkdtemp(
     path.join(os.tmpdir(), `mesh-failover-${randomBytes(4).toString("hex")}-`),
   );
   dataDirs.push(dataDir);
-  const node = await startNode({ port: 0, dataDir });
+  const node = await startNode({
+    port: 0,
+    dataDir,
+    ...(checkpointToken === undefined ? {} : { checkpointToken }),
+  });
   running.push(node);
   return node;
 }
@@ -53,6 +57,20 @@ describe("fetchCheckpoint", () => {
     const node = await startFakeNode();
 
     await expect(fetchCheckpoint(node.baseUrl, "session_unknown")).resolves.toBeNull();
+  });
+
+  it("carries the checkpoint token to a node that requires one", async () => {
+    const node = await startFakeNode("s3cret");
+    const sessionId = `session_${randomUUID()}`;
+    await chat({ url: node.baseUrl, message: "hello world", sessionId });
+
+    await expect(
+      fetchCheckpoint(node.baseUrl, sessionId, { token: "s3cret" }),
+    ).resolves.toMatchObject({ sessionId });
+    await expect(fetchCheckpoint(node.baseUrl, sessionId)).rejects.toThrow(/401/);
+    await expect(
+      fetchCheckpoint(node.baseUrl, sessionId, { token: "guess" }),
+    ).rejects.toThrow(/401/);
   });
 });
 

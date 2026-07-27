@@ -3,7 +3,10 @@ import { MeshErrorCode, type PublicMeshError, type Result } from "@mesh/domain";
 import {
   EnvelopeSchema,
   SessionCheckpointSchema,
+  decideCheckpointExport,
+  parseBearerToken,
   type AttestationEvidence,
+  type CheckpointExportPolicy,
   type ExecutionEvent,
   type IncomingExecuteHandler,
   type NodeCapabilities,
@@ -43,6 +46,8 @@ export async function startHttpServer(
     getStats?: () => Record<string, unknown> | Promise<Record<string, unknown>>;
     getAttestation?: () => AttestationEvidence | Promise<AttestationEvidence>;
     getProfile?: () => SignedNodeProfile | Promise<SignedNodeProfile>;
+    /** Guards the export route. Open when omitted. */
+    checkpointExport?: CheckpointExportPolicy;
     https?: { cert: Buffer | string; key: Buffer | string };
   },
 ): Promise<HttpServer> {
@@ -80,6 +85,23 @@ export async function startHttpServer(
     app.get<{ Params: { sessionId: string } }>(
       "/v1/sessions/:sessionId/checkpoint",
       async (request, reply) => {
+        const decision = decideCheckpointExport(
+          options.checkpointExport,
+          parseBearerToken(request.headers.authorization),
+        );
+        if (decision !== "allow") {
+          await reply.code(decision === "closed" ? 403 : 401).send({
+            error: {
+              code: MeshErrorCode.PolicyDeny,
+              message:
+                decision === "closed"
+                  ? "checkpoint export is disabled on this node"
+                  : "checkpoint export requires a bearer token",
+            },
+          });
+          return;
+        }
+
         const checkpoint = await exportCheckpoint(request.params.sessionId);
         if (checkpoint === null) {
           await reply.code(404).send({

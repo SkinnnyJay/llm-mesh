@@ -22,6 +22,7 @@ export interface NodeEnvDefaults {
   allowedPeers: string[];
   allowedIssuers: string[];
   requireAllowedIssuers: boolean;
+  checkpointToken: string | undefined;
   logDir: string | undefined;
   logName: string | undefined;
   logLevel: string | undefined;
@@ -48,6 +49,7 @@ export function nodeEnvDefaults(
     allowedPeers: splitList(env.MESH_ALLOWED_PEERS),
     allowedIssuers: splitList(env.MESH_ALLOWED_ISSUERS),
     requireAllowedIssuers: env.MESH_REQUIRE_CHECKPOINT_ISSUERS === "1",
+    checkpointToken: env.MESH_CHECKPOINT_TOKEN,
     logDir: env.MESH_LOG_DIR,
     logName: env.MESH_LOG_NAME,
     logLevel: env.MESH_LOG_LEVEL,

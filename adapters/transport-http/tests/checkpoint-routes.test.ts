@@ -3,7 +3,11 @@ import { createIdentityFromSeed } from "@mesh/identity";
 import { signCheckpoint } from "@mesh/node-core";
 import { MESH_PROTOCOL, type SessionCheckpoint } from "@mesh/protocol";
 import { afterEach, describe, expect, it } from "vitest";
-import { createHttpPeerTransport, type HttpPeerTransportOptions } from "../src/index.js";
+import {
+  createHttpPeerTransport,
+  fetchCheckpointHttp,
+  type HttpPeerTransportOptions,
+} from "../src/index.js";
 
 const NODE_SEED = Uint8Array.from({ length: 32 }, (_, i) => i + 101);
 
@@ -76,6 +80,95 @@ describe("GET /v1/sessions/:sessionId/checkpoint", () => {
 
     expect(response.status).toBe(404);
     await response.body?.cancel();
+  });
+});
+
+// A checkpoint is the transcript. On a node anyone can reach, the export route
+// must not answer a bare GET.
+describe("GET /v1/sessions/:sessionId/checkpoint under a token policy", () => {
+  async function listenGuarded(
+    checkpointExport: HttpPeerTransportOptions["checkpointExport"],
+    checkpoint: SessionCheckpoint,
+  ): Promise<string> {
+    return listen({
+      ...(checkpointExport === undefined ? {} : { checkpointExport }),
+      exportCheckpoint: (sessionId) =>
+        sessionId === checkpoint.sessionId ? checkpoint : null,
+    });
+  }
+
+  it("serves the checkpoint to the matching bearer token", async () => {
+    const checkpoint = await buildCheckpoint();
+    const baseUrl = await listenGuarded({ mode: "token", token: "s3cret" }, checkpoint);
+
+    const response = await fetch(`${baseUrl}/v1/sessions/session_c1/checkpoint`, {
+      headers: { authorization: "Bearer s3cret" },
+    });
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual(checkpoint);
+  });
+
+  it("answers 401 for a wrong or missing token, without touching the node", async () => {
+    const checkpoint = await buildCheckpoint();
+    let exported = 0;
+    const baseUrl = await listen({
+      checkpointExport: { mode: "token", token: "s3cret" },
+      exportCheckpoint: () => {
+        exported += 1;
+        return checkpoint;
+      },
+    });
+
+    const wrong = await fetch(`${baseUrl}/v1/sessions/session_c1/checkpoint`, {
+      headers: { authorization: "Bearer guess" },
+    });
+    expect(wrong.status).toBe(401);
+    await expect(wrong.json()).resolves.toMatchObject({
+      error: { code: MeshErrorCode.PolicyDeny },
+    });
+
+    const missing = await fetch(`${baseUrl}/v1/sessions/session_c1/checkpoint`);
+    expect(missing.status).toBe(401);
+    await missing.body?.cancel();
+
+    expect(exported).toBe(0);
+  });
+
+  it("answers 403 when export is closed, whatever the caller presents", async () => {
+    const checkpoint = await buildCheckpoint();
+    const baseUrl = await listenGuarded({ mode: "closed" }, checkpoint);
+
+    const response = await fetch(`${baseUrl}/v1/sessions/session_c1/checkpoint`, {
+      headers: { authorization: "Bearer s3cret" },
+    });
+
+    expect(response.status).toBe(403);
+    await expect(response.json()).resolves.toMatchObject({
+      error: { code: MeshErrorCode.PolicyDeny },
+    });
+  });
+
+  it("stays open when no policy is configured", async () => {
+    const checkpoint = await buildCheckpoint();
+    const baseUrl = await listenGuarded(undefined, checkpoint);
+
+    const response = await fetch(`${baseUrl}/v1/sessions/session_c1/checkpoint`);
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual(checkpoint);
+  });
+
+  it("fetchCheckpointHttp carries the token it is given", async () => {
+    const checkpoint = await buildCheckpoint();
+    const baseUrl = await listenGuarded({ mode: "token", token: "s3cret" }, checkpoint);
+
+    await expect(
+      fetchCheckpointHttp(baseUrl, "session_c1", { token: "s3cret" }),
+    ).resolves.toEqual(checkpoint);
+    await expect(fetchCheckpointHttp(baseUrl, "session_c1")).rejects.toThrow(
+      /status 401/,
+    );
   });
 });
 

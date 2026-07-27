@@ -74,7 +74,12 @@ withLogOptions(
     .option("--session-id <id>", "session id to continue (generated and printed to stderr if omitted)")
     .option("--private", "mark the prompt private so it never reaches a public peer")
     .option("--fallback-url <url>", "fallback node URL (repeatable); enables auto-failover", collect, [])
-    .option("--state-dir <dir>", "directory for caching checkpoints; enables auto-failover"),
+    .option("--state-dir <dir>", "directory for caching checkpoints; enables auto-failover")
+    .option(
+      "--checkpoint-token <token>",
+      "shared secret for nodes that guard their checkpoint export",
+      env.checkpointToken,
+    ),
 ).action(
   async (
     options: LogFlags & {
@@ -84,6 +89,7 @@ withLogOptions(
       private?: boolean;
       fallbackUrl: string[];
       stateDir?: string;
+      checkpointToken?: string;
     },
   ) => {
     const sessionId = options.sessionId ?? `session_${randomUUID()}`;
@@ -98,6 +104,9 @@ withLogOptions(
       sessionId,
       private: options.private ?? false,
       ...(options.stateDir !== undefined ? { stateDir: options.stateDir } : {}),
+      ...(options.checkpointToken !== undefined
+        ? { checkpointToken: options.checkpointToken }
+        : {}),
     };
     const answer = useFailover
       ? await chatWithFailover(failoverOpts, logger)
@@ -136,8 +145,17 @@ checkpointCmd
   .requiredOption("--url <url>", "base url of the node", env.url)
   .requiredOption("--session-id <id>", "session id to export")
   .option("--out <file>", "write JSON to this file (defaults to stdout)")
-  .action(async (options: { url: string; sessionId: string; out?: string }) => {
-    const checkpoint = await fetchCheckpoint(options.url, options.sessionId);
+  .option(
+    "--checkpoint-token <token>",
+    "shared secret for a node that guards its checkpoint export",
+    env.checkpointToken,
+  )
+  .action(async (options: { url: string; sessionId: string; out?: string; checkpointToken?: string }) => {
+    const checkpoint = await fetchCheckpoint(options.url, options.sessionId, {
+      ...(options.checkpointToken === undefined
+        ? {}
+        : { token: options.checkpointToken }),
+    });
     if (checkpoint === null) {
       throw new Error(`no checkpoint found for session ${options.sessionId} on ${options.url}`);
     }
@@ -173,7 +191,12 @@ withLogOptions(
     .requiredOption("--message <text>", "next message to send after failover")
     .option("--private", "mark the continued turn private so it never reaches a public peer")
     .option("--from <url>", "base url of the original node to pull checkpoint from")
-    .option("--checkpoint <file>", "use a saved checkpoint file instead of fetching from --from"),
+    .option("--checkpoint <file>", "use a saved checkpoint file instead of fetching from --from")
+    .option(
+      "--checkpoint-token <token>",
+      "shared secret for a node that guards its checkpoint export",
+      env.checkpointToken,
+    ),
 ).action(
   async (
     options: LogFlags & {
@@ -183,6 +206,7 @@ withLogOptions(
       private?: boolean;
       from?: string;
       checkpoint?: string;
+      checkpointToken?: string;
     },
   ) => {
     if (options.from === undefined && options.checkpoint === undefined) {
@@ -195,7 +219,11 @@ withLogOptions(
       const raw = await readFile(options.checkpoint, "utf8");
       checkpoint = JSON.parse(raw) as Parameters<typeof rehydrate>[1];
     } else {
-      const fetched = await fetchCheckpoint(options.from!, options.sessionId);
+      const fetched = await fetchCheckpoint(options.from!, options.sessionId, {
+        ...(options.checkpointToken === undefined
+          ? {}
+          : { token: options.checkpointToken }),
+      });
       if (fetched === null) {
         throw new Error(
           `no checkpoint found for session ${options.sessionId} on ${options.from}`,

@@ -17,7 +17,9 @@ import {
 } from "@mesh/domain";
 import type { IdentityProvider } from "@mesh/identity";
 import { loadOrCreateIdentitySeed } from "@mesh/identity";
+import { decideCheckpointExport } from "@mesh/protocol";
 import type {
+  CheckpointExportPolicy,
   Envelope,
   ExecutionEvent,
   IncomingExecuteHandler,
@@ -106,6 +108,8 @@ export interface Libp2pPeerTransportOptions {
   exportCheckpoint?: (
     sessionId: string,
   ) => SessionCheckpoint | null | Promise<SessionCheckpoint | null>;
+  /** Guards `/mesh/1/checkpoint/get`. Open when omitted. */
+  checkpointExport?: CheckpointExportPolicy;
   rehydrateCheckpoint?: (
     checkpoint: SessionCheckpoint,
   ) => Promise<Result<void, PublicMeshError>>;
@@ -305,6 +309,18 @@ export function createLibp2pPeerTransport(
           if (!request.success) {
             return errorFrame(MeshErrorCode.SchemaInvalid, "invalid checkpoint request");
           }
+          const decision = decideCheckpointExport(
+            options.checkpointExport,
+            request.data.auth,
+          );
+          if (decision !== "allow") {
+            return errorFrame(
+              MeshErrorCode.PolicyDeny,
+              decision === "closed"
+                ? "checkpoint export is disabled on this node"
+                : "checkpoint export requires a shared secret",
+            );
+          }
           const checkpoint = await options.exportCheckpoint?.(request.data.sessionId);
           return checkpoint == null
             ? notFound("no checkpoint for session")
@@ -431,14 +447,21 @@ export async function fetchCapabilitiesLibp2p(
   return response.capabilities;
 }
 
-/** Null when the peer has no checkpoint for the session (or exports none). */
+/**
+ * Null when the peer has no checkpoint for the session (or exports none).
+ * `token` is the shared secret a peer guarding its export expects.
+ */
 export async function fetchCheckpointLibp2p(
   transport: Libp2pPeerTransport,
   address: string,
   sessionId: string,
+  options?: { token?: string },
 ): Promise<SessionCheckpoint | null> {
   const response = CheckpointGetResponseSchema.parse(
-    await transport.request(address, CHECKPOINT_GET_PROTOCOL, { sessionId }),
+    await transport.request(address, CHECKPOINT_GET_PROTOCOL, {
+      sessionId,
+      ...(options?.token === undefined ? {} : { auth: options.token }),
+    }),
   );
   if ("error" in response) {
     if (response.error.code === MeshErrorCode.NotFound) {

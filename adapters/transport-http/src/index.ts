@@ -1,5 +1,6 @@
 import type {
   AttestationEvidence,
+  CheckpointExportPolicy,
   NodeCapabilities,
   PeerConnection,
   PeerTransport,
@@ -24,6 +25,8 @@ export interface HttpPeerTransportOptions extends CheckpointHooks {
   getStats?: () => Record<string, unknown> | Promise<Record<string, unknown>>;
   getAttestation?: () => AttestationEvidence | Promise<AttestationEvidence>;
   getProfile?: () => SignedNodeProfile | Promise<SignedNodeProfile>;
+  /** Guards GET /v1/sessions/:sessionId/checkpoint. Open when omitted. */
+  checkpointExport?: CheckpointExportPolicy;
   https?: { cert: Buffer | string; key: Buffer | string };
 }
 
@@ -53,6 +56,9 @@ export function createHttpPeerTransport(
           : {}),
         ...(options.getProfile !== undefined
           ? { getProfile: options.getProfile }
+          : {}),
+        ...(options.checkpointExport !== undefined
+          ? { checkpointExport: options.checkpointExport }
           : {}),
         ...(options.https !== undefined ? { https: options.https } : {}),
         checkpoints: {

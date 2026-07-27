@@ -59,6 +59,16 @@ program
     "bind beyond loopback while accepting checkpoints from any signer (dangerous)",
     false,
   )
+  .option(
+    "--checkpoint-token <token>",
+    "shared secret required to export a session checkpoint, and presented to peers",
+    env.checkpointToken,
+  )
+  .option(
+    "--allow-open-checkpoints",
+    "serve session checkpoints to anyone while bound beyond loopback (dangerous)",
+    false,
+  )
   .option("--insecure", "allow non-loopback cleartext bind (dev only)", false)
   .option("--tls-cert <path>", "path to TLS certificate file (PEM); enables HTTPS")
   .option("--tls-key <path>", "path to TLS private key file (PEM); must be paired with --tls-cert")
@@ -91,6 +101,8 @@ program
       allowedIssuer: string[];
       requireAllowedIssuers: boolean;
       allowOpenRehydrate: boolean;
+      checkpointToken?: string;
+      allowOpenCheckpoints: boolean;
       insecure: boolean;
       tlsCert?: string;
       tlsKey?: string;
@@ -139,6 +151,10 @@ program
         allowedCheckpointIssuers: options.allowedIssuer,
         requireAllowedIssuers: options.requireAllowedIssuers,
         allowOpenRehydrate: options.allowOpenRehydrate,
+        ...(options.checkpointToken === undefined
+          ? {}
+          : { checkpointToken: options.checkpointToken }),
+        allowOpenCheckpoints: options.allowOpenCheckpoints,
         mdns: options.mdns,
         ...(options.mdnsHost === undefined ? {} : { mdnsHost: options.mdnsHost }),
         mdnsPeers: options.mdnsPeers,
