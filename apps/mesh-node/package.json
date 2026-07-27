@@ -13,13 +13,14 @@
     }
   },
   "scripts": {
-    "prebuild": "npm run build --workspace @mesh/domain --workspace @mesh/identity --workspace @mesh/protocol --workspace @mesh/node-core --workspace @mesh/testing --workspace @mesh/session-sqlite --workspace @mesh/transport-http --workspace @mesh/transport-libp2p --workspace @mesh/executor-ollama --workspace @mesh/discovery-mdns",
+    "prebuild": "npm run build --workspace @mesh/domain --workspace @mesh/identity --workspace @mesh/protocol --workspace @mesh/node-core --workspace @mesh/testing --workspace @mesh/session-sqlite --workspace @mesh/transport-http --workspace @mesh/transport-libp2p --workspace @mesh/executor-ollama --workspace @mesh/discovery-mdns --workspace @mesh/attest",
     "build": "tsc -p tsconfig.json",
-    "pretypecheck": "npm run build --workspace @mesh/domain --workspace @mesh/identity --workspace @mesh/protocol --workspace @mesh/node-core --workspace @mesh/testing --workspace @mesh/session-sqlite --workspace @mesh/transport-http --workspace @mesh/transport-libp2p --workspace @mesh/executor-ollama --workspace @mesh/discovery-mdns",
+    "pretypecheck": "npm run build --workspace @mesh/domain --workspace @mesh/identity --workspace @mesh/protocol --workspace @mesh/node-core --workspace @mesh/testing --workspace @mesh/session-sqlite --workspace @mesh/transport-http --workspace @mesh/transport-libp2p --workspace @mesh/executor-ollama --workspace @mesh/discovery-mdns --workspace @mesh/attest",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run"
   },
   "dependencies": {
+    "@mesh/attest": "0.0.0",
     "@mesh/discovery-mdns": "0.0.0",
     "@mesh/domain": "0.0.0",
     "@mesh/executor-ollama": "0.0.0",

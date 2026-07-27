@@ -116,8 +116,9 @@ program
   .description("Check node mesh-readiness; exits non-zero if any check fails")
   .requiredOption("--data-dir <path>", "directory for node state")
   .option("--url <baseUrl>", "base URL of a running node to health-check")
-  .action(async (options: { dataDir: string; url?: string }) => {
-    const result = await runDoctor({ dataDir: options.dataDir, url: options.url });
+  .option("--require-manifest <path>", "path to a signed release manifest JSON to verify")
+  .action(async (options: { dataDir: string; url?: string; requireManifest?: string }) => {
+    const result = await runDoctor({ dataDir: options.dataDir, url: options.url, requireManifest: options.requireManifest });
     for (const line of result.lines) {
       process.stdout.write(`${line}\n`);
     }

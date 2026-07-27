@@ -1,6 +1,7 @@
-import { access, constants, mkdir, unlink, writeFile } from "node:fs/promises";
+import { access, constants, mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { loadOrCreateIdentity } from "@mesh/identity";
+import { verifySignedManifest } from "@mesh/attest";
 import { createSqliteMeshStore } from "@mesh/session-sqlite";
 import { z } from "zod";
 
@@ -8,6 +9,7 @@ export const DoctorOptionsSchema = z
   .object({
     dataDir: z.string().min(1),
     url: z.string().url().optional(),
+    requireManifest: z.string().min(1).optional(),
   })
   .strict();
 
@@ -24,7 +26,7 @@ function row(status: "ok" | "warn" | "fail", check: string, detail?: string): st
 }
 
 export async function runDoctor(options: DoctorOptions): Promise<DoctorResult> {
-  const { dataDir, url } = DoctorOptionsSchema.parse(options);
+  const { dataDir, url, requireManifest } = DoctorOptionsSchema.parse(options);
   const lines: string[] = [];
   let failed = false;
 
@@ -107,6 +109,24 @@ export async function runDoctor(options: DoctorOptions): Promise<DoctorResult> {
       }
     } catch (err) {
       lines.push(row("fail", "health", (err as Error).message));
+      failed = true;
+    }
+  }
+
+  // 5. optional manifest verification
+  if (requireManifest !== undefined) {
+    try {
+      const raw = await readFile(requireManifest, "utf8");
+      const parsed: unknown = JSON.parse(raw);
+      const result = await verifySignedManifest(parsed);
+      if (!result.ok) {
+        lines.push(row("fail", "manifest", result.error.message));
+        failed = true;
+      } else {
+        lines.push(row("ok", "manifest", requireManifest));
+      }
+    } catch (e) {
+      lines.push(row("fail", "manifest", (e as Error).message));
       failed = true;
     }
   }

@@ -4,6 +4,8 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { createWebCryptoIdentity } from "@mesh/identity";
+import { signManifest, type ReleaseManifest } from "@mesh/attest";
 import { runDoctor } from "../src/doctor.js";
 import { startNode, type RunningNode } from "../src/start.js";
 
@@ -98,5 +100,70 @@ describe("runDoctor", () => {
     expect(result.ok).toBe(false);
     expect(result.lines).toContain("doctor: unhealthy");
     expect(result.lines.some((l) => l.startsWith("fail health"))).toBe(true);
+  });
+});
+
+describe("runDoctor --require-manifest", () => {
+  const validManifest: ReleaseManifest = {
+    version: 1,
+    packageName: "@mesh/node-core",
+    packageVersion: "0.0.1",
+    distSha256: "a".repeat(64),
+  };
+
+  async function signedManifestPath(dataDir: string, manifest = validManifest): Promise<string> {
+    const identity = await createWebCryptoIdentity();
+    const signed = await signManifest(identity, manifest);
+    const p = path.join(dataDir, "signed-manifest.json");
+    await writeFile(p, JSON.stringify(signed));
+    return p;
+  }
+
+  it("valid signed manifest passes", async () => {
+    const dataDir = await tempDataDir();
+    const manifestPath = await signedManifestPath(dataDir);
+
+    const result = await runDoctor({ dataDir, requireManifest: manifestPath });
+
+    expect(result.ok).toBe(true);
+    expect(result.lines).toContain("doctor: healthy");
+    expect(result.lines.some((l) => l.startsWith("ok   manifest"))).toBe(true);
+  });
+
+  it("tampered manifest fails INVALID_SIGNATURE", async () => {
+    const dataDir = await tempDataDir();
+    const identity = await createWebCryptoIdentity();
+    const signed = await signManifest(identity, validManifest);
+    const tampered = { ...signed, manifest: { ...signed.manifest, distSha256: "b".repeat(64) } };
+    const p = path.join(dataDir, "tampered.json");
+    await writeFile(p, JSON.stringify(tampered));
+
+    const result = await runDoctor({ dataDir, requireManifest: p });
+
+    expect(result.ok).toBe(false);
+    expect(result.lines).toContain("doctor: unhealthy");
+    expect(result.lines.some((l) => l.startsWith("fail manifest"))).toBe(true);
+  });
+
+  it("missing manifest file fails", async () => {
+    const dataDir = await tempDataDir();
+
+    const result = await runDoctor({ dataDir, requireManifest: "/nonexistent/manifest.json" });
+
+    expect(result.ok).toBe(false);
+    expect(result.lines).toContain("doctor: unhealthy");
+    expect(result.lines.some((l) => l.startsWith("fail manifest"))).toBe(true);
+  });
+
+  it("garbage JSON fails SCHEMA_INVALID", async () => {
+    const dataDir = await tempDataDir();
+    const p = path.join(dataDir, "bad.json");
+    await writeFile(p, JSON.stringify({ notAManifest: true }));
+
+    const result = await runDoctor({ dataDir, requireManifest: p });
+
+    expect(result.ok).toBe(false);
+    expect(result.lines).toContain("doctor: unhealthy");
+    expect(result.lines.some((l) => l.startsWith("fail manifest"))).toBe(true);
   });
 });
