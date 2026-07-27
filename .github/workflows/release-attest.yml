@@ -63,16 +63,16 @@ jobs:
           echo "Artifact signed.  Bundle written to release-artifact.bundle"
 
       # Verify in the same job to prove the round-trip works end-to-end.
-      # The --certificate-identity-regexp matches the Actions workflow ref;
-      # replace OWNER/REPO with the actual repository slug before shipping.
+      # Identity is bound to this workflow via github.repository (no hardcode).
       - name: Verify artifact (Cosign keyless)
         env:
           COSIGN_EXPERIMENTAL: "1"
+          MESH_REPO: ${{ github.repository }}
         run: |
           cosign verify-blob \
             --bundle release-artifact.bundle \
             --certificate-identity-regexp \
-              "https://github.com/OWNER/REPO/.github/workflows/release-attest.yml@refs/.*" \
+              "https://github.com/${MESH_REPO}/.github/workflows/release-attest.yml@refs/.*" \
             --certificate-oidc-issuer \
               "https://token.actions.githubusercontent.com" \
             release-artifact.tar.gz

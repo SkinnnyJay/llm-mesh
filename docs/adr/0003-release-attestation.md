@@ -30,9 +30,10 @@ These are complementary, not alternatives.  Collapsing them into one mechanism w
 - Used by: operators verifying a published release artifact.  
 - Artifact: `release-artifact.tar.gz` (built `packages/*/dist` trees) + `release-artifact.bundle` (Cosign bundle including the Fulcio certificate and Rekor log entry).  
 - Key: none persisted — Cosign obtains a short-lived certificate from Fulcio bound to the GitHub Actions OIDC token.  Certificate and signature are recorded in the Rekor public transparency log.  
-- Verification: `MESH_REPO=OWNER/REPO ./scripts/cosign-verify-blob.sh release-artifact.tar.gz release-artifact.bundle`.  
+- Verification: `MESH_REPO=<owner>/<repo> ./scripts/cosign-verify-blob.sh release-artifact.tar.gz release-artifact.bundle`.  
 - Runs on: `release: [published]` + `workflow_dispatch` (`release-attest.yml`).  
 - Requires a GitHub-hosted runner with `id-token: write` permission; does not run in dev.
+- CI verify step binds identity via `${{ github.repository }}` (no hardcoded slug).
 
 ### What each layer is NOT
 
@@ -43,9 +44,8 @@ These are complementary, not alternatives.  Collapsing them into one mechanism w
 
 - The `attest.yml` CI workflow and `@mesh/attest` package are unchanged.  
 - `release-attest.yml` is a new separate workflow; it does not run on PRs and does not affect the developer inner loop.  
-- Operators who want to verify a published artifact install `cosign` (no mesh stack required) and run `cosign-verify-blob.sh`.  
-- Future `mesh-node doctor` may check for a manifest bundle via `--require-manifest`; it will use Layer 1 (Ed25519) because Layer 2 is not available at runtime.  
-- When the repo slug is known, replace `OWNER/REPO` in both `release-attest.yml` and `cosign-verify-blob.sh`.
+- Operators who want to verify a published artifact install `cosign` (no mesh stack required) and run `cosign-verify-blob.sh` with `MESH_REPO` set.  
+- Future `mesh-node doctor` may check for a manifest bundle via `--require-manifest`; it will use Layer 1 (Ed25519) because Layer 2 is not available at runtime.
 
 ## Rejected alternatives
 

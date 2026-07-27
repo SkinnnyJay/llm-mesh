@@ -37,8 +37,12 @@ if ! command -v cosign &>/dev/null; then
   exit 1
 fi
 
-# Replace OWNER/REPO with the actual repository slug, e.g. acme/llm-mesh.
-REPO="${MESH_REPO:-OWNER/REPO}"
+# Set MESH_REPO to the GitHub slug that published the release, e.g. acme/llm-mesh.
+if [[ -z "${MESH_REPO:-}" ]]; then
+  echo "error: MESH_REPO is required (e.g. MESH_REPO=acme/llm-mesh)." >&2
+  exit 1
+fi
+REPO="$MESH_REPO"
 
 echo "Verifying artifact: $ARTIFACT"
 echo "Bundle:             $BUNDLE"

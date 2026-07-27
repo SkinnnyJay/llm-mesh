@@ -7,7 +7,8 @@
 # Phase 2 demonstrates M4 kill-node failover: chat on B, kill B, rehydrate
 # onto a fresh node C, continue the same session.
 # Phase 3 demonstrates the three-node layout: client only ever dials gateway
-# N1, work runs on N3, N3 dies, and the session continues on N2.
+# N1, work runs on N3, N3 dies, and N1 rehydrates N2 from its checkpoint cache
+# so the transcript continues without client-side failover.
 
 set -euo pipefail
 
@@ -299,21 +300,24 @@ ANSWER=$("$NODE_BIN" "$CLIENT_CLI" chat \
   2>/dev/null)
 echo "  Answer: $ANSWER"
 
-log "Verifying N2 answered and did not replay N3's acknowledged turn…"
+log "Verifying N2 has the full transcript (gateway cached N3's checkpoint)…"
 "$NODE_BIN" "$CLIENT_CLI" checkpoint get \
   --url "http://127.0.0.1:$NODE_N2_PORT" \
   --session-id "demo-session-n3" | python3 -c "
 import sys, json
 cp = json.load(sys.stdin)
 msgs = cp.get('recentMessages', [])
-users = [m for m in msgs if m['role'] == 'user']
+print(f'  recentMessages count: {len(msgs)}')
 for m in msgs:
     print(f'    [{m[\"role\"]}] {m[\"text\"][:60]}')
-assert len(users) == 1, f'expected one user turn on N2, got {len(users)}'
+users = [m['text'] for m in msgs if m['role'] == 'user']
+assert len(users) == 2, f'expected two user turns on N2, got {len(users)}'
+assert any('hello from the mesh' in t for t in users), 'missing turn one on N2'
+assert any('continued after N3 was killed' in t for t in users), 'missing turn two on N2'
 "
-ok "N2 continued the session after N3 died — client never changed its URL"
+ok "N2 continued with full transcript after N3 died — client never changed its URL"
 
 log "=== Demo complete ==="
 ok "Phase 1 (M3 two-node route): client→A, A routes to B, B executes"
 ok "Phase 2 (M4 auto-failover): chat --fallback-url C; B dies; session continues on C automatically"
-ok "Phase 3 (three-node N3→N2): client→N1 only; N3 dies; N1 routes the next turn to N2"
+ok "Phase 3 (three-node N3→N2): client→N1 only; N3 dies; N1 rehydrates N2 from checkpoint cache"
