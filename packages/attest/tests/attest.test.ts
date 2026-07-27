@@ -39,6 +39,23 @@ describe("signManifest + verifySignedManifest", () => {
       expect(result.error.code).toBe("SCHEMA_INVALID");
     }
   });
+
+  // `signerNodeId` is what an allowlist would key on, so it has to be derived
+  // from the key that actually signed rather than taken at face value.
+  it("a signerNodeId that does not match the signing key fails INVALID_SIGNATURE", async () => {
+    const identity = await createWebCryptoIdentity();
+    const signed = await signManifest(identity, validManifest);
+
+    const result = await verifySignedManifest({
+      ...signed,
+      signerNodeId: "node_0000000000000000000000000000000",
+    });
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe("INVALID_SIGNATURE");
+    }
+  });
 });
 
 describe("assertManifestMatchesDist", () => {

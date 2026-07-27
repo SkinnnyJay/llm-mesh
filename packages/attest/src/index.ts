@@ -1,4 +1,4 @@
-import type { IdentityProvider } from "@mesh/identity";
+import { deriveNodeIdFromPublicKey, type IdentityProvider } from "@mesh/identity";
 import { canonicalBytes } from "@mesh/protocol";
 import {
   err,
@@ -80,11 +80,22 @@ export async function verifySignedManifest(
     return err(publicError(MeshErrorCode.SchemaInvalid, parsed.error.message));
   }
 
-  const { manifest, signerPublicKeyHex, signatureHex } = parsed.data;
+  const { manifest, signerNodeId, signerPublicKeyHex, signatureHex } = parsed.data;
 
   const publicKey = Buffer.from(signerPublicKeyHex, "hex");
   const signature = Buffer.from(signatureHex, "hex");
   const message = canonicalBytes(manifest);
+
+  // The node id is a claim until it is re-derived from the key that signed,
+  // the same binding `verifyCheckpoint` enforces.
+  if ((await deriveNodeIdFromPublicKey(publicKey)) !== signerNodeId) {
+    return err(
+      publicError(
+        MeshErrorCode.InvalidSignature,
+        "signerNodeId does not match signerPublicKeyHex",
+      ),
+    );
+  }
 
   let valid: boolean;
   try {
