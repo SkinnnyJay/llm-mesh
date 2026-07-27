@@ -7,7 +7,9 @@ import { dcutr } from "@libp2p/dcutr";
 import { gossipsub } from "@libp2p/gossipsub";
 import { identify } from "@libp2p/identify";
 import type { ConnectionGater, Libp2p, PeerId, PrivateKey, Stream } from "@libp2p/interface";
+import { kadDHT, passthroughMapper } from "@libp2p/kad-dht";
 import { peerIdFromPrivateKey, peerIdFromString } from "@libp2p/peer-id";
+import { ping } from "@libp2p/ping";
 import { tcp } from "@libp2p/tcp";
 import {
   err,
@@ -70,6 +72,16 @@ export {
   type SignableCapabilityRecord,
 } from "./gossip.js";
 
+/**
+ * The mesh's own Kademlia protocol id. Deliberately not `/ipfs/kad/1.0.0`:
+ * a mesh node joins a mesh DHT seeded by its operator's bootstrap peers, not
+ * the public IPFS Amino DHT (ADR 0008).
+ */
+export const KAD_DHT_PROTOCOL = "/mesh/1/kad/1.0.0";
+
+/** How long a single bootstrap dial may take before the node gives up on it. */
+const BOOTSTRAP_DIAL_TIMEOUT_MS = 5_000;
+
 export interface Libp2pPeerTransportOptions {
   /** Multiaddr to listen on. Defaults to an ephemeral loopback TCP port. */
   listenAddress?: string;
@@ -110,6 +122,19 @@ export interface Libp2pPeerTransportOptions {
    * Requires `identity` to publish signed records.
    */
   gossip?: boolean;
+  /**
+   * Runs Kademlia peer routing on {@link KAD_DHT_PROTOCOL}, so this node can
+   * resolve a peer id it was never configured with into a dialable address.
+   * Needs somewhere to start: without `bootstrapPeers` the routing table is
+   * empty and every query fails. Off by default (ADR 0008).
+   */
+  dht?: boolean;
+  /**
+   * Multiaddrs dialed once after `listen()`, seeding the DHT routing table
+   * with the peers they connect to. Best effort: a bootstrap peer that is
+   * down does not stop the node from starting. Subject to `allowedPeers`.
+   */
+  bootstrapPeers?: readonly string[];
   /** Identity used to sign capability records when `gossip: true`. */
   identity?: IdentityProvider;
   /**
@@ -142,6 +167,12 @@ export interface Libp2pPeerTransport extends PeerTransport {
    * Returns an unsubscribe function.
    */
   subscribeCapabilities?: (onRecord: (record: CapabilityRecord) => void) => () => void;
+  /**
+   * Asks the DHT where `peerId` lives and returns one dialable multiaddr
+   * (peer id encapsulated), or null when the query finds nothing. Only
+   * available when `dht: true` was passed to the factory.
+   */
+  findPeer?: (peerId: string, options?: { signal?: AbortSignal }) => Promise<string | null>;
 }
 
 /** The libp2p host key derived from a mesh identity seed (ADR 0002). */
@@ -274,13 +305,31 @@ export function createLibp2pPeerTransport(
         options.relay === true ||
         options.gossip === true ||
         options.autoNat === true ||
-        options.dcutr === true;
+        options.dcutr === true ||
+        options.dht === true;
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const services: Record<string, (components: any) => any> = {
         ...(needsIdentify ? { identify: identify() } : {}),
         ...(options.relayServer === true ? { circuitRelay: circuitRelayServer() } : {}),
         ...(options.autoNat === true ? { autoNat: autoNAT() } : {}),
         ...(options.dcutr === true ? { dcutr: dcutr() } : {}),
+        ...(options.dht === true
+          ? {
+              // kad-dht declares identify and ping as service dependencies.
+              ping: ping(),
+              dht: kadDHT({
+                protocol: KAD_DHT_PROTOCOL,
+                // A mesh runs on loopback and LANs as readily as on the
+                // internet, and the default mapper drops private addresses,
+                // which would leave every such peer unreachable via the DHT.
+                peerInfoMapper: passthroughMapper,
+                // Auto-switching to server mode waits for a publicly dialable
+                // address, so a LAN-only mesh would be all clients and answer
+                // no queries. Joining the mesh DHT means serving it.
+                clientMode: false,
+              }),
+            }
+          : {}),
         ...(options.gossip === true
           ? {
               pubsub: gossipsub({
@@ -385,6 +434,19 @@ export function createLibp2pPeerTransport(
         }
       }
 
+      // Sequential and bounded: a bootstrap list is operator-sized, and a peer
+      // that is down must cost a timeout, not a hung startup.
+      for (const peer of options.bootstrapPeers ?? []) {
+        try {
+          await libp2p.dial(multiaddr(peer), {
+            signal: AbortSignal.timeout(BOOTSTRAP_DIAL_TIMEOUT_MS),
+          });
+        } catch {
+          // A mesh whose bootstrap peer is offline still serves its own work;
+          // the DHT just has nowhere to start until that peer returns.
+        }
+      }
+
       const address = libp2p.getMultiaddrs().at(0);
       if (address === undefined) {
         throw new Error(`libp2p transport: no listen address for ${listenAddress}`);
@@ -422,6 +484,24 @@ export function createLibp2pPeerTransport(
           await stream.close();
         }
       }
+    },
+
+    async findPeer(peerId, findOptions) {
+      if (node === null) throw new Error("libp2p transport: not started");
+      if (options.dht !== true) throw new Error("libp2p transport: dht not enabled");
+
+      // libp2p throws NotFoundError when the query completes without an
+      // answer; "nobody in this mesh knows" is a result, not a failure.
+      const info = await node.peerRouting
+        .findPeer(peerIdFromString(peerId), findOptions)
+        .catch(() => null);
+      const address = info?.multiaddrs.at(0);
+      if (address === undefined) return null;
+      // findPeer answers with transport addresses; dialing wants the peer id.
+      const hasPeerId = address
+        .getComponents()
+        .some((component) => component.name === "p2p");
+      return (hasPeerId ? address : address.encapsulate(`/p2p/${peerId}`)).toString();
     },
 
     subscribeCapabilities(onRecord) {

@@ -540,8 +540,8 @@ export interface DiscoveryProvider {
 | Field | Value |
 |---|---|
 | Phase | **M7** production P2P (after HTTP POC + failover) |
-| Decision | **Adopted for the mesh side**, pinned as a set: `adapters/transport-libp2p` carries real work, failover, gossip, a peer allowlist, and the NAT services (see below). DHT still deferred |
-| Snapshot (2026-07) | `libp2p@3.3.6`, `@libp2p/gossipsub@16.1.0`, `@libp2p/mdns@12.0.27`, `@libp2p/tcp@11.0.24`, `@chainsafe/libp2p-noise@17.0.0`, `@chainsafe/libp2p-yamux@8.0.1`, `@libp2p/circuit-relay-v2@4.2.10`, `@libp2p/autonat@3.0.25`, `@libp2p/dcutr@3.0.25` |
+| Decision | **Adopted for the mesh side**, pinned as a set: `adapters/transport-libp2p` carries real work, failover, gossip, a peer allowlist, the NAT services, and Kademlia peer routing (see below) |
+| Snapshot (2026-07) | `libp2p@3.3.6`, `@libp2p/gossipsub@16.1.0`, `@libp2p/mdns@12.0.27`, `@libp2p/tcp@11.0.24`, `@chainsafe/libp2p-noise@17.0.0`, `@chainsafe/libp2p-yamux@8.0.1`, `@libp2p/circuit-relay-v2@4.2.10`, `@libp2p/autonat@3.0.25`, `@libp2p/dcutr@3.0.25`, `@libp2p/kad-dht@16.4.1`, `@libp2p/ping@3.1.10` |
 | Ports | `PeerTransport`, `DiscoveryProvider` (and optionally gossip control-plane bus) |
 
 ### Role
@@ -597,9 +597,26 @@ and that a signed execute stream still works with autonat + dcutr + relay all on
 prove a hole punch: it runs on loopback, where there is no NAT. Real verification needs two hosts
 behind separate routers and a reachable relay — see ADR 0007 for the proven/unproven split.
 
-Still open: DHT peer routing (no Kademlia — peers are static multiaddrs), multi-host proof of NAT
-traversal (the services are wired but only loopback-tested), a public relay set, WAN address
-advertisement, and backpressure tuning beyond libp2p defaults.
+M7c added Kademlia peer routing: `@libp2p/kad-dht@16.4.1` (with `@libp2p/ping@3.1.10`, which it
+declares as a service dependency), both peering `@libp2p/interface@^3` like the rest of the set.
+`createLibp2pPeerTransport({ dht, bootstrapPeers })` registers it on the mesh's own protocol
+`/mesh/1/kad/1.0.0` — **not** `/ipfs/kad/1.0.0`, so a mesh node never joins the public Amino DHT —
+with `passthroughMapper` (the default mapper drops private addresses, which would make every
+LAN peer unroutable) and `clientMode: false` (auto server mode waits for a public address, so a
+LAN mesh would be all clients and answer nothing). `transport.findPeer(peerId)` wraps
+`peerRouting.findPeer` and returns one dialable multiaddr or null. `mesh-node start --dht`
+`--bootstrap <multiaddr>` (or `MESH_DHT=1` / `MESH_BOOTSTRAP_PEERS`) expose it; off by default,
+and a startup error without a libp2p listener, like the flags above.
+
+**There is no default bootstrap set, hardcoded or otherwise.** A DHT searches a network you have
+already joined; operators supply the peer that lets a node join. `tests/libp2p-dht.test.ts` and
+`tests/e2e/m7c-dht-gate.test.ts` gate both halves: a third node routes to a peer nobody configured,
+*and* the same query finds nothing with no bootstrap peer. Neither proves scale, churn, or
+resistance to Sybil/eclipse/record poisoning — see ADR 0008.
+
+Still open: multi-host proof of NAT traversal (the services are wired but only loopback-tested),
+DHT behaviour at scale and under adversaries, a public relay set, WAN address advertisement, and
+backpressure tuning beyond libp2p defaults.
 
 ### Section review (self)
 

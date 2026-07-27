@@ -573,6 +573,56 @@ describe("startNode transport selection", () => {
     ]);
   });
 
+  it("refuses dht flags without a libp2p listener", async () => {
+    await expect(
+      startNode({ port: 0, dataDir: await tempDataDir(), dht: true }),
+    ).rejects.toThrow("the DHT is a libp2p feature");
+    await expect(
+      startNode({
+        port: 0,
+        dataDir: await tempDataDir(),
+        bootstrapPeers: ["/ip4/127.0.0.1/tcp/4001/p2p/12D3KooWEyoppNCUx8Yx66oV9fJnriXwCcXwDDUA2kj6vnc6iDEg"],
+      }),
+    ).rejects.toThrow("the DHT is a libp2p feature");
+  });
+
+  it("refuses bootstrap peers without --dht", async () => {
+    await expect(
+      startNode({
+        port: 0,
+        dataDir: await tempDataDir(),
+        transport: "libp2p",
+        bootstrapPeers: ["/ip4/127.0.0.1/tcp/4001/p2p/12D3KooWEyoppNCUx8Yx66oV9fJnriXwCcXwDDUA2kj6vnc6iDEg"],
+      }),
+    ).rejects.toThrow("--bootstrap seeds the DHT routing table");
+  });
+
+  it("still forwards work to a libp2p peer with the dht on", async () => {
+    const worker = await start({
+      port: 0,
+      dataDir: await tempDataDir(),
+      transport: "libp2p",
+      dht: true,
+    });
+    // No --bootstrap: the worker multiaddr passed as --peer seeds the table.
+    const gateway = await start({
+      port: 0,
+      dataDir: await tempDataDir(),
+      transport: "both",
+      dht: true,
+      peers: [{ baseUrl: worker.baseUrl }],
+    });
+
+    const events = await executeAgainst(gateway.baseUrl, "PING!", undefined, {
+      localOnly: false,
+      sensitivity: "private",
+    });
+
+    expect(events.filter((event) => event.type === "token").map((event) => event.text)).toEqual([
+      "PONG!",
+    ]);
+  });
+
   // An allowlist that quietly does nothing is worse than no allowlist.
   it("refuses a peer allowlist without a libp2p listener", async () => {
     await expect(

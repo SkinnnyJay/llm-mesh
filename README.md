@@ -12,7 +12,7 @@ Local-first, zero-trust **decentralized AI compute mesh**: discover owned nodes,
 
 **M6c complete (public node profiles).** A node serves a signed self-description at `GET /v1/profile`, and `mesh-client profile --url <node>` fetches it, re-derives the node id from the signing key, checks expiry, and prints a summary — or exits non-zero on a tampered or stale profile. Hardware-rooted attestation stays reserved (ADR 0004).
 
-**M7 slice complete (libp2p is operator-usable).** A gateway now runs real work over libp2p: a client speaks plain HTTP to the gateway, the gateway dials workers by multiaddr, and a killed worker's signed checkpoint travels to its replacement over libp2p — gated end to end in [`tests/e2e/m7-libp2p-gate.test.ts`](tests/e2e/m7-libp2p-gate.test.ts) and runnable via [`scripts/demo-libp2p-mesh.sh`](scripts/demo-libp2p-mesh.sh). `--allowed-peer` pins which peers a node will dial or accept (ADR 0005), and `--autonat` / `--dcutr` add AutoNAT reachability probes and DCUtR hole punching on top of circuit-relay v2 (ADR 0007). **Not** production P2P: no DHT routing, no Nostr discovery, and the NAT services are only tested on loopback, where there is no NAT to traverse — see [§Production P2P](#production-p2p-m7).
+**M7 slice complete (libp2p is operator-usable).** A gateway now runs real work over libp2p: a client speaks plain HTTP to the gateway, the gateway dials workers by multiaddr, and a killed worker's signed checkpoint travels to its replacement over libp2p — gated end to end in [`tests/e2e/m7-libp2p-gate.test.ts`](tests/e2e/m7-libp2p-gate.test.ts) and runnable via [`scripts/demo-libp2p-mesh.sh`](scripts/demo-libp2p-mesh.sh). `--allowed-peer` pins which peers a node will dial or accept (ADR 0005), `--autonat` / `--dcutr` add AutoNAT reachability probes and DCUtR hole punching on top of circuit-relay v2 (ADR 0007), and `--dht` adds Kademlia peer routing so a node can reach a peer it was never configured with (ADR 0008). **Not** production P2P: the DHT needs bootstrap peers you supply and is gated on loopback only, there is no Nostr discovery, and the NAT services are tested where there is no NAT to traverse — see [§Production P2P](#production-p2p-m7).
 
 | Doc | What |
 |---|---|
@@ -226,6 +226,7 @@ npm run mesh-client -- chat --url http://127.0.0.1:8787 --message "our api key" 
 | `mesh-node discover` | Lists nodes advertising on the LAN without starting one |
 | `mesh-node start --transport http\|libp2p\|both` | Adds a tcp+noise libp2p listener; `--relay` / `--relay-server` opt into circuit-relay v2 |
 | `mesh-node start --autonat --dcutr` | AutoNAT reachability probes and DCUtR hole punching (or `MESH_AUTONAT=1` / `MESH_DCUTR=1`). Off by default; libp2p only; loopback-tested only ([ADR 0007](docs/adr/0007-nat-traversal-autonat-dcutr.md)) |
+| `mesh-node start --dht [--bootstrap <multiaddr>]` | Kademlia peer routing: resolve a peer id you were never configured with (or `MESH_DHT=1` / `MESH_BOOTSTRAP_PEERS`). Off by default; libp2p only; needs at least one reachable bootstrap peer, which you supply ([ADR 0008](docs/adr/0008-kad-dht-peer-routing.md)) |
 | `mesh-node start --allowed-peer <multiaddr-or-peerId>` | Only these libp2p peers may be dialed or accepted (repeatable, or `MESH_ALLOWED_PEERS`). Empty means open, as before; setting it without a libp2p listener is a startup error |
 | `mesh-node start --tls-cert --tls-key` | Serves HTTPS; a non-loopback bind needs either TLS or the explicit `--insecure` dev flag |
 | `mesh-node stats --url <node>` | nodeId, uptime, base url, session count, peer count, transport (`--json` for raw) |
@@ -254,6 +255,7 @@ Both CLIs read `.env` from the working directory at startup. Copy [`.env.example
 | `MESH_CHECKPOINT_TOKEN` | `mesh-node start`, `mesh-client` | unset (export open on loopback, refused beyond it) |
 | `MESH_ALLOWED_PEERS` | `mesh-node start --transport libp2p\|both` | empty (any peer may connect) |
 | `MESH_AUTONAT` / `MESH_DCUTR` | `mesh-node start --transport libp2p\|both` | `0` / `0` (set to `1` to enable) |
+| `MESH_DHT` / `MESH_BOOTSTRAP_PEERS` | `mesh-node start --transport libp2p\|both` | `0` / empty (falls back to the libp2p `--peer` addresses) |
 | `MESH_NODE_URL` | `mesh-client --url` | none (flag required) |
 | `MESH_LOG_DIR` / `MESH_LOG_NAME` / `MESH_LOG_LEVEL` | both | off / `mesh-node`\|`mesh-client` / `info` |
 
@@ -422,13 +424,27 @@ mesh-node start --transport libp2p --autonat --dcutr --relay --data-dir ./.mesh-
 
 **Be clear about the evidence.** The gates in [`adapters/transport-libp2p/tests/libp2p-nat.test.ts`](adapters/transport-libp2p/tests/libp2p-nat.test.ts) prove the services are registered (the node answers `/libp2p/autonat/1.0.0` and `/libp2p/dcutr`, and answers neither by default) and that turning them on does not break a signed execute stream. They run on loopback, where every node is already directly dialable — **there is no NAT there to traverse**. A real hole punch needs two hosts behind separate routers and a reachable relay, which this POC has no way to test; symmetric NATs defeat DCUtR regardless, and AutoNAT's verdict is only as good as the peers willing to dial you back. See [ADR 0007](docs/adr/0007-nat-traversal-autonat-dcutr.md) for what is proven and what is not. The peer allowlist still gates every connection these services create.
 
+### Peer routing — Kad-DHT (shipped, bring your own bootstrap)
+
+```bash
+# One node an operator already runs is the whole bootstrap set.
+mesh-node start --transport libp2p --dht --data-dir ./.mesh-seed
+mesh-node start --transport libp2p --dht --bootstrap /ip4/127.0.0.1/tcp/<seed-port>/p2p/<seed-peer-id> --data-dir ./.mesh-w1
+```
+
+`--dht` (or `MESH_DHT=1`) runs Kademlia peer routing on `/mesh/1/kad/1.0.0`, so a node can turn a peer id it was never configured with into a dialable address. `--bootstrap <multiaddr>` (repeatable, or `MESH_BOOTSTRAP_PEERS`) names the peers dialed at startup to seed the routing table; when it is unset, the libp2p addresses already passed as `--peer` are used, so operators do not repeat themselves. Off by default, and `--dht` without `--transport libp2p|both` — or `--bootstrap` without `--dht` — refuses to start rather than doing nothing quietly.
+
+**A DHT searches a network you have already joined; it does not join one for you.** With an empty routing table every query finds nothing, and this project ships **no default bootstrap set** — no hardcoded IPFS or libp2p servers, mandatory or otherwise, because that is a required central service under a different name (invariant 1) and an eclipse position for whoever runs it. The mesh runs its own protocol id and never joins the public Amino DHT. That bootstrap dependency is gated as a test, not just described: [`tests/e2e/m7c-dht-gate.test.ts`](tests/e2e/m7c-dht-gate.test.ts) proves a third node routes to a worker nobody configured **and** that the same query finds nothing without a bootstrap peer.
+
+What is not proven: anything about scale, churn, or hostility. Three cooperating processes on one host is not a network, and Kademlia's real problems — Sybil crowding, routing-table eclipse, record poisoning — need many nodes and an adversary to show. A DHT record is a claim about where a peer lives, never a trust signal: `--allowed-peer` still gates every connection the DHT names, and admission still decides every request. See [ADR 0008](docs/adr/0008-kad-dht-peer-routing.md).
+
 ### Still open (not shipped, not faked)
 
 | Gap | Where it stands |
 |---|---|
-| DHT peer routing | No Kademlia. Peers are static multiaddrs (or mDNS-discovered HTTP urls). Finding a peer you were never told about does not work |
+| DHT at scale | Kademlia routing ships (above) and is gated on loopback only. No multi-host run, no churn or adversary testing, no Sybil/eclipse mitigations beyond the allowlist |
 | Proven NAT traversal | AutoNAT, DCUtR, and circuit-relay v2 are wired and unit-tested on loopback (above). No multi-host gate, no public relay set — that a node behind a home router becomes reachable is untested, not demonstrated |
-| WAN / internet mesh | Everything gated here runs on loopback or a LAN. No public bootstrap peers, no address advertisement beyond what libp2p observes locally |
+| WAN / internet mesh | Everything gated here runs on loopback or a LAN. No public bootstrap peers (by design), no address advertisement beyond what libp2p observes locally |
 | Nostr discovery | Researched only ([LIBRARIES §11](docs/LIBRARIES.md)); nothing implemented |
 | Backpressure tuning | libp2p defaults, unmeasured under load |
 
@@ -443,7 +459,7 @@ mesh-node start --transport libp2p --autonat --dcutr --relay --data-dir ./.mesh-
 | **M6a** ✓ | Supply-chain attestation — Ed25519 manifests, Cosign keyless, SLSA provenance, `doctor --dist` |
 | **M6b** ✓ | Signed software attestation over HTTP; hardware roots reserved (ADR 0004) |
 | **M6c** ✓ | Public node profiles — signed `GET /v1/profile`, verified by `mesh-client profile` |
-| **M7** ◐ | libp2p carries real work, failover, and a peer allowlist; AutoNAT + DCUtR wired but only loopback-tested; DHT routing and WAN scale still open |
+| **M7** ◐ | libp2p carries real work, failover, and a peer allowlist; AutoNAT + DCUtR wired but only loopback-tested; Kad-DHT routing ships with operator-supplied bootstrap; WAN scale still open |
 
 Audience ramp: **personal owned LAN → org allowlist → public later**.
 

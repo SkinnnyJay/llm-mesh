@@ -48,6 +48,17 @@ program
     false,
   )
   .option(
+    "--dht",
+    "find peers you were never configured with via Kademlia peer routing (libp2p only)",
+    env.dht,
+  )
+  .option(
+    "--bootstrap <multiaddr>",
+    "seed the DHT routing table from this peer (repeatable; defaults to the libp2p --peer addresses)",
+    collectPeer,
+    env.bootstrapPeers,
+  )
+  .option(
     "--allowed-peer <multiaddr-or-peerId>",
     "only dial/accept these libp2p peers (repeatable; libp2p only)",
     collectPeer,
@@ -109,6 +120,8 @@ program
       autonat: boolean;
       dcutr: boolean;
       gossip: boolean;
+      dht: boolean;
+      bootstrap: string[];
       allowedPeer: string[];
       allowedIssuer: string[];
       requireAllowedIssuers: boolean;
@@ -161,6 +174,8 @@ program
         autoNat: options.autonat,
         dcutr: options.dcutr,
         gossip: options.gossip,
+        dht: options.dht,
+        bootstrapPeers: options.bootstrap,
         allowedPeers: options.allowedPeer,
         allowedCheckpointIssuers: options.allowedIssuer,
         requireAllowedIssuers: options.requireAllowedIssuers,

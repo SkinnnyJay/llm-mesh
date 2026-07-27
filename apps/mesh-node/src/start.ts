@@ -80,6 +80,17 @@ export const StartNodeOptionsSchema = z
     /** Upgrade a relayed connection to a direct one by hole punching (DCUtR). */
     dcutr: z.boolean().default(false),
     /**
+     * Run Kademlia peer routing, so this node can resolve a peer id it was
+     * never configured with. Needs bootstrap peers to start from (ADR 0008).
+     */
+    dht: z.boolean().default(false),
+    /**
+     * Multiaddrs dialed after binding to seed the DHT routing table. Falls
+     * back to the libp2p peers already configured, so an operator who already
+     * passed `--peer /ip4/...` does not have to repeat the address.
+     */
+    bootstrapPeers: z.array(z.string().min(1)).default([]),
+    /**
      * When true, advertises this node via mDNS after binding.
      * Static --peer URLs remain sufficient; mDNS is supplemental.
      */
@@ -230,6 +241,8 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     relayServer,
     autoNat,
     dcutr,
+    dht,
+    bootstrapPeers,
     mdns,
     mdnsHost,
     mdnsPeers,
@@ -269,6 +282,15 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
   }
   if (gossip && !wantsLibp2p) {
     throw new Error("gossip is a libp2p feature; use --transport libp2p or both");
+  }
+  if ((dht || bootstrapPeers.length > 0) && !wantsLibp2p) {
+    throw new Error(
+      "the DHT is a libp2p feature; use --transport libp2p or both",
+    );
+  }
+  // A seed list nothing reads still reads as "the DHT is on", which it is not.
+  if (bootstrapPeers.length > 0 && !dht) {
+    throw new Error("--bootstrap seeds the DHT routing table; pass --dht too");
   }
   // Silently ignoring an allowlist is the dangerous direction, so an allowlist
   // without a libp2p listener is a startup error rather than a no-op.
@@ -379,6 +401,13 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     checkpointExport,
     rehydrateCheckpoint,
   });
+  // An operator who already named libp2p peers has already named somewhere to
+  // start; --bootstrap exists for seeds that are not also work destinations.
+  const dhtSeeds =
+    bootstrapPeers.length > 0
+      ? bootstrapPeers
+      : peers.map((peer) => peer.baseUrl).filter(isLibp2pAddress);
+
   const libp2pTransport: Libp2pPeerTransport | null = wantsLibp2p
     ? createLibp2pPeerTransport({
         listenAddress: `/ip4/${isIpv4(host) ? host : "127.0.0.1"}/tcp/0`,
@@ -389,6 +418,8 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
         autoNat,
         dcutr,
         gossip,
+        dht,
+        ...(dht ? { bootstrapPeers: dhtSeeds.map(toMultiaddr) } : {}),
         allowedPeers: allowedPeers.map(toMultiaddr),
         getCapabilities,
         exportCheckpoint,

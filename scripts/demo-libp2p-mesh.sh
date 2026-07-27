@@ -218,4 +218,5 @@ log "=== Demo complete ==="
 ok "Phase 1: HTTP client → gateway → libp2p-only worker, allowlisted by peer id"
 ok "Phase 2: worker killed mid-session; gateway rehydrated the next worker over libp2p"
 printf '\nEvery node here can also take --autonat --dcutr --relay (libp2p only) to run AutoNAT\nreachability probes and DCUtR hole punching. This demo leaves them off: on loopback there\nis no NAT to traverse, so enabling them would prove nothing. See README §NAT traversal.\n'
-printf '\n\033[1;33mStill open (see README §M7): DHT peer routing, multi-host proof of NAT traversal, Nostr discovery.\033[0m\n'
+printf '\nAdd --dht (plus --bootstrap <multiaddr>, or reuse the --peer addresses) to resolve a peer\nid you were never configured with. This demo hands out multiaddrs directly, so routing\nwould have nothing to find. See README §Peer routing.\n'
+printf '\n\033[1;33mStill open (see README §M7): DHT at scale and under adversaries, multi-host proof of NAT traversal, Nostr discovery.\033[0m\n'
