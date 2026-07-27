@@ -170,7 +170,7 @@ async function* handleEnvelope(
       event: "request.denied",
       requestId: envelope.requestId,
       errorCode: admitted.error.code,
-      reason: admitted.error.message,
+      message: admitted.error.message,
     });
     yield failureEvent(envelope.requestId, admitted.error);
     return;
@@ -247,7 +247,7 @@ async function* handleEnvelope(
         requestId: admitted.value.requestId,
         sessionId,
         errorCode: denial.code,
-        reason: denial.message,
+        message: denial.message,
       });
       yield failureEvent(admitted.value.requestId, denial);
       return;
@@ -432,7 +432,7 @@ async function* forwardToEligiblePeers(
       requestId,
       sessionId,
       errorCode: denial.code,
-      reason: denial.message,
+      message: denial.message,
     });
     yield failureEvent(requestId, denial);
     return;

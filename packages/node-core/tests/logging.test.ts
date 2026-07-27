@@ -120,7 +120,10 @@ describe("createInProcessNode logging", () => {
     );
 
     expect(entries.map((entry) => entry.event)).toEqual(["request.denied"]);
-    expect(entries[0]?.meta).toMatchObject({ errorCode: "EXPIRED" });
+    expect(entries[0]?.meta).toMatchObject({
+      errorCode: "EXPIRED",
+      message: "envelope expired",
+    });
   });
 
   it("emits peer.forward when work is routed to a peer", async () => {
