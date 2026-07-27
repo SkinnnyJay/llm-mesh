@@ -1,0 +1,139 @@
+import { createIdentityFromSeed, type IdentityProvider } from "@mesh/identity";
+import { describe, expect, it } from "vitest";
+import {
+  decodeAndVerifyCapabilityRecord,
+  encodeCapabilityRecord,
+  signCapabilityRecord,
+  verifyCapabilityRecord,
+  type CapabilityRecord,
+  type SignableCapabilityRecord,
+} from "../src/gossip.js";
+
+const SEED_A = Uint8Array.from({ length: 32 }, (_, i) => i + 1);
+const SEED_B = Uint8Array.from({ length: 32 }, (_, i) => i + 51);
+const NOW_MS = 1_000_000;
+const FUTURE_MS = NOW_MS + 300_000;
+
+function makeSignable(overrides?: Partial<SignableCapabilityRecord>): SignableCapabilityRecord {
+  return {
+    protocol: "mesh/1",
+    nodeId: "node_abc123",
+    peerId: "12D3KooWTest",
+    executors: ["fake"],
+    trustProfile: "owned",
+    issuedAtMs: NOW_MS,
+    expiresAtMs: FUTURE_MS,
+    publicKeyHex: "00".repeat(32),
+    ...overrides,
+  };
+}
+
+/** A record whose nodeId and publicKey both belong to `identity`. */
+async function signableFor(
+  identity: IdentityProvider,
+  overrides?: Partial<SignableCapabilityRecord>,
+): Promise<SignableCapabilityRecord> {
+  return makeSignable({
+    nodeId: await identity.getNodeId(),
+    publicKeyHex: Buffer.from(await identity.getPublicKey()).toString("hex"),
+    ...overrides,
+  });
+}
+
+describe("signCapabilityRecord + verifyCapabilityRecord", () => {
+  it("sign then verify succeeds", async () => {
+    const identity = await createIdentityFromSeed(SEED_A);
+    const nodeId = await identity.getNodeId();
+
+    const record = await signCapabilityRecord(await signableFor(identity), identity);
+
+    const result = await verifyCapabilityRecord(record, NOW_MS);
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.value.nodeId).toBe(nodeId);
+      expect(result.value.executors).toEqual(["fake"]);
+    }
+  });
+
+  it("tampered executors → INVALID_SIGNATURE", async () => {
+    const identity = await createIdentityFromSeed(SEED_A);
+    const record = await signCapabilityRecord(await signableFor(identity), identity);
+
+    const tampered: CapabilityRecord = { ...record, executors: ["ollama", "injected"] };
+    const result = await verifyCapabilityRecord(tampered, NOW_MS);
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe("INVALID_SIGNATURE");
+    }
+  });
+
+  it("expired record → EXPIRED", async () => {
+    const identity = await createIdentityFromSeed(SEED_A);
+    const signable = await signableFor(identity, { issuedAtMs: 0, expiresAtMs: 500 });
+    const record = await signCapabilityRecord(signable, identity);
+
+    const result = await verifyCapabilityRecord(record, 501);
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe("EXPIRED");
+    }
+  });
+
+  // A capability record is only worth anything if the nodeId on it is the key
+  // that signed it. Otherwise any peer can advertise itself under a node id
+  // the receiver already allowlists.
+  it("nodeId that is not derived from publicKey → INVALID_SIGNATURE", async () => {
+    const attacker = await createIdentityFromSeed(SEED_A);
+    const victim = await createIdentityFromSeed(SEED_B);
+
+    // Correctly signed by the attacker's key, but labelled as the victim.
+    const forged = await signCapabilityRecord(
+      await signableFor(attacker, { nodeId: await victim.getNodeId() }),
+      attacker,
+    );
+
+    const result = await verifyCapabilityRecord(forged, NOW_MS);
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe("INVALID_SIGNATURE");
+      expect(result.error.message).toContain("nodeId");
+    }
+  });
+
+  it("decodeAndVerifyCapabilityRecord drops a forged nodeId label", async () => {
+    const attacker = await createIdentityFromSeed(SEED_A);
+    const victim = await createIdentityFromSeed(SEED_B);
+    const forged = await signCapabilityRecord(
+      await signableFor(attacker, { nodeId: await victim.getNodeId() }),
+      attacker,
+    );
+
+    expect(
+      await decodeAndVerifyCapabilityRecord(encodeCapabilityRecord(forged), NOW_MS),
+    ).toBeNull();
+  });
+
+  it("decodeAndVerifyCapabilityRecord round-trips through bytes", async () => {
+    const identity = await createIdentityFromSeed(SEED_A);
+
+    const record = await signCapabilityRecord(await signableFor(identity), identity);
+    const bytes = encodeCapabilityRecord(record);
+    const decoded = await decodeAndVerifyCapabilityRecord(bytes, NOW_MS);
+
+    expect(decoded).not.toBeNull();
+    expect(decoded?.nodeId).toBe(record.nodeId);
+  });
+
+  it("decodeAndVerifyCapabilityRecord drops tampered bytes", async () => {
+    const identity = await createIdentityFromSeed(SEED_A);
+
+    const record = await signCapabilityRecord(await signableFor(identity), identity);
+    const tampered: CapabilityRecord = { ...record, trustProfile: "attested" };
+    const bytes = encodeCapabilityRecord(tampered);
+
+    const decoded = await decodeAndVerifyCapabilityRecord(bytes, NOW_MS);
+    expect(decoded).toBeNull();
+  });
+});

@@ -1,0 +1,199 @@
+import { fastifySSE, type SSEMessage } from "@fastify/sse";
+import { MeshErrorCode, type PublicMeshError, type Result } from "@mesh/domain";
+import {
+  EnvelopeSchema,
+  SessionCheckpointSchema,
+  decideCheckpointExport,
+  parseBearerToken,
+  type AttestationEvidence,
+  type CheckpointExportPolicy,
+  type ExecutionEvent,
+  type IncomingExecuteHandler,
+  type NodeCapabilities,
+  type SessionCheckpoint,
+  type SignedNodeProfile,
+} from "@mesh/protocol";
+import Fastify from "fastify";
+
+const BODY_LIMIT_BYTES = 1_048_576;
+
+/**
+ * Optional node callbacks that back the checkpoint routes. Omitting one leaves
+ * its route unregistered, so a transport without a node answers 404.
+ */
+export interface CheckpointHooks {
+  exportCheckpoint?: (
+    sessionId: string,
+  ) => SessionCheckpoint | null | Promise<SessionCheckpoint | null>;
+  rehydrateCheckpoint?: (
+    checkpoint: SessionCheckpoint,
+  ) => Promise<Result<void, PublicMeshError>>;
+}
+
+export interface HttpServer {
+  readonly baseUrl: string;
+  close(): Promise<void>;
+}
+
+export async function startHttpServer(
+  handler: IncomingExecuteHandler,
+  options: {
+    host: string;
+    port: number;
+    nodeId?: string;
+    checkpoints?: CheckpointHooks;
+    getCapabilities?: () => NodeCapabilities | Promise<NodeCapabilities>;
+    getStats?: () => Record<string, unknown> | Promise<Record<string, unknown>>;
+    getAttestation?: () => AttestationEvidence | Promise<AttestationEvidence>;
+    getProfile?: () => SignedNodeProfile | Promise<SignedNodeProfile>;
+    /** Guards the export route. Open when omitted. */
+    checkpointExport?: CheckpointExportPolicy;
+    https?: { cert: Buffer | string; key: Buffer | string };
+  },
+): Promise<HttpServer> {
+  const app = Fastify({
+    bodyLimit: BODY_LIMIT_BYTES,
+    ...(options.https !== undefined ? { https: options.https } : {}),
+  });
+  await app.register(fastifySSE);
+
+  const nodeId = options.nodeId ?? "unknown";
+  app.get("/health", async () => ({ ok: true, nodeId }));
+
+  if (options.getCapabilities !== undefined) {
+    const getCapabilities = options.getCapabilities;
+    app.get("/v1/capabilities", async () => getCapabilities());
+  }
+
+  if (options.getStats !== undefined) {
+    const getStats = options.getStats;
+    app.get("/v1/stats", async () => getStats());
+  }
+
+  if (options.getAttestation !== undefined) {
+    const getAttestation = options.getAttestation;
+    app.get("/v1/attestation", async () => getAttestation());
+  }
+
+  if (options.getProfile !== undefined) {
+    const getProfile = options.getProfile;
+    app.get("/v1/profile", async () => getProfile());
+  }
+
+  const exportCheckpoint = options.checkpoints?.exportCheckpoint;
+  if (exportCheckpoint !== undefined) {
+    app.get<{ Params: { sessionId: string } }>(
+      "/v1/sessions/:sessionId/checkpoint",
+      async (request, reply) => {
+        const decision = decideCheckpointExport(
+          options.checkpointExport,
+          parseBearerToken(request.headers.authorization),
+        );
+        if (decision !== "allow") {
+          await reply.code(decision === "closed" ? 403 : 401).send({
+            error: {
+              code: MeshErrorCode.PolicyDeny,
+              message:
+                decision === "closed"
+                  ? "checkpoint export is disabled on this node"
+                  : "checkpoint export requires a bearer token",
+            },
+          });
+          return;
+        }
+
+        const checkpoint = await exportCheckpoint(request.params.sessionId);
+        if (checkpoint === null) {
+          await reply.code(404).send({
+            error: {
+              code: MeshErrorCode.NotFound,
+              message: "no checkpoint for session",
+            },
+          });
+          return;
+        }
+        await reply.code(200).send(checkpoint);
+      },
+    );
+  }
+
+  const rehydrateCheckpoint = options.checkpoints?.rehydrateCheckpoint;
+  if (rehydrateCheckpoint !== undefined) {
+    app.post("/v1/sessions/rehydrate", async (request, reply) => {
+      const parsed = SessionCheckpointSchema.safeParse(request.body);
+      if (!parsed.success) {
+        await reply.code(400).send({
+          error: {
+            code: MeshErrorCode.SchemaInvalid,
+            message: "checkpoint failed schema validation",
+          },
+        });
+        return;
+      }
+
+      const result = await rehydrateCheckpoint(parsed.data);
+      if (!result.ok) {
+        await reply.code(400).send({ error: result.error });
+        return;
+      }
+      await reply.code(200).send({ ok: true });
+    });
+  }
+
+  app.post(
+    "/v1/execute",
+    { sse: { kind: "manual", heartbeat: false } },
+    async (request, reply) => {
+      const envelope = EnvelopeSchema.safeParse(request.body);
+      if (!envelope.success) {
+        await reply.code(400).send({
+          error: {
+            code: "INVALID_REQUEST",
+            message: "envelope failed schema validation",
+          },
+        });
+        return;
+      }
+
+      // Response "close" fires on normal completion and on premature client
+      // disconnect; the handler is already done in the former case.
+      const controller = new AbortController();
+      reply.raw.on("close", () => controller.abort());
+      const resumeFromSequence = parseSequence(reply.sse.lastEventId);
+
+      await reply.sse.send(
+        toSseMessages(
+          handler(envelope.data, {
+            signal: controller.signal,
+            ...(resumeFromSequence === undefined ? {} : { resumeFromSequence }),
+          }),
+        ),
+      );
+    },
+  );
+
+  const baseUrl = await app.listen({ host: options.host, port: options.port });
+
+  return {
+    baseUrl,
+    async close() {
+      await app.close();
+    },
+  };
+}
+
+async function* toSseMessages(
+  events: AsyncIterable<ExecutionEvent>,
+): AsyncIterable<SSEMessage> {
+  for await (const event of events) {
+    yield { id: String(event.sequence), data: event };
+  }
+}
+
+function parseSequence(lastEventId: string | null): number | undefined {
+  if (lastEventId === null) {
+    return undefined;
+  }
+  const sequence = Number.parseInt(lastEventId, 10);
+  return Number.isSafeInteger(sequence) && sequence >= 0 ? sequence : undefined;
+}

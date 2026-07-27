@@ -1,0 +1,55 @@
+{
+  "name": "mesh-client",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "mesh-client": "./dist/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./chat": {
+      "types": "./dist/chat.d.ts",
+      "import": "./dist/chat.js"
+    },
+    "./ping": {
+      "types": "./dist/ping.d.ts",
+      "import": "./dist/ping.js"
+    },
+    "./failover": {
+      "types": "./dist/failover.d.ts",
+      "import": "./dist/failover.js"
+    },
+    "./auto-failover": {
+      "types": "./dist/auto-failover.d.ts",
+      "import": "./dist/auto-failover.js"
+    },
+    "./profile": {
+      "types": "./dist/profile.d.ts",
+      "import": "./dist/profile.js"
+    }
+  },
+  "scripts": {
+    "prebuild": "npm run build --workspace @mesh/attest --workspace @mesh/domain --workspace @mesh/identity --workspace @mesh/logging --workspace @mesh/protocol --workspace @mesh/transport-http",
+    "build": "tsc -p tsconfig.json",
+    "pretypecheck": "npm run build --workspace @mesh/attest --workspace @mesh/domain --workspace @mesh/identity --workspace @mesh/logging --workspace @mesh/protocol --workspace @mesh/transport-http",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@mesh/attest": "0.0.0",
+    "@mesh/domain": "0.0.0",
+    "@mesh/identity": "0.0.0",
+    "@mesh/logging": "0.0.0",
+    "@mesh/protocol": "0.0.0",
+    "@mesh/transport-http": "0.0.0",
+    "commander": "15.0.0",
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "mesh-node": "0.0.0"
+  }
+}

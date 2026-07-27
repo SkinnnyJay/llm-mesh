@@ -1,0 +1,128 @@
+import { randomUUID } from "node:crypto";
+import { asRequestId, asSessionId } from "@mesh/domain";
+import { createWebCryptoIdentity, type IdentityProvider } from "@mesh/identity";
+import { createSilentLogger, type MeshLogger } from "@mesh/logging";
+import {
+  buildSignableEnvelope,
+  canonicalBytes,
+  computePolicyDigest,
+  effectiveDataPolicy,
+  type DataPolicy,
+  type Envelope,
+} from "@mesh/protocol";
+import { createHttpPeerTransport, fetchCapabilities } from "@mesh/transport-http";
+import { z } from "zod";
+
+const EXPIRES_IN_MS = 60_000;
+
+const ChatOptionsSchema = z
+  .object({
+    url: z.url(),
+    message: z.string().min(1),
+    sessionId: z.string().min(1).optional(),
+    private: z.boolean().default(false),
+  })
+  .strict();
+
+export type ChatOptions = z.input<typeof ChatOptionsSchema>;
+
+/**
+ * The node admitted the request far enough to answer with a mesh error code.
+ * Carrying the code lets callers tell a refusal apart from an outage.
+ */
+export class NodeRejectedError extends Error {
+  /** The `MeshErrorCode` the node put on the wire. */
+  readonly code: string;
+
+  constructor(code: string) {
+    super(`node rejected the request: ${code}`);
+    this.name = "NodeRejectedError";
+    this.code = code;
+  }
+}
+
+/** Sends a signed prompt to a node and returns the joined token text. */
+export async function chat(
+  options: ChatOptions,
+  logger: MeshLogger = createSilentLogger(),
+): Promise<string> {
+  const { url, message, sessionId, private: isPrivate } =
+    ChatOptionsSchema.parse(options);
+  const baseUrl = url.replace(/\/+$/, "");
+  const identity = await createWebCryptoIdentity();
+  const envelope = await signChatEnvelope(identity, message, sessionId, isPrivate);
+
+  const log = logger.child({ component: "mesh-client" });
+  log.info({
+    event: "client.request",
+    url: baseUrl,
+    sessionId: envelope.sessionId as string,
+    requestId: envelope.requestId as string,
+    private: isPrivate,
+  });
+
+  await fetchCapabilities(baseUrl);
+
+  const transport = createHttpPeerTransport();
+  try {
+    const connection = await transport.dial(baseUrl);
+    const tokens: string[] = [];
+    for await (const event of connection.execute(envelope)) {
+      if (event.type === "token") {
+        tokens.push(event.text);
+      }
+      if (event.type === "failed") {
+        log.error({
+          event: "client.rejected",
+          url: baseUrl,
+          sessionId: envelope.sessionId as string,
+          requestId: envelope.requestId as string,
+          errorCode: event.error.code,
+        });
+        throw new NodeRejectedError(event.error.code);
+      }
+    }
+    return tokens.join("");
+  } finally {
+    await transport.close();
+  }
+}
+
+async function signChatEnvelope(
+  identity: IdentityProvider,
+  prompt: string,
+  sessionId: string | undefined,
+  isPrivate: boolean,
+): Promise<Envelope> {
+  // Secret-like prompts are signed as private so policyDigest matches placement.
+  const policy: DataPolicy = effectiveDataPolicy(
+    isPrivate
+      ? { localOnly: false, sensitivity: "private" }
+      : { localOnly: false },
+    prompt,
+  );
+  const issuedAtMs = Date.now();
+  const unsigned: Envelope = {
+    protocol: "mesh/1",
+    messageId: `msg_${randomUUID()}`,
+    sender: await identity.getNodeId(),
+    senderPublicKey: bytesToHex(await identity.getPublicKey()),
+    payloadType: "chat",
+    issuedAtMs,
+    expiresAtMs: issuedAtMs + EXPIRES_IN_MS,
+    nonce: randomUUID(),
+    sessionId: asSessionId(sessionId ?? `session_${randomUUID()}`),
+    requestId: asRequestId(`req_${randomUUID()}`),
+    policyDigest: await computePolicyDigest(policy),
+    payload: { prompt, policy },
+  };
+  const signature = await identity.sign(
+    canonicalBytes(buildSignableEnvelope(unsigned)),
+  );
+
+  return { ...unsigned, signature: bytesToHex(signature) };
+}
+
+function bytesToHex(bytes: Uint8Array): string {
+  return Buffer.from(bytes).toString("hex");
+}

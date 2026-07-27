@@ -1,0 +1,64 @@
+name: attest
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  attest:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build all packages
+        run: npm run build
+
+      - name: Run unit tests
+        run: npm run test:unit
+
+      # Sign a dummy dist payload and verify with the local script.
+      # This exercises the full @mesh/attest sign→verify path in CI.
+      #
+      # This covers Layer 1 (mesh-level Ed25519 manifests).
+      # Layer 2 (Cosign keyless supply-chain attestation for published releases)
+      # is handled by .github/workflows/release-attest.yml.
+      # See docs/adr/0003-release-attestation.md for the two-layer design.
+      - name: Generate signed manifest and verify
+        run: |
+          node - <<'EOF'
+          import { createWebCryptoIdentity } from "./packages/identity/dist/index.js";
+          import { signManifest } from "./packages/attest/dist/index.js";
+          import { createHash } from "node:crypto";
+          import { writeFileSync } from "node:fs";
+
+          const distContent = Buffer.from("dummy-dist-content-for-ci");
+          const distSha256 = createHash("sha256").update(distContent).digest("hex");
+
+          const identity = await createWebCryptoIdentity();
+          const manifest = {
+            version: 1,
+            packageName: "@mesh/node-core",
+            packageVersion: "0.0.0",
+            distSha256,
+          };
+          const signed = await signManifest(identity, manifest);
+
+          writeFileSync("ci-signed-manifest.json", JSON.stringify(signed, null, 2));
+          writeFileSync("ci-dummy-dist.bin", distContent);
+          console.log("manifest signed, distSha256:", distSha256);
+          EOF
+
+      - name: Verify signed manifest (signature only)
+        run: node scripts/verify-release-manifest.mjs --manifest ci-signed-manifest.json
+
+      - name: Verify signed manifest against dist bytes
+        run: node scripts/verify-release-manifest.mjs --manifest ci-signed-manifest.json --dist ci-dummy-dist.bin

@@ -32,7 +32,7 @@ Phases: **M1** (must) · **M1d–M3** (near) · **M5–M6** (trust/supply-chain)
 | 9 | [Vitest + fast-check](#9-vitest--fast-check) | M1 | done |
 | 10 | [Zustand](#10-zustand) | App-UI | done |
 | 11 | [Nostr discovery](#11-nostr-discovery) | M7+ | done |
-| 12 | [libp2p + GossipSub](#12-libp2p--gossipsub) | M7+ | done |
+| 12 | [libp2p + GossipSub](#12-libp2p--gossipsub) | M7 | done |
 | 13 | [mDNS](#13-mdns) | M3 | done |
 | 14 | [Sigstore / SLSA](#14-sigstore--slsa) | M6 | done |
 | 15 | [YAML config](#15-yaml-config) | M1 | done |
@@ -201,9 +201,9 @@ Core must not scatter raw `p-queue` imports across domain — wrap in `node-core
 | Field | Value |
 |---|---|
 | Phase | **M1** |
-| Decision | **Adopt** `pino`; **dev-only** `pino-pretty` |
-| Package | `pino@10.3.1`, `pino-pretty@13.x` (dev) |
-| Port | `Logger` facade in observability/common — core never depends on CLI pretty printing |
+| Decision | **Adopt** `pino`; `pino-pretty` **not wired** (no terminal log mirror) |
+| Package | `pino@10.3.1` |
+| Port | `MeshLogger` facade in `@mesh/logging` — file sink only, no terminal mirror |
 | Docs | https://getpino.io |
 
 ### Role in mesh
@@ -229,7 +229,7 @@ export interface MeshLogger {
 2. Use `redact` paths as defense-in-depth; primary control is not putting sensitive fields in log objects.  
 3. Child loggers bind `requestId` / `sessionId` / `peerId`.  
 4. Core packages import `MeshLogger`, not `chalk` or `pino-pretty`.  
-5. Pretty transport only in local CLI / `NODE_ENV=development`.  
+5. No terminal log mirror — file sink only. Human CLI output goes through stdout/stderr directly.  
 
 ### Section review (self)
 
@@ -539,9 +539,9 @@ export interface DiscoveryProvider {
 
 | Field | Value |
 |---|---|
-| Phase | **M7+** production P2P (after HTTP POC + failover) |
-| Decision | **Defer implement**; **evaluate** pinned js-libp2p stack together |
-| Snapshot (2026-07) | `libp2p@3.3.6`, `@chainsafe/libp2p-gossipsub@14.1.2`, `@libp2p/mdns@12.0.27`, `@libp2p/tcp@11.0.24`, `@chainsafe/libp2p-noise@17.0.0` |
+| Phase | **M7** production P2P (after HTTP POC + failover) |
+| Decision | **Adopted for the mesh side**, pinned as a set: `adapters/transport-libp2p` carries real work, failover, gossip, and a peer allowlist (see below). DHT/NAT traversal still deferred |
+| Snapshot (2026-07) | `libp2p@3.3.6`, `@libp2p/gossipsub@16.1.0`, `@libp2p/mdns@12.0.27`, `@libp2p/tcp@11.0.24`, `@chainsafe/libp2p-noise@17.0.0`, `@chainsafe/libp2p-yamux@8.0.1` |
 | Ports | `PeerTransport`, `DiscoveryProvider` (and optionally gossip control-plane bus) |
 
 ### Role
@@ -560,6 +560,34 @@ Same `PeerTransport` contract as HTTP adapter. Domain must not import `libp2p` t
 4. GossipSub topics carry signed expiring records only.  
 5. Must pass transport/discovery contract suites.  
 
+### Spike status (`@mesh/transport-libp2p`)
+
+`createLibp2pPeerTransport()` implements `PeerTransport` over tcp + noise + yamux and passes
+`describePeerTransportContract` (`@mesh/testing/transport-contract`), the same suite the HTTP
+adapter passes. `baseUrl` is a dialable multiaddr including the peer id; the execute stream is
+NDJSON over protocol `/mesh/1/execute`.
+
+GossipSub uses `@libp2p/gossipsub@16.1.0`, which peers `@libp2p/interface@^3` like the rest of
+the pinned set — `@chainsafe/libp2p-gossipsub@14.x` targets interface v2 and needed a registrar
+shim to survive the v3 stream-handler signature. With `gossip: true` the transport subscribes to
+`mesh/1/capabilities` on `listen()` and publishes a signed, expiring `CapabilityRecord` whenever a
+peer subscribes. A live two-node test (`tests/gossip-live.test.ts`) dials A↔B over loopback TCP and
+asserts B receives and verifies A's record over a real mesh.
+
+Wired today: `mesh-node start --transport libp2p|both --gossip` publishes signed capability
+records; PeerId ↔ NodeId binding is ADR 0002; circuit-relay v2 via `--relay`/`--relay-server`;
+capabilities + checkpoint get/rehydrate over libp2p protocols as well as HTTP.
+
+M7 closed the operator gap: a gateway routes real client work to libp2p-only workers, kill-node
+failover carries a signed checkpoint between them over libp2p, and `--allowed-peer` installs a
+connection gater that refuses non-listed peers in both directions (ADR 0005, empty by default).
+`tests/e2e/m7-libp2p-gate.test.ts` gates the route, the failover, the allowlist, and a live gossip
+record against nodes started the way an operator starts them.
+
+Still open: DHT peer routing (no Kademlia — peers are static multiaddrs), NAT traversal beyond a
+manually configured relay (no AutoNAT, no DCUtR hole punching, no public relay set), WAN address
+advertisement, and backpressure tuning beyond libp2p defaults.
+
 ### Section review (self)
 
 - “Gosip” → GossipSub clarified.  
@@ -572,17 +600,18 @@ Same `PeerTransport` contract as HTTP adapter. Domain must not import `libp2p` t
 | Field | Value |
 |---|---|
 | Phase | **M3** (two-node LAN); static discovery first in M1 |
-| Decision | **Evaluate** `bonjour-service` or `@homebridge/ciao` for standalone LAN; later may share `@libp2p/mdns` |
-| Candidates | `bonjour-service@1.4.3`, `@homebridge/ciao@1.3.10`, `multicast-dns@7.2.5` (low-level), `@libp2p/mdns@12.x` (with libp2p) |
+| Decision | **Adopt** `bonjour-service`; `@homebridge/ciao` and `@libp2p/mdns` not needed |
+| Package | `bonjour-service@1.4.3` (shipped in `adapters/discovery-mdns`) |
+| Also considered | `@homebridge/ciao@1.3.10`, `multicast-dns@7.2.5` (low-level), `@libp2p/mdns@12.x` (with libp2p) |
 | Port | `DiscoveryProvider` |
 
 ### Role
 
-Advertise `_mesh-ai._tcp.local` with minimal TXT (`nodeId`, `protocol`, `port`). Full signed capabilities fetched over authenticated connection.
+Advertise `_mesh-node._tcp` with minimal TXT (`nodeId`, `protocol=mesh/1`, `port`). Full signed capabilities fetched over authenticated connection.
 
 ### Rules
 
-1. Discovery ≠ trust.  
+1. Discovery ≠ trust — `mesh-node start --mdns-peers` adds what it finds as **public** peers, so an unauthenticated multicast record can never attract private work.  
 2. Merge peer tables; keep pinned peers.  
 3. Spike macOS multi-interface behavior before locking (research §33.12).  
 4. Static provider remains sufficient if mDNS fails.  

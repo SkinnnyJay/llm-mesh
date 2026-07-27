@@ -1,0 +1,560 @@
+import { mkdir, readFile } from "node:fs/promises";
+import path from "node:path";
+import { createSoftwareAttestationProvider, issueNodeProfile } from "@mesh/attest";
+import { asSessionId } from "@mesh/domain";
+import { createMdnsDiscovery } from "@mesh/discovery-mdns";
+import { createOllamaExecutor } from "@mesh/executor-ollama";
+import { loadOrCreateIdentity } from "@mesh/identity";
+import { createSilentLogger, type MeshLogger } from "@mesh/logging";
+import { createInProcessNode, type InProcessNode } from "@mesh/node-core";
+import type {
+  CheckpointExportPolicy,
+  IncomingExecuteHandler,
+  NodeCapabilities,
+  SessionCheckpoint,
+} from "@mesh/protocol";
+import { createSqliteMeshStore } from "@mesh/session-sqlite";
+import { createFakeExecutor } from "@mesh/testing";
+import {
+  createHttpPeerTransport,
+  fetchCheckpointHttp,
+  rehydrateCheckpointHttp,
+} from "@mesh/transport-http";
+import {
+  createLibp2pPeerTransport,
+  fetchCheckpointLibp2p,
+  rehydrateCheckpointLibp2p,
+  type Libp2pPeerTransport,
+} from "@mesh/transport-libp2p";
+import { z } from "zod";
+
+/** libp2p peers are multiaddrs, optionally written with a `libp2p:` scheme. */
+function isLibp2pAddress(address: string): boolean {
+  return address.startsWith("/") || address.startsWith("libp2p:");
+}
+
+function toMultiaddr(address: string): string {
+  return address.startsWith("libp2p:")
+    ? address.slice("libp2p:".length)
+    : address;
+}
+
+function isDialableAddress(address: string): boolean {
+  return isLibp2pAddress(address)
+    ? toMultiaddr(address).startsWith("/")
+    : z.url().safeParse(address).success;
+}
+
+const PeerOptionSchema = z
+  .object({
+    baseUrl: z
+      .string()
+      .refine(isDialableAddress, "peer must be an http url or a libp2p multiaddr"),
+    trustProfile: z.enum(["owned", "public"]).default("owned"),
+  })
+  .strict();
+
+export const StartNodeOptionsSchema = z
+  .object({
+    host: z.string().min(1).default("127.0.0.1"),
+    port: z.number().int().min(0).max(65535).default(8787),
+    insecure: z.boolean().default(false),
+    dataDir: z.string().min(1),
+    executor: z.enum(["fake", "ollama"]).default("fake"),
+    ollamaUrl: z.url().default("http://127.0.0.1:11434"),
+    // Defaults here are frozen at import time, which is before the CLI reads
+    // `.env`; MESH_* resolution belongs in `nodeEnvDefaults`.
+    model: z.string().min(1).default("llama3.2"),
+    peers: z.array(PeerOptionSchema).default([]),
+    /**
+     * Which listeners to bind. `http` keeps the CLI-facing SSE server only,
+     * `libp2p` binds a tcp+noise multiaddr only, `both` binds each.
+     */
+    transport: z.enum(["http", "libp2p", "both"]).default("http"),
+    /** Dial peers through circuit-relay v2 relays when direct dials fail. */
+    relay: z.boolean().default(false),
+    /** Relay other nodes' traffic through this one (spends our bandwidth). */
+    relayServer: z.boolean().default(false),
+    /**
+     * When true, advertises this node via mDNS after binding.
+     * Static --peer URLs remain sufficient; mDNS is supplemental.
+     */
+    mdns: z.boolean().default(false),
+    /** LAN interface IP to advertise via mDNS. Defaults to the listen host. */
+    mdnsHost: z.string().optional(),
+    /** Path to a TLS certificate file (PEM). Required together with tlsKeyPath. */
+    tlsCertPath: z.string().optional(),
+    /** Path to a TLS private key file (PEM). Required together with tlsCertPath. */
+    tlsKeyPath: z.string().optional(),
+    /**
+     * When true, browses mDNS once after binding and adds what it finds to the
+     * peer list as public peers. Static --peer entries keep their position, so
+     * discovery only ever widens the candidate set for normal work.
+     */
+    mdnsPeers: z.boolean().default(false),
+    /** How long the post-bind mDNS browse listens before giving up. */
+    mdnsPeersTimeoutMs: z.number().int().positive().default(1500),
+    /**
+     * Publish/subscribe signed capability records over GossipSub (libp2p only).
+     * Requires --transport libp2p or both.
+     */
+    gossip: z.boolean().default(false),
+    /**
+     * When non-empty, the libp2p listener only dials and only accepts these
+     * peers (peer ids, or multiaddrs carrying `/p2p/<peerId>`). Requires
+     * --transport libp2p or both. See ADR 0005.
+     */
+    allowedPeers: z.array(z.string().min(1)).default([]),
+    /**
+     * When non-empty, only these node ids may hand this node a checkpoint
+     * (defense-in-depth for rehydrate).
+     */
+    allowedCheckpointIssuers: z.array(z.string().min(1)).default([]),
+    /**
+     * Refuse to start with an open rehydrate door. Off by default so a first
+     * run and the local demo work without ceremony; deployments that expose a
+     * node beyond loopback should turn it on.
+     */
+    requireAllowedIssuers: z.boolean().default(false),
+    /**
+     * Keep taking session state from any signer while bound beyond loopback.
+     * The dangerous choice, so it has to be made out loud.
+     */
+    allowOpenRehydrate: z.boolean().default(false),
+    /**
+     * Shared secret a caller must present to pull a session checkpoint off
+     * this node, and the one this node presents to its peers.
+     */
+    checkpointToken: z.string().min(1).optional(),
+    /**
+     * Serve checkpoints to anyone while bound beyond loopback. The dev escape
+     * hatch for a token-less LAN demo.
+     */
+    allowOpenCheckpoints: z.boolean().default(false),
+    /** Content-free operational log; defaults to a sink that discards output. */
+    logger: z
+      .custom<MeshLogger>((value) => typeof value === "object" && value !== null)
+      .optional(),
+    /** Test seam: replaces the real multicast browse. */
+    browsePeers: z
+      .custom<BrowsePeers>((value) => typeof value === "function")
+      .optional(),
+  })
+  .strict();
+
+interface PeerAnnouncement {
+  baseUrl: string;
+  nodeId?: string;
+}
+
+type BrowsePeers = () => AsyncIterable<PeerAnnouncement>;
+
+function isLoopback(host: string): boolean {
+  return host === "127.0.0.1" || host === "localhost" || host === "::1";
+}
+
+/**
+ * A checkpoint is the session transcript, so the export route follows the
+ * reach of the node: open on loopback, secret-gated when a token is set, and
+ * shut on a reachable node that named neither.
+ */
+function resolveCheckpointExport(
+  host: string,
+  token: string | undefined,
+  allowOpen: boolean,
+): CheckpointExportPolicy {
+  if (token !== undefined) return { mode: "token", token };
+  return isLoopback(host) || allowOpen ? { mode: "open" } : { mode: "closed" };
+}
+
+function assertBindAllowed(host: string, insecure: boolean, hasTls: boolean): void {
+  if (isLoopback(host)) return;
+  if (!insecure && !hasTls) {
+    throw new Error(
+      "refusing non-loopback cleartext bind; pass --insecure, use --tls-cert+--tls-key, or bind to 127.0.0.1",
+    );
+  }
+}
+
+export type StartNodeOptions = z.input<typeof StartNodeOptionsSchema>;
+
+export interface RunningNode {
+  /** HTTP base url, or the libp2p multiaddr when only libp2p is bound. */
+  readonly baseUrl: string;
+  /** Dialable libp2p multiaddr, present when libp2p is bound. */
+  readonly libp2pUrl?: string;
+  readonly nodeId: string;
+  stop(): Promise<void>;
+}
+
+export interface NodeStats {
+  nodeId: string;
+  startedAtMs: number;
+  baseUrl: string;
+  sessionCount: number;
+  peerCount: number;
+  transport: "http" | "libp2p" | "both";
+}
+
+async function healthProbe(baseUrl: string): Promise<boolean> {
+  // libp2p peers have no cheap health route; a failed dial retires them instead.
+  if (isLibp2pAddress(baseUrl)) return true;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 300);
+  try {
+    const res = await fetch(`${baseUrl}/health`, { signal: controller.signal });
+    return res.ok;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function startNode(options: StartNodeOptions): Promise<RunningNode> {
+  const {
+    host,
+    port,
+    insecure,
+    dataDir,
+    executor,
+    ollamaUrl,
+    model,
+    peers,
+    transport,
+    relay,
+    relayServer,
+    mdns,
+    mdnsHost,
+    mdnsPeers,
+    mdnsPeersTimeoutMs,
+    gossip,
+    allowedPeers,
+    allowedCheckpointIssuers,
+    requireAllowedIssuers,
+    allowOpenRehydrate,
+    checkpointToken,
+    allowOpenCheckpoints,
+    browsePeers,
+    tlsCertPath,
+    tlsKeyPath,
+    logger: providedLogger,
+  } = StartNodeOptionsSchema.parse(options);
+
+  const logger = (providedLogger ?? createSilentLogger()).child({
+    component: "mesh-node",
+  });
+
+  if ((tlsCertPath === undefined) !== (tlsKeyPath === undefined)) {
+    throw new Error("--tls-cert and --tls-key must be provided together");
+  }
+  const hasTls = tlsCertPath !== undefined && tlsKeyPath !== undefined;
+
+  const wantsHttp = transport === "http" || transport === "both";
+  const wantsLibp2p = transport === "libp2p" || transport === "both";
+
+  if ((relay || relayServer) && !wantsLibp2p) {
+    throw new Error("circuit relay is a libp2p feature; use --transport libp2p or both");
+  }
+  if (gossip && !wantsLibp2p) {
+    throw new Error("gossip is a libp2p feature; use --transport libp2p or both");
+  }
+  // Silently ignoring an allowlist is the dangerous direction, so an allowlist
+  // without a libp2p listener is a startup error rather than a no-op.
+  if (allowedPeers.length > 0 && !wantsLibp2p) {
+    throw new Error(
+      "--allowed-peer gates libp2p connections; use --transport libp2p or both",
+    );
+  }
+  if (requireAllowedIssuers && allowedCheckpointIssuers.length === 0) {
+    throw new Error(
+      "refusing to start: pass --allowed-issuer <nodeId> or drop --require-allowed-issuers",
+    );
+  }
+
+  // TLS listener does not require --insecure for non-loopback; cleartext does.
+  // libp2p links are Noise-encrypted and never need the gate.
+  if (wantsHttp) assertBindAllowed(host, insecure, hasTls);
+
+  // On loopback an empty issuer list only exposes this machine to itself. Once
+  // the node is reachable, "any valid signature" means any stranger's session
+  // state, so the operator names the issuers or accepts the risk out loud.
+  if (!isLoopback(host) && allowedCheckpointIssuers.length === 0 && !allowOpenRehydrate) {
+    throw new Error(
+      "refusing to start beyond loopback with an open rehydrate door; pass --allowed-issuer <nodeId> (or MESH_ALLOWED_ISSUERS), or --allow-open-rehydrate to accept the risk",
+    );
+  }
+  if (mdns && !wantsHttp) {
+    throw new Error("--mdns advertises an http url; use --transport http or both");
+  }
+
+  const tls =
+    hasTls
+      ? { cert: await readFile(tlsCertPath!), key: await readFile(tlsKeyPath!) }
+      : undefined;
+
+  await mkdir(dataDir, { recursive: true });
+  const meshStore = createSqliteMeshStore(path.join(dataDir, "sessions.sqlite"));
+
+  const identityPath = path.join(dataDir, "identity.json");
+  const identity = await loadOrCreateIdentity(identityPath);
+  const nodeId = await identity.getNodeId();
+
+  const startedAtMs = Date.now();
+  let resolvedBaseUrl = "";
+
+  const getCapabilities = (): NodeCapabilities => ({
+    protocol: "mesh/1",
+    nodeId,
+    executors: [executor],
+    trustProfile: "owned",
+  });
+
+  // Signed self-report served at GET /v1/attestation. It proves which node id
+  // is speaking, not what that node actually runs (ADR 0004).
+  const attestation = createSoftwareAttestationProvider({
+    identity,
+    claims: { executor, transport },
+  });
+
+  // Signed public profile served at GET /v1/profile: what this node says it
+  // is, freshly stamped on every fetch so the expiry means something. The
+  // fetcher's local policy still decides whether to believe any of it.
+  const getProfile = () => {
+    const capabilities = getCapabilities();
+    return issueNodeProfile({
+      identity,
+      trustProfile: capabilities.trustProfile,
+      executors: capabilities.executors,
+      ...(executor === "ollama" ? { models: [model] } : {}),
+    });
+  };
+
+  // The transports must exist before the node (which dials through them), so
+  // the checkpoint hooks reach the node lazily.
+  let node: InProcessNode;
+  const exportCheckpoint = (sessionId: string) =>
+    node.exportCheckpoint(asSessionId(sessionId));
+  const rehydrateCheckpoint = (checkpoint: SessionCheckpoint) =>
+    node.rehydrateCheckpoint(checkpoint);
+
+  const checkpointExport = resolveCheckpointExport(
+    host,
+    checkpointToken,
+    allowOpenCheckpoints,
+  );
+  // The same secret authenticates this node to a peer that guards its own.
+  const peerCheckpointAuth =
+    checkpointToken === undefined ? undefined : { token: checkpointToken };
+
+  // Always built: it is also the dial path to http peers of a libp2p-only node.
+  const httpTransport = createHttpPeerTransport({
+    host,
+    port,
+    nodeId,
+    ...(tls !== undefined ? { https: tls } : {}),
+    getCapabilities,
+    getStats: async () => ({
+      nodeId: nodeId as string,
+      startedAtMs,
+      baseUrl: resolvedBaseUrl,
+      sessionCount: await meshStore.sessionCount(),
+      peerCount: peers.length,
+      transport,
+    }),
+    getAttestation: () => attestation.issue(),
+    getProfile,
+    exportCheckpoint,
+    checkpointExport,
+    rehydrateCheckpoint,
+  });
+  const libp2pTransport: Libp2pPeerTransport | null = wantsLibp2p
+    ? createLibp2pPeerTransport({
+        listenAddress: `/ip4/${isIpv4(host) ? host : "127.0.0.1"}/tcp/0`,
+        identityPath,
+        identity,
+        relay,
+        relayServer,
+        gossip,
+        allowedPeers: allowedPeers.map(toMultiaddr),
+        getCapabilities,
+        exportCheckpoint,
+        checkpointExport,
+        rehydrateCheckpoint,
+      })
+    : null;
+
+  node = createInProcessNode({
+    identity,
+    logger: logger.child({ nodeId: nodeId as string }),
+    executor:
+      executor === "ollama"
+        ? createOllamaExecutor({ baseUrl: ollamaUrl, model })
+        : createFakeExecutor(),
+    replayMemory: meshStore.replayMemory,
+    sessionStore: meshStore.sessionStore,
+    peers,
+    ...(allowedCheckpointIssuers.length > 0
+      ? { allowedCheckpointIssuers }
+      : {}),
+    dial: (peerUrl) => {
+      if (!isLibp2pAddress(peerUrl)) return httpTransport.dial(peerUrl);
+      return requireLibp2p(libp2pTransport, peerUrl).dial(toMultiaddr(peerUrl));
+    },
+    probe: healthProbe,
+    // Forwarding nodes cache the worker's checkpoint and install it on the
+    // next worker, so a failover continues the transcript, not just the calls.
+    fetchPeerCheckpoint: (peerUrl, sessionId) =>
+      isLibp2pAddress(peerUrl)
+        ? fetchCheckpointLibp2p(
+            requireLibp2p(libp2pTransport, peerUrl),
+            toMultiaddr(peerUrl),
+            sessionId,
+            peerCheckpointAuth,
+          )
+        : fetchCheckpointHttp(peerUrl, sessionId, peerCheckpointAuth),
+    pushPeerCheckpoint: (peerUrl, checkpoint) =>
+      isLibp2pAddress(peerUrl)
+        ? rehydrateCheckpointLibp2p(
+            requireLibp2p(libp2pTransport, peerUrl),
+            toMultiaddr(peerUrl),
+            checkpoint,
+          )
+        : rehydrateCheckpointHttp(peerUrl, checkpoint),
+  });
+
+  const handle: IncomingExecuteHandler = (envelope, handleOptions) =>
+    node.handle(envelope, handleOptions);
+
+  let httpBaseUrl: string | null = null;
+  let libp2pUrl: string | null = null;
+  try {
+    if (wantsHttp) {
+      ({ baseUrl: httpBaseUrl } = await httpTransport.listen(handle));
+      resolvedBaseUrl = httpBaseUrl;
+    }
+    if (libp2pTransport !== null) {
+      ({ baseUrl: libp2pUrl } = await libp2pTransport.listen(handle));
+      if (httpBaseUrl === null) resolvedBaseUrl = libp2pUrl;
+    }
+  } catch (error) {
+    await httpTransport.close();
+    await libp2pTransport?.close();
+    meshStore.close();
+    throw error;
+  }
+
+  // Advertise via mDNS after binding so the real port is known.
+  let discovery: Awaited<ReturnType<typeof createMdnsDiscovery>> | null = null;
+  if (mdns && httpBaseUrl !== null) {
+    const boundPort = Number(new URL(httpBaseUrl).port);
+    discovery = createMdnsDiscovery({
+      nodeId: nodeId as string,
+      port: boundPort,
+      host: mdnsHost ?? host,
+    });
+    await discovery.advertise();
+  }
+
+  if (mdnsPeers) {
+    await mergeDiscoveredPeers(peers, {
+      browse: browsePeers ?? realBrowse(nodeId as string),
+      timeoutMs: mdnsPeersTimeoutMs,
+      selfNodeId: nodeId as string,
+      selfBaseUrl: resolvedBaseUrl,
+    });
+  }
+
+  logger.info({
+    event: "node.started",
+    nodeId: nodeId as string,
+    baseUrl: resolvedBaseUrl,
+    ...(libp2pUrl === null ? {} : { libp2pUrl }),
+    transport,
+    executor,
+    peerCount: peers.length,
+    mdns,
+  });
+
+  return {
+    baseUrl: resolvedBaseUrl,
+    ...(libp2pUrl === null ? {} : { libp2pUrl }),
+    nodeId: nodeId as string,
+    async stop() {
+      if (discovery !== null) await discovery.close();
+      await httpTransport.close();
+      await libp2pTransport?.close();
+      meshStore.close();
+      logger.info({
+        event: "node.stopped",
+        nodeId: nodeId as string,
+        baseUrl: resolvedBaseUrl,
+      });
+    },
+  };
+}
+
+function requireLibp2p(
+  transport: Libp2pPeerTransport | null,
+  peerUrl: string,
+): Libp2pPeerTransport {
+  if (transport === null) {
+    throw new Error(`cannot dial ${peerUrl} without --transport libp2p|both`);
+  }
+  return transport;
+}
+
+function isIpv4(host: string): boolean {
+  return /^\d{1,3}(\.\d{1,3}){3}$/.test(host);
+}
+
+function realBrowse(nodeId: string): BrowsePeers {
+  return async function* browse() {
+    const discovery = createMdnsDiscovery({ nodeId, port: 0 });
+    try {
+      yield* discovery.browse();
+    } finally {
+      await discovery.close();
+    }
+  };
+}
+
+/**
+ * Appends peers seen on mDNS to `peers` in place, so the node picks them up on
+ * the next request. Skips this node's own advertisement (which would make it
+ * forward work to itself) and any address already configured statically.
+ *
+ * A multicast advertisement is an unauthenticated claim that anyone on the LAN
+ * can make, so discovered peers join as `public` and never receive private
+ * work. Promoting one to `owned` is an explicit `--peer` decision.
+ */
+async function mergeDiscoveredPeers(
+  peers: Array<{ baseUrl: string; trustProfile: "owned" | "public" }>,
+  options: {
+    browse: BrowsePeers;
+    timeoutMs: number;
+    selfNodeId: string;
+    selfBaseUrl: string;
+  },
+): Promise<void> {
+  const iterator = options.browse()[Symbol.asyncIterator]();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<"timeout">((resolve) => {
+    timer = setTimeout(() => resolve("timeout"), options.timeoutMs);
+  });
+
+  try {
+    for (;;) {
+      const next = await Promise.race([iterator.next(), deadline]);
+      if (next === "timeout" || next.done === true) break;
+      const peer = next.value;
+      if (peer.nodeId === options.selfNodeId) continue;
+      if (peer.baseUrl === options.selfBaseUrl) continue;
+      if (peers.some((existing) => existing.baseUrl === peer.baseUrl)) continue;
+      peers.push({ baseUrl: peer.baseUrl, trustProfile: "public" });
+    }
+  } finally {
+    clearTimeout(timer);
+    await iterator.return?.(undefined);
+  }
+}

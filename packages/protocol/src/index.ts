@@ -1,0 +1,76 @@
+export {
+  AttestationClaimsSchema,
+  AttestationEvidenceSchema,
+  AttestationKindSchema,
+  SignableAttestationEvidenceSchema,
+  buildSignableAttestationEvidence,
+  canonicalAttestationEvidenceBytes,
+} from "./attestation.js";
+export { canonicalBytes, canonicalJson } from "./canonical.js";
+export { NodeCapabilitiesSchema } from "./capabilities.js";
+export type { NodeCapabilities } from "./capabilities.js";
+export {
+  ChatRequestPayloadSchema,
+  DataPolicySchema,
+} from "./chat.js";
+export { decideCheckpointExport, parseBearerToken } from "./checkpoint-access.js";
+export type {
+  CheckpointExportDecision,
+  CheckpointExportPolicy,
+} from "./checkpoint-access.js";
+export {
+  SessionCheckpointSchema,
+  SignableCheckpointSchema,
+  buildSignableCheckpoint,
+  canonicalCheckpointBytes,
+  computeCheckpointDigest,
+} from "./checkpoint.js";
+export {
+  EnvelopeSchema,
+  SignableEnvelopeSchema,
+  buildSignableEnvelope,
+} from "./envelope.js";
+export { ExecutionEventSchema } from "./events.js";
+export { computePolicyDigest } from "./policy-digest.js";
+export {
+  SignableNodeProfileSchema,
+  SignedNodeProfileSchema,
+  buildSignableNodeProfile,
+  canonicalNodeProfileBytes,
+} from "./profile.js";
+export {
+  effectiveDataPolicy,
+  looksLikeSecretPrompt,
+  transcriptContainsSecretLike,
+} from "./secret-pattern.js";
+export {
+  MESH_PROTOCOL,
+  MeshErrorCodeSchema,
+  NonEmptyStringSchema,
+  ProtocolSchema,
+  PublicMeshErrorSchema,
+  SequenceSchema,
+  SignatureSchema,
+  TimestampMsSchema,
+} from "./schemas.js";
+export type {
+  AttestationClaims,
+  AttestationEvidence,
+  AttestationKind,
+  AttestationProvider,
+  SignableAttestationEvidence,
+} from "./attestation.js";
+export type { ExecutionEvent } from "./events.js";
+export type { DataPolicy, ChatRequestPayload } from "./chat.js";
+export type {
+  ConsumedMessage,
+  SessionCheckpoint,
+  SignableCheckpoint,
+} from "./checkpoint.js";
+export type { Envelope, SignableEnvelope } from "./envelope.js";
+export type { SignableNodeProfile, SignedNodeProfile } from "./profile.js";
+export type {
+  IncomingExecuteHandler,
+  PeerConnection,
+  PeerTransport,
+} from "./transport.js";

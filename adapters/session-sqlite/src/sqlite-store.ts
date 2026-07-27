@@ -1,0 +1,183 @@
+import {
+  MeshErrorCode,
+  err,
+  ok,
+  publicError,
+  type Result,
+  type PublicMeshError,
+  type SessionId,
+} from "@mesh/domain";
+import type { SessionRecord, SessionStore } from "@mesh/sessions";
+import BetterSqlite3 from "better-sqlite3";
+import { Kysely, SqliteDialect } from "kysely";
+
+interface SessionsTable {
+  session_id: string;
+  version: number;
+  policy_digest: string;
+  recent_messages: string;
+  updated_at_ms: number;
+}
+
+interface DB {
+  sessions: SessionsTable;
+}
+
+export interface SqliteSessionStore extends SessionStore {
+  close(): void;
+}
+
+export interface SqliteReplayMemory {
+  has(sender: string, messageId: string): Promise<boolean>;
+  remember(sender: string, messageId: string, expiresAtMs: number): Promise<void>;
+}
+
+export interface SqliteMeshStore {
+  sessionStore: SqliteSessionStore;
+  replayMemory: SqliteReplayMemory;
+  sessionCount(): Promise<number>;
+  close(): void;
+}
+
+function buildSessionStore(
+  sqlite: BetterSqlite3.Database,
+  db: Kysely<DB>,
+  ownClose: (() => void) | null,
+): SqliteSessionStore {
+  sqlite.exec(`
+    CREATE TABLE IF NOT EXISTS sessions (
+      session_id   TEXT PRIMARY KEY,
+      version      INTEGER NOT NULL,
+      policy_digest TEXT NOT NULL,
+      recent_messages TEXT NOT NULL,
+      updated_at_ms INTEGER NOT NULL
+    )
+  `);
+
+  return {
+    async get(sessionId: SessionId): Promise<SessionRecord | null> {
+      const row = await db
+        .selectFrom("sessions")
+        .selectAll()
+        .where("session_id", "=", sessionId)
+        .executeTakeFirst();
+
+      if (row === undefined) return null;
+
+      return {
+        sessionId: row.session_id as SessionId,
+        version: row.version,
+        policyDigest: row.policy_digest,
+        recentMessages: JSON.parse(row.recent_messages) as SessionRecord["recentMessages"],
+        updatedAtMs: row.updated_at_ms,
+      };
+    },
+
+    async put(
+      record: SessionRecord,
+      expectedVersion?: number,
+    ): Promise<Result<void, PublicMeshError>> {
+      let conflict = false;
+
+      await db.transaction().execute(async (trx) => {
+        const existing = await trx
+          .selectFrom("sessions")
+          .select("version")
+          .where("session_id", "=", record.sessionId)
+          .executeTakeFirst();
+
+        const currentVersion = existing?.version ?? 0;
+
+        if (expectedVersion !== undefined && currentVersion !== expectedVersion) {
+          conflict = true;
+          return;
+        }
+
+        await trx
+          .insertInto("sessions")
+          .values({
+            session_id: record.sessionId,
+            version: record.version,
+            policy_digest: record.policyDigest,
+            recent_messages: JSON.stringify(record.recentMessages),
+            updated_at_ms: record.updatedAtMs,
+          })
+          .onConflict((oc) =>
+            oc.column("session_id").doUpdateSet({
+              version: record.version,
+              policy_digest: record.policyDigest,
+              recent_messages: JSON.stringify(record.recentMessages),
+              updated_at_ms: record.updatedAtMs,
+            }),
+          )
+          .execute();
+      });
+
+      if (conflict) {
+        return err(publicError(MeshErrorCode.Conflict, "version conflict"));
+      }
+      return ok(undefined);
+    },
+
+    close(): void {
+      ownClose?.();
+    },
+  };
+}
+
+function buildReplayMemory(sqlite: BetterSqlite3.Database): SqliteReplayMemory {
+  sqlite.exec(`
+    CREATE TABLE IF NOT EXISTS replay_keys (
+      sender       TEXT NOT NULL,
+      message_id   TEXT NOT NULL,
+      expires_at_ms INTEGER NOT NULL,
+      PRIMARY KEY (sender, message_id)
+    )
+  `);
+
+  const stmtHas = sqlite.prepare<[string, string, number], { found: number }>(
+    `SELECT 1 AS found FROM replay_keys WHERE sender = ? AND message_id = ? AND expires_at_ms > ?`,
+  );
+  const stmtRemember = sqlite.prepare<[string, string, number], void>(
+    `INSERT OR REPLACE INTO replay_keys (sender, message_id, expires_at_ms) VALUES (?, ?, ?)`,
+  );
+  const stmtClean = sqlite.prepare<[number], void>(
+    `DELETE FROM replay_keys WHERE expires_at_ms <= ?`,
+  );
+
+  return {
+    async has(sender, messageId) {
+      const now = Date.now();
+      stmtClean.run(now);
+      const row = stmtHas.get(sender, messageId, now);
+      return row !== undefined;
+    },
+    async remember(sender, messageId, expiresAtMs) {
+      stmtClean.run(Date.now());
+      stmtRemember.run(sender, messageId, expiresAtMs);
+    },
+  };
+}
+
+export function createSqliteSessionStore(dbPath: string): SqliteSessionStore {
+  const sqlite = new BetterSqlite3(dbPath);
+  const db = new Kysely<DB>({ dialect: new SqliteDialect({ database: sqlite }) });
+  return buildSessionStore(sqlite, db, () => sqlite.close());
+}
+
+export function createSqliteMeshStore(dbPath: string): SqliteMeshStore {
+  const sqlite = new BetterSqlite3(dbPath);
+  const db = new Kysely<DB>({ dialect: new SqliteDialect({ database: sqlite }) });
+  const sessionStore = buildSessionStore(sqlite, db, null);
+  const replayMemory = buildReplayMemory(sqlite);
+  const stmtCount = sqlite.prepare<[], { count: number }>(`SELECT COUNT(*) AS count FROM sessions`);
+
+  return {
+    sessionStore,
+    replayMemory,
+    sessionCount: async () => stmtCount.get()?.count ?? 0,
+    close() {
+      sqlite.close();
+    },
+  };
+}

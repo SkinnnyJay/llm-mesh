@@ -1,0 +1,25 @@
+{
+  "name": "@mesh/sdk",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "prebuild": "npm run build --workspace mesh-client",
+    "build": "tsc -p tsconfig.json",
+    "pretypecheck": "npm run build --workspace mesh-client",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "mesh-client": "0.0.0"
+  },
+  "devDependencies": {
+    "mesh-node": "0.0.0"
+  }
+}
