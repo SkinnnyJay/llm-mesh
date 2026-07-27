@@ -1,6 +1,7 @@
+import { createHash } from "node:crypto";
 import { describe, it, expect } from "vitest";
 import { createWebCryptoIdentity } from "@mesh/identity";
-import { signManifest, verifySignedManifest, type ReleaseManifest } from "@mesh/attest";
+import { assertManifestMatchesDist, signManifest, verifySignedManifest, type ReleaseManifest } from "@mesh/attest";
 
 const validManifest: ReleaseManifest = {
   version: 1,
@@ -33,6 +34,52 @@ describe("signManifest + verifySignedManifest", () => {
 
   it("garbage schema fails SCHEMA_INVALID", async () => {
     const result = await verifySignedManifest({ notAManifest: true });
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe("SCHEMA_INVALID");
+    }
+  });
+});
+
+describe("assertManifestMatchesDist", () => {
+  function sha256Hex(data: Buffer): string {
+    return createHash("sha256").update(data).digest("hex");
+  }
+
+  it("matching dist bytes passes signature check", async () => {
+    const identity = await createWebCryptoIdentity();
+    const distBytes = Buffer.from("hello world");
+    const manifest: ReleaseManifest = {
+      version: 1,
+      packageName: "@mesh/node-core",
+      packageVersion: "0.0.1",
+      distSha256: sha256Hex(distBytes),
+    };
+    const signed = await signManifest(identity, manifest);
+    const result = await assertManifestMatchesDist(signed, distBytes);
+    expect(result.ok).toBe(true);
+  });
+
+  it("wrong dist bytes fails INVALID_SIGNATURE", async () => {
+    const identity = await createWebCryptoIdentity();
+    const distBytes = Buffer.from("hello world");
+    const manifest: ReleaseManifest = {
+      version: 1,
+      packageName: "@mesh/node-core",
+      packageVersion: "0.0.1",
+      distSha256: sha256Hex(distBytes),
+    };
+    const signed = await signManifest(identity, manifest);
+    const wrong = Buffer.from("different content");
+    const result = await assertManifestMatchesDist(signed, wrong);
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe("INVALID_SIGNATURE");
+    }
+  });
+
+  it("garbage schema fails SCHEMA_INVALID", async () => {
+    const result = await assertManifestMatchesDist({ bad: true }, Buffer.from("x"));
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.error.code).toBe("SCHEMA_INVALID");

@@ -48,6 +48,30 @@ export async function signManifest(
   };
 }
 
+export async function assertManifestMatchesDist(
+  signed: unknown,
+  distBytes: Uint8Array,
+): Promise<Result<void, PublicMeshError>> {
+  const parsed = SignedManifestSchema.safeParse(signed);
+  if (!parsed.success) {
+    return err(publicError(MeshErrorCode.SchemaInvalid, parsed.error.message));
+  }
+
+  const hashBuffer = await crypto.subtle.digest("SHA-256", distBytes);
+  const hashHex = Buffer.from(hashBuffer).toString("hex");
+
+  if (hashHex !== parsed.data.manifest.distSha256) {
+    return err(
+      publicError(
+        MeshErrorCode.InvalidSignature,
+        `dist sha256 mismatch: manifest has ${parsed.data.manifest.distSha256}, got ${hashHex}`,
+      ),
+    );
+  }
+
+  return verifySignedManifest(parsed.data);
+}
+
 export async function verifySignedManifest(
   signed: unknown,
 ): Promise<Result<void, PublicMeshError>> {
