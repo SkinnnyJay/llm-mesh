@@ -31,8 +31,11 @@ export const MeshNodeFileConfigSchema = z
     model: z.string().min(1).optional(),
     peers: z.array(PeerFileSchema).optional(),
     transport: z.enum(["http", "libp2p", "both"]).optional(),
+    libp2pPort: z.union([z.number().int().min(0).max(65535), z.string().min(1)]).optional(),
+    announceAddresses: z.array(z.string().min(1)).optional(),
     relay: z.boolean().optional(),
     relayServer: z.boolean().optional(),
+    relayPeers: z.array(z.string().min(1)).optional(),
     autoNat: z.boolean().optional(),
     dcutr: z.boolean().optional(),
     gossip: z.boolean().optional(),
@@ -74,8 +77,11 @@ export interface MergedNodeConfig {
   model: string;
   peers: NodePeerRef[];
   transport: "http" | "libp2p" | "both";
+  libp2pPort: string;
+  announceAddresses: string[];
   relay: boolean;
   relayServer: boolean;
+  relayPeers: string[];
   autoNat: boolean;
   dcutr: boolean;
   gossip: boolean;
@@ -114,8 +120,11 @@ export const NODE_BUILTINS: MergedNodeConfig = {
   model: "llama3.2",
   peers: [],
   transport: "http",
+  libp2pPort: "0",
+  announceAddresses: [],
   relay: false,
   relayServer: false,
+  relayPeers: [],
   autoNat: false,
   dcutr: false,
   gossip: false,
@@ -239,11 +248,14 @@ function fileToOverlay(file: MeshNodeFileConfig): NodeConfigOverlay {
     }
   };
   for (const key of Object.keys(file) as Array<keyof MeshNodeFileConfig>) {
-    if (key === "port" || key === "peers") continue;
+    if (key === "port" || key === "libp2pPort" || key === "peers") continue;
     assign(key);
   }
   if (file.port !== undefined) {
     out.port = String(file.port);
+  }
+  if (file.libp2pPort !== undefined) {
+    out.libp2pPort = String(file.libp2pPort);
   }
   if (file.peers !== undefined) {
     out.peers = file.peers.map((peer) => ({
@@ -338,7 +350,12 @@ export function pickNodeCliOverrides(
   assign("transport", "transport");
   assign("relay", "relay");
   assign("relayServer", "relayServer");
+  assign("announce", "announceAddresses");
+  assign("relayPeer", "relayPeers");
   assign("autonat", "autoNat");
+  if (getSource("libp2pPort") === "cli" && options.libp2pPort !== undefined) {
+    out.libp2pPort = String(options.libp2pPort);
+  }
   assign("dcutr", "dcutr");
   assign("gossip", "gossip");
   assign("dht", "dht");
