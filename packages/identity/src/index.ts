@@ -113,14 +113,17 @@ const IdentityFileSchema = z
   .strict();
 
 /**
- * Loads a persistent Ed25519 identity from `identityPath`, or creates one and
- * writes it atomically if the file does not yet exist.
+ * Reads the persistent 32-byte Ed25519 seed at `identityPath`, or creates one
+ * and writes it atomically if the file does not yet exist.
  *
- * Same path → same nodeId across process restarts.
+ * Per ADR 0002 this seed is the node's single key material: the signing
+ * identity and the libp2p host key are both derived from it, so the caller
+ * that needs the raw bytes (the libp2p adapter) gets them from here rather
+ * than reimplementing the file format.
  */
-export async function loadOrCreateIdentity(
+export async function loadOrCreateIdentitySeed(
   identityPath: string,
-): Promise<IdentityProvider> {
+): Promise<Uint8Array> {
   let raw: string;
   try {
     raw = await readFile(identityPath, "utf8");
@@ -141,7 +144,7 @@ export async function loadOrCreateIdentity(
     }
     await rename(tmpPath, identityPath);
 
-    return createIdentityFromSeed(seed);
+    return seed;
   }
 
   const parsed = IdentityFileSchema.safeParse(JSON.parse(raw));
@@ -151,6 +154,17 @@ export async function loadOrCreateIdentity(
     );
   }
 
-  const seed = Buffer.from(parsed.data.seedHex, "hex");
-  return createIdentityFromSeed(seed);
+  return Buffer.from(parsed.data.seedHex, "hex");
+}
+
+/**
+ * Loads a persistent Ed25519 identity from `identityPath`, or creates one and
+ * writes it atomically if the file does not yet exist.
+ *
+ * Same path → same nodeId across process restarts.
+ */
+export async function loadOrCreateIdentity(
+  identityPath: string,
+): Promise<IdentityProvider> {
+  return createIdentityFromSeed(await loadOrCreateIdentitySeed(identityPath));
 }

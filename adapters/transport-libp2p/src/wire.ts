@@ -1,9 +1,44 @@
-import { EnvelopeSchema, ExecutionEventSchema } from "@mesh/protocol";
+import { MeshErrorCode } from "@mesh/domain";
+import {
+  EnvelopeSchema,
+  ExecutionEventSchema,
+  NodeCapabilitiesSchema,
+  SessionCheckpointSchema,
+} from "@mesh/protocol";
 import type { Uint8ArrayList } from "uint8arraylist";
 import { z } from "zod";
 
 /** libp2p protocol id for the mesh execute stream. */
 export const EXECUTE_PROTOCOL = "/mesh/1/execute";
+/** Single request line, single JSON response line. */
+export const CAPABILITIES_PROTOCOL = "/mesh/1/capabilities";
+export const CHECKPOINT_GET_PROTOCOL = "/mesh/1/checkpoint/get";
+export const CHECKPOINT_REHYDRATE_PROTOCOL = "/mesh/1/checkpoint/rehydrate";
+
+const ErrorFrameSchema = z.object({
+  error: z.object({ code: z.enum(MeshErrorCode), message: z.string() }),
+});
+
+export const CapabilitiesResponseSchema = z.union([
+  z.object({ capabilities: NodeCapabilitiesSchema }),
+  ErrorFrameSchema,
+]);
+
+export const CheckpointGetRequestSchema = z.object({ sessionId: z.string().min(1) });
+
+export const CheckpointGetResponseSchema = z.union([
+  z.object({ checkpoint: SessionCheckpointSchema }),
+  ErrorFrameSchema,
+]);
+
+export const CheckpointRehydrateRequestSchema = z.object({
+  checkpoint: SessionCheckpointSchema,
+});
+
+export const CheckpointRehydrateResponseSchema = z.union([
+  z.object({ ok: z.literal(true) }),
+  ErrorFrameSchema,
+]);
 
 /**
  * One request line, then a newline-delimited JSON response. Yamux does not

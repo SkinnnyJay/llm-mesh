@@ -1,0 +1,228 @@
+import { asRequestId, asSessionId } from "@mesh/domain";
+import { createIdentityFromSeed } from "@mesh/identity";
+import { createInProcessNode, createMemoryReplayMemory } from "@mesh/node-core";
+import {
+  buildSignableEnvelope,
+  canonicalBytes,
+  computePolicyDigest,
+  type Envelope,
+  type NodeCapabilities,
+} from "@mesh/protocol";
+import { createMemorySessionStore } from "@mesh/sessions";
+import { createFakeExecutor } from "@mesh/testing";
+import { afterEach, describe, expect, it } from "vitest";
+import {
+  createLibp2pPeerTransport,
+  fetchCapabilitiesLibp2p,
+  fetchCheckpointLibp2p,
+  peerIdFromSeed,
+  rehydrateCheckpointLibp2p,
+  type Libp2pPeerTransport,
+} from "../src/index.js";
+
+const CLOCK = 1_000;
+const CLIENT_SEED = Uint8Array.from({ length: 32 }, (_, i) => i + 1);
+const NODE_A_SEED = Uint8Array.from({ length: 32 }, (_, i) => i + 101);
+const NODE_B_SEED = Uint8Array.from({ length: 32 }, (_, i) => i + 201);
+const SESSION_ID = "session_p1";
+
+const open: Array<{ close(): Promise<void> }> = [];
+
+afterEach(async () => {
+  while (open.length > 0) {
+    await open.pop()!.close();
+  }
+});
+
+function track(transport: Libp2pPeerTransport): Libp2pPeerTransport {
+  open.push(transport);
+  return transport;
+}
+
+function hex(bytes: Uint8Array): string {
+  return Buffer.from(bytes).toString("hex");
+}
+
+async function buildEnvelope(prompt: string): Promise<Envelope> {
+  const senderIdentity = await createIdentityFromSeed(CLIENT_SEED);
+  const policy = { localOnly: false };
+  const base: Envelope = {
+    protocol: "mesh/1",
+    messageId: "msg_p1",
+    sender: await senderIdentity.getNodeId(),
+    senderPublicKey: hex(await senderIdentity.getPublicKey()),
+    payloadType: "chat",
+    issuedAtMs: CLOCK,
+    expiresAtMs: CLOCK + 60_000,
+    nonce: "nonce_msg_p1",
+    sessionId: asSessionId(SESSION_ID),
+    requestId: asRequestId("req_p1"),
+    policyDigest: await computePolicyDigest(policy),
+    payload: { prompt, policy },
+    signature: "placeholder",
+  };
+  const signature = await senderIdentity.sign(
+    canonicalBytes(buildSignableEnvelope(base)),
+  );
+  return { ...base, signature: hex(signature) };
+}
+
+async function makeNode(seed: Uint8Array) {
+  return createInProcessNode({
+    identity: await createIdentityFromSeed(seed),
+    executor: createFakeExecutor(),
+    replayMemory: createMemoryReplayMemory(),
+    sessionStore: createMemorySessionStore(),
+    clock: () => CLOCK,
+  });
+}
+
+describe("seed-derived peer identity", () => {
+  it("advertises the same peer id after a stop and restart", async () => {
+    const first = createLibp2pPeerTransport({ seed: NODE_A_SEED });
+    const { baseUrl: before } = await first.listen(async function* () {});
+    await first.close();
+
+    const second = track(createLibp2pPeerTransport({ seed: NODE_A_SEED }));
+    const { baseUrl: after } = await second.listen(async function* () {});
+
+    const expected = await peerIdFromSeed(NODE_A_SEED);
+    expect(before.split("/p2p/")[1]).toBe(expected);
+    expect(after.split("/p2p/")[1]).toBe(expected);
+  });
+
+  it("gives a different peer id to a different seed", async () => {
+    expect(await peerIdFromSeed(NODE_A_SEED)).not.toBe(
+      await peerIdFromSeed(NODE_B_SEED),
+    );
+  });
+});
+
+describe("/mesh/1/capabilities", () => {
+  const capabilities: NodeCapabilities = {
+    protocol: "mesh/1",
+    nodeId: "node_test123",
+    executors: ["fake"],
+    trustProfile: "owned",
+  };
+
+  it("returns the capabilities the node publishes", async () => {
+    const listener = track(
+      createLibp2pPeerTransport({ getCapabilities: () => capabilities }),
+    );
+    const dialer = track(createLibp2pPeerTransport());
+    const { baseUrl } = await listener.listen(async function* () {});
+
+    await expect(fetchCapabilitiesLibp2p(dialer, baseUrl)).resolves.toEqual(
+      capabilities,
+    );
+  });
+
+  it("fails with NOT_FOUND when the node publishes none", async () => {
+    const listener = track(createLibp2pPeerTransport());
+    const dialer = track(createLibp2pPeerTransport());
+    const { baseUrl } = await listener.listen(async function* () {});
+
+    await expect(fetchCapabilitiesLibp2p(dialer, baseUrl)).rejects.toThrow(
+      /NOT_FOUND/,
+    );
+  });
+});
+
+describe("checkpoint protocols", () => {
+  it("carries a signed checkpoint from the executing node to a replacement", async () => {
+    const nodeA = await makeNode(NODE_A_SEED);
+    const nodeB = await makeNode(NODE_B_SEED);
+
+    const listenerA = track(
+      createLibp2pPeerTransport({
+        seed: NODE_A_SEED,
+        exportCheckpoint: (sessionId) =>
+          nodeA.exportCheckpoint(asSessionId(sessionId)),
+      }),
+    );
+    const listenerB = track(
+      createLibp2pPeerTransport({
+        seed: NODE_B_SEED,
+        rehydrateCheckpoint: (checkpoint) => nodeB.rehydrateCheckpoint(checkpoint),
+      }),
+    );
+    const dialer = track(createLibp2pPeerTransport());
+
+    const { baseUrl: addressA } = await listenerA.listen((envelope, options) =>
+      nodeA.handle(envelope, options),
+    );
+    const { baseUrl: addressB } = await listenerB.listen(async function* () {});
+
+    const connection = await dialer.dial(addressA);
+    for await (const _event of connection.execute(await buildEnvelope("PING!"))) {
+      // drain so node A finishes the session and checkpoints it
+    }
+    await connection.close();
+
+    const checkpoint = await fetchCheckpointLibp2p(dialer, addressA, SESSION_ID);
+    expect(checkpoint).toMatchObject({
+      sessionId: SESSION_ID,
+      version: 1,
+      recentMessages: [
+        { role: "user", text: "PING!" },
+        { role: "assistant", text: "PONG!" },
+      ],
+    });
+
+    await expect(
+      rehydrateCheckpointLibp2p(dialer, addressB, checkpoint!),
+    ).resolves.toEqual({ ok: true, value: undefined });
+    expect(nodeB.exportCheckpoint(asSessionId(SESSION_ID))).toEqual(checkpoint);
+  });
+
+  it("reports null for a session the peer has no checkpoint for", async () => {
+    const listener = track(
+      createLibp2pPeerTransport({ exportCheckpoint: () => null }),
+    );
+    const dialer = track(createLibp2pPeerTransport());
+    const { baseUrl } = await listener.listen(async function* () {});
+
+    await expect(
+      fetchCheckpointLibp2p(dialer, baseUrl, "session_missing"),
+    ).resolves.toBeNull();
+  });
+
+  it("surfaces the node's rejection instead of accepting a bad checkpoint", async () => {
+    const nodeA = await makeNode(NODE_A_SEED);
+    const nodeB = await makeNode(NODE_B_SEED);
+    const listenerA = track(
+      createLibp2pPeerTransport({
+        exportCheckpoint: (sessionId) =>
+          nodeA.exportCheckpoint(asSessionId(sessionId)),
+      }),
+    );
+    const listenerB = track(
+      createLibp2pPeerTransport({
+        rehydrateCheckpoint: (checkpoint) => nodeB.rehydrateCheckpoint(checkpoint),
+      }),
+    );
+    const dialer = track(createLibp2pPeerTransport());
+
+    const { baseUrl: addressA } = await listenerA.listen((envelope, options) =>
+      nodeA.handle(envelope, options),
+    );
+    const { baseUrl: addressB } = await listenerB.listen(async function* () {});
+
+    const connection = await dialer.dial(addressA);
+    for await (const _event of connection.execute(await buildEnvelope("PING!"))) {
+      // drain
+    }
+    await connection.close();
+
+    const checkpoint = (await fetchCheckpointLibp2p(dialer, addressA, SESSION_ID))!;
+    const tampered = {
+      ...checkpoint,
+      recentMessages: [{ role: "assistant" as const, text: "forged" }],
+    };
+
+    await expect(
+      rehydrateCheckpointLibp2p(dialer, addressB, tampered),
+    ).resolves.toMatchObject({ ok: false, error: { code: "INVALID_SIGNATURE" } });
+  });
+});

@@ -1,17 +1,38 @@
 import { noise } from "@chainsafe/libp2p-noise";
 import { yamux } from "@chainsafe/libp2p-yamux";
-import type { Libp2p, Stream } from "@libp2p/interface";
+import { generateKeyPairFromSeed } from "@libp2p/crypto/keys";
+import type { Libp2p, PrivateKey, Stream } from "@libp2p/interface";
+import { peerIdFromPrivateKey } from "@libp2p/peer-id";
 import { tcp } from "@libp2p/tcp";
+import {
+  err,
+  MeshErrorCode,
+  ok,
+  publicError,
+  type PublicMeshError,
+  type Result,
+} from "@mesh/domain";
+import { loadOrCreateIdentitySeed } from "@mesh/identity";
 import type {
   Envelope,
   ExecutionEvent,
   IncomingExecuteHandler,
+  NodeCapabilities,
   PeerConnection,
   PeerTransport,
+  SessionCheckpoint,
 } from "@mesh/protocol";
 import { multiaddr } from "@multiformats/multiaddr";
 import { createLibp2p } from "libp2p";
 import {
+  CapabilitiesResponseSchema,
+  CAPABILITIES_PROTOCOL,
+  CheckpointGetRequestSchema,
+  CheckpointGetResponseSchema,
+  CheckpointRehydrateRequestSchema,
+  CheckpointRehydrateResponseSchema,
+  CHECKPOINT_GET_PROTOCOL,
+  CHECKPOINT_REHYDRATE_PROTOCOL,
   encodeLine,
   ExecuteRequestSchema,
   ExecuteResponseSchema,
@@ -19,11 +40,56 @@ import {
   readLines,
 } from "./wire.js";
 
-export { EXECUTE_PROTOCOL } from "./wire.js";
+export {
+  CAPABILITIES_PROTOCOL,
+  CHECKPOINT_GET_PROTOCOL,
+  CHECKPOINT_REHYDRATE_PROTOCOL,
+  EXECUTE_PROTOCOL,
+} from "./wire.js";
 
 export interface Libp2pPeerTransportOptions {
   /** Multiaddr to listen on. Defaults to an ephemeral loopback TCP port. */
   listenAddress?: string;
+  /**
+   * 32-byte Ed25519 seed, the same material `identity.json` holds. Per ADR
+   * 0002 this makes the peer id a deterministic sibling of the node id.
+   */
+  seed?: Uint8Array;
+  /** Pre-built libp2p key, for callers that already hold one. */
+  privateKey?: PrivateKey;
+  /** Path to `identity.json`; its seed is read (created if absent). */
+  identityPath?: string;
+  getCapabilities?: () => NodeCapabilities | Promise<NodeCapabilities>;
+  exportCheckpoint?: (
+    sessionId: string,
+  ) => SessionCheckpoint | null | Promise<SessionCheckpoint | null>;
+  rehydrateCheckpoint?: (
+    checkpoint: SessionCheckpoint,
+  ) => Promise<Result<void, PublicMeshError>>;
+}
+
+export interface Libp2pPeerTransport extends PeerTransport {
+  /**
+   * Dials `address` and exchanges a single JSON line over `protocol`. Backs
+   * the request/response helpers below; the execute stream does not use it.
+   */
+  request(address: string, protocol: string, payload: unknown): Promise<unknown>;
+}
+
+/** The libp2p host key derived from a mesh identity seed (ADR 0002). */
+export async function createLibp2pPrivateKeyFromSeed(
+  seed: Uint8Array,
+): Promise<PrivateKey> {
+  if (seed.length !== 32) {
+    throw new Error("Ed25519 seeds must be 32 bytes");
+  }
+  return generateKeyPairFromSeed("Ed25519", seed);
+}
+
+/** The peer id a node with this seed advertises, e.g. `12D3Koo…`. */
+export async function peerIdFromSeed(seed: Uint8Array): Promise<string> {
+  const privateKey = await createLibp2pPrivateKeyFromSeed(seed);
+  return peerIdFromPrivateKey(privateKey).toString();
 }
 
 /**
@@ -33,17 +99,36 @@ export interface Libp2pPeerTransportOptions {
  */
 export function createLibp2pPeerTransport(
   options: Libp2pPeerTransportOptions = {},
-): PeerTransport {
+): Libp2pPeerTransport {
   const listenAddress = options.listenAddress ?? "/ip4/127.0.0.1/tcp/0";
   let node: Libp2p | null = null;
 
+  async function resolvePrivateKey(): Promise<PrivateKey | undefined> {
+    if (options.privateKey !== undefined) {
+      return options.privateKey;
+    }
+    if (options.seed !== undefined) {
+      return createLibp2pPrivateKeyFromSeed(options.seed);
+    }
+    if (options.identityPath !== undefined) {
+      return createLibp2pPrivateKeyFromSeed(
+        await loadOrCreateIdentitySeed(options.identityPath),
+      );
+    }
+    return undefined;
+  }
+
   async function ensureNode(listen: string[]): Promise<Libp2p> {
-    node ??= await createLibp2p({
-      addresses: { listen },
-      transports: [tcp()],
-      connectionEncrypters: [noise()],
-      streamMuxers: [yamux()],
-    });
+    if (node === null) {
+      const privateKey = await resolvePrivateKey();
+      node = await createLibp2p({
+        addresses: { listen },
+        transports: [tcp()],
+        connectionEncrypters: [noise()],
+        streamMuxers: [yamux()],
+        ...(privateKey === undefined ? {} : { privateKey }),
+      });
+    }
     return node;
   }
 
@@ -55,6 +140,42 @@ export function createLibp2pPeerTransport(
       const libp2p = await ensureNode([listenAddress]);
       await libp2p.handle(EXECUTE_PROTOCOL, (stream) => {
         void serveStream(stream, handler);
+      });
+      await libp2p.handle(CAPABILITIES_PROTOCOL, (stream) => {
+        void serveRequest(stream, async () => {
+          if (options.getCapabilities === undefined) {
+            return notFound("node does not publish capabilities");
+          }
+          return { capabilities: await options.getCapabilities() };
+        });
+      });
+      await libp2p.handle(CHECKPOINT_GET_PROTOCOL, (stream) => {
+        void serveRequest(stream, async (raw) => {
+          const request = CheckpointGetRequestSchema.safeParse(raw);
+          if (!request.success) {
+            return errorFrame(MeshErrorCode.SchemaInvalid, "invalid checkpoint request");
+          }
+          const checkpoint = await options.exportCheckpoint?.(request.data.sessionId);
+          return checkpoint == null
+            ? notFound("no checkpoint for session")
+            : { checkpoint };
+        });
+      });
+      await libp2p.handle(CHECKPOINT_REHYDRATE_PROTOCOL, (stream) => {
+        void serveRequest(stream, async (raw) => {
+          if (options.rehydrateCheckpoint === undefined) {
+            return notFound("node does not accept checkpoints");
+          }
+          const request = CheckpointRehydrateRequestSchema.safeParse(raw);
+          if (!request.success) {
+            return errorFrame(
+              MeshErrorCode.SchemaInvalid,
+              "checkpoint failed schema validation",
+            );
+          }
+          const result = await options.rehydrateCheckpoint(request.data.checkpoint);
+          return result.ok ? { ok: true } : { error: result.error };
+        });
       });
 
       const address = libp2p.getMultiaddrs().at(0);
@@ -79,11 +200,101 @@ export function createLibp2pPeerTransport(
       } satisfies PeerConnection;
     },
 
+    async request(address, protocol, payload) {
+      const libp2p = await ensureNode([]);
+      const connection = await libp2p.dial(multiaddr(address));
+      const stream = await connection.newStream(protocol);
+      try {
+        stream.send(encodeLine(payload));
+        for await (const line of readLines(stream)) {
+          return JSON.parse(line);
+        }
+        throw new Error(`mesh libp2p transport: no response on ${protocol}`);
+      } finally {
+        if (stream.status === "open") {
+          await stream.close();
+        }
+      }
+    },
+
     async close() {
       await node?.stop();
       node = null;
     },
   };
+}
+
+export async function fetchCapabilitiesLibp2p(
+  transport: Libp2pPeerTransport,
+  address: string,
+): Promise<NodeCapabilities> {
+  const response = CapabilitiesResponseSchema.parse(
+    await transport.request(address, CAPABILITIES_PROTOCOL, {}),
+  );
+  if ("error" in response) {
+    throw new Error(
+      `mesh libp2p transport: capabilities failed with ${response.error.code}`,
+    );
+  }
+  return response.capabilities;
+}
+
+/** Null when the peer has no checkpoint for the session (or exports none). */
+export async function fetchCheckpointLibp2p(
+  transport: Libp2pPeerTransport,
+  address: string,
+  sessionId: string,
+): Promise<SessionCheckpoint | null> {
+  const response = CheckpointGetResponseSchema.parse(
+    await transport.request(address, CHECKPOINT_GET_PROTOCOL, { sessionId }),
+  );
+  if ("error" in response) {
+    if (response.error.code === MeshErrorCode.NotFound) {
+      return null;
+    }
+    throw new Error(
+      `mesh libp2p transport: checkpoint fetch failed with ${response.error.code}`,
+    );
+  }
+  return response.checkpoint;
+}
+
+export async function rehydrateCheckpointLibp2p(
+  transport: Libp2pPeerTransport,
+  address: string,
+  checkpoint: SessionCheckpoint,
+): Promise<Result<void, PublicMeshError>> {
+  const response = CheckpointRehydrateResponseSchema.parse(
+    await transport.request(address, CHECKPOINT_REHYDRATE_PROTOCOL, { checkpoint }),
+  );
+  return "error" in response ? err(response.error) : ok(undefined);
+}
+
+function errorFrame(code: MeshErrorCode, message: string): { error: PublicMeshError } {
+  return { error: publicError(code, message) };
+}
+
+function notFound(message: string): { error: PublicMeshError } {
+  return errorFrame(MeshErrorCode.NotFound, message);
+}
+
+/** Reads one JSON request line, writes one JSON response line, closes. */
+async function serveRequest(
+  stream: Stream,
+  respond: (request: unknown) => Promise<unknown>,
+): Promise<void> {
+  try {
+    const lines = readLines(stream)[Symbol.asyncIterator]();
+    const first = await lines.next();
+    if (first.done === true) {
+      await stream.close();
+      return;
+    }
+    stream.send(encodeLine(await respond(JSON.parse(first.value))));
+    await stream.close();
+  } catch (cause) {
+    stream.abort(cause instanceof Error ? cause : new Error(String(cause)));
+  }
 }
 
 async function serveStream(
