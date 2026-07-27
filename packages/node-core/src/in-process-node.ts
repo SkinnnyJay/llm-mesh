@@ -176,6 +176,9 @@ async function* handleEnvelope(
           eligible.unshift(...eligible.splice(preferredIdx, 1));
         }
       }
+      const hadPublicLeftovers =
+        effectivePolicy.sensitivity === "private" &&
+        peers.some((peer) => (peer.trustProfile ?? "owned") === "public");
       yield* forwardToEligiblePeers(
         envelope,
         handleOptions,
@@ -185,6 +188,7 @@ async function* handleEnvelope(
         admitted.value.requestId,
         sessionId,
         preferredPeerBySessionId,
+        hadPublicLeftovers,
       );
       return;
     }
@@ -269,7 +273,8 @@ function rememberConsumed(
  * Tries each eligible peer in order. On dial failure, moves to the next.
  * Once a connection is established, mid-stream failure yields
  * EXECUTOR_UNAVAILABLE without falling over to a further peer (documented).
- * If every peer fails to dial, yields a single EXECUTOR_UNAVAILABLE event.
+ * If every peer fails to dial, yields EXECUTOR_UNAVAILABLE, or POLICY_DENY when
+ * private work exhausted only owned peers but public peers remain configured.
  * On clean stream completion, records the successful peer as preferred for
  * the session so subsequent requests are routed there first.
  */
@@ -282,6 +287,7 @@ async function* forwardToEligiblePeers(
   requestId: string,
   sessionId: string,
   preferredPeerBySessionId: Map<string, string>,
+  hadPublicLeftovers: boolean,
 ): AsyncIterable<ExecutionEvent> {
   for (const peer of peers) {
     if (probe !== undefined) {
@@ -308,6 +314,14 @@ async function* forwardToEligiblePeers(
     if (streamSucceeded) {
       preferredPeerBySessionId.set(sessionId, peer.baseUrl);
     }
+    return;
+  }
+
+  if (hadPublicLeftovers) {
+    yield failureEvent(
+      requestId,
+      publicError(MeshErrorCode.PolicyDeny, "no owned peer for private work"),
+    );
     return;
   }
 

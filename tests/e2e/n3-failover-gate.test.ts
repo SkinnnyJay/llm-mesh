@@ -223,12 +223,11 @@ describe("N3 gate — N1 + N2 + N3, kill N3, continue on N2", () => {
 
       await kill(n3);
 
-      // The owned worker is configured but dead, so the honest answer is
-      // "no executor", not "policy denies". Either way the public peer is
-      // never considered for private work.
+      // Owned worker is dead and a public peer survives — POLICY_DENY, not
+      // EXECUTOR_UNAVAILABLE, so clients know the refusal is policy, not outage.
       await expect(
         chat({ url: n1.baseUrl, message: "turn two", sessionId, private: true }),
-      ).rejects.toThrow(/EXECUTOR_UNAVAILABLE/);
+      ).rejects.toThrow(/POLICY_DENY/);
       await expect(fetchCheckpoint(n2.baseUrl, sessionId)).resolves.toBeNull();
 
       await stopNodes();

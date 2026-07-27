@@ -644,6 +644,54 @@ describe("createInProcessNode with static peers", () => {
     await expect(sessionStore.get(asSessionId("session_1"))).resolves.toBeNull();
   });
 
+  it("denies with POLICY_DENY when owned peers fail but public peers remain", async () => {
+    const nodeIdentity = await createIdentityFromSeed(
+      Uint8Array.from({ length: 32 }, (_, index) => index + 101),
+    );
+    const policy = { localOnly: false, sensitivity: "private" as const };
+    const envelope = await createSignedEnvelope("secret", {
+      payload: { prompt: "secret", policy },
+      policyDigest: await computePolicyDigest(policy),
+    });
+    let localExecutions = 0;
+    let dialAttempts = 0;
+
+    const node = createInProcessNode({
+      identity: nodeIdentity,
+      executor: {
+        execute(request) {
+          localExecutions += 1;
+          return createWordExecutor().execute(request);
+        },
+      },
+      replayMemory: createMemoryReplayMemory(),
+      sessionStore: createMemorySessionStore(),
+      clock: () => 1_000,
+      peers: [
+        { baseUrl: "http://dead-owned.example:8789", trustProfile: "owned" },
+        { baseUrl: "http://public.example:8790", trustProfile: "public" },
+      ],
+      dial: async () => {
+        dialAttempts += 1;
+        throw new Error("connect ECONNREFUSED");
+      },
+    });
+
+    await expect(collect(node.handle(envelope))).resolves.toEqual([
+      {
+        requestId: envelope.requestId,
+        sequence: 0,
+        type: "failed",
+        error: {
+          code: MeshErrorCode.PolicyDeny,
+          message: "no owned peer for private work",
+        },
+      },
+    ]);
+    expect(dialAttempts).toBe(1);
+    expect(localExecutions).toBe(0);
+  });
+
   it("forwards private work to an owned peer", async () => {
     const nodeIdentity = await createIdentityFromSeed(
       Uint8Array.from({ length: 32 }, (_, index) => index + 101),
