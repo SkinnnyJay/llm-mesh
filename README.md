@@ -76,7 +76,7 @@ Thin packages first. Extract only for a second impl, security boundary, or cycle
 ```bash
 npm install
 npm run build
-npm test              # 301 tests (2 skipped: live Ollama, live mDNS)
+npm test              # 348 tests (2 skipped: live Ollama, live mDNS)
 npm run typecheck
 ```
 
@@ -89,13 +89,16 @@ It runs every milestone phase and cleans up all PIDs on exit.
 ./scripts/demo-local-mesh.sh
 ```
 
-Output is divided into three clearly labelled phases:
+Output is divided into four clearly labelled phases:
 
 ```
 === Phase 1: two-node route (M3) ===        # client→A, A routes to B, B executes
 === Phase 2: kill-node failover (M4) ===    # chat on B, kill B, rehydrate onto C
 === Phase 3: three-node failover (N3→N2) === # client→N1 only; kill N3; N2 answers
+=== Phase 4: markdown audit logs ===        # .logs/<process>.md, no prompt text
 ```
+
+Phase 4 leaves a readable per-process audit trail in `.logs/`; see [Audit logs](#audit-logs).
 
 ## Manual terminal steps
 
@@ -217,6 +220,43 @@ npm run mesh-client -- chat --url http://127.0.0.1:8787 --message "our api key" 
 | `mesh-node doctor --data-dir <dir> --require-manifest <file>` | Adds a signed release-manifest check to the readiness report |
 | `mesh-client ping --url <node> --json` | Prints `{ ok, text, rttMs, nodeId }` instead of just `PONG!` |
 | `mesh-client chat --fallback-url <node> --state-dir <dir>` | Client-side auto-failover: caches the signed checkpoint per session and rehydrates a fallback when the primary is unreachable (repeat `--fallback-url` for more) |
+
+### Environment defaults
+
+Both CLIs read `.env` from the working directory at startup. Copy [`.env.example`](.env.example) and edit it; real environment variables win over the file, and CLI flags win over both.
+
+| Variable | Used by | Default |
+|---|---|---|
+| `MESH_NODE_HOST` / `MESH_NODE_PORT` | `mesh-node start` | `127.0.0.1` / `8787` |
+| `MESH_DATA_DIR` | `mesh-node start` | `./.mesh-data` |
+| `MESH_OLLAMA_URL` / `MESH_OLLAMA_MODEL` | `mesh-node start --executor ollama` | `http://127.0.0.1:11434` / `llama3.2` |
+| `MESH_NODE_URL` | `mesh-client --url` | none (flag required) |
+| `MESH_LOG_DIR` / `MESH_LOG_NAME` / `MESH_LOG_LEVEL` | both | off / `mesh-node`\|`mesh-client` / `info` |
+
+### Audit logs
+
+File logging is **off** until you name a directory. When you do, each process appends markdown to `<log-dir>/<log-name>.md` — one file per process, nothing mirrored to the terminal, so CLI output stays human-readable.
+
+```bash
+mesh-node start --port 8787 --data-dir ./.mesh-data --log-dir .logs --log-name node-a
+mesh-client chat --url http://127.0.0.1:8787 --message hi --log-dir .logs --log-name client-1
+```
+
+```markdown
+## 2026-07-26T22:19:03.451Z  INFO  peer.forward
+- component: mesh-node
+- nodeId: node_abc
+- requestId: req_…
+- sessionId: demo-session-n3
+- peer: http://127.0.0.1:8790
+- trustProfile: owned
+```
+
+Entries are content-free by design: events, ids, peer urls, and error codes only. Prompts, model output, secrets, private keys, and raw checkpoints never reach a log at any level — [`tests/e2e/logging-gate.test.ts`](tests/e2e/logging-gate.test.ts) enforces that.
+
+Levels (`--log-level error|warn|info|debug`, default `info`) are independent of whether the sink is on. `debug` adds `peer.skip`, which shows why a candidate peer was passed over.
+
+Emitted events: `node.started`, `node.stopped`, `request.admitted`, `request.denied`, `peer.forward`, `peer.skip`, `peer.unavailable`, `checkpoint.cached`, `checkpoint.handover`, `checkpoint.rehydrated`, `client.request`, `client.failover`, `client.rejected`.
 
 ## Kill-node failover (M4)
 

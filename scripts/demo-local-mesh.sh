@@ -9,6 +9,9 @@
 # Phase 3 demonstrates the three-node layout: client only ever dials gateway
 # N1, work runs on N3, N3 dies, and N1 rehydrates N2 from its checkpoint cache
 # so the transcript continues without client-side failover.
+#
+# Every process writes a markdown audit log to .logs/<name>.md. Those logs are
+# content-free: events, ids, and error codes, never prompts or answers.
 
 set -euo pipefail
 
@@ -16,6 +19,7 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 NODE_BIN="${NODE_BIN:-node}"
 NODE_CLI="$REPO_ROOT/apps/mesh-node/dist/cli.js"
 CLIENT_CLI="$REPO_ROOT/apps/mesh-client/dist/cli.js"
+LOG_DIR="${MESH_LOG_DIR:-$REPO_ROOT/.logs}"
 
 NODE_A_PORT=8787
 NODE_B_PORT=8788
@@ -89,6 +93,10 @@ if [ ! -f "$NODE_CLI" ] || [ ! -f "$CLIENT_CLI" ]; then
 fi
 ok "Build OK"
 
+rm -rf "$LOG_DIR"
+mkdir -p "$LOG_DIR"
+ok "Markdown logs will be written to $LOG_DIR"
+
 # ---------------------------------------------------------------------------
 # === Phase 1: two-node route (M3) ===
 # ---------------------------------------------------------------------------
@@ -103,6 +111,7 @@ mkdir -p "$NODE_B_DIR" "$NODE_A_DIR"
 "$NODE_BIN" "$NODE_CLI" start \
   --port "$NODE_B_PORT" \
   --data-dir "$NODE_B_DIR" \
+  --log-dir "$LOG_DIR" --log-name node-b \
   >"$NODE_B_DIR.log" 2>&1 &
 NODE_B_PID=$!
 wait_for_node "$NODE_B_PID" "$NODE_B_PORT" "worker-B"
@@ -112,6 +121,7 @@ wait_for_node "$NODE_B_PID" "$NODE_B_PORT" "worker-B"
   --port "$NODE_A_PORT" \
   --data-dir "$NODE_A_DIR" \
   --peer "http://127.0.0.1:$NODE_B_PORT" \
+  --log-dir "$LOG_DIR" --log-name node-a \
   >"$NODE_A_DIR.log" 2>&1 &
 NODE_A_PID=$!
 wait_for_node "$NODE_A_PID" "$NODE_A_PORT" "gateway-A"
@@ -125,6 +135,7 @@ ANSWER=$("$NODE_BIN" "$CLIENT_CLI" chat \
   --url "http://127.0.0.1:$NODE_A_PORT" \
   --message "hello from the mesh" \
   --session-id "demo-session-m3" \
+  --log-dir "$LOG_DIR" --log-name client-phase1 \
   2>/dev/null)
 echo "  Answer: $ANSWER"
 ok "Chat via two-node route succeeded"
@@ -156,6 +167,7 @@ mkdir -p "$NODE_B_DIR" "$NODE_C_DIR" "$DEMO_STATE_DIR"
 "$NODE_BIN" "$NODE_CLI" start \
   --port "$NODE_B_PORT" \
   --data-dir "$NODE_B_DIR" \
+  --log-dir "$LOG_DIR" --log-name node-b2 \
   >"$NODE_B_DIR.log" 2>&1 &
 NODE_B_PID=$!
 wait_for_node "$NODE_B_PID" "$NODE_B_PORT" "worker-B"
@@ -164,6 +176,7 @@ wait_for_node "$NODE_B_PID" "$NODE_B_PORT" "worker-B"
 "$NODE_BIN" "$NODE_CLI" start \
   --port "$NODE_C_PORT" \
   --data-dir "$NODE_C_DIR" \
+  --log-dir "$LOG_DIR" --log-name node-c \
   >"$NODE_C_DIR.log" 2>&1 &
 NODE_C_PID=$!
 wait_for_node "$NODE_C_PID" "$NODE_C_PORT" "node-C"
@@ -175,6 +188,7 @@ ANSWER=$("$NODE_BIN" "$CLIENT_CLI" chat \
   --message "hello from the mesh" \
   --session-id "demo-session-m4" \
   --state-dir "$DEMO_STATE_DIR" \
+  --log-dir "$LOG_DIR" --log-name client-phase2 \
   2>/dev/null)
 echo "  Answer: $ANSWER"
 ok "First turn on B succeeded; checkpoint cached in $DEMO_STATE_DIR"
@@ -200,6 +214,7 @@ ANSWER=$("$NODE_BIN" "$CLIENT_CLI" chat \
   --message "continued after B was killed" \
   --session-id "demo-session-m4" \
   --state-dir "$DEMO_STATE_DIR" \
+  --log-dir "$LOG_DIR" --log-name client-phase2 \
   2>/tmp/mesh-failover-stderr.txt)
 FSTDERR=$(cat /tmp/mesh-failover-stderr.txt)
 echo "  stderr: $FSTDERR"
@@ -241,6 +256,7 @@ mkdir -p "$NODE_N1_DIR" "$NODE_N2_DIR" "$NODE_N3_DIR"
 "$NODE_BIN" "$NODE_CLI" start \
   --port "$NODE_N2_PORT" \
   --data-dir "$NODE_N2_DIR" \
+  --log-dir "$LOG_DIR" --log-name node-n2 \
   >"$NODE_N2_DIR.log" 2>&1 &
 NODE_N2_PID=$!
 wait_for_node "$NODE_N2_PID" "$NODE_N2_PORT" "worker-N2"
@@ -249,6 +265,7 @@ wait_for_node "$NODE_N2_PID" "$NODE_N2_PORT" "worker-N2"
 "$NODE_BIN" "$NODE_CLI" start \
   --port "$NODE_N3_PORT" \
   --data-dir "$NODE_N3_DIR" \
+  --log-dir "$LOG_DIR" --log-name node-n3 \
   >"$NODE_N3_DIR.log" 2>&1 &
 NODE_N3_PID=$!
 wait_for_node "$NODE_N3_PID" "$NODE_N3_PORT" "worker-N3"
@@ -259,6 +276,7 @@ wait_for_node "$NODE_N3_PID" "$NODE_N3_PORT" "worker-N3"
   --data-dir "$NODE_N1_DIR" \
   --peer "http://127.0.0.1:$NODE_N3_PORT" \
   --peer "http://127.0.0.1:$NODE_N2_PORT" \
+  --log-dir "$LOG_DIR" --log-name node-n1 --log-level debug \
   >"$NODE_N1_DIR.log" 2>&1 &
 NODE_N1_PID=$!
 wait_for_node "$NODE_N1_PID" "$NODE_N1_PORT" "gateway-N1"
@@ -273,6 +291,7 @@ ANSWER=$("$NODE_BIN" "$CLIENT_CLI" chat \
   --url "http://127.0.0.1:$NODE_N1_PORT" \
   --message "hello from the mesh" \
   --session-id "demo-session-n3" \
+  --log-dir "$LOG_DIR" --log-name client-phase3 \
   2>/dev/null)
 echo "  Answer: $ANSWER"
 
@@ -297,6 +316,7 @@ ANSWER=$("$NODE_BIN" "$CLIENT_CLI" chat \
   --url "http://127.0.0.1:$NODE_N1_PORT" \
   --message "continued after N3 was killed" \
   --session-id "demo-session-n3" \
+  --log-dir "$LOG_DIR" --log-name client-phase3 \
   2>/dev/null)
 echo "  Answer: $ANSWER"
 
@@ -317,7 +337,35 @@ assert any('continued after N3 was killed' in t for t in users), 'missing turn t
 "
 ok "N2 continued with full transcript after N3 died — client never changed its URL"
 
+# ---------------------------------------------------------------------------
+# === Phase 4: markdown audit logs ===
+# ---------------------------------------------------------------------------
+
+log "=== Phase 4: markdown audit logs ==="
+log "Files written to $LOG_DIR:"
+ls -1 "$LOG_DIR"
+
+log "Gateway N1 log — the failover it performed:"
+grep -E '^## .*(peer\.forward|peer\.skip|checkpoint\.handover|checkpoint\.cached)' \
+  "$LOG_DIR/node-n1.md" || true
+
+log "Checking that no prompt or answer text leaked into any log…"
+if grep -rq -e "hello from the mesh" -e "continued after" "$LOG_DIR"; then
+  err "prompt text found in $LOG_DIR — logs must stay content-free"
+  exit 1
+fi
+ok "No prompt or answer text in any log file"
+
+for expected in node.started request.admitted peer.forward checkpoint.handover; do
+  if ! grep -rq "  $expected\$" "$LOG_DIR"; then
+    err "expected event $expected missing from $LOG_DIR"
+    exit 1
+  fi
+done
+ok "Lifecycle, admission, routing, and checkpoint events all present"
+
 log "=== Demo complete ==="
 ok "Phase 1 (M3 two-node route): client→A, A routes to B, B executes"
 ok "Phase 2 (M4 auto-failover): chat --fallback-url C; B dies; session continues on C automatically"
 ok "Phase 3 (three-node N3→N2): client→N1 only; N3 dies; N1 rehydrates N2 from checkpoint cache"
+ok "Phase 4 (audit logs): per-process markdown in $LOG_DIR, no prompt text"
