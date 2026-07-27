@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { asRequestId, asSessionId } from "@mesh/domain";
 import { createWebCryptoIdentity, type IdentityProvider } from "@mesh/identity";
+import { createSilentLogger, type MeshLogger } from "@mesh/logging";
 import {
   buildSignableEnvelope,
   canonicalBytes,
@@ -26,12 +27,24 @@ const ChatOptionsSchema = z
 export type ChatOptions = z.input<typeof ChatOptionsSchema>;
 
 /** Sends a signed prompt to a node and returns the joined token text. */
-export async function chat(options: ChatOptions): Promise<string> {
+export async function chat(
+  options: ChatOptions,
+  logger: MeshLogger = createSilentLogger(),
+): Promise<string> {
   const { url, message, sessionId, private: isPrivate } =
     ChatOptionsSchema.parse(options);
   const baseUrl = url.replace(/\/+$/, "");
   const identity = await createWebCryptoIdentity();
   const envelope = await signChatEnvelope(identity, message, sessionId, isPrivate);
+
+  const log = logger.child({ component: "mesh-client" });
+  log.info({
+    event: "client.request",
+    url: baseUrl,
+    sessionId: envelope.sessionId as string,
+    requestId: envelope.requestId as string,
+    private: isPrivate,
+  });
 
   await fetchCapabilities(baseUrl);
 
@@ -44,6 +57,13 @@ export async function chat(options: ChatOptions): Promise<string> {
         tokens.push(event.text);
       }
       if (event.type === "failed") {
+        log.error({
+          event: "client.rejected",
+          url: baseUrl,
+          sessionId: envelope.sessionId as string,
+          requestId: envelope.requestId as string,
+          errorCode: event.error.code,
+        });
         throw new Error(`node rejected the request: ${event.error.code}`);
       }
     }

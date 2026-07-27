@@ -29,15 +29,16 @@
     }
   },
   "scripts": {
-    "prebuild": "npm run build --workspace @mesh/domain --workspace @mesh/identity --workspace @mesh/protocol --workspace @mesh/transport-http",
+    "prebuild": "npm run build --workspace @mesh/domain --workspace @mesh/identity --workspace @mesh/logging --workspace @mesh/protocol --workspace @mesh/transport-http",
     "build": "tsc -p tsconfig.json",
-    "pretypecheck": "npm run build --workspace @mesh/domain --workspace @mesh/identity --workspace @mesh/protocol --workspace @mesh/transport-http",
+    "pretypecheck": "npm run build --workspace @mesh/domain --workspace @mesh/identity --workspace @mesh/logging --workspace @mesh/protocol --workspace @mesh/transport-http",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run"
   },
   "dependencies": {
     "@mesh/domain": "0.0.0",
     "@mesh/identity": "0.0.0",
+    "@mesh/logging": "0.0.0",
     "@mesh/protocol": "0.0.0",
     "@mesh/transport-http": "0.0.0",
     "commander": "15.0.0",

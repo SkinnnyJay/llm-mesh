@@ -1,7 +1,8 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { createSilentLogger, type MeshLogger } from "@mesh/logging";
 import { type SessionCheckpoint } from "@mesh/protocol";
-import { chat, type ChatOptions } from "./chat.js";
+import { chat } from "./chat.js";
 import { fetchCheckpoint, rehydrate } from "./failover.js";
 
 export interface ChatWithFailoverOptions {
@@ -20,7 +21,10 @@ export interface ChatWithFailoverOptions {
  * order.  Returns the answer text or throws a descriptive error if every URL
  * fails.
  */
-export async function chatWithFailover(options: ChatWithFailoverOptions): Promise<string> {
+export async function chatWithFailover(
+  options: ChatWithFailoverOptions,
+  logger: MeshLogger = createSilentLogger(),
+): Promise<string> {
   const { urls, message, sessionId, stateDir } = options;
   const isPrivate = options.private ?? false;
 
@@ -34,7 +38,10 @@ export async function chatWithFailover(options: ChatWithFailoverOptions): Promis
 
   // --- Happy path: try primary ---
   try {
-    const answer = await chat({ url: primaryUrl, message, sessionId, private: isPrivate });
+    const answer = await chat(
+      { url: primaryUrl, message, sessionId, private: isPrivate },
+      logger,
+    );
     // Best-effort checkpoint save after a successful turn.
     if (stateDir !== undefined) {
       const sd = stateDir;
@@ -62,7 +69,17 @@ export async function chatWithFailover(options: ChatWithFailoverOptions): Promis
   for (const url of fallbackUrls) {
     try {
       await rehydrate(url, checkpoint);
-      const answer = await chat({ url, message, sessionId, private: isPrivate });
+      logger.warn({
+        event: "client.failover",
+        sessionId,
+        from: primaryUrl,
+        to: url,
+        checkpointVersion: checkpoint.version,
+      });
+      const answer = await chat(
+        { url, message, sessionId, private: isPrivate },
+        logger,
+      );
       // Best-effort checkpoint save after successful failover turn.
       if (stateDir !== undefined) {
         const sd = stateDir;

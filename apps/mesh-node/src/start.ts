@@ -4,6 +4,7 @@ import { asSessionId } from "@mesh/domain";
 import { createMdnsDiscovery } from "@mesh/discovery-mdns";
 import { createOllamaExecutor } from "@mesh/executor-ollama";
 import { loadOrCreateIdentity } from "@mesh/identity";
+import { createSilentLogger, type MeshLogger } from "@mesh/logging";
 import { createInProcessNode, type InProcessNode } from "@mesh/node-core";
 import type {
   IncomingExecuteHandler,
@@ -99,6 +100,10 @@ export const StartNodeOptionsSchema = z
      * (defense-in-depth for rehydrate).
      */
     allowedCheckpointIssuers: z.array(z.string().min(1)).default([]),
+    /** Content-free operational log; defaults to a sink that discards output. */
+    logger: z
+      .custom<MeshLogger>((value) => typeof value === "object" && value !== null)
+      .optional(),
     /** Test seam: replaces the real multicast browse. */
     browsePeers: z
       .custom<BrowsePeers>((value) => typeof value === "function")
@@ -183,7 +188,12 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     browsePeers,
     tlsCertPath,
     tlsKeyPath,
+    logger: providedLogger,
   } = StartNodeOptionsSchema.parse(options);
+
+  const logger = (providedLogger ?? createSilentLogger()).child({
+    component: "mesh-node",
+  });
 
   if ((tlsCertPath === undefined) !== (tlsKeyPath === undefined)) {
     throw new Error("--tls-cert and --tls-key must be provided together");
@@ -271,6 +281,7 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
 
   node = createInProcessNode({
     identity,
+    logger: logger.child({ nodeId: nodeId as string }),
     executor:
       executor === "ollama"
         ? createOllamaExecutor({ baseUrl: ollamaUrl, model })
@@ -348,6 +359,17 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     });
   }
 
+  logger.info({
+    event: "node.started",
+    nodeId: nodeId as string,
+    baseUrl: resolvedBaseUrl,
+    ...(libp2pUrl === null ? {} : { libp2pUrl }),
+    transport,
+    executor,
+    peerCount: peers.length,
+    mdns,
+  });
+
   return {
     baseUrl: resolvedBaseUrl,
     ...(libp2pUrl === null ? {} : { libp2pUrl }),
@@ -357,6 +379,11 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
       await httpTransport.close();
       await libp2pTransport?.close();
       meshStore.close();
+      logger.info({
+        event: "node.stopped",
+        nodeId: nodeId as string,
+        baseUrl: resolvedBaseUrl,
+      });
     },
   };
 }

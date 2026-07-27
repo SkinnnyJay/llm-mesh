@@ -9,6 +9,7 @@ import {
   type SessionId,
 } from "@mesh/domain";
 import type { IdentityProvider } from "@mesh/identity";
+import { createSilentLogger, type MeshLogger } from "@mesh/logging";
 import type { SessionRecord, SessionStore } from "@mesh/sessions";
 import {
   MESH_PROTOCOL,
@@ -59,6 +60,11 @@ export interface InProcessNodeOptions {
   ) => Promise<Result<void, PublicMeshError>>;
   /** When non-empty, only these node ids may hand this node a checkpoint. */
   allowedCheckpointIssuers?: readonly string[];
+  /**
+   * Content-free operational log. Defaults to a sink that discards everything,
+   * so nothing is written unless the host process opts in.
+   */
+  logger?: MeshLogger;
 }
 
 export interface HandleOptions {
@@ -124,6 +130,10 @@ export function createInProcessNode(
   };
 }
 
+function loggerFor(options: InProcessNodeOptions): MeshLogger {
+  return options.logger ?? createSilentLogger();
+}
+
 function isResumeWithCache(
   resumeFromSequence: number | undefined,
   requestId: string,
@@ -148,6 +158,7 @@ async function* handleEnvelope(
     historyByRequestId,
   );
 
+  const log = loggerFor(options);
   const admitted = await admitEnvelope(envelope, {
     identity: options.identity,
     replayMemory: options.replayMemory,
@@ -155,9 +166,23 @@ async function* handleEnvelope(
     ...(options.clock === undefined ? {} : { clock: options.clock }),
   });
   if (!admitted.ok) {
+    log.warn({
+      event: "request.denied",
+      requestId: envelope.requestId,
+      errorCode: admitted.error.code,
+      reason: admitted.error.message,
+    });
     yield failureEvent(envelope.requestId, admitted.error);
     return;
   }
+
+  log.info({
+    event: "request.admitted",
+    requestId: admitted.value.requestId,
+    sessionId: admitted.value.sessionId,
+    sender: admitted.value.sender,
+    policyDigest: admitted.value.policyDigest,
+  });
 
   if (isResumeWithCache(handleOptions.resumeFromSequence, admitted.value.requestId, historyByRequestId)) {
     const cachedEvents = historyByRequestId.get(admitted.value.requestId)!;
@@ -213,10 +238,18 @@ async function* handleEnvelope(
       return;
     }
     if (peers.length > 0) {
-      yield failureEvent(
-        admitted.value.requestId,
-        publicError(MeshErrorCode.PolicyDeny, "no owned peer for private work"),
+      const denial = publicError(
+        MeshErrorCode.PolicyDeny,
+        "no owned peer for private work",
       );
+      log.warn({
+        event: "request.denied",
+        requestId: admitted.value.requestId,
+        sessionId,
+        errorCode: denial.code,
+        reason: denial.message,
+      });
+      yield failureEvent(admitted.value.requestId, denial);
       return;
     }
   }
@@ -316,27 +349,68 @@ async function* forwardToEligiblePeers(
   context: ForwardContext,
 ): AsyncIterable<ExecutionEvent> {
   const { envelope, handleOptions, node, requestId, sessionId } = context;
+  const log = loggerFor(node);
 
   for (const peer of context.peers) {
     if (node.probe !== undefined) {
       const alive = await node.probe(peer.baseUrl).catch(() => false);
-      if (!alive) continue;
+      if (!alive) {
+        log.debug({
+          event: "peer.skip",
+          requestId,
+          sessionId,
+          peer: peer.baseUrl,
+          reason: "health probe failed",
+        });
+        continue;
+      }
     }
 
-    if (!(await handOverCheckpoint(peer, context))) continue;
+    if (!(await handOverCheckpoint(peer, context))) {
+      log.debug({
+        event: "peer.skip",
+        requestId,
+        sessionId,
+        peer: peer.baseUrl,
+        reason: "checkpoint handover refused",
+      });
+      continue;
+    }
 
     let connection: PeerConnection;
     try {
       connection = await node.dial!(peer.baseUrl);
     } catch {
+      log.warn({
+        event: "peer.unavailable",
+        requestId,
+        sessionId,
+        peer: peer.baseUrl,
+        reason: "dial failed",
+      });
       continue;
     }
+
+    log.info({
+      event: "peer.forward",
+      requestId,
+      sessionId,
+      peer: peer.baseUrl,
+      trustProfile: peer.trustProfile ?? "owned",
+    });
 
     let streamSucceeded = false;
     try {
       yield* connection.execute(envelope, handleOptions);
       streamSucceeded = true;
     } catch {
+      log.warn({
+        event: "peer.unavailable",
+        requestId,
+        sessionId,
+        peer: peer.baseUrl,
+        reason: "stream failed mid-flight",
+      });
       yield peerUnavailableEvent(requestId);
     } finally {
       await connection.close().catch(() => {});
@@ -349,13 +423,27 @@ async function* forwardToEligiblePeers(
   }
 
   if (context.hadPublicLeftovers) {
-    yield failureEvent(
-      requestId,
-      publicError(MeshErrorCode.PolicyDeny, "no owned peer for private work"),
+    const denial = publicError(
+      MeshErrorCode.PolicyDeny,
+      "no owned peer for private work",
     );
+    log.warn({
+      event: "request.denied",
+      requestId,
+      sessionId,
+      errorCode: denial.code,
+      reason: denial.message,
+    });
+    yield failureEvent(requestId, denial);
     return;
   }
 
+  log.warn({
+    event: "peer.unavailable",
+    requestId,
+    sessionId,
+    reason: "every eligible peer was exhausted",
+  });
   yield peerUnavailableEvent(requestId);
 }
 
@@ -389,7 +477,17 @@ async function handOverCheckpoint(
   }
 
   try {
-    return (await push(peer.baseUrl, cached)).ok;
+    const pushed = await push(peer.baseUrl, cached);
+    if (pushed.ok) {
+      loggerFor(context.node).info({
+        event: "checkpoint.handover",
+        sessionId: context.sessionId,
+        peer: peer.baseUrl,
+        version: cached.version,
+        issuerNodeId: cached.issuerNodeId,
+      });
+    }
+    return pushed.ok;
   } catch {
     return false;
   }
@@ -421,6 +519,13 @@ async function cachePeerCheckpoint(
   if (transcriptContainsSecretLike(checkpoint.recentMessages)) {
     context.ownedHandOverBySessionId.set(context.sessionId, true);
   }
+  loggerFor(context.node).info({
+    event: "checkpoint.cached",
+    sessionId: context.sessionId,
+    peer: baseUrl,
+    version: checkpoint.version,
+    issuerNodeId: checkpoint.issuerNodeId,
+  });
 }
 
 function peerUnavailableEvent(requestId: string): ExecutionEvent {
@@ -563,6 +668,12 @@ async function rehydrateCheckpoint(
   if (transcriptContainsSecretLike(checkpoint.recentMessages)) {
     ownedHandOverBySessionId.set(sessionId, true);
   }
+  loggerFor(options).info({
+    event: "checkpoint.rehydrated",
+    sessionId,
+    version: checkpoint.version,
+    issuerNodeId: checkpoint.issuerNodeId,
+  });
   return ok(undefined);
 }
 
