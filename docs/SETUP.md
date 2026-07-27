@@ -1,6 +1,6 @@
 # Setup
 
-Prerequisites and repo bootstrap. **M5 complete:** npm workspaces, apps, adapters, HTTP/TLS/libp2p transports, mDNS discovery, SQLite sessions, Ollama executor, signed envelopes, portable checkpoints, and trust-profile placement are wired; `npm test` passes 353 tests (2 skipped: live Ollama, live multicast).
+Prerequisites and repo bootstrap. **M5 complete:** npm workspaces, apps, adapters, HTTP/TLS/libp2p transports, mDNS discovery, SQLite sessions, Ollama executor, signed envelopes, portable checkpoints, and trust-profile placement are wired; `npm test` passes 354 tests (2 skipped: live Ollama, live multicast).
 
 ## Prerequisites
 
@@ -82,7 +82,7 @@ Do not invent a junk-drawer `utils` package.
 ```bash
 npm install
 npm run typecheck
-npm test              # 353 tests (2 skipped: live Ollama, live multicast)
+npm test              # 354 tests (2 skipped: live Ollama, live multicast)
 npm run build
 
 # the whole story in one command: two-node route, kill-node failover,
@@ -114,7 +114,7 @@ environment variables win over the file, and flags win over both.
 - **Adapters:** `transport-http`, `transport-libp2p`, `session-sqlite`, `discovery-mdns`, `executor-ollama`  
 - **Packages:** `protocol`, `domain`, `identity`, `sessions`, `node-core`, `client-core`, `testing`, `logging`, `attest`, `sdk`  
 - **Harness:** `@mesh/testing` fake executor + in-process transport + transport/executor contract suites; SQLite for app bootstrap  
-- **Tests:** `npm test` — 353 passing (2 skipped: live Ollama, live multicast) (Vitest)  
+- **Tests:** `npm test` — 354 passing (2 skipped: live Ollama, live multicast) (Vitest)  
 - **Root scripts:** `build`, `typecheck`, `test`, `test:unit`, `mesh-node`, `mesh-client`  
 - **CI:** `.github/workflows/attest.yml` builds, tests, and round-trips a signed release manifest on every push and PR  
 - **Next:** M6 — hardware attestation, production P2P, public profiles  
