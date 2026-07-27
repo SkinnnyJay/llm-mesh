@@ -1,9 +1,14 @@
 import type { NodeCapabilities, PeerConnection, PeerTransport } from "@mesh/protocol";
-import { createHttpPeerConnection, fetchCapabilities } from "./client.js";
+import {
+  createHttpPeerConnection,
+  fetchCapabilities,
+  fetchCheckpointHttp,
+  rehydrateCheckpointHttp,
+} from "./client.js";
 import { startHttpServer, type CheckpointHooks, type HttpServer } from "./server.js";
 
 export type { CheckpointHooks } from "./server.js";
-export { fetchCapabilities };
+export { fetchCapabilities, fetchCheckpointHttp, rehydrateCheckpointHttp };
 
 export interface HttpPeerTransportOptions extends CheckpointHooks {
   host?: string;

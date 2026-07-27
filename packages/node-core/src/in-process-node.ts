@@ -43,6 +43,19 @@ export interface InProcessNodeOptions {
    * node-core is fetch-free; callers inject this from their runtime.
    */
   probe?: (baseUrl: string) => Promise<boolean>;
+  /**
+   * Reads a peer's signed checkpoint after it streamed for this node, so a
+   * forwarding node can hand the transcript to the next peer it picks.
+   */
+  fetchPeerCheckpoint?: (
+    baseUrl: string,
+    sessionId: string,
+  ) => Promise<SessionCheckpoint | null>;
+  /** Installs a cached checkpoint on a peer before forwarding work to it. */
+  pushPeerCheckpoint?: (
+    baseUrl: string,
+    checkpoint: SessionCheckpoint,
+  ) => Promise<Result<void, PublicMeshError>>;
   /** When non-empty, only these node ids may hand this node a checkpoint. */
   allowedCheckpointIssuers?: readonly string[];
 }
@@ -179,17 +192,17 @@ async function* handleEnvelope(
       const hadPublicLeftovers =
         effectivePolicy.sensitivity === "private" &&
         peers.some((peer) => (peer.trustProfile ?? "owned") === "public");
-      yield* forwardToEligiblePeers(
+      yield* forwardToEligiblePeers({
         envelope,
         handleOptions,
-        eligible,
-        options.dial!,
-        options.probe,
-        admitted.value.requestId,
+        peers: eligible,
+        node: options,
+        requestId: admitted.value.requestId,
         sessionId,
         preferredPeerBySessionId,
+        checkpointsBySessionId,
         hadPublicLeftovers,
-      );
+      });
       return;
     }
     if (peers.length > 0) {
@@ -269,6 +282,18 @@ function rememberConsumed(
   consumedBySessionId.set(envelope.sessionId, consumed);
 }
 
+interface ForwardContext {
+  envelope: Envelope;
+  handleOptions: HandleOptions;
+  peers: readonly PeerRef[];
+  node: InProcessNodeOptions;
+  requestId: string;
+  sessionId: string;
+  preferredPeerBySessionId: Map<string, string>;
+  checkpointsBySessionId: Map<string, SessionCheckpoint>;
+  hadPublicLeftovers: boolean;
+}
+
 /**
  * Tries each eligible peer in order. On dial failure, moves to the next.
  * Once a connection is established, mid-stream failure yields
@@ -276,28 +301,25 @@ function rememberConsumed(
  * If every peer fails to dial, yields EXECUTOR_UNAVAILABLE, or POLICY_DENY when
  * private work exhausted only owned peers but public peers remain configured.
  * On clean stream completion, records the successful peer as preferred for
- * the session so subsequent requests are routed there first.
+ * the session so subsequent requests are routed there first, and caches that
+ * peer's checkpoint so the next peer can continue the same transcript.
  */
 async function* forwardToEligiblePeers(
-  envelope: Envelope,
-  handleOptions: HandleOptions,
-  peers: readonly PeerRef[],
-  dial: (baseUrl: string) => Promise<PeerConnection>,
-  probe: ((baseUrl: string) => Promise<boolean>) | undefined,
-  requestId: string,
-  sessionId: string,
-  preferredPeerBySessionId: Map<string, string>,
-  hadPublicLeftovers: boolean,
+  context: ForwardContext,
 ): AsyncIterable<ExecutionEvent> {
-  for (const peer of peers) {
-    if (probe !== undefined) {
-      const alive = await probe(peer.baseUrl).catch(() => false);
+  const { envelope, handleOptions, node, requestId, sessionId } = context;
+
+  for (const peer of context.peers) {
+    if (node.probe !== undefined) {
+      const alive = await node.probe(peer.baseUrl).catch(() => false);
       if (!alive) continue;
     }
 
+    if (!(await handOverCheckpoint(peer.baseUrl, context))) continue;
+
     let connection: PeerConnection;
     try {
-      connection = await dial(peer.baseUrl);
+      connection = await node.dial!(peer.baseUrl);
     } catch {
       continue;
     }
@@ -312,12 +334,13 @@ async function* forwardToEligiblePeers(
       await connection.close().catch(() => {});
     }
     if (streamSucceeded) {
-      preferredPeerBySessionId.set(sessionId, peer.baseUrl);
+      context.preferredPeerBySessionId.set(sessionId, peer.baseUrl);
+      await cachePeerCheckpoint(peer.baseUrl, context);
     }
     return;
   }
 
-  if (hadPublicLeftovers) {
+  if (context.hadPublicLeftovers) {
     yield failureEvent(
       requestId,
       publicError(MeshErrorCode.PolicyDeny, "no owned peer for private work"),
@@ -326,6 +349,51 @@ async function* forwardToEligiblePeers(
   }
 
   yield peerUnavailableEvent(requestId);
+}
+
+/**
+ * Gives the peer the transcript the previous worker produced, so failing over
+ * continues the session instead of starting an empty one. Returns false when
+ * the peer refused or is unreachable, which retires it for this turn.
+ */
+async function handOverCheckpoint(
+  baseUrl: string,
+  context: ForwardContext,
+): Promise<boolean> {
+  const push = context.node.pushPeerCheckpoint;
+  const cached = context.checkpointsBySessionId.get(context.sessionId);
+  if (push === undefined || cached === undefined) return true;
+
+  // The peer that issued the cached checkpoint already holds it.
+  if (context.preferredPeerBySessionId.get(context.sessionId) === baseUrl) {
+    return true;
+  }
+  // Only hand over a transcript produced under this turn's policy: a peer
+  // admitted for this turn was not necessarily admissible for older content.
+  if (cached.policyDigest !== context.envelope.policyDigest) return true;
+
+  try {
+    return (await push(baseUrl, cached)).ok;
+  } catch {
+    return false;
+  }
+}
+
+/** Keeps the worker's signed checkpoint so this node can pass it on. */
+async function cachePeerCheckpoint(
+  baseUrl: string,
+  context: ForwardContext,
+): Promise<void> {
+  const fetchPeerCheckpoint = context.node.fetchPeerCheckpoint;
+  if (fetchPeerCheckpoint === undefined) return;
+
+  const checkpoint = await fetchPeerCheckpoint(baseUrl, context.sessionId).catch(
+    () => null,
+  );
+  if (checkpoint === null) return;
+  if (!(await verifyCheckpoint(context.node.identity, checkpoint))) return;
+
+  context.checkpointsBySessionId.set(context.sessionId, checkpoint);
 }
 
 function peerUnavailableEvent(requestId: string): ExecutionEvent {

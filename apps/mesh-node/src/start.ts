@@ -12,9 +12,15 @@ import type {
 } from "@mesh/protocol";
 import { createSqliteMeshStore } from "@mesh/session-sqlite";
 import { createFakeExecutor } from "@mesh/testing";
-import { createHttpPeerTransport } from "@mesh/transport-http";
+import {
+  createHttpPeerTransport,
+  fetchCheckpointHttp,
+  rehydrateCheckpointHttp,
+} from "@mesh/transport-http";
 import {
   createLibp2pPeerTransport,
+  fetchCheckpointLibp2p,
+  rehydrateCheckpointLibp2p,
   type Libp2pPeerTransport,
 } from "@mesh/transport-libp2p";
 import { z } from "zod";
@@ -257,12 +263,27 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     peers,
     dial: (peerUrl) => {
       if (!isLibp2pAddress(peerUrl)) return httpTransport.dial(peerUrl);
-      if (libp2pTransport === null) {
-        throw new Error(`cannot dial ${peerUrl} without --transport libp2p|both`);
-      }
-      return libp2pTransport.dial(toMultiaddr(peerUrl));
+      return requireLibp2p(libp2pTransport, peerUrl).dial(toMultiaddr(peerUrl));
     },
     probe: healthProbe,
+    // Forwarding nodes cache the worker's checkpoint and install it on the
+    // next worker, so a failover continues the transcript, not just the calls.
+    fetchPeerCheckpoint: (peerUrl, sessionId) =>
+      isLibp2pAddress(peerUrl)
+        ? fetchCheckpointLibp2p(
+            requireLibp2p(libp2pTransport, peerUrl),
+            toMultiaddr(peerUrl),
+            sessionId,
+          )
+        : fetchCheckpointHttp(peerUrl, sessionId),
+    pushPeerCheckpoint: (peerUrl, checkpoint) =>
+      isLibp2pAddress(peerUrl)
+        ? rehydrateCheckpointLibp2p(
+            requireLibp2p(libp2pTransport, peerUrl),
+            toMultiaddr(peerUrl),
+            checkpoint,
+          )
+        : rehydrateCheckpointHttp(peerUrl, checkpoint),
   });
 
   const handle: IncomingExecuteHandler = (envelope, handleOptions) =>
@@ -318,6 +339,16 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
       meshStore.close();
     },
   };
+}
+
+function requireLibp2p(
+  transport: Libp2pPeerTransport | null,
+  peerUrl: string,
+): Libp2pPeerTransport {
+  if (transport === null) {
+    throw new Error(`cannot dial ${peerUrl} without --transport libp2p|both`);
+  }
+  return transport;
 }
 
 function isIpv4(host: string): boolean {

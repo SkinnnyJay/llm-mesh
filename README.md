@@ -6,7 +6,7 @@ Local-first, zero-trust **decentralized AI compute mesh**: discover owned nodes,
 
 ## Status
 
-**Milestone 5 complete (POC) — private work stays off public nodes.** Peers carry a trust profile, prompts carry a sensitivity, and a gateway refuses to forward private work to a public peer instead of leaking it or silently running it locally. Milestone 4's north-star demo still runs: a client chats on node B, B is killed, and a fresh node A rehydrates B's signed portable checkpoint and continues the same session. The three-node shape is gated too: a client that only knows gateway **N1** keeps getting answers after worker **N3** dies, because N1 routes the next turn to **N2**. `npm test` passes **301 tests** (2 skipped: live Ollama, live multicast) across protocol, identity, sessions, node-core, placement, trust, checkpoints, transport (HTTP/TLS/libp2p), discovery, attestation, CLI, and executor-ollama.
+**Milestone 5 complete (POC) — private work stays off public nodes.** Peers carry a trust profile, prompts carry a sensitivity, and a gateway refuses to forward private work to a public peer instead of leaking it or silently running it locally. Milestone 4's north-star demo still runs: a client chats on node B, B is killed, and a fresh node A rehydrates B's signed portable checkpoint and continues the same session. The three-node shape is gated too: a client that only knows gateway **N1** keeps the same conversation after worker **N3** dies, because N1 installs N3's cached checkpoint on **N2** and routes the next turn there. `npm test` passes **307 tests** (2 skipped: live Ollama, live multicast) across protocol, identity, sessions, node-core, placement, trust, checkpoints, transport (HTTP/TLS/libp2p), discovery, attestation, CLI, and executor-ollama.
 
 **Next:** M6 hardware attestation, production P2P, and public profiles. `@mesh/attest` ships a local Ed25519+JCS release-manifest primitive (`signManifest` / `verifySignedManifest`), CI verifies the manifest against the built bytes, and `mesh-node doctor --require-manifest` refuses to pass without it; full Sigstore/SLSA integration is M6+.
 
@@ -235,11 +235,11 @@ The narrative, end to end ([`tests/e2e/m4-gate.test.ts`](tests/e2e/m4-gate.test.
 
 Replay memory (consumed messages) travels with the checkpoint, so the client does not need to re-send already-acknowledged turns.
 
-Not yet: real KV-cache migration, and a gateway that carries transcripts on behalf of its workers (see below).
+Not yet: real KV-cache migration.
 
 ### Three-node failover (N1 + N2 + N3)
 
-The layout an operator actually runs: a client only ever dials the gateway **N1**, which is started with `--peer N3 --peer N2`. The first turn goes to N3, and N1 remembers N3 as this session's preferred peer. When N3 dies, N1's health probe skips it and the next turn is answered by N2 — the client never changes its URL.
+The layout an operator actually runs: a client only ever dials the gateway **N1**, which is started with `--peer N3 --peer N2`. The first turn goes to N3, and N1 remembers N3 as this session's preferred peer and caches the signed checkpoint N3 exported. When N3 dies, N1's health probe skips it, installs that cached checkpoint on N2, and the next turn is answered by N2 continuing the same transcript — the client never changes its URL.
 
 ```bash
 mesh-node start --port 8790 --data-dir ./.mesh-n2                       # worker N2
@@ -250,9 +250,9 @@ mesh-node start --port 8787 --data-dir ./.mesh-n1 \
 
 Two failover paths, both in [`tests/e2e/n3-failover-gate.test.ts`](tests/e2e/n3-failover-gate.test.ts) and in Phase 3 of the demo script:
 
-| Path | What survives | What does not |
+| Path | What survives | What it costs |
 |---|---|---|
-| **Gateway skip** — client keeps dialing N1 | Availability: N2 answers the next turn, and N3's acknowledged turn is not replayed | The transcript: N1 forwards, it does not carry checkpoints, so N2 starts the session from its own empty state |
+| **Gateway hand-over** — client keeps dialing N1 | Both: N1 pushes N3's cached checkpoint to N2 before forwarding, so N2 continues the full transcript and N3's acknowledged turn is not replayed | N1 holds the checkpoint (not the prompts it forwards), and only hands it to a peer this turn's policy already admits |
 | **Client failover** — `chat --url N3 --fallback-url N2 --state-dir …` | Both: the client rehydrates N2 from N3's cached signed checkpoint, so N2 continues the full transcript | Requires the client to know both worker URLs |
 
 Two failure modes are gated too: when every worker is dead the node answers `EXECUTOR_UNAVAILABLE` instead of hanging, and private work whose only *owned* worker died fails rather than falling back to a surviving public peer.

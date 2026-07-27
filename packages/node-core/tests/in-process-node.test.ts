@@ -7,6 +7,7 @@ import {
   type Envelope,
   type ExecutionEvent,
   type PeerConnection,
+  type SessionCheckpoint,
 } from "@mesh/protocol";
 import { createIdentityFromSeed } from "@mesh/identity";
 import { createMemorySessionStore } from "@mesh/sessions";
@@ -14,6 +15,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   createInProcessNode,
   createMemoryReplayMemory,
+  signCheckpoint,
   type Executor,
 } from "../src/index.js";
 
@@ -1149,5 +1151,167 @@ describe("createInProcessNode with static peers", () => {
     await collect(node.handle(envelope));
 
     expect(dialedUrls).toEqual(["http://public.example:8790"]);
+  });
+});
+
+describe("gateway checkpoint hand-over", () => {
+  const peerA = "http://peer-a.example:8001";
+  const peerB = "http://peer-b.example:8002";
+
+  /** The checkpoint peer-a would export after answering the first turn. */
+  async function workerCheckpoint(policyDigest: string): Promise<SessionCheckpoint> {
+    const workerIdentity = await createIdentityFromSeed(
+      Uint8Array.from({ length: 32 }, (_, index) => index + 201),
+    );
+    return signCheckpoint(workerIdentity, {
+      protocol: "mesh/1",
+      sessionId: "session_1",
+      version: 1,
+      policyDigest,
+      recentMessages: [
+        { role: "user", text: "turn 1" },
+        { role: "assistant", text: "turn 1" },
+      ],
+      consumedMessages: [],
+      updatedAtMs: 1_000,
+      issuerNodeId: await workerIdentity.getNodeId(),
+      issuerPublicKey: bytesToHex(await workerIdentity.getPublicKey()),
+    });
+  }
+
+  async function createGateway(
+    overrides: Partial<Parameters<typeof createInProcessNode>[0]>,
+    calls: string[],
+  ) {
+    return createInProcessNode({
+      identity: await createIdentityFromSeed(
+        Uint8Array.from({ length: 32 }, (_, index) => index + 101),
+      ),
+      executor: createWordExecutor(),
+      replayMemory: createMemoryReplayMemory(),
+      sessionStore: createMemorySessionStore(),
+      clock: () => 1_000,
+      peers: [{ baseUrl: peerA }, { baseUrl: peerB }],
+      dial: async (url): Promise<PeerConnection> => {
+        calls.push(`dial ${url}`);
+        return {
+          async *execute(forwarded) {
+            yield { requestId: forwarded.requestId, sequence: 0, type: "completed" as const };
+          },
+          async close() {},
+        };
+      },
+      ...overrides,
+    });
+  }
+
+  it("caches the worker's checkpoint and installs it on the next peer", async () => {
+    const envelope1 = await createSignedEnvelope("turn 1");
+    const envelope2 = await createSignedEnvelope("turn 2", {
+      messageId: "message_2",
+      requestId: asRequestId("request_2"),
+    });
+    const checkpoint = await workerCheckpoint(envelope1.policyDigest);
+    const calls: string[] = [];
+    let peerAAlive = true;
+
+    const node = await createGateway(
+      {
+        probe: async (url) => (url === peerA ? peerAAlive : true),
+        fetchPeerCheckpoint: async (url) => (url === peerA ? checkpoint : null),
+        pushPeerCheckpoint: async (url) => {
+          calls.push(`push ${url}`);
+          return { ok: true, value: undefined };
+        },
+      },
+      calls,
+    );
+
+    await collect(node.handle(envelope1));
+    expect(calls).toEqual([`dial ${peerA}`]);
+    expect(node.exportCheckpoint(asSessionId("session_1"))).toEqual(checkpoint);
+
+    peerAAlive = false;
+    calls.length = 0;
+
+    await collect(node.handle(envelope2));
+    // peer-b receives the transcript before it is asked to execute.
+    expect(calls).toEqual([`push ${peerB}`, `dial ${peerB}`]);
+  });
+
+  it("retires a peer that refuses the checkpoint instead of running it empty", async () => {
+    const envelope1 = await createSignedEnvelope("turn 1");
+    const envelope2 = await createSignedEnvelope("turn 2", {
+      messageId: "message_2",
+      requestId: asRequestId("request_2"),
+    });
+    const checkpoint = await workerCheckpoint(envelope1.policyDigest);
+    const calls: string[] = [];
+    let peerAAlive = true;
+
+    const node = await createGateway(
+      {
+        probe: async (url) => (url === peerA ? peerAAlive : true),
+        fetchPeerCheckpoint: async () => checkpoint,
+        pushPeerCheckpoint: async (url) => {
+          calls.push(`push ${url}`);
+          return {
+            ok: false,
+            error: { code: MeshErrorCode.PolicyDeny, message: "issuer not allowed" },
+          };
+        },
+      },
+      calls,
+    );
+
+    await collect(node.handle(envelope1));
+    peerAAlive = false;
+    calls.length = 0;
+
+    await expect(collect(node.handle(envelope2))).resolves.toEqual([
+      {
+        requestId: envelope2.requestId,
+        sequence: 0,
+        type: "failed",
+        error: {
+          code: MeshErrorCode.ExecutorUnavailable,
+          message: "peer unavailable",
+        },
+      },
+    ]);
+    expect(calls).toEqual([`push ${peerB}`]);
+  });
+
+  it("keeps the transcript to itself when the turn's policy is not the checkpoint's", async () => {
+    const envelope1 = await createSignedEnvelope("turn 1");
+    const privatePolicy = { localOnly: false, sensitivity: "private" as const };
+    const envelope2 = await createSignedEnvelope("turn 2", {
+      messageId: "message_2",
+      requestId: asRequestId("request_2"),
+      payload: { prompt: "turn 2", policy: privatePolicy },
+      policyDigest: await computePolicyDigest(privatePolicy),
+    });
+    const checkpoint = await workerCheckpoint(envelope1.policyDigest);
+    const calls: string[] = [];
+    let peerAAlive = true;
+
+    const node = await createGateway(
+      {
+        probe: async (url) => (url === peerA ? peerAAlive : true),
+        fetchPeerCheckpoint: async () => checkpoint,
+        pushPeerCheckpoint: async (url) => {
+          calls.push(`push ${url}`);
+          return { ok: true, value: undefined };
+        },
+      },
+      calls,
+    );
+
+    await collect(node.handle(envelope1));
+    peerAAlive = false;
+    calls.length = 0;
+
+    await collect(node.handle(envelope2));
+    expect(calls).toEqual([`dial ${peerB}`]);
   });
 });

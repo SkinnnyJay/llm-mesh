@@ -1,10 +1,21 @@
 import {
+  MeshErrorCode,
+  err,
+  ok,
+  publicError,
+  type PublicMeshError,
+  type Result,
+} from "@mesh/domain";
+import {
   ExecutionEventSchema,
   NodeCapabilitiesSchema,
+  PublicMeshErrorSchema,
+  SessionCheckpointSchema,
   type Envelope,
   type ExecutionEvent,
   type NodeCapabilities,
   type PeerConnection,
+  type SessionCheckpoint,
 } from "@mesh/protocol";
 
 export async function fetchCapabilities(baseUrl: string): Promise<NodeCapabilities> {
@@ -23,6 +34,54 @@ export async function fetchCapabilities(baseUrl: string): Promise<NodeCapabiliti
     );
   }
   return parsed.data;
+}
+
+/** Null when the peer holds no checkpoint for the session. */
+export async function fetchCheckpointHttp(
+  baseUrl: string,
+  sessionId: string,
+): Promise<SessionCheckpoint | null> {
+  const response = await fetch(
+    `${baseUrl}/v1/sessions/${encodeURIComponent(sessionId)}/checkpoint`,
+  );
+  if (!response.ok) {
+    await response.body?.cancel();
+    if (response.status === 404) return null;
+    throw new Error(
+      `mesh http transport: checkpoint fetch failed with status ${response.status}`,
+    );
+  }
+  return SessionCheckpointSchema.parse(await response.json());
+}
+
+export async function rehydrateCheckpointHttp(
+  baseUrl: string,
+  checkpoint: SessionCheckpoint,
+): Promise<Result<void, PublicMeshError>> {
+  const response = await fetch(`${baseUrl}/v1/sessions/rehydrate`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(checkpoint),
+  });
+  if (response.ok) {
+    await response.body?.cancel();
+    return ok(undefined);
+  }
+
+  // The peer's own code travels in the body; keep it so callers can tell a
+  // policy refusal from a broken checkpoint.
+  const body = (await response.json().catch(() => null)) as {
+    error?: unknown;
+  } | null;
+  const parsed = PublicMeshErrorSchema.safeParse(body?.error);
+  return err(
+    parsed.success
+      ? publicError(parsed.data.code as MeshErrorCode, parsed.data.message)
+      : publicError(
+          MeshErrorCode.Internal,
+          `rehydrate failed with status ${response.status}`,
+        ),
+  );
 }
 
 export function createHttpPeerConnection(baseUrl: string): PeerConnection {

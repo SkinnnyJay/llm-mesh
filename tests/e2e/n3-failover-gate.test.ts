@@ -6,7 +6,8 @@
  * N2: the fallback worker
  * N3: the preferred worker, killed mid-scenario
  *
- * G10a: gateway path — N1 skips the dead N3 and answers via N2
+ * G10a: gateway path — N1 skips the dead N3 and answers via N2, carrying N3's
+ *       checkpoint onto N2 so the transcript continues
  * G10b: client path  — chat --fallback-url rehydrates N2 from N3's checkpoint
  * G10c: every worker dead → EXECUTOR_UNAVAILABLE instead of a hang
  * G10d: private work whose only owned worker died never lands on the public one
@@ -122,16 +123,23 @@ describe("N3 gate — N1 + N2 + N3, kill N3, continue on N2", () => {
     await expect(chat({ url: n1.baseUrl, message: "turn two", sessionId })).resolves.toBe(
       "turn two",
     );
+    // N1 cached N3's checkpoint and installed it on N2 before forwarding, so
+    // N2 continues N3's transcript instead of starting an empty session — and
+    // the turn N3 already acknowledged is not replayed onto N2.
     await expect(fetchCheckpoint(n2.baseUrl, sessionId)).resolves.toMatchObject({
       issuerNodeId: n2.nodeId,
+      version: 2,
+      recentMessages: [
+        { role: "user", text: "turn one" },
+        { role: "assistant", text: "turn one" },
+        { role: "user", text: "turn two" },
+        { role: "assistant", text: "turn two" },
+      ],
     });
 
     await stopNodes();
-    // The gateway forwards, it does not carry transcripts: N2 continues the
-    // session from its own empty state. What must hold is that the turn N3
-    // already acknowledged is not replayed onto N2.
     const onN2 = await readSession(dirN2, sessionId);
-    expect(userMessages(onN2!.recentMessages)).toEqual(["turn two"]);
+    expect(userMessages(onN2!.recentMessages)).toEqual(["turn one", "turn two"]);
     const onN3 = await readSession(dirN3, sessionId);
     expect(userMessages(onN3!.recentMessages)).toEqual(["turn one"]);
   });
