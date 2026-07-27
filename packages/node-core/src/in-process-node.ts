@@ -284,6 +284,7 @@ async function* handleEnvelope(
     admitted.value.payload.prompt,
     assistantTokens.join(""),
     admitted.value.policyDigest,
+    policy.sensitivity === "private",
     options,
   );
   if (!persisted.ok) {
@@ -535,18 +536,35 @@ function peerUnavailableEvent(requestId: string): ExecutionEvent {
   );
 }
 
+/**
+ * A session's digest only ever tightens. A turn signed `sensitivity: private`
+ * writes its own digest; a later normal turn leaves the stricter one in place.
+ * Otherwise a session opened private and continued as normal would become a
+ * normal session on disk, and its own private checkpoint would come back as a
+ * digest mismatch. Placement still uses each turn's effective policy.
+ */
+function sessionPolicyDigest(
+  current: SessionRecord | null,
+  turnDigest: string,
+  turnIsPrivate: boolean,
+): string {
+  if (current === null || turnIsPrivate) return turnDigest;
+  return current.policyDigest;
+}
+
 async function persistSession(
   sessionId: SessionId,
   prompt: string,
   assistantText: string,
   policyDigest: string,
+  turnIsPrivate: boolean,
   options: InProcessNodeOptions,
 ): Promise<Result<SessionRecord, PublicMeshError>> {
   const current = await options.sessionStore.get(sessionId);
   const record = {
     sessionId,
     version: (current?.version ?? 0) + 1,
-    policyDigest,
+    policyDigest: sessionPolicyDigest(current, policyDigest, turnIsPrivate),
     recentMessages: [
       ...(current?.recentMessages ?? []),
       { role: "user" as const, text: prompt },

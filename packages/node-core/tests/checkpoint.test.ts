@@ -65,7 +65,10 @@ function createNode(
   });
 }
 
-async function createSignedEnvelope(prompt: string): Promise<Envelope> {
+async function createSignedEnvelope(
+  prompt: string,
+  overrides: Partial<Envelope> = {},
+): Promise<Envelope> {
   const senderIdentity = await createNodeIdentity(1);
   const policy = { localOnly: false };
   const unsigned: Envelope = {
@@ -81,6 +84,7 @@ async function createSignedEnvelope(prompt: string): Promise<Envelope> {
     requestId: asRequestId("request_1"),
     policyDigest: await computePolicyDigest(policy),
     payload: { prompt, policy },
+    ...overrides,
   };
   const signature = await senderIdentity.sign(
     canonicalBytes(buildSignableEnvelope(unsigned)),
@@ -150,6 +154,100 @@ describe("checkpoint export", () => {
         buildSignableCheckpoint(checkpoint),
       ),
       createdAtMs: 1_000,
+    });
+  });
+});
+
+describe("session policy digest", () => {
+  const privatePolicy = { localOnly: false, sensitivity: "private" as const };
+  const normalPolicy = { localOnly: false };
+
+  async function privateTurn(node: InProcessNode): Promise<void> {
+    await collect(
+      node.handle(
+        await createSignedEnvelope("confidential brief", {
+          payload: { prompt: "confidential brief", policy: privatePolicy },
+          policyDigest: await computePolicyDigest(privatePolicy),
+        }),
+      ),
+    );
+  }
+
+  async function normalTurn(node: InProcessNode): Promise<void> {
+    await collect(
+      node.handle(
+        await createSignedEnvelope("what is the weather", {
+          messageId: "message_2",
+          requestId: asRequestId("request_2"),
+          payload: { prompt: "what is the weather", policy: normalPolicy },
+          policyDigest: await computePolicyDigest(normalPolicy),
+        }),
+      ),
+    );
+  }
+
+  it("keeps the private digest when the session continues as normal", async () => {
+    const store = createMemorySessionStore();
+    const node = createNode(await createNodeIdentity(101), store);
+
+    await privateTurn(node);
+    await normalTurn(node);
+
+    await expect(store.get(asSessionId("session_1"))).resolves.toMatchObject({
+      version: 2,
+      policyDigest: await computePolicyDigest(privatePolicy),
+    });
+  });
+
+  it("still accepts the private turn's own checkpoint after a normal turn", async () => {
+    const node = createNode(await createNodeIdentity(101), createMemorySessionStore());
+
+    await privateTurn(node);
+    const privateCheckpoint = node.exportCheckpoint(asSessionId("session_1"))!;
+    await normalTurn(node);
+
+    await expect(node.rehydrateCheckpoint(privateCheckpoint)).resolves.toEqual({
+      ok: true,
+      value: undefined,
+    });
+  });
+
+  it("hands the private digest to a node that rehydrates the later checkpoint", async () => {
+    const source = createNode(await createNodeIdentity(101), createMemorySessionStore());
+    await privateTurn(source);
+    await normalTurn(source);
+    const checkpoint = source.exportCheckpoint(asSessionId("session_1"))!;
+
+    const targetStore = createMemorySessionStore();
+    const target = createNode(await createNodeIdentity(202), targetStore);
+
+    await expect(target.rehydrateCheckpoint(checkpoint)).resolves.toMatchObject({
+      ok: true,
+    });
+    await expect(targetStore.get(asSessionId("session_1"))).resolves.toMatchObject({
+      policyDigest: await computePolicyDigest(privatePolicy),
+    });
+  });
+
+  it("tightens to the private digest when a normal session turns private", async () => {
+    const store = createMemorySessionStore();
+    const node = createNode(await createNodeIdentity(101), store);
+
+    await collect(node.handle(await createSignedEnvelope("hello")));
+    await collect(
+      node.handle(
+        await createSignedEnvelope("confidential brief", {
+          messageId: "message_2",
+          requestId: asRequestId("request_2"),
+          payload: { prompt: "confidential brief", policy: privatePolicy },
+          policyDigest: await computePolicyDigest(privatePolicy),
+        }),
+      ),
+    );
+
+    await expect(store.get(asSessionId("session_1"))).resolves.toMatchObject({
+      version: 2,
+      policyDigest: await computePolicyDigest(privatePolicy),
     });
   });
 });
