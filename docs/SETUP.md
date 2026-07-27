@@ -1,6 +1,6 @@
 # Setup
 
-Prerequisites and repo bootstrap. **M1d complete:** npm workspaces, apps, adapters, HTTP/SSE transport, SQLite sessions, Ollama executor, and signed PING/PONG are wired; `npm test` passes 86 tests (1 skipped live Ollama).
+Prerequisites and repo bootstrap. **M5 complete:** npm workspaces, apps, adapters, HTTP/TLS/libp2p transports, mDNS discovery, SQLite sessions, Ollama executor, signed envelopes, portable checkpoints, and trust-profile placement are wired; `npm test` passes 353 tests (2 skipped: live Ollama, live multicast).
 
 ## Prerequisites
 
@@ -20,11 +20,14 @@ llm-mesh/
 ├── apps/
 │   ├── mesh-node/      # node binary
 │   └── mesh-client/    # client binary
-├── packages/           # thin start: protocol, domain, identity, sessions,
-│                       # node-core, client-core, testing
-├── adapters/           # grow with second impls (executor-ollama, …)
+├── packages/           # protocol, domain, identity, sessions, node-core,
+│                       # client-core, testing, logging, attest, sdk
+├── adapters/           # transport-http, transport-libp2p, session-sqlite,
+│                       # discovery-mdns, executor-ollama
 ├── tests/              # contract, integration, e2e, security, evals
+├── scripts/            # demo-local-mesh.sh, release manifest verification
 ├── docs/               # GOAL, SETUP, research, adr, superpowers/specs
+├── .env.example        # documented MESH_* defaults; copy to .env
 ├── CLAUDE.md
 ├── package.json            # workspaces: ["apps/*", "packages/*", "adapters/*"]
 ├── package-lock.json
@@ -79,8 +82,12 @@ Do not invent a junk-drawer `utils` package.
 ```bash
 npm install
 npm run typecheck
-npm test              # 86 tests (1 skipped live Ollama)
+npm test              # 353 tests (2 skipped: live Ollama, live multicast)
 npm run build
+
+# the whole story in one command: two-node route, kill-node failover,
+# three-node gateway hand-over, and the markdown audit logs
+./scripts/demo-local-mesh.sh
 
 # start node (fake executor, default), then test from another terminal
 npm run mesh-node -- start --port 8787
@@ -91,22 +98,26 @@ npm run mesh-client -- chat --url http://127.0.0.1:8787 --message "hello world"
 npm run mesh-node -- start --port 8787 --executor ollama
 npm run mesh-client -- chat --url http://127.0.0.1:8787 --message "hello"
 
-# M1c+ (not yet wired)
-npm run mesh-node -- doctor
-# orchestration helpers (dev local / two-node) land in M1c
+# readiness report; exits non-zero if a check fails
+npm run mesh-node -- doctor --data-dir ./.mesh-data
 ```
+
+`MESH_*` variables in a `.env` file supply the defaults for both CLIs; see
+[`.env.example`](../.env.example) and the README's environment table. Real
+environment variables win over the file, and flags win over both.
 
 ## Current repo state
 
-**M1d complete** — Ollama executor adapter wired per [M1d plan](superpowers/plans/2026-07-26-m1d-ollama-executor.md).
+**M5 complete** — private work stays off public nodes, per the [M5 plan](superpowers/plans/2026-07-26-m5-trust-policy.md). M1a–M1d, M3, and M4 are closed; see the README roadmap.
 
-- **Apps:** `mesh-node` (`start --executor fake|ollama`), `mesh-client` (`ping`, `chat`)  
-- **Adapters:** `transport-http`, `session-sqlite`, `executor-ollama`  
-- **Packages:** `protocol`, `domain`, `identity`, `sessions`, `node-core`, `client-core`, `testing`  
-- **Harness:** `@mesh/testing` fake executor + in-process transport; SQLite for app bootstrap  
-- **Tests:** `npm test` — 86 passing tests (1 skipped: live Ollama) (Vitest)  
+- **Apps:** `mesh-node` (`start`, `discover`, `doctor`, `stats`), `mesh-client` (`ping`, `chat`, `checkpoint get|rehydrate`, `failover`)  
+- **Adapters:** `transport-http`, `transport-libp2p`, `session-sqlite`, `discovery-mdns`, `executor-ollama`  
+- **Packages:** `protocol`, `domain`, `identity`, `sessions`, `node-core`, `client-core`, `testing`, `logging`, `attest`, `sdk`  
+- **Harness:** `@mesh/testing` fake executor + in-process transport + transport/executor contract suites; SQLite for app bootstrap  
+- **Tests:** `npm test` — 353 passing (2 skipped: live Ollama, live multicast) (Vitest)  
 - **Root scripts:** `build`, `typecheck`, `test`, `test:unit`, `mesh-node`, `mesh-client`  
-- **Next:** M3 two-node LAN routing — client→A, execute on B  
+- **CI:** `.github/workflows/attest.yml` builds, tests, and round-trips a signed release manifest on every push and PR  
+- **Next:** M6 — hardware attestation, production P2P, public profiles  
 - **Docs:** research (`docs/research/research-02.md`), goal (`docs/GOAL.md`), libraries (`docs/LIBRARIES.md`), agent guide (`CLAUDE.md`)
 
 ## Security defaults for setup

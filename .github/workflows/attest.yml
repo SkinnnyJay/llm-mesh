@@ -37,7 +37,8 @@ jobs:
           node - <<'EOF'
           import { createWebCryptoIdentity } from "./packages/identity/dist/index.js";
           import { signManifest } from "./packages/attest/dist/index.js";
-          import { writeFileSync, createHash } from "node:fs";
+          import { createHash } from "node:crypto";
+          import { writeFileSync } from "node:fs";
 
           const distContent = Buffer.from("dummy-dist-content-for-ci");
           const distSha256 = createHash("sha256").update(distContent).digest("hex");
