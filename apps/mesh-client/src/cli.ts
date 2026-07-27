@@ -156,6 +156,7 @@ withLogOptions(
     .requiredOption("--to <url>", "base url of the replacement node")
     .requiredOption("--session-id <id>", "session id to migrate")
     .requiredOption("--message <text>", "next message to send after failover")
+    .option("--private", "mark the continued turn private so it never reaches a public peer")
     .option("--from <url>", "base url of the original node to pull checkpoint from")
     .option("--checkpoint <file>", "use a saved checkpoint file instead of fetching from --from"),
 ).action(
@@ -164,6 +165,7 @@ withLogOptions(
       to: string;
       sessionId: string;
       message: string;
+      private?: boolean;
       from?: string;
       checkpoint?: string;
     },
@@ -202,6 +204,7 @@ withLogOptions(
         url: options.to,
         message: options.message,
         sessionId: options.sessionId,
+        private: options.private ?? false,
       },
       logger,
     );

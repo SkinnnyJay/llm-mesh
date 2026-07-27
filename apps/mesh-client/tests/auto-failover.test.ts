@@ -19,12 +19,14 @@ afterEach(async () => {
   }
 });
 
-async function startFakeNode(): Promise<RunningNode> {
+async function startFakeNode(
+  options: Partial<Parameters<typeof startNode>[0]> = {},
+): Promise<RunningNode> {
   const dataDir = await mkdtemp(
     path.join(os.tmpdir(), `mesh-af-${randomBytes(4).toString("hex")}-`),
   );
   tmpDirs.push(dataDir);
-  const node = await startNode({ port: 0, dataDir });
+  const node = await startNode({ port: 0, dataDir, ...options });
   running.push(node);
   return node;
 }
@@ -131,6 +133,42 @@ describe("chatWithFailover", () => {
       }),
     ).rejects.toThrow(/unreachable.*no checkpoint/i);
   });
+
+  // A denial is a decision, not an outage. Retrying it elsewhere would let a
+  // client route around the policy the admitting node just enforced.
+  it("does not try a fallback when the primary refuses the work on policy", async () => {
+    const publicWorker = await startFakeNode();
+    const gateway = await startFakeNode({
+      peers: [{ baseUrl: publicWorker.baseUrl, trustProfile: "public" }],
+    });
+    const fallback = await startFakeNode();
+    const sessionId = `session_${randomUUID()}`;
+    const stateDir = await makeTmpDir();
+
+    // Turn one is normal work, so the gateway routes it to the public worker
+    // and the client caches the resulting checkpoint.
+    await chatWithFailover({
+      urls: [gateway.baseUrl, fallback.baseUrl],
+      message: "hello world",
+      sessionId,
+      stateDir,
+    });
+    await new Promise((r) => setTimeout(r, 300));
+
+    // Turn two is private and the gateway has no owned peer, so it denies.
+    await expect(
+      chatWithFailover({
+        urls: [gateway.baseUrl, fallback.baseUrl],
+        message: "the launch codes",
+        sessionId,
+        private: true,
+        stateDir,
+      }),
+    ).rejects.toThrow(/POLICY_DENY/);
+
+    // The fallback must not have been rehydrated or asked to run the prompt.
+    expect(await fetchCheckpoint(fallback.baseUrl, sessionId)).toBeNull();
+  }, 30_000);
 
   it("throws when dead primary + all fallbacks also fail", async () => {
     const nodeB = await startFakeNode();

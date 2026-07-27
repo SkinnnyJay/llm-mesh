@@ -26,6 +26,21 @@ const ChatOptionsSchema = z
 
 export type ChatOptions = z.input<typeof ChatOptionsSchema>;
 
+/**
+ * The node admitted the request far enough to answer with a mesh error code.
+ * Carrying the code lets callers tell a refusal apart from an outage.
+ */
+export class NodeRejectedError extends Error {
+  /** The `MeshErrorCode` the node put on the wire. */
+  readonly code: string;
+
+  constructor(code: string) {
+    super(`node rejected the request: ${code}`);
+    this.name = "NodeRejectedError";
+    this.code = code;
+  }
+}
+
 /** Sends a signed prompt to a node and returns the joined token text. */
 export async function chat(
   options: ChatOptions,
@@ -64,7 +79,7 @@ export async function chat(
           requestId: envelope.requestId as string,
           errorCode: event.error.code,
         });
-        throw new Error(`node rejected the request: ${event.error.code}`);
+        throw new NodeRejectedError(event.error.code);
       }
     }
     return tokens.join("");

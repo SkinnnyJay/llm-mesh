@@ -1,8 +1,9 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { MeshErrorCode } from "@mesh/domain";
 import { createSilentLogger, type MeshLogger } from "@mesh/logging";
 import { type SessionCheckpoint } from "@mesh/protocol";
-import { chat } from "./chat.js";
+import { NodeRejectedError, chat } from "./chat.js";
 import { fetchCheckpoint, rehydrate } from "./failover.js";
 
 export interface ChatWithFailoverOptions {
@@ -16,10 +17,24 @@ export interface ChatWithFailoverOptions {
 }
 
 /**
+ * A node that answers with an error code has admitted and judged the request,
+ * and only an unavailable executor says another node might do better. Retrying
+ * a refusal elsewhere would let the client route around the policy the node
+ * just enforced, so every other code ends the attempt.
+ */
+function mayTryAnotherNode(error: unknown): boolean {
+  return (
+    !(error instanceof NodeRejectedError) ||
+    error.code === MeshErrorCode.ExecutorUnavailable
+  );
+}
+
+/**
  * Sends a chat message to the primary URL; on transport/connection failure
  * rehydrates from the last known checkpoint and tries each fallback URL in
  * order.  Returns the answer text or throws a descriptive error if every URL
- * fails.
+ * fails.  A node that refuses the work on policy ends the attempt instead of
+ * being retried elsewhere.
  */
 export async function chatWithFailover(
   options: ChatWithFailoverOptions,
@@ -52,7 +67,8 @@ export async function chatWithFailover(
         });
     }
     return answer;
-  } catch {
+  } catch (error) {
+    if (!mayTryAnotherNode(error)) throw error;
     // Primary failed — fall through to failover logic below.
   }
 
@@ -91,6 +107,7 @@ export async function chatWithFailover(
       }
       return answer;
     } catch (err) {
+      if (!mayTryAnotherNode(err)) throw err;
       errors.push(`${url}: ${(err as Error).message}`);
     }
   }

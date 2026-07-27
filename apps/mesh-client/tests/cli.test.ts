@@ -480,6 +480,74 @@ describe("mesh-client failover CLI", () => {
     }
   }, 30_000);
 
+  // Failing over must not renegotiate the policy the session was running under,
+  // so the continued turn has to be able to stay private.
+  it("keeps the turn private when --private is passed", async () => {
+    const gatewayDir = await mkdtemp(path.join(os.tmpdir(), "mesh-fo-priv-"));
+    let gatewayProcess: ChildProcessWithoutNullStreams | null = null;
+    try {
+      const workerUrl = await startNodeCli();
+      const sessionId = "session_failover_private_cli";
+      await runClientCli([
+        "chat",
+        "--url",
+        workerUrl,
+        "--message",
+        "hello world",
+        "--session-id",
+        sessionId,
+      ]);
+
+      // The gateway's only peer is public, so private work must be denied.
+      gatewayProcess = spawn(process.execPath, [
+        nodeCli,
+        "start",
+        "--port",
+        "0",
+        "--data-dir",
+        gatewayDir,
+        "--public-peer",
+        workerUrl,
+      ]);
+      const gatewayUrl = await new Promise<string>((resolve, reject) => {
+        let stdout = "";
+        gatewayProcess?.stdout.on("data", (chunk: Buffer) => {
+          stdout += chunk.toString();
+          const m = /^listening (\S+)$/m.exec(stdout);
+          if (m?.[1]) resolve(m[1]);
+        });
+        gatewayProcess?.once("exit", (code) =>
+          reject(new Error(`gateway exited with ${code}`)),
+        );
+      });
+
+      const result = await runClientCli([
+        "failover",
+        "--from",
+        workerUrl,
+        "--to",
+        gatewayUrl,
+        "--session-id",
+        sessionId,
+        "--message",
+        "the launch codes",
+        "--private",
+      ]);
+
+      expect(result.stderr).toContain("POLICY_DENY");
+      expect(result.code).toBe(1);
+    } finally {
+      if (gatewayProcess !== null) {
+        const exited = new Promise<void>((resolve) =>
+          gatewayProcess?.once("exit", () => resolve()),
+        );
+        gatewayProcess.kill("SIGINT");
+        await exited;
+      }
+      await rm(gatewayDir, { recursive: true, force: true });
+    }
+  }, 30_000);
+
   it("exits 1 when neither --from nor --checkpoint is provided", async () => {
     const result = await runClientCli([
       "failover",
