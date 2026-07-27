@@ -1,0 +1,91 @@
+name: release-attest
+
+# Runs on published releases (and workflow_dispatch for manual testing).
+# Requires a GitHub-hosted runner so the OIDC id-token is available for
+# Cosign keyless signing.  Private or self-hosted runners that cannot obtain
+# an OIDC token will fail at the cosign sign-blob step — that is intentional.
+#
+# Relationship to attest.yml (Ed25519 / @mesh/attest):
+#   - attest.yml runs on every push/PR and verifies mesh-level manifests.
+#   - release-attest.yml runs only on published releases and covers the
+#     supply-chain / operator-facing artifact with Cosign keyless.
+# See docs/adr/0003-release-attestation.md for the full two-layer design.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  id-token: write   # required for Cosign OIDC keyless signing
+  contents: read
+
+jobs:
+  release-attest:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build all packages
+        run: npm run build
+
+      # Produce a deterministic artifact tarball from built dist trees.
+      # The tarball is what gets signed; operators download + verify it.
+      - name: Create release artifact
+        run: |
+          tar -czf release-artifact.tar.gz packages/*/dist
+          sha256sum release-artifact.tar.gz | tee release-artifact.sha256
+
+      # Install the latest stable cosign via the official GitHub Action.
+      # Pinned by action version (SHA pin recommended for production).
+      - name: Install cosign
+        uses: sigstore/cosign-installer@v3
+
+      # Keyless signing: cosign obtains a short-lived Fulcio certificate bound
+      # to the GitHub Actions OIDC token.  The certificate and signed bundle
+      # are uploaded to the public Rekor transparency log automatically.
+      - name: Sign artifact (Cosign keyless)
+        env:
+          COSIGN_EXPERIMENTAL: "1"
+        run: |
+          cosign sign-blob --yes \
+            --bundle release-artifact.bundle \
+            release-artifact.tar.gz
+          echo "Artifact signed.  Bundle written to release-artifact.bundle"
+
+      # Verify in the same job to prove the round-trip works end-to-end.
+      # The --certificate-identity-regexp matches the Actions workflow ref;
+      # replace OWNER/REPO with the actual repository slug before shipping.
+      - name: Verify artifact (Cosign keyless)
+        env:
+          COSIGN_EXPERIMENTAL: "1"
+        run: |
+          cosign verify-blob \
+            --bundle release-artifact.bundle \
+            --certificate-identity-regexp \
+              "https://github.com/OWNER/REPO/.github/workflows/release-attest.yml@refs/.*" \
+            --certificate-oidc-issuer \
+              "https://token.actions.githubusercontent.com" \
+            release-artifact.tar.gz
+          echo "Verification passed."
+
+      # Upload the bundle alongside the release artifact so operators can
+      # reproduce the verification with scripts/cosign-verify-blob.sh.
+      - name: Upload signed artifact and bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-signed
+          path: |
+            release-artifact.tar.gz
+            release-artifact.bundle
+            release-artifact.sha256
+          retention-days: 90

@@ -28,10 +28,10 @@ jobs:
       # Sign a dummy dist payload and verify with the local script.
       # This exercises the full @mesh/attest sign→verify path in CI.
       #
-      # Production note: Cosign/Sigstore keyless signing is the follow-up
-      # when publishing real releases. This step uses Ed25519 ephemeral keys
-      # (the @mesh/attest primitives) to prove the CI path works without
-      # needing external signing infrastructure.
+      # This covers Layer 1 (mesh-level Ed25519 manifests).
+      # Layer 2 (Cosign keyless supply-chain attestation for published releases)
+      # is handled by .github/workflows/release-attest.yml.
+      # See docs/adr/0003-release-attestation.md for the two-layer design.
       - name: Generate signed manifest and verify
         run: |
           node - <<'EOF'
