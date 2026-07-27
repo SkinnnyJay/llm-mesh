@@ -1,3 +1,4 @@
+import { gossipsub } from "@chainsafe/libp2p-gossipsub";
 import { noise } from "@chainsafe/libp2p-noise";
 import { yamux } from "@chainsafe/libp2p-yamux";
 import { circuitRelayServer, circuitRelayTransport } from "@libp2p/circuit-relay-v2";
@@ -14,6 +15,7 @@ import {
   type PublicMeshError,
   type Result,
 } from "@mesh/domain";
+import type { IdentityProvider } from "@mesh/identity";
 import { loadOrCreateIdentitySeed } from "@mesh/identity";
 import type {
   Envelope,
@@ -26,6 +28,13 @@ import type {
 } from "@mesh/protocol";
 import { multiaddr } from "@multiformats/multiaddr";
 import { createLibp2p } from "libp2p";
+import {
+  decodeAndVerifyCapabilityRecord,
+  encodeCapabilityRecord,
+  GOSSIP_CAPABILITIES_TOPIC,
+  signCapabilityRecord,
+  type CapabilityRecord,
+} from "./gossip.js";
 import {
   CapabilitiesResponseSchema,
   CAPABILITIES_PROTOCOL,
@@ -48,6 +57,14 @@ export {
   CHECKPOINT_REHYDRATE_PROTOCOL,
   EXECUTE_PROTOCOL,
 } from "./wire.js";
+export {
+  CapabilityRecordSchema,
+  GOSSIP_CAPABILITIES_TOPIC,
+  signCapabilityRecord,
+  verifyCapabilityRecord,
+  type CapabilityRecord,
+  type SignableCapabilityRecord,
+} from "./gossip.js";
 
 export interface Libp2pPeerTransportOptions {
   /** Multiaddr to listen on. Defaults to an ephemeral loopback TCP port. */
@@ -72,6 +89,13 @@ export interface Libp2pPeerTransportOptions {
    * this node's bandwidth on someone else's traffic.
    */
   relayServer?: boolean;
+  /**
+   * Enables GossipSub for capability advertisement on topic `mesh/1/capabilities`.
+   * Requires `identity` to publish signed records.
+   */
+  gossip?: boolean;
+  /** Identity used to sign capability records when `gossip: true`. */
+  identity?: IdentityProvider;
   getCapabilities?: () => NodeCapabilities | Promise<NodeCapabilities>;
   exportCheckpoint?: (
     sessionId: string,
@@ -87,6 +111,13 @@ export interface Libp2pPeerTransport extends PeerTransport {
    * the request/response helpers below; the execute stream does not use it.
    */
   request(address: string, protocol: string, payload: unknown): Promise<unknown>;
+  /**
+   * Subscribes to the GossipSub capabilities topic and calls `onRecord` for
+   * each verified record. Drops invalid, expired, or tampered records.
+   * Only available when `gossip: true` was passed to the factory.
+   * Returns an unsubscribe function.
+   */
+  subscribeCapabilities?: (onRecord: (record: CapabilityRecord) => void) => () => void;
 }
 
 /** The libp2p host key derived from a mesh identity seed (ADR 0002). */
@@ -103,6 +134,94 @@ export async function createLibp2pPrivateKeyFromSeed(
 export async function peerIdFromSeed(seed: Uint8Array): Promise<string> {
   const privateKey = await createLibp2pPrivateKeyFromSeed(seed);
   return peerIdFromPrivateKey(privateKey).toString();
+}
+
+/** Minimal pubsub surface we use from gossipsub's service instance. */
+interface PubSubHandle {
+  publish(topic: string, data: Uint8Array): Promise<unknown>;
+  subscribe(topic: string): void;
+  unsubscribe(topic: string): void;
+  addEventListener(event: string, listener: (event: CustomEvent) => void): void;
+  removeEventListener(event: string, listener: (event: CustomEvent) => void): void;
+}
+
+/**
+ * Gossipsub v14 expects the v2 stream-handler calling convention:
+ *   handler({ stream, connection })
+ * libp2p v3 calls:
+ *   handler(stream, connection)
+ *
+ * Patch the registrar so gossipsub's `onIncomingStream` receives the correct
+ * shape without touching gossipsub source code.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function gossipsubCompat(opts?: Record<string, unknown>): (components: any) => any {
+  const factory = gossipsub(opts);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  return (components: any) => {
+    const origRegistrar = components.registrar;
+    // Use a Proxy so libp2p's getter-based components class still works.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const patchedComponents = new Proxy(components, {
+      get(target, prop) {
+        if (prop !== "registrar") return target[prop];
+        return new Proxy(origRegistrar, {
+          get(rTarget, rProp) {
+            if (rProp !== "handle") return rTarget[rProp];
+            return async (
+              protocol: string | string[],
+              // eslint-disable-next-line @typescript-eslint/no-explicit-any
+              handler: (data: unknown) => void,
+              handlerOpts?: unknown,
+            ) => {
+              // gossipsub passes v2 handler: (data: {stream,connection}) => void
+              // libp2p v3 invokes: handler(stream, connection)
+              // eslint-disable-next-line @typescript-eslint/no-explicit-any
+              const adapted = (stream: any, connection: any): void => {
+                handler({ stream, connection });
+              };
+              return rTarget.handle(protocol, adapted, handlerOpts);
+            };
+          },
+        });
+      },
+    });
+    return factory(patchedComponents);
+  };
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function getPubSub(libp2p: Libp2p): PubSubHandle | null {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const svc = (libp2p as any).services?.pubsub;
+  return svc != null ? (svc as PubSubHandle) : null;
+}
+
+async function publishLocalCapabilities(
+  libp2p: Libp2p,
+  options: Libp2pPeerTransportOptions,
+): Promise<void> {
+  if (options.identity === undefined || options.getCapabilities === undefined) return;
+  const pubsub = getPubSub(libp2p);
+  if (pubsub === null) return;
+
+  const caps = await options.getCapabilities();
+  const peerId = libp2p.peerId.toString();
+  const now = Date.now();
+  const record = await signCapabilityRecord(
+    {
+      protocol: "mesh/1",
+      nodeId: caps.nodeId,
+      peerId,
+      executors: caps.executors,
+      trustProfile: caps.trustProfile,
+      issuedAtMs: now,
+      expiresAtMs: now + 300_000,
+      publicKeyHex: Buffer.from(await options.identity.getPublicKey()).toString("hex"),
+    },
+    options.identity,
+  );
+  await pubsub.publish(GOSSIP_CAPABILITIES_TOPIC, encodeCapabilityRecord(record));
 }
 
 /**
@@ -134,11 +253,14 @@ export function createLibp2pPeerTransport(
   async function ensureNode(listen: string[]): Promise<Libp2p> {
     if (node === null) {
       const privateKey = await resolvePrivateKey();
-      // Relay dialing needs identify to learn which peer speaks the hop
-      // protocol; a plain node stays free of both.
-      const services = {
-        ...(options.relay === true ? { identify: identify() } : {}),
+      const needsIdentify = options.relay === true || options.gossip === true;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const services: Record<string, (components: any) => any> = {
+        ...(needsIdentify ? { identify: identify() } : {}),
         ...(options.relayServer === true ? { circuitRelay: circuitRelayServer() } : {}),
+        ...(options.gossip === true
+          ? { pubsub: gossipsubCompat({ emitSelf: false, allowPublishToZeroTopicPeers: true, floodPublish: true }) }
+          : {}),
       };
       node = await createLibp2p({
         addresses: { listen },
@@ -199,6 +321,26 @@ export function createLibp2pPeerTransport(
         });
       });
 
+      if (options.gossip === true && options.identity !== undefined) {
+        const pubsub = getPubSub(libp2p);
+        if (pubsub !== null) {
+          pubsub.subscribe(GOSSIP_CAPABILITIES_TOPIC);
+          // Publish when a peer subscribes to our topic (more reliable than peer:connect).
+          pubsub.addEventListener(
+            "subscription-change",
+            (event: CustomEvent<{ subscriptions: Array<{ topic: string; subscribe: boolean }> }>) => {
+              const topicSubs = event.detail.subscriptions ?? [];
+              const interested = topicSubs.some(
+                (s) => s.topic === GOSSIP_CAPABILITIES_TOPIC && s.subscribe,
+              );
+              if (interested) {
+                void publishLocalCapabilities(libp2p, options);
+              }
+            },
+          );
+        }
+      }
+
       const address = libp2p.getMultiaddrs().at(0);
       if (address === undefined) {
         throw new Error(`libp2p transport: no listen address for ${listenAddress}`);
@@ -236,6 +378,28 @@ export function createLibp2pPeerTransport(
           await stream.close();
         }
       }
+    },
+
+    subscribeCapabilities(onRecord) {
+      if (node === null) throw new Error("libp2p transport: not started");
+      const pubsub = getPubSub(node);
+      if (pubsub === null) throw new Error("libp2p transport: gossip not enabled");
+
+      pubsub.subscribe(GOSSIP_CAPABILITIES_TOPIC);
+
+      const handler = (event: CustomEvent<{ topic: string; data: Uint8Array }>): void => {
+        if (event.detail.topic !== GOSSIP_CAPABILITIES_TOPIC) return;
+        void decodeAndVerifyCapabilityRecord(event.detail.data).then((record) => {
+          if (record !== null) onRecord(record);
+        });
+      };
+
+      pubsub.addEventListener("message", handler);
+
+      return () => {
+        pubsub.removeEventListener("message", handler);
+        pubsub.unsubscribe(GOSSIP_CAPABILITIES_TOPIC);
+      };
     },
 
     async close() {
