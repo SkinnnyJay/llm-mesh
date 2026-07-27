@@ -21,7 +21,7 @@ program
   .option("--data-dir <path>", "directory for node state", env.dataDir)
   .option("--executor <name>", "executor to run: fake or ollama", "fake")
   .option("--ollama-url <url>", "base url of the Ollama daemon", env.ollamaUrl)
-  .option("--model <name>", "model name for the ollama executor")
+  .option("--model <name>", "model name for the ollama executor", env.ollamaModel)
   .option("--peer <url>", "owned peer node to forward work to (repeatable)", collectPeer, [])
   .option(
     "--public-peer <url>",
@@ -48,7 +48,7 @@ program
   .option("--tls-key <path>", "path to TLS private key file (PEM); must be paired with --tls-cert")
   .option("--mdns", "advertise this node via mDNS after binding (supplemental; --peer still works without mDNS)", false)
   .option("--mdns-host <ip>", "LAN interface IP to advertise via mDNS (default: listen host; 127.0.0.1 is loopback-only)")
-  .option("--mdns-peers", "browse mDNS once after binding and add what it finds as owned peers", false)
+  .option("--mdns-peers", "browse mDNS once after binding and add what it finds as public peers (never receive private work)", false)
   .option("--mdns-peers-timeout <ms>", "how long the post-bind mDNS browse listens", "1500")
   .option(
     "--log-dir <path>",

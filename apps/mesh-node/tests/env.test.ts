@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { nodeEnvDefaults } from "../src/env.js";
+import { StartNodeOptionsSchema } from "../src/start.js";
 
 describe("nodeEnvDefaults", () => {
   it("falls back to built-in defaults with an empty environment", () => {
@@ -8,6 +9,7 @@ describe("nodeEnvDefaults", () => {
       port: "8787",
       dataDir: "./.mesh-data",
       ollamaUrl: "http://127.0.0.1:11434",
+      ollamaModel: "llama3.2",
       logDir: undefined,
       logName: undefined,
       logLevel: undefined,
@@ -21,6 +23,7 @@ describe("nodeEnvDefaults", () => {
         MESH_NODE_PORT: "9000",
         MESH_DATA_DIR: "/tmp/mesh",
         MESH_OLLAMA_URL: "http://ollama.local:11434",
+        MESH_OLLAMA_MODEL: "qwen3",
         MESH_LOG_DIR: ".logs",
         MESH_LOG_NAME: "node-a",
         MESH_LOG_LEVEL: "debug",
@@ -30,6 +33,7 @@ describe("nodeEnvDefaults", () => {
       port: "9000",
       dataDir: "/tmp/mesh",
       ollamaUrl: "http://ollama.local:11434",
+      ollamaModel: "qwen3",
       logDir: ".logs",
       logName: "node-a",
       logLevel: "debug",
@@ -38,5 +42,23 @@ describe("nodeEnvDefaults", () => {
 
   it("leaves file logging off when MESH_LOG_DIR is absent", () => {
     expect(nodeEnvDefaults({ MESH_LOG_LEVEL: "debug" }).logDir).toBeUndefined();
+  });
+});
+
+describe("StartNodeOptionsSchema env independence", () => {
+  const original = process.env.MESH_OLLAMA_MODEL;
+  afterEach(() => {
+    if (original === undefined) delete process.env.MESH_OLLAMA_MODEL;
+    else process.env.MESH_OLLAMA_MODEL = original;
+  });
+
+  // Schema defaults are frozen when the module is imported, which happens
+  // before the CLI loads `.env`. Reading MESH_* here would silently drop any
+  // value that only exists in the `.env` file, so env resolution belongs in
+  // `nodeEnvDefaults` and the schema default must stay a constant.
+  it("uses a constant model default instead of reading the environment", () => {
+    process.env.MESH_OLLAMA_MODEL = "should-be-ignored-by-the-schema";
+
+    expect(StartNodeOptionsSchema.parse({ dataDir: "./x" }).model).toBe("llama3.2");
   });
 });

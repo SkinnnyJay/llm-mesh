@@ -18,6 +18,7 @@ export interface NodeEnvDefaults {
   port: string;
   dataDir: string;
   ollamaUrl: string;
+  ollamaModel: string;
   logDir: string | undefined;
   logName: string | undefined;
   logLevel: string | undefined;
@@ -32,6 +33,7 @@ export function nodeEnvDefaults(
     port: env.MESH_NODE_PORT ?? "8787",
     dataDir: env.MESH_DATA_DIR ?? "./.mesh-data",
     ollamaUrl: env.MESH_OLLAMA_URL ?? "http://127.0.0.1:11434",
+    ollamaModel: env.MESH_OLLAMA_MODEL ?? "llama3.2",
     logDir: env.MESH_LOG_DIR,
     logName: env.MESH_LOG_NAME,
     logLevel: env.MESH_LOG_LEVEL,
