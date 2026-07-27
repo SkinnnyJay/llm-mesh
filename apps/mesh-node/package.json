@@ -13,9 +13,9 @@
     }
   },
   "scripts": {
-    "prebuild": "npm run build --workspace @mesh/domain --workspace @mesh/identity --workspace @mesh/node-core --workspace @mesh/testing --workspace @mesh/session-sqlite --workspace @mesh/transport-http --workspace @mesh/executor-ollama --workspace @mesh/discovery-mdns",
+    "prebuild": "npm run build --workspace @mesh/domain --workspace @mesh/identity --workspace @mesh/protocol --workspace @mesh/node-core --workspace @mesh/testing --workspace @mesh/session-sqlite --workspace @mesh/transport-http --workspace @mesh/transport-libp2p --workspace @mesh/executor-ollama --workspace @mesh/discovery-mdns",
     "build": "tsc -p tsconfig.json",
-    "pretypecheck": "npm run build --workspace @mesh/domain --workspace @mesh/identity --workspace @mesh/node-core --workspace @mesh/testing --workspace @mesh/session-sqlite --workspace @mesh/transport-http --workspace @mesh/executor-ollama --workspace @mesh/discovery-mdns",
+    "pretypecheck": "npm run build --workspace @mesh/domain --workspace @mesh/identity --workspace @mesh/protocol --workspace @mesh/node-core --workspace @mesh/testing --workspace @mesh/session-sqlite --workspace @mesh/transport-http --workspace @mesh/transport-libp2p --workspace @mesh/executor-ollama --workspace @mesh/discovery-mdns",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run"
   },
@@ -25,9 +25,11 @@
     "@mesh/executor-ollama": "0.0.0",
     "@mesh/identity": "0.0.0",
     "@mesh/node-core": "0.0.0",
+    "@mesh/protocol": "0.0.0",
     "@mesh/session-sqlite": "0.0.0",
     "@mesh/testing": "0.0.0",
     "@mesh/transport-http": "0.0.0",
+    "@mesh/transport-libp2p": "0.0.0",
     "commander": "15.0.0",
     "zod": "^4.4.3"
   }

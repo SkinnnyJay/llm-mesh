@@ -5,14 +5,42 @@ import { createMdnsDiscovery } from "@mesh/discovery-mdns";
 import { createOllamaExecutor } from "@mesh/executor-ollama";
 import { loadOrCreateIdentity } from "@mesh/identity";
 import { createInProcessNode, type InProcessNode } from "@mesh/node-core";
+import type {
+  IncomingExecuteHandler,
+  NodeCapabilities,
+  SessionCheckpoint,
+} from "@mesh/protocol";
 import { createSqliteMeshStore } from "@mesh/session-sqlite";
 import { createFakeExecutor } from "@mesh/testing";
 import { createHttpPeerTransport } from "@mesh/transport-http";
+import {
+  createLibp2pPeerTransport,
+  type Libp2pPeerTransport,
+} from "@mesh/transport-libp2p";
 import { z } from "zod";
+
+/** libp2p peers are multiaddrs, optionally written with a `libp2p:` scheme. */
+function isLibp2pAddress(address: string): boolean {
+  return address.startsWith("/") || address.startsWith("libp2p:");
+}
+
+function toMultiaddr(address: string): string {
+  return address.startsWith("libp2p:")
+    ? address.slice("libp2p:".length)
+    : address;
+}
+
+function isDialableAddress(address: string): boolean {
+  return isLibp2pAddress(address)
+    ? toMultiaddr(address).startsWith("/")
+    : z.url().safeParse(address).success;
+}
 
 const PeerOptionSchema = z
   .object({
-    baseUrl: z.url(),
+    baseUrl: z
+      .string()
+      .refine(isDialableAddress, "peer must be an http url or a libp2p multiaddr"),
     trustProfile: z.enum(["owned", "public"]).default("owned"),
   })
   .strict();
@@ -27,6 +55,11 @@ export const StartNodeOptionsSchema = z
     ollamaUrl: z.url().default("http://127.0.0.1:11434"),
     model: z.string().min(1).default(process.env.MESH_OLLAMA_MODEL ?? "llama3.2"),
     peers: z.array(PeerOptionSchema).default([]),
+    /**
+     * Which listeners to bind. `http` keeps the CLI-facing SSE server only,
+     * `libp2p` binds a tcp+noise multiaddr only, `both` binds each.
+     */
+    transport: z.enum(["http", "libp2p", "both"]).default("http"),
     /**
      * When true, advertises this node via mDNS after binding.
      * Static --peer URLs remain sufficient; mDNS is supplemental.
@@ -53,7 +86,10 @@ function assertBindAllowed(host: string, insecure: boolean): void {
 export type StartNodeOptions = z.input<typeof StartNodeOptionsSchema>;
 
 export interface RunningNode {
+  /** HTTP base url, or the libp2p multiaddr when only libp2p is bound. */
   readonly baseUrl: string;
+  /** Dialable libp2p multiaddr, present when libp2p is bound. */
+  readonly libp2pUrl?: string;
   readonly nodeId: string;
   stop(): Promise<void>;
 }
@@ -68,6 +104,8 @@ export interface NodeStats {
 }
 
 async function healthProbe(baseUrl: string): Promise<boolean> {
+  // libp2p peers have no cheap health route; a failed dial retires them instead.
+  if (isLibp2pAddress(baseUrl)) return true;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 300);
   try {
@@ -81,44 +119,82 @@ async function healthProbe(baseUrl: string): Promise<boolean> {
 }
 
 export async function startNode(options: StartNodeOptions): Promise<RunningNode> {
-  const { host, port, insecure, dataDir, executor, ollamaUrl, model, peers, mdns, mdnsHost } =
-    StartNodeOptionsSchema.parse(options);
+  const {
+    host,
+    port,
+    insecure,
+    dataDir,
+    executor,
+    ollamaUrl,
+    model,
+    peers,
+    transport,
+    mdns,
+    mdnsHost,
+  } = StartNodeOptionsSchema.parse(options);
 
-  assertBindAllowed(host, insecure);
+  const wantsHttp = transport === "http" || transport === "both";
+  const wantsLibp2p = transport === "libp2p" || transport === "both";
+
+  // Only the cleartext HTTP listener needs the --insecure gate; libp2p links
+  // are Noise-encrypted.
+  if (wantsHttp) assertBindAllowed(host, insecure);
+  if (mdns && !wantsHttp) {
+    throw new Error("--mdns advertises an http url; use --transport http or both");
+  }
 
   await mkdir(dataDir, { recursive: true });
   const meshStore = createSqliteMeshStore(path.join(dataDir, "sessions.sqlite"));
 
-  const identity = await loadOrCreateIdentity(path.join(dataDir, "identity.json"));
+  const identityPath = path.join(dataDir, "identity.json");
+  const identity = await loadOrCreateIdentity(identityPath);
   const nodeId = await identity.getNodeId();
 
   const startedAtMs = Date.now();
   let resolvedBaseUrl = "";
 
-  // The transport must exist before the node (which dials through it), so the
-  // checkpoint routes reach the node lazily.
+  const getCapabilities = (): NodeCapabilities => ({
+    protocol: "mesh/1",
+    nodeId,
+    executors: [executor],
+    trustProfile: "owned",
+  });
+
+  // The transports must exist before the node (which dials through them), so
+  // the checkpoint hooks reach the node lazily.
   let node: InProcessNode;
-  const transport = createHttpPeerTransport({
+  const exportCheckpoint = (sessionId: string) =>
+    node.exportCheckpoint(asSessionId(sessionId));
+  const rehydrateCheckpoint = (checkpoint: SessionCheckpoint) =>
+    node.rehydrateCheckpoint(checkpoint);
+
+  // Always built: it is also the dial path to http peers of a libp2p-only node.
+  const httpTransport = createHttpPeerTransport({
     host,
     port,
     nodeId,
-    getCapabilities: () => ({
-      protocol: "mesh/1",
-      nodeId,
-      executors: [executor],
-      trustProfile: "owned",
-    }),
+    getCapabilities,
     getStats: async () => ({
       nodeId: nodeId as string,
       startedAtMs,
       baseUrl: resolvedBaseUrl,
       sessionCount: await meshStore.sessionCount(),
       peerCount: peers.length,
-      transport: "http" as const,
+      transport,
     }),
-    exportCheckpoint: (sessionId) => node.exportCheckpoint(asSessionId(sessionId)),
-    rehydrateCheckpoint: (checkpoint) => node.rehydrateCheckpoint(checkpoint),
+    exportCheckpoint,
+    rehydrateCheckpoint,
   });
+  const libp2pTransport: Libp2pPeerTransport | null = wantsLibp2p
+    ? createLibp2pPeerTransport({
+        listenAddress: `/ip4/${isIpv4(host) ? host : "127.0.0.1"}/tcp/0`,
+        identityPath,
+        getCapabilities,
+        exportCheckpoint,
+        rehydrateCheckpoint,
+      })
+    : null;
+
   node = createInProcessNode({
     identity,
     executor:
@@ -128,25 +204,41 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     replayMemory: meshStore.replayMemory,
     sessionStore: meshStore.sessionStore,
     peers,
-    dial: (peerUrl) => transport.dial(peerUrl),
+    dial: (peerUrl) => {
+      if (!isLibp2pAddress(peerUrl)) return httpTransport.dial(peerUrl);
+      if (libp2pTransport === null) {
+        throw new Error(`cannot dial ${peerUrl} without --transport libp2p|both`);
+      }
+      return libp2pTransport.dial(toMultiaddr(peerUrl));
+    },
     probe: healthProbe,
   });
 
-  let baseUrl: string;
+  const handle: IncomingExecuteHandler = (envelope, handleOptions) =>
+    node.handle(envelope, handleOptions);
+
+  let httpBaseUrl: string | null = null;
+  let libp2pUrl: string | null = null;
   try {
-    ({ baseUrl } = await transport.listen((envelope, handleOptions) =>
-      node.handle(envelope, handleOptions),
-    ));
-    resolvedBaseUrl = baseUrl;
+    if (wantsHttp) {
+      ({ baseUrl: httpBaseUrl } = await httpTransport.listen(handle));
+      resolvedBaseUrl = httpBaseUrl;
+    }
+    if (libp2pTransport !== null) {
+      ({ baseUrl: libp2pUrl } = await libp2pTransport.listen(handle));
+      if (httpBaseUrl === null) resolvedBaseUrl = libp2pUrl;
+    }
   } catch (error) {
+    await httpTransport.close();
+    await libp2pTransport?.close();
     meshStore.close();
     throw error;
   }
 
   // Advertise via mDNS after binding so the real port is known.
   let discovery: Awaited<ReturnType<typeof createMdnsDiscovery>> | null = null;
-  if (mdns) {
-    const boundPort = Number(new URL(baseUrl).port);
+  if (mdns && httpBaseUrl !== null) {
+    const boundPort = Number(new URL(httpBaseUrl).port);
     discovery = createMdnsDiscovery({
       nodeId: nodeId as string,
       port: boundPort,
@@ -156,12 +248,18 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
   }
 
   return {
-    baseUrl,
+    baseUrl: resolvedBaseUrl,
+    ...(libp2pUrl === null ? {} : { libp2pUrl }),
     nodeId: nodeId as string,
     async stop() {
       if (discovery !== null) await discovery.close();
-      await transport.close();
+      await httpTransport.close();
+      await libp2pTransport?.close();
       meshStore.close();
     },
   };
+}
+
+function isIpv4(host: string): boolean {
+  return /^\d{1,3}(\.\d{1,3}){3}$/.test(host);
 }

@@ -24,6 +24,7 @@ program
     collectPeer,
     [],
   )
+  .option("--transport <kind>", "listeners to bind: http, libp2p, or both", "http")
   .option("--insecure", "allow non-loopback cleartext bind (dev only)", false)
   .option("--mdns", "advertise this node via mDNS after binding (supplemental; --peer still works without mDNS)", false)
   .option("--mdns-host <ip>", "LAN interface IP to advertise via mDNS (default: listen host; 127.0.0.1 is loopback-only)")
@@ -37,6 +38,7 @@ program
       model?: string;
       peer: string[];
       publicPeer: string[];
+      transport: string;
       insecure: boolean;
       mdns: boolean;
       mdnsHost?: string;
@@ -57,10 +59,14 @@ program
             trustProfile: "public" as const,
           })),
         ],
+        transport: options.transport as "http" | "libp2p" | "both",
         mdns: options.mdns,
         ...(options.mdnsHost === undefined ? {} : { mdnsHost: options.mdnsHost }),
       });
       process.stdout.write(`listening ${node.baseUrl}\n`);
+      if (node.libp2pUrl !== undefined && node.libp2pUrl !== node.baseUrl) {
+        process.stdout.write(`listening ${node.libp2pUrl}\n`);
+      }
       if (options.mdns) {
         process.stdout.write(`mDNS advertised on _mesh-node._tcp (${options.mdnsHost ?? options.host}:${new URL(node.baseUrl).port})\n`);
       }

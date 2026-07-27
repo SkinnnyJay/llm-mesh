@@ -272,6 +272,79 @@ describe("startNode stats", () => {
   });
 });
 
+describe("startNode transport selection", () => {
+  it("binds a dialable multiaddr and no http url with --transport libp2p", async () => {
+    const node = await start({
+      port: 0,
+      dataDir: await tempDataDir(),
+      transport: "libp2p",
+    });
+
+    expect(node.baseUrl).toMatch(/^\/ip4\/127\.0\.0\.1\/tcp\/\d+\/p2p\/.+/);
+    expect(node.libp2pUrl).toBe(node.baseUrl);
+  });
+
+  it("binds both listeners with --transport both, keeping http as the base url", async () => {
+    const node = await start({
+      port: 0,
+      dataDir: await tempDataDir(),
+      transport: "both",
+    });
+
+    expect(node.baseUrl).toMatch(/^http:\/\/127\.0\.0\.1:/);
+    expect(node.libp2pUrl).toMatch(/\/p2p\//);
+    const stats = (await (await fetch(`${node.baseUrl}/v1/stats`)).json()) as Record<
+      string,
+      unknown
+    >;
+    expect(stats.transport).toBe("both");
+  });
+
+  it("forwards work to a peer addressed by multiaddr", async () => {
+    const worker = await start({
+      port: 0,
+      dataDir: await tempDataDir(),
+      transport: "libp2p",
+    });
+    const gateway = await start({
+      port: 0,
+      dataDir: await tempDataDir(),
+      transport: "both",
+      peers: [{ baseUrl: worker.baseUrl }],
+    });
+
+    const events = await executeAgainst(gateway.baseUrl, "PING!", undefined, {
+      localOnly: false,
+      sensitivity: "private",
+    });
+
+    expect(events.filter((event) => event.type === "token").map((event) => event.text)).toEqual([
+      "PONG!",
+    ]);
+  });
+
+  it("refuses to dial a multiaddr peer when only http is bound", async () => {
+    const worker = await start({
+      port: 0,
+      dataDir: await tempDataDir(),
+      transport: "libp2p",
+    });
+    const gateway = await start({
+      port: 0,
+      dataDir: await tempDataDir(),
+      peers: [{ baseUrl: worker.baseUrl }],
+    });
+
+    const events = await executeAgainst(gateway.baseUrl, "PING!");
+
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({
+      type: "failed",
+      error: { code: MeshErrorCode.ExecutorUnavailable },
+    });
+  });
+});
+
 describe("startNode persistent identity", () => {
   it("keeps the same nodeId across a stop/restart with the same data-dir", async () => {
     const dataDir = await tempDataDir();
