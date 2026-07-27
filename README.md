@@ -6,7 +6,7 @@ Local-first, zero-trust **decentralized AI compute mesh**: discover owned nodes,
 
 ## Status
 
-**Milestone 5 complete (POC) — private work stays off public nodes.** Peers carry a trust profile, prompts carry a sensitivity, and a gateway refuses to forward private work to a public peer instead of leaking it or silently running it locally. Milestone 4's north-star demo still runs: a client chats on node B, B is killed, and a fresh node A rehydrates B's signed portable checkpoint and continues the same session. The three-node shape is gated too: a client that only knows gateway **N1** keeps the same conversation after worker **N3** dies, because N1 installs N3's cached checkpoint on **N2** and routes the next turn there. `npm test` passes **425 tests** (3 skipped: live Ollama, live multicast) across protocol, identity, sessions, node-core, placement, trust, checkpoints, transport (HTTP/TLS/libp2p), discovery, attestation, profiles, CLI, and executor-ollama.
+**Milestone 5 complete (POC) — private work stays off public nodes.** Peers carry a trust profile, prompts carry a sensitivity, and a gateway refuses to forward private work to a public peer instead of leaking it or silently running it locally. Milestone 4's north-star demo still runs: a client chats on node B, B is killed, and a fresh node A rehydrates B's signed portable checkpoint and continues the same session. The three-node shape is gated too: a client that only knows gateway **N1** keeps the same conversation after worker **N3** dies, because N1 installs N3's cached checkpoint on **N2** and routes the next turn there. `npm test` passes **449 tests** (3 skipped: live Ollama, live multicast) across protocol, identity, sessions, node-core, placement, trust, checkpoints, transport (HTTP/TLS/libp2p), discovery, attestation, profiles, CLI, and executor-ollama.
 
 **M6a complete (supply-chain attestation).** `mesh-node doctor --require-manifest <path> --dist <file>` verifies Ed25519 release manifests against dist bytes at runtime. CI signs and verifies via `@mesh/attest` on every push, Cosign keyless on published releases, and `actions/attest-build-provenance` for best-effort SLSA provenance (CI-only; see ADR 0003).
 
@@ -231,10 +231,13 @@ npm run mesh-client -- chat --url http://127.0.0.1:8787 --message "our api key" 
 | `mesh-node doctor --data-dir <dir> --require-manifest <file> [--dist <file>]` | Signature-only manifest check; with `--dist`, also verifies dist SHA-256 matches |
 | `mesh-node doctor --require-attestation` | Fails unless this node can issue **and** verify its own signed software evidence; without the flag the same check is advisory (`ok attest software platform=… nodeVersion=…`). A running node serves that evidence at `GET /v1/attestation` |
 | `mesh-node start --allowed-issuer <nodeId>` | Only these node ids may rehydrate a session here (repeatable). Unset means any valid signature is accepted, which `doctor` warns about |
-| `mesh-node start --require-allowed-issuers` | Refuses to start with that door open; also `MESH_REQUIRE_CHECKPOINT_ISSUERS=1` |
+| `mesh-node start --require-allowed-issuers` | Refuses to start with that door open; also `MESH_REQUIRE_CHECKPOINT_ISSUERS=1`. A non-loopback bind refuses anyway unless an issuer is named or `--allow-open-rehydrate` is passed |
+| `mesh-node start --checkpoint-token <token>` | Shared secret required to export a session checkpoint (`Authorization: Bearer <token>`, or the `auth` field over libp2p), and presented when pulling a peer's. Also `MESH_CHECKPOINT_TOKEN` |
+| `mesh-node start --allow-open-checkpoints` | Serves checkpoints to anyone while bound beyond loopback. Dev escape hatch; without it a token-less non-loopback node refuses to export |
 | `mesh-client ping --url <node> --json` | Prints `{ ok, text, rttMs, nodeId }` instead of just `PONG!` |
 | `mesh-client profile --url <node> [--json]` | Fetches and verifies the node's signed public profile; exits non-zero on a bad signature, a relabelled node id, or an expired profile |
 | `mesh-client chat --fallback-url <node> --state-dir <dir>` | Client-side auto-failover: caches the signed checkpoint per session and rehydrates a fallback when the primary is unreachable (repeat `--fallback-url` for more). A node that *refuses* the work stops the attempt — only `EXECUTOR_UNAVAILABLE` moves on |
+| `mesh-client --checkpoint-token <token>` | Presented by `chat`, `checkpoint get`, and `failover --from` to a node that guards its export. Also `MESH_CHECKPOINT_TOKEN` |
 | `mesh-client failover --private` | Keeps the continued turn private, so migrating a session cannot quietly downgrade its sensitivity |
 
 ### Environment defaults
@@ -246,7 +249,8 @@ Both CLIs read `.env` from the working directory at startup. Copy [`.env.example
 | `MESH_NODE_HOST` / `MESH_NODE_PORT` | `mesh-node start` | `127.0.0.1` / `8787` |
 | `MESH_DATA_DIR` | `mesh-node start` | `./.mesh-data` |
 | `MESH_OLLAMA_URL` / `MESH_OLLAMA_MODEL` | `mesh-node start --executor ollama` | `http://127.0.0.1:11434` / `llama3.2` (override with `--ollama-url` / `--model`) |
-| `MESH_ALLOWED_ISSUERS` / `MESH_REQUIRE_CHECKPOINT_ISSUERS` | `mesh-node start`, `mesh-node doctor` | empty (any signed checkpoint accepted) / `0` |
+| `MESH_ALLOWED_ISSUERS` / `MESH_REQUIRE_CHECKPOINT_ISSUERS` | `mesh-node start`, `mesh-node doctor` | empty (any signed checkpoint accepted on loopback; a non-loopback bind refuses to start) / `0` |
+| `MESH_CHECKPOINT_TOKEN` | `mesh-node start`, `mesh-client` | unset (export open on loopback, refused beyond it) |
 | `MESH_ALLOWED_PEERS` | `mesh-node start --transport libp2p\|both` | empty (any peer may connect) |
 | `MESH_NODE_URL` | `mesh-client --url` | none (flag required) |
 | `MESH_LOG_DIR` / `MESH_LOG_NAME` / `MESH_LOG_LEVEL` | both | off / `mesh-node`\|`mesh-client` / `info` |
@@ -279,6 +283,8 @@ Emitted events: `node.started`, `node.stopped`, `request.admitted`, `request.den
 ## Kill-node failover (M4)
 
 A session lives in a **signed portable checkpoint**, not in the node that produced it. After each turn the executing node signs `{ sessionId, version, policyDigest, recentMessages, issuerNodeId, issuerPublicKey }` with its Ed25519 identity and serves it at `GET /v1/sessions/:sessionId/checkpoint`. Any other owned node accepts it at `POST /v1/sessions/rehydrate`.
+
+**The export is not public.** A checkpoint carries the transcript, so the route follows the node's reach: open on loopback, gated by `--checkpoint-token` / `MESH_CHECKPOINT_TOKEN` when one is set, and refused (`403 POLICY_DENY`) on a non-loopback bind that set neither — `--allow-open-checkpoints` reopens it for a demo. With a token set, a caller without it gets `401 POLICY_DENY` and the node is never asked for the session. The libp2p path enforces the same decision over `/mesh/1/checkpoint/get`, since a Noise-encrypted link authorizes nobody. Gateways and `mesh-client` present the token when pulling a peer's checkpoint.
 
 The receiving node re-derives the issuer's node id from the embedded public key and verifies the signature over canonical JSON, so a tampered transcript is refused with `INVALID_SIGNATURE`. If it already holds that session under a different `policyDigest` it refuses with `POLICY_DENY` — **failover never renegotiates policy** — and a checkpoint older than local state is a no-op rather than a rollback.
 
@@ -330,7 +336,20 @@ Placement ([`packages/node-core/src/placement.ts`](packages/node-core/src/placem
 
 `sensitivity` is part of the signed policy, so it is covered by `policyDigest` and cannot be stripped in flight; a node verifies both the signature and the digest over the envelope exactly as it arrived, and only then applies the parsed defaults.
 
-A node may also pin `allowedCheckpointIssuers` (`--allowed-issuer <nodeId>`, repeatable, or `MESH_ALLOWED_ISSUERS`), refusing to rehydrate a session from any node id outside that list even when the checkpoint signature verifies. **The list is empty by default**, so a first run and the local demo work without ceremony — but then `POST /v1/sessions/rehydrate` will take session state from any node whose signature checks out. `mesh-node doctor` reports that as `warn issuers`, and `--require-allowed-issuers` (or `MESH_REQUIRE_CHECKPOINT_ISSUERS=1`) refuses to start until the list is set. Turn the gate on for anything reachable beyond loopback.
+A node may also pin `allowedCheckpointIssuers` (`--allowed-issuer <nodeId>`, repeatable, or `MESH_ALLOWED_ISSUERS`), refusing to rehydrate a session from any node id outside that list even when the checkpoint signature verifies. **The list is empty by default**, so a first run and the local demo work without ceremony — but then `POST /v1/sessions/rehydrate` will take session state from any node whose signature checks out. On loopback that only exposes the machine to itself; **a non-loopback bind refuses to start** until issuers are named or `--allow-open-rehydrate` says the risk is accepted. `mesh-node doctor` reports an empty list as `warn issuers`, and `--require-allowed-issuers` (or `MESH_REQUIRE_CHECKPOINT_ISSUERS=1`) turns the same refusal on for loopback too.
+
+### Before you bind beyond loopback
+
+Everything below is a startup refusal or a locked door now — none of it is advice you can forget:
+
+| Exposure | What the node does | How to open it deliberately |
+|---|---|---|
+| Cleartext non-loopback bind | Refuses to start | `--tls-cert`+`--tls-key`, or `--insecure` for a dev LAN |
+| Rehydrate open to any signer | Refuses to start | `--allowed-issuer <nodeId>` / `MESH_ALLOWED_ISSUERS`, or `--allow-open-rehydrate` |
+| Checkpoint export | Refuses to export (`403`) | `--checkpoint-token` / `MESH_CHECKPOINT_TOKEN` (shared by peers and clients), or `--allow-open-checkpoints` |
+| libp2p connection layer | Open unless pinned | `--allowed-peer <peerId>` / `MESH_ALLOWED_PEERS` (ADR 0005) |
+
+Loopback is unchanged: no token, no allowlist, no ceremony — the quickstart and both demo scripts still run as written.
 
 A denial is a decision, not an outage, so the client will not shop it around: `chat --fallback-url` and `failover` both stop on `POLICY_DENY` rather than retrying the same prompt on a node the first one refused to use. Only `EXECUTOR_UNAVAILABLE` and a dead connection move on to the next URL. Trust is also never inferred from discovery — peers found over mDNS join as `public`, because anyone on the LAN can publish a record.
 
@@ -380,7 +399,7 @@ mesh-node start --port 8787 --transport both --data-dir ./.mesh-gw \
 mesh-client chat --url http://127.0.0.1:8787 --message "hello over libp2p"
 ```
 
-The client never learns a multiaddr; the prompt crosses a tcp+noise stream. Add `--gossip` on libp2p nodes to publish signed, expiring capability records on `mesh/1/capabilities`, and `--relay` / `--relay-server` to opt into circuit-relay v2. [`scripts/demo-libp2p-mesh.sh`](scripts/demo-libp2p-mesh.sh) runs the whole recipe, including killing a worker mid-session.
+The client never learns a multiaddr; the prompt crosses a tcp+noise stream. Add `--gossip` on libp2p nodes to publish signed, expiring capability records on `mesh/1/capabilities`, and `--relay` / `--relay-server` to opt into circuit-relay v2. A received record is only believed when its `nodeId` re-derives from the public key that signed it, so a peer cannot advertise itself under a node id you already trust. [`scripts/demo-libp2p-mesh.sh`](scripts/demo-libp2p-mesh.sh) runs the whole recipe, including killing a worker mid-session.
 
 **Failover works over libp2p too.** The gateway pulls the executing worker's signed checkpoint over `/mesh/1/checkpoint/get` after each turn and installs it on the replacement over `/mesh/1/checkpoint/rehydrate` when the first worker dies — the same guarantee as the HTTP path (M4), on a different wire.
 
