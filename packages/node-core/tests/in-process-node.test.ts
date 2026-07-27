@@ -272,6 +272,53 @@ describe("createInProcessNode", () => {
     ]);
   });
 
+  it("evicts the oldest cached request once maxCachedRequests is exceeded", async () => {
+    const nodeIdentity = await createIdentityFromSeed(
+      Uint8Array.from({ length: 32 }, (_, index) => index + 101),
+    );
+    const envelopes = await Promise.all(
+      [1, 2, 3].map((turn) =>
+        createSignedEnvelope("hello mesh world", {
+          messageId: `message_${turn}`,
+          requestId: asRequestId(`request_${turn}`),
+        }),
+      ),
+    );
+
+    const node = createInProcessNode({
+      identity: nodeIdentity,
+      executor: createWordExecutor(),
+      replayMemory: createMemoryReplayMemory(),
+      sessionStore: createMemorySessionStore(),
+      clock: () => 1_000,
+      maxCachedRequests: 2,
+    });
+
+    for (const envelope of envelopes) {
+      await collect(node.handle(envelope));
+    }
+
+    // The newest two requests still resume from cache.
+    await expect(
+      collect(node.handle(envelopes[2]!, { resumeFromSequence: 3 })),
+    ).resolves.toEqual([
+      { requestId: "request_3", sequence: 4, type: "completed" },
+    ]);
+
+    // The oldest was evicted, so its events are gone and the turn is refused
+    // as a replay rather than executed a second time.
+    await expect(
+      collect(node.handle(envelopes[0]!, { resumeFromSequence: 3 })),
+    ).resolves.toEqual([
+      {
+        requestId: "request_1",
+        sequence: 0,
+        type: "failed",
+        error: { code: MeshErrorCode.Replay, message: "duplicate message id" },
+      },
+    ]);
+  });
+
   it("replay rejection does not invoke computePolicyDigest", async () => {
     const nodeIdentity = await createIdentityFromSeed(
       Uint8Array.from({ length: 32 }, (_, index) => index + 101),

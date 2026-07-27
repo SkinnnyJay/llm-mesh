@@ -61,11 +61,19 @@ export interface InProcessNodeOptions {
   /** When non-empty, only these node ids may hand this node a checkpoint. */
   allowedCheckpointIssuers?: readonly string[];
   /**
+   * How many requests keep their event history for resume. That history holds
+   * token text, so the cache is bounded FIFO instead of growing with traffic
+   * for the lifetime of the process. Defaults to 256.
+   */
+  maxCachedRequests?: number;
+  /**
    * Content-free operational log. Defaults to a sink that discards everything,
    * so nothing is written unless the host process opts in.
    */
   logger?: MeshLogger;
 }
+
+const DEFAULT_MAX_CACHED_REQUESTS = 256;
 
 export interface HandleOptions {
   resumeFromSequence?: number;
@@ -278,7 +286,12 @@ async function* handleEnvelope(
     }
   }
 
-  historyByRequestId.set(admitted.value.requestId, events);
+  rememberHistory(
+    historyByRequestId,
+    admitted.value.requestId,
+    events,
+    options.maxCachedRequests ?? DEFAULT_MAX_CACHED_REQUESTS,
+  );
   const persisted = await persistSession(
     admitted.value.sessionId as SessionId,
     admitted.value.payload.prompt,
@@ -308,6 +321,24 @@ async function* handleEnvelope(
     checkpointsBySessionId,
     consumedBySessionId,
   );
+}
+
+/**
+ * Keeps this request's events for a later resume and drops the oldest entries
+ * once the bound is reached, so a long-lived node does not accumulate token
+ * text in proportion to the traffic it has served.
+ */
+function rememberHistory(
+  historyByRequestId: Map<string, readonly ExecutionEvent[]>,
+  requestId: string,
+  events: readonly ExecutionEvent[],
+  maxCachedRequests: number,
+): void {
+  historyByRequestId.set(requestId, events);
+  for (const oldest of historyByRequestId.keys()) {
+    if (historyByRequestId.size <= maxCachedRequests) break;
+    historyByRequestId.delete(oldest);
+  }
 }
 
 function rememberConsumed(
