@@ -1,5 +1,6 @@
 import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
+import { createSoftwareAttestationProvider } from "@mesh/attest";
 import { asSessionId } from "@mesh/domain";
 import { createMdnsDiscovery } from "@mesh/discovery-mdns";
 import { createOllamaExecutor } from "@mesh/executor-ollama";
@@ -253,6 +254,13 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     trustProfile: "owned",
   });
 
+  // Signed self-report served at GET /v1/attestation. It proves which node id
+  // is speaking, not what that node actually runs (ADR 0004).
+  const attestation = createSoftwareAttestationProvider({
+    identity,
+    claims: { executor, transport },
+  });
+
   // The transports must exist before the node (which dials through them), so
   // the checkpoint hooks reach the node lazily.
   let node: InProcessNode;
@@ -276,6 +284,7 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
       peerCount: peers.length,
       transport,
     }),
+    getAttestation: () => attestation.issue(),
     exportCheckpoint,
     rehydrateCheckpoint,
   });

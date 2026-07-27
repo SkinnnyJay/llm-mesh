@@ -218,6 +218,7 @@ npm run mesh-client -- chat --url http://127.0.0.1:8787 --message "our api key" 
 | `mesh-node start --tls-cert --tls-key` | Serves HTTPS; a non-loopback bind needs either TLS or the explicit `--insecure` dev flag |
 | `mesh-node stats --url <node>` | nodeId, uptime, base url, session count, peer count, transport (`--json` for raw) |
 | `mesh-node doctor --data-dir <dir> --require-manifest <file> [--dist <file>]` | Signature-only manifest check; with `--dist`, also verifies dist SHA-256 matches |
+| `mesh-node doctor --require-attestation` | Fails unless this node can issue **and** verify its own signed software evidence; without the flag the same check is advisory (`ok attest software platform=… nodeVersion=…`). A running node serves that evidence at `GET /v1/attestation` |
 | `mesh-node start --allowed-issuer <nodeId>` | Only these node ids may rehydrate a session here (repeatable). Unset means any valid signature is accepted, which `doctor` warns about |
 | `mesh-node start --require-allowed-issuers` | Refuses to start with that door open; also `MESH_REQUIRE_CHECKPOINT_ISSUERS=1` |
 | `mesh-client ping --url <node> --json` | Prints `{ ok, text, rttMs, nodeId }` instead of just `PONG!` |

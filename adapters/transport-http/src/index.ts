@@ -1,4 +1,9 @@
-import type { NodeCapabilities, PeerConnection, PeerTransport } from "@mesh/protocol";
+import type {
+  AttestationEvidence,
+  NodeCapabilities,
+  PeerConnection,
+  PeerTransport,
+} from "@mesh/protocol";
 import {
   createHttpPeerConnection,
   fetchCapabilities,
@@ -16,6 +21,7 @@ export interface HttpPeerTransportOptions extends CheckpointHooks {
   nodeId?: string;
   getCapabilities?: () => NodeCapabilities | Promise<NodeCapabilities>;
   getStats?: () => Record<string, unknown> | Promise<Record<string, unknown>>;
+  getAttestation?: () => AttestationEvidence | Promise<AttestationEvidence>;
   https?: { cert: Buffer | string; key: Buffer | string };
 }
 
@@ -40,6 +46,9 @@ export function createHttpPeerTransport(
           ? { getCapabilities: options.getCapabilities }
           : {}),
         ...(options.getStats !== undefined ? { getStats: options.getStats } : {}),
+        ...(options.getAttestation !== undefined
+          ? { getAttestation: options.getAttestation }
+          : {}),
         ...(options.https !== undefined ? { https: options.https } : {}),
         checkpoints: {
           ...(options.exportCheckpoint !== undefined

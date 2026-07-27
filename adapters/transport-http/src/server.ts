@@ -3,6 +3,7 @@ import { MeshErrorCode, type PublicMeshError, type Result } from "@mesh/domain";
 import {
   EnvelopeSchema,
   SessionCheckpointSchema,
+  type AttestationEvidence,
   type ExecutionEvent,
   type IncomingExecuteHandler,
   type NodeCapabilities,
@@ -39,6 +40,7 @@ export async function startHttpServer(
     checkpoints?: CheckpointHooks;
     getCapabilities?: () => NodeCapabilities | Promise<NodeCapabilities>;
     getStats?: () => Record<string, unknown> | Promise<Record<string, unknown>>;
+    getAttestation?: () => AttestationEvidence | Promise<AttestationEvidence>;
     https?: { cert: Buffer | string; key: Buffer | string };
   },
 ): Promise<HttpServer> {
@@ -59,6 +61,11 @@ export async function startHttpServer(
   if (options.getStats !== undefined) {
     const getStats = options.getStats;
     app.get("/v1/stats", async () => getStats());
+  }
+
+  if (options.getAttestation !== undefined) {
+    const getAttestation = options.getAttestation;
+    app.get("/v1/attestation", async () => getAttestation());
   }
 
   const exportCheckpoint = options.checkpoints?.exportCheckpoint;

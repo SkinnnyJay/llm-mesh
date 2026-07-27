@@ -261,3 +261,42 @@ describe("runDoctor --require-manifest --dist (dist verification)", () => {
     expect(result.lines.some((l) => l.startsWith("ok   manifest") && !l.includes("dist verified"))).toBe(true);
   });
 });
+
+describe("runDoctor attestation", () => {
+  it("reports the software evidence a started node would serve", async () => {
+    const dataDir = await tempDataDir();
+    await start(dataDir);
+
+    const result = await runDoctor({ dataDir });
+
+    expect(result.ok).toBe(true);
+    const line = result.lines.find((l) => l.startsWith("ok   attest"));
+    expect(line).toBeDefined();
+    expect(line).toContain("software");
+    expect(line).toContain("platform=");
+    expect(line).toContain(`nodeVersion=${process.version}`);
+  });
+
+  it("warns without an identity, and fails under --require-attestation", async () => {
+    const dataDir = await tempDataDir();
+
+    const advisory = await runDoctor({ dataDir });
+    expect(advisory.ok).toBe(true);
+    expect(advisory.lines.some((l) => l.startsWith("warn attest"))).toBe(true);
+
+    const required = await runDoctor({ dataDir, requireAttestation: true });
+    expect(required.ok).toBe(false);
+    expect(required.lines).toContain("doctor: unhealthy");
+    expect(required.lines.some((l) => l.startsWith("fail attest"))).toBe(true);
+  });
+
+  it("passes --require-attestation once an identity exists", async () => {
+    const dataDir = await tempDataDir();
+    await start(dataDir);
+
+    const result = await runDoctor({ dataDir, requireAttestation: true });
+
+    expect(result.ok).toBe(true);
+    expect(result.lines).toContain("doctor: healthy");
+  });
+});

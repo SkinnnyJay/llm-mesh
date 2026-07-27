@@ -3,6 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { createSoftwareAttestationProvider } from "@mesh/attest";
 import { MeshErrorCode, asRequestId, asSessionId } from "@mesh/domain";
 import { createWebCryptoIdentity, type IdentityProvider } from "@mesh/identity";
 import {
@@ -258,6 +259,24 @@ describe("startNode capabilities", () => {
       executors: ["fake"],
       trustProfile: "owned",
     });
+  });
+});
+
+describe("startNode attestation", () => {
+  it("exposes GET /v1/attestation with evidence a peer can verify", async () => {
+    const node = await start({ port: 0, dataDir: await tempDataDir(), executor: "fake" });
+
+    const response = await fetch(`${node.baseUrl}/v1/attestation`);
+    expect(response.status).toBe(200);
+    const evidence = (await response.json()) as { nodeId: string; claims: Record<string, string> };
+
+    expect(evidence.nodeId).toBe(node.nodeId);
+    expect(evidence.claims.executor).toBe("fake");
+
+    // A peer verifies with its own key material, never the issuer's.
+    const peer = createSoftwareAttestationProvider({ identity: await createWebCryptoIdentity() });
+    expect(await peer.verify(evidence)).toBe(true);
+    expect(await peer.verify({ ...evidence, nodeId: "node_deadbeef" })).toBe(false);
   });
 });
 
