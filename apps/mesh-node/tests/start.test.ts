@@ -535,6 +535,44 @@ describe("startNode transport selection", () => {
     ).rejects.toThrow("circuit relay is a libp2p feature");
   });
 
+  it("refuses nat traversal flags without a libp2p listener", async () => {
+    await expect(
+      startNode({ port: 0, dataDir: await tempDataDir(), autoNat: true }),
+    ).rejects.toThrow("NAT traversal is a libp2p feature");
+    await expect(
+      startNode({ port: 0, dataDir: await tempDataDir(), dcutr: true }),
+    ).rejects.toThrow("NAT traversal is a libp2p feature");
+  });
+
+  it("still forwards work to a libp2p peer with nat traversal on", async () => {
+    const worker = await start({
+      port: 0,
+      dataDir: await tempDataDir(),
+      transport: "libp2p",
+      autoNat: true,
+      dcutr: true,
+      relay: true,
+    });
+    const gateway = await start({
+      port: 0,
+      dataDir: await tempDataDir(),
+      transport: "both",
+      autoNat: true,
+      dcutr: true,
+      relay: true,
+      peers: [{ baseUrl: worker.baseUrl }],
+    });
+
+    const events = await executeAgainst(gateway.baseUrl, "PING!", undefined, {
+      localOnly: false,
+      sensitivity: "private",
+    });
+
+    expect(events.filter((event) => event.type === "token").map((event) => event.text)).toEqual([
+      "PONG!",
+    ]);
+  });
+
   // An allowlist that quietly does nothing is worse than no allowlist.
   it("refuses a peer allowlist without a libp2p listener", async () => {
     await expect(

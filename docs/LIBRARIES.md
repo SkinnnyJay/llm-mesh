@@ -540,8 +540,8 @@ export interface DiscoveryProvider {
 | Field | Value |
 |---|---|
 | Phase | **M7** production P2P (after HTTP POC + failover) |
-| Decision | **Adopted for the mesh side**, pinned as a set: `adapters/transport-libp2p` carries real work, failover, gossip, and a peer allowlist (see below). DHT/NAT traversal still deferred |
-| Snapshot (2026-07) | `libp2p@3.3.6`, `@libp2p/gossipsub@16.1.0`, `@libp2p/mdns@12.0.27`, `@libp2p/tcp@11.0.24`, `@chainsafe/libp2p-noise@17.0.0`, `@chainsafe/libp2p-yamux@8.0.1` |
+| Decision | **Adopted for the mesh side**, pinned as a set: `adapters/transport-libp2p` carries real work, failover, gossip, a peer allowlist, and the NAT services (see below). DHT still deferred |
+| Snapshot (2026-07) | `libp2p@3.3.6`, `@libp2p/gossipsub@16.1.0`, `@libp2p/mdns@12.0.27`, `@libp2p/tcp@11.0.24`, `@chainsafe/libp2p-noise@17.0.0`, `@chainsafe/libp2p-yamux@8.0.1`, `@libp2p/circuit-relay-v2@4.2.10`, `@libp2p/autonat@3.0.25`, `@libp2p/dcutr@3.0.25` |
 | Ports | `PeerTransport`, `DiscoveryProvider` (and optionally gossip control-plane bus) |
 
 ### Role
@@ -584,8 +584,21 @@ connection gater that refuses non-listed peers in both directions (ADR 0005, emp
 `tests/e2e/m7-libp2p-gate.test.ts` gates the route, the failover, the allowlist, and a live gossip
 record against nodes started the way an operator starts them.
 
-Still open: DHT peer routing (no Kademlia — peers are static multiaddrs), NAT traversal beyond a
-manually configured relay (no AutoNAT, no DCUtR hole punching, no public relay set), WAN address
+M7b added the NAT services, pinned to the same `@libp2p/interface@^3` set: `@libp2p/autonat@3.0.25`
+(peers dial our observed addresses back, so a node learns its own reachability) and
+`@libp2p/dcutr@3.0.25` (simultaneous dial over a relayed connection, upgrading it to direct).
+`createLibp2pPeerTransport({ autoNat, dcutr })` registers them, either one pulls in `identify`
+because both read the addresses it observes, and `mesh-node start --autonat` / `--dcutr` (or
+`MESH_AUTONAT=1` / `MESH_DCUTR=1`) expose them. Off by default, and a startup error without a
+libp2p listener, like `--relay` and `--allowed-peer`.
+
+`tests/libp2p-nat.test.ts` proves the protocols are answered when enabled, unanswered by default,
+and that a signed execute stream still works with autonat + dcutr + relay all on. It **cannot**
+prove a hole punch: it runs on loopback, where there is no NAT. Real verification needs two hosts
+behind separate routers and a reachable relay — see ADR 0007 for the proven/unproven split.
+
+Still open: DHT peer routing (no Kademlia — peers are static multiaddrs), multi-host proof of NAT
+traversal (the services are wired but only loopback-tested), a public relay set, WAN address
 advertisement, and backpressure tuning beyond libp2p defaults.
 
 ### Section review (self)

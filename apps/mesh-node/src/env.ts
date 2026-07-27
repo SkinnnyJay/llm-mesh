@@ -20,6 +20,8 @@ export interface NodeEnvDefaults {
   ollamaUrl: string;
   ollamaModel: string;
   allowedPeers: string[];
+  autoNat: boolean;
+  dcutr: boolean;
   allowedIssuers: string[];
   requireAllowedIssuers: boolean;
   checkpointToken: string | undefined;
@@ -47,6 +49,8 @@ export function nodeEnvDefaults(
     ollamaUrl: env.MESH_OLLAMA_URL ?? "http://127.0.0.1:11434",
     ollamaModel: env.MESH_OLLAMA_MODEL ?? "llama3.2",
     allowedPeers: splitList(env.MESH_ALLOWED_PEERS),
+    autoNat: env.MESH_AUTONAT === "1",
+    dcutr: env.MESH_DCUTR === "1",
     allowedIssuers: splitList(env.MESH_ALLOWED_ISSUERS),
     requireAllowedIssuers: env.MESH_REQUIRE_CHECKPOINT_ISSUERS === "1",
     checkpointToken: env.MESH_CHECKPOINT_TOKEN,

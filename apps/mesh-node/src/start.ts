@@ -75,6 +75,10 @@ export const StartNodeOptionsSchema = z
     relay: z.boolean().default(false),
     /** Relay other nodes' traffic through this one (spends our bandwidth). */
     relayServer: z.boolean().default(false),
+    /** Learn our own reachability by having peers dial us back (AutoNAT). */
+    autoNat: z.boolean().default(false),
+    /** Upgrade a relayed connection to a direct one by hole punching (DCUtR). */
+    dcutr: z.boolean().default(false),
     /**
      * When true, advertises this node via mDNS after binding.
      * Static --peer URLs remain sufficient; mDNS is supplemental.
@@ -224,6 +228,8 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     transport,
     relay,
     relayServer,
+    autoNat,
+    dcutr,
     mdns,
     mdnsHost,
     mdnsPeers,
@@ -255,6 +261,11 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
 
   if ((relay || relayServer) && !wantsLibp2p) {
     throw new Error("circuit relay is a libp2p feature; use --transport libp2p or both");
+  }
+  if ((autoNat || dcutr) && !wantsLibp2p) {
+    throw new Error(
+      "NAT traversal is a libp2p feature; use --transport libp2p or both",
+    );
   }
   if (gossip && !wantsLibp2p) {
     throw new Error("gossip is a libp2p feature; use --transport libp2p or both");
@@ -375,6 +386,8 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
         identity,
         relay,
         relayServer,
+        autoNat,
+        dcutr,
         gossip,
         allowedPeers: allowedPeers.map(toMultiaddr),
         getCapabilities,

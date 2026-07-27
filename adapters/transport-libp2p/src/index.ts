@@ -1,7 +1,9 @@
 import { noise } from "@chainsafe/libp2p-noise";
 import { yamux } from "@chainsafe/libp2p-yamux";
+import { autoNAT } from "@libp2p/autonat";
 import { circuitRelayServer, circuitRelayTransport } from "@libp2p/circuit-relay-v2";
 import { generateKeyPairFromSeed } from "@libp2p/crypto/keys";
+import { dcutr } from "@libp2p/dcutr";
 import { gossipsub } from "@libp2p/gossipsub";
 import { identify } from "@libp2p/identify";
 import type { ConnectionGater, Libp2p, PeerId, PrivateKey, Stream } from "@libp2p/interface";
@@ -91,6 +93,18 @@ export interface Libp2pPeerTransportOptions {
    * this node's bandwidth on someone else's traffic.
    */
   relayServer?: boolean;
+  /**
+   * Runs AutoNAT: asks peers to dial our observed addresses back, so the node
+   * learns whether it is publicly reachable instead of assuming it is. Also
+   * answers other peers' probes. Off by default (ADR 0007).
+   */
+  autoNat?: boolean;
+  /**
+   * Runs DCUtR: over an existing relayed connection, coordinates a
+   * simultaneous dial with the peer to upgrade to a direct one. Useless
+   * without a relayed connection to upgrade, so pair it with `relay`.
+   */
+  dcutr?: boolean;
   /**
    * Enables GossipSub for capability advertisement on topic `mesh/1/capabilities`.
    * Requires `identity` to publish signed records.
@@ -255,11 +269,18 @@ export function createLibp2pPeerTransport(
   async function ensureNode(listen: string[]): Promise<Libp2p> {
     if (node === null) {
       const privateKey = await resolvePrivateKey();
-      const needsIdentify = options.relay === true || options.gossip === true;
+      // AutoNAT and DCUtR both work off the addresses identify observes.
+      const needsIdentify =
+        options.relay === true ||
+        options.gossip === true ||
+        options.autoNat === true ||
+        options.dcutr === true;
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const services: Record<string, (components: any) => any> = {
         ...(needsIdentify ? { identify: identify() } : {}),
         ...(options.relayServer === true ? { circuitRelay: circuitRelayServer() } : {}),
+        ...(options.autoNat === true ? { autoNat: autoNAT() } : {}),
+        ...(options.dcutr === true ? { dcutr: dcutr() } : {}),
         ...(options.gossip === true
           ? {
               pubsub: gossipsub({

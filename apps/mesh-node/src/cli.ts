@@ -33,6 +33,16 @@ program
   .option("--relay", "dial peers through circuit-relay v2 relays (libp2p only)", false)
   .option("--relay-server", "relay other nodes' traffic through this one (libp2p only)", false)
   .option(
+    "--autonat",
+    "learn whether this node is publicly reachable by having peers dial it back (libp2p only)",
+    env.autoNat,
+  )
+  .option(
+    "--dcutr",
+    "hole-punch a relayed connection into a direct one; pair with --relay (libp2p only)",
+    env.dcutr,
+  )
+  .option(
     "--gossip",
     "publish/subscribe signed capability records over GossipSub (libp2p only)",
     false,
@@ -96,6 +106,8 @@ program
       transport: string;
       relay: boolean;
       relayServer: boolean;
+      autonat: boolean;
+      dcutr: boolean;
       gossip: boolean;
       allowedPeer: string[];
       allowedIssuer: string[];
@@ -146,6 +158,8 @@ program
         transport: options.transport as "http" | "libp2p" | "both",
         relay: options.relay,
         relayServer: options.relayServer,
+        autoNat: options.autonat,
+        dcutr: options.dcutr,
         gossip: options.gossip,
         allowedPeers: options.allowedPeer,
         allowedCheckpointIssuers: options.allowedIssuer,

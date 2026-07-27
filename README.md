@@ -6,13 +6,13 @@ Local-first, zero-trust **decentralized AI compute mesh**: discover owned nodes,
 
 ## Status
 
-**Milestone 5 complete (POC) — private work stays off public nodes.** Peers carry a trust profile, prompts carry a sensitivity, and a gateway refuses to forward private work to a public peer instead of leaking it or silently running it locally. Milestone 4's north-star demo still runs: a client chats on node B, B is killed, and a fresh node A rehydrates B's signed portable checkpoint and continues the same session. The three-node shape is gated too: a client that only knows gateway **N1** keeps the same conversation after worker **N3** dies, because N1 installs N3's cached checkpoint on **N2** and routes the next turn there. `npm test` passes **449 tests** (3 skipped: live Ollama, live multicast) across protocol, identity, sessions, node-core, placement, trust, checkpoints, transport (HTTP/TLS/libp2p), discovery, attestation, profiles, CLI, and executor-ollama.
+**Milestone 5 complete (POC) — private work stays off public nodes.** Peers carry a trust profile, prompts carry a sensitivity, and a gateway refuses to forward private work to a public peer instead of leaking it or silently running it locally. Milestone 4's north-star demo still runs: a client chats on node B, B is killed, and a fresh node A rehydrates B's signed portable checkpoint and continues the same session. The three-node shape is gated too: a client that only knows gateway **N1** keeps the same conversation after worker **N3** dies, because N1 installs N3's cached checkpoint on **N2** and routes the next turn there. `npm test` passes **456 tests** (3 skipped: live Ollama, live multicast) across protocol, identity, sessions, node-core, placement, trust, checkpoints, transport (HTTP/TLS/libp2p), discovery, attestation, profiles, CLI, and executor-ollama.
 
 **M6a complete (supply-chain attestation).** `mesh-node doctor --require-manifest <path> --dist <file>` verifies Ed25519 release manifests against dist bytes at runtime. CI signs and verifies via `@mesh/attest` on every push, Cosign keyless on published releases, and `actions/attest-build-provenance` for best-effort SLSA provenance (CI-only; see ADR 0003).
 
 **M6c complete (public node profiles).** A node serves a signed self-description at `GET /v1/profile`, and `mesh-client profile --url <node>` fetches it, re-derives the node id from the signing key, checks expiry, and prints a summary — or exits non-zero on a tampered or stale profile. Hardware-rooted attestation stays reserved (ADR 0004).
 
-**M7 slice complete (libp2p is operator-usable).** A gateway now runs real work over libp2p: a client speaks plain HTTP to the gateway, the gateway dials workers by multiaddr, and a killed worker's signed checkpoint travels to its replacement over libp2p — gated end to end in [`tests/e2e/m7-libp2p-gate.test.ts`](tests/e2e/m7-libp2p-gate.test.ts) and runnable via [`scripts/demo-libp2p-mesh.sh`](scripts/demo-libp2p-mesh.sh). `--allowed-peer` pins which peers a node will dial or accept (ADR 0005). **Not** production P2P: no DHT routing, no NAT-traversal guarantees, no Nostr discovery — see [§Production P2P](#production-p2p-m7).
+**M7 slice complete (libp2p is operator-usable).** A gateway now runs real work over libp2p: a client speaks plain HTTP to the gateway, the gateway dials workers by multiaddr, and a killed worker's signed checkpoint travels to its replacement over libp2p — gated end to end in [`tests/e2e/m7-libp2p-gate.test.ts`](tests/e2e/m7-libp2p-gate.test.ts) and runnable via [`scripts/demo-libp2p-mesh.sh`](scripts/demo-libp2p-mesh.sh). `--allowed-peer` pins which peers a node will dial or accept (ADR 0005), and `--autonat` / `--dcutr` add AutoNAT reachability probes and DCUtR hole punching on top of circuit-relay v2 (ADR 0007). **Not** production P2P: no DHT routing, no Nostr discovery, and the NAT services are only tested on loopback, where there is no NAT to traverse — see [§Production P2P](#production-p2p-m7).
 
 | Doc | What |
 |---|---|
@@ -225,6 +225,7 @@ npm run mesh-client -- chat --url http://127.0.0.1:8787 --message "our api key" 
 | `mesh-node start --mdns-peers` | Browses mDNS once after binding and adds what it finds as **public** peers — a multicast advertisement is an unauthenticated claim, so discovered nodes take normal work but never private work. Promote one with `--peer` |
 | `mesh-node discover` | Lists nodes advertising on the LAN without starting one |
 | `mesh-node start --transport http\|libp2p\|both` | Adds a tcp+noise libp2p listener; `--relay` / `--relay-server` opt into circuit-relay v2 |
+| `mesh-node start --autonat --dcutr` | AutoNAT reachability probes and DCUtR hole punching (or `MESH_AUTONAT=1` / `MESH_DCUTR=1`). Off by default; libp2p only; loopback-tested only ([ADR 0007](docs/adr/0007-nat-traversal-autonat-dcutr.md)) |
 | `mesh-node start --allowed-peer <multiaddr-or-peerId>` | Only these libp2p peers may be dialed or accepted (repeatable, or `MESH_ALLOWED_PEERS`). Empty means open, as before; setting it without a libp2p listener is a startup error |
 | `mesh-node start --tls-cert --tls-key` | Serves HTTPS; a non-loopback bind needs either TLS or the explicit `--insecure` dev flag |
 | `mesh-node stats --url <node>` | nodeId, uptime, base url, session count, peer count, transport (`--json` for raw) |
@@ -252,6 +253,7 @@ Both CLIs read `.env` from the working directory at startup. Copy [`.env.example
 | `MESH_ALLOWED_ISSUERS` / `MESH_REQUIRE_CHECKPOINT_ISSUERS` | `mesh-node start`, `mesh-node doctor` | empty (any signed checkpoint accepted on loopback; a non-loopback bind refuses to start) / `0` |
 | `MESH_CHECKPOINT_TOKEN` | `mesh-node start`, `mesh-client` | unset (export open on loopback, refused beyond it) |
 | `MESH_ALLOWED_PEERS` | `mesh-node start --transport libp2p\|both` | empty (any peer may connect) |
+| `MESH_AUTONAT` / `MESH_DCUTR` | `mesh-node start --transport libp2p\|both` | `0` / `0` (set to `1` to enable) |
 | `MESH_NODE_URL` | `mesh-client --url` | none (flag required) |
 | `MESH_LOG_DIR` / `MESH_LOG_NAME` / `MESH_LOG_LEVEL` | both | off / `mesh-node`\|`mesh-client` / `info` |
 
@@ -409,12 +411,23 @@ The client never learns a multiaddr; the prompt crosses a tcp+noise stream. Add 
 
 **It is reachability, not authorization** ([ADR 0005](docs/adr/0005-libp2p-peer-allowlist.md)). Envelope signature, replay, expiry, and policy still decide every request; an allowlisted peer gets no shortcut through admission and is not thereby `owned`. Inbound gating happens after the Noise handshake — that is when the peer id is first known — so a denied peer still costs a TCP connection: this is not a DoS defence.
 
+### NAT traversal — AutoNAT + DCUtR (wired, unproven beyond loopback)
+
+```bash
+# Am I reachable? Ask peers to dial me back, and hole-punch relayed links.
+mesh-node start --transport libp2p --autonat --dcutr --relay --data-dir ./.mesh-w1
+```
+
+`--autonat` (or `MESH_AUTONAT=1`) runs AutoNAT: peers dial this node's observed addresses back, so it learns whether it is publicly reachable instead of assuming it. `--dcutr` (or `MESH_DCUTR=1`) runs DCUtR: over an existing relayed connection the two peers exchange observed addresses and dial simultaneously, upgrading the link to direct so prompt bytes stop flowing through a third party. DCUtR only has something to upgrade when a relay is in play, so pair it with `--relay`. Either flag turns on `identify` (both services read the addresses it observes), and either without `--transport libp2p|both` refuses to start rather than doing nothing quietly. Both are **off by default** — AutoNAT means dialling other peers' addresses on their request, which is not something a loopback dev node should start doing on upgrade.
+
+**Be clear about the evidence.** The gates in [`adapters/transport-libp2p/tests/libp2p-nat.test.ts`](adapters/transport-libp2p/tests/libp2p-nat.test.ts) prove the services are registered (the node answers `/libp2p/autonat/1.0.0` and `/libp2p/dcutr`, and answers neither by default) and that turning them on does not break a signed execute stream. They run on loopback, where every node is already directly dialable — **there is no NAT there to traverse**. A real hole punch needs two hosts behind separate routers and a reachable relay, which this POC has no way to test; symmetric NATs defeat DCUtR regardless, and AutoNAT's verdict is only as good as the peers willing to dial you back. See [ADR 0007](docs/adr/0007-nat-traversal-autonat-dcutr.md) for what is proven and what is not. The peer allowlist still gates every connection these services create.
+
 ### Still open (not shipped, not faked)
 
 | Gap | Where it stands |
 |---|---|
 | DHT peer routing | No Kademlia. Peers are static multiaddrs (or mDNS-discovered HTTP urls). Finding a peer you were never told about does not work |
-| NAT traversal | Circuit-relay v2 exists (`--relay` / `--relay-server`) and is unit-tested on loopback. No AutoNAT, no hole punching (DCUtR), no public relay set — a node behind a home router is not reachable by default |
+| Proven NAT traversal | AutoNAT, DCUtR, and circuit-relay v2 are wired and unit-tested on loopback (above). No multi-host gate, no public relay set — that a node behind a home router becomes reachable is untested, not demonstrated |
 | WAN / internet mesh | Everything gated here runs on loopback or a LAN. No public bootstrap peers, no address advertisement beyond what libp2p observes locally |
 | Nostr discovery | Researched only ([LIBRARIES §11](docs/LIBRARIES.md)); nothing implemented |
 | Backpressure tuning | libp2p defaults, unmeasured under load |
@@ -430,7 +443,7 @@ The client never learns a multiaddr; the prompt crosses a tcp+noise stream. Add 
 | **M6a** ✓ | Supply-chain attestation — Ed25519 manifests, Cosign keyless, SLSA provenance, `doctor --dist` |
 | **M6b** ✓ | Signed software attestation over HTTP; hardware roots reserved (ADR 0004) |
 | **M6c** ✓ | Public node profiles — signed `GET /v1/profile`, verified by `mesh-client profile` |
-| **M7** ◐ | libp2p carries real work, failover, and a peer allowlist; DHT routing, NAT traversal, and WAN scale still open |
+| **M7** ◐ | libp2p carries real work, failover, and a peer allowlist; AutoNAT + DCUtR wired but only loopback-tested; DHT routing and WAN scale still open |
 
 Audience ramp: **personal owned LAN → org allowlist → public later**.
 
