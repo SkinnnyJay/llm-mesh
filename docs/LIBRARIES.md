@@ -590,17 +590,18 @@ allowlists / connection gating, DHT peer routing, and backpressure tuning beyond
 | Field | Value |
 |---|---|
 | Phase | **M3** (two-node LAN); static discovery first in M1 |
-| Decision | **Evaluate** `bonjour-service` or `@homebridge/ciao` for standalone LAN; later may share `@libp2p/mdns` |
-| Candidates | `bonjour-service@1.4.3`, `@homebridge/ciao@1.3.10`, `multicast-dns@7.2.5` (low-level), `@libp2p/mdns@12.x` (with libp2p) |
+| Decision | **Adopt** `bonjour-service`; `@homebridge/ciao` and `@libp2p/mdns` not needed |
+| Package | `bonjour-service@1.4.3` (shipped in `adapters/discovery-mdns`) |
+| Also considered | `@homebridge/ciao@1.3.10`, `multicast-dns@7.2.5` (low-level), `@libp2p/mdns@12.x` (with libp2p) |
 | Port | `DiscoveryProvider` |
 
 ### Role
 
-Advertise `_mesh-ai._tcp.local` with minimal TXT (`nodeId`, `protocol`, `port`). Full signed capabilities fetched over authenticated connection.
+Advertise `_mesh-node._tcp` with minimal TXT (`nodeId`, `protocol=mesh/1`, `port`). Full signed capabilities fetched over authenticated connection.
 
 ### Rules
 
-1. Discovery ≠ trust.  
+1. Discovery ≠ trust — `mesh-node start --mdns-peers` adds what it finds as **public** peers, so an unauthenticated multicast record can never attract private work.  
 2. Merge peer tables; keep pinned peers.  
 3. Spike macOS multi-interface behavior before locking (research §33.12).  
 4. Static provider remains sufficient if mDNS fails.  

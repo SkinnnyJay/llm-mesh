@@ -6,7 +6,7 @@ Local-first, zero-trust **decentralized AI compute mesh**: discover owned nodes,
 
 ## Status
 
-**Milestone 5 complete (POC) — private work stays off public nodes.** Peers carry a trust profile, prompts carry a sensitivity, and a gateway refuses to forward private work to a public peer instead of leaking it or silently running it locally. Milestone 4's north-star demo still runs: a client chats on node B, B is killed, and a fresh node A rehydrates B's signed portable checkpoint and continues the same session. The three-node shape is gated too: a client that only knows gateway **N1** keeps the same conversation after worker **N3** dies, because N1 installs N3's cached checkpoint on **N2** and routes the next turn there. `npm test` passes **317 tests** (2 skipped: live Ollama, live multicast) across protocol, identity, sessions, node-core, placement, trust, checkpoints, transport (HTTP/TLS/libp2p), discovery, attestation, CLI, and executor-ollama.
+**Milestone 5 complete (POC) — private work stays off public nodes.** Peers carry a trust profile, prompts carry a sensitivity, and a gateway refuses to forward private work to a public peer instead of leaking it or silently running it locally. Milestone 4's north-star demo still runs: a client chats on node B, B is killed, and a fresh node A rehydrates B's signed portable checkpoint and continues the same session. The three-node shape is gated too: a client that only knows gateway **N1** keeps the same conversation after worker **N3** dies, because N1 installs N3's cached checkpoint on **N2** and routes the next turn there. `npm test` passes **353 tests** (2 skipped: live Ollama, live multicast) across protocol, identity, sessions, node-core, placement, trust, checkpoints, transport (HTTP/TLS/libp2p), discovery, attestation, CLI, and executor-ollama.
 
 **Next:** M6 hardware attestation, production P2P, and public profiles. `@mesh/attest` ships a local Ed25519+JCS release-manifest primitive (`signManifest` / `verifySignedManifest`), CI verifies the manifest against the built bytes, and `mesh-node doctor --require-manifest` refuses to pass without it; full Sigstore/SLSA integration is M6+.
 
@@ -76,7 +76,7 @@ Thin packages first. Extract only for a second impl, security boundary, or cycle
 ```bash
 npm install
 npm run build
-npm test              # 348 tests (2 skipped: live Ollama, live mDNS)
+npm test              # 353 tests (2 skipped: live Ollama, live mDNS)
 npm run typecheck
 ```
 
@@ -212,14 +212,15 @@ npm run mesh-client -- chat --url http://127.0.0.1:8787 --message "our api key" 
 | Flag | What it does |
 |---|---|
 | `mesh-node start --mdns` | Advertises this node on `_mesh-node._tcp`; `--mdns-host <ip>` picks the LAN IP to publish |
-| `mesh-node start --mdns-peers` | Browses mDNS once after binding and adds what it finds as owned peers — static `--peer` entries keep their position, so discovery only widens the candidate set |
+| `mesh-node start --mdns-peers` | Browses mDNS once after binding and adds what it finds as **public** peers — a multicast advertisement is an unauthenticated claim, so discovered nodes take normal work but never private work. Promote one with `--peer` |
 | `mesh-node discover` | Lists nodes advertising on the LAN without starting one |
 | `mesh-node start --transport http\|libp2p\|both` | Adds a tcp+noise libp2p listener; `--relay` / `--relay-server` opt into circuit-relay v2 |
 | `mesh-node start --tls-cert --tls-key` | Serves HTTPS; a non-loopback bind needs either TLS or the explicit `--insecure` dev flag |
 | `mesh-node stats --url <node>` | nodeId, uptime, base url, session count, peer count, transport (`--json` for raw) |
 | `mesh-node doctor --data-dir <dir> --require-manifest <file>` | Adds a signed release-manifest check to the readiness report |
 | `mesh-client ping --url <node> --json` | Prints `{ ok, text, rttMs, nodeId }` instead of just `PONG!` |
-| `mesh-client chat --fallback-url <node> --state-dir <dir>` | Client-side auto-failover: caches the signed checkpoint per session and rehydrates a fallback when the primary is unreachable (repeat `--fallback-url` for more) |
+| `mesh-client chat --fallback-url <node> --state-dir <dir>` | Client-side auto-failover: caches the signed checkpoint per session and rehydrates a fallback when the primary is unreachable (repeat `--fallback-url` for more). A node that *refuses* the work stops the attempt — only `EXECUTOR_UNAVAILABLE` moves on |
+| `mesh-client failover --private` | Keeps the continued turn private, so migrating a session cannot quietly downgrade its sensitivity |
 
 ### Environment defaults
 
@@ -229,7 +230,7 @@ Both CLIs read `.env` from the working directory at startup. Copy [`.env.example
 |---|---|---|
 | `MESH_NODE_HOST` / `MESH_NODE_PORT` | `mesh-node start` | `127.0.0.1` / `8787` |
 | `MESH_DATA_DIR` | `mesh-node start` | `./.mesh-data` |
-| `MESH_OLLAMA_URL` / `MESH_OLLAMA_MODEL` | `mesh-node start --executor ollama` | `http://127.0.0.1:11434` / `llama3.2` |
+| `MESH_OLLAMA_URL` / `MESH_OLLAMA_MODEL` | `mesh-node start --executor ollama` | `http://127.0.0.1:11434` / `llama3.2` (override with `--ollama-url` / `--model`) |
 | `MESH_NODE_URL` | `mesh-client --url` | none (flag required) |
 | `MESH_LOG_DIR` / `MESH_LOG_NAME` / `MESH_LOG_LEVEL` | both | off / `mesh-node`\|`mesh-client` / `info` |
 
@@ -309,6 +310,8 @@ Two knobs decide where a prompt may run, and both are evaluated **before any pro
 Placement ([`packages/node-core/src/placement.ts`](packages/node-core/src/placement.ts)) resolves them in one pass: `localOnly` work always executes on the admitting node; private work only considers owned peers; normal work considers every peer. When peers are configured but none are eligible, the node answers `POLICY_DENY` and never dials — **it does not fall back to local execution**, because silently ignoring the operator's routing intent is the wrong kind of surprise. With no peers at all, private work simply runs locally.
 
 `sensitivity` is part of the signed policy, so it is covered by `policyDigest` and cannot be stripped in flight; a node verifies both the signature and the digest over the envelope exactly as it arrived, and only then applies the parsed defaults. A node may also pin `allowedCheckpointIssuers`, refusing to rehydrate a session from any node id outside that list even when the checkpoint signature verifies.
+
+A denial is a decision, not an outage, so the client will not shop it around: `chat --fallback-url` and `failover` both stop on `POLICY_DENY` rather than retrying the same prompt on a node the first one refused to use. Only `EXECUTOR_UNAVAILABLE` and a dead connection move on to the next URL. Trust is also never inferred from discovery — peers found over mDNS join as `public`, because anyone on the LAN can publish a record.
 
 A prompt that *looks* like a secret (`sk-…` keys, `api_key=…`, `Bearer …`, a PEM private key block) is treated as private even when the client forgot `--private`: `mesh-client` signs it with `sensitivity: "private"` so `policyDigest` matches placement, and every node upgrades placement the same way for non-client callers. Sessions that ever carried private or secret-like content never hand their transcript to a public peer on failover — treat the heuristic as a seatbelt, not a DLP product.
 
