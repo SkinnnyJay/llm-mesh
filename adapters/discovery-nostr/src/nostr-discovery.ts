@@ -1,0 +1,289 @@
+import type { IdentityProvider } from "@mesh/identity";
+import type { Event as NostrEvent, EventTemplate } from "nostr-tools/core";
+import type { Filter } from "nostr-tools/filter";
+import { SimplePool } from "nostr-tools/pool";
+import { finalizeEvent, generateSecretKey, getPublicKey } from "nostr-tools/pure";
+import { z } from "zod";
+import {
+  decodeAndVerifyNodeAnnouncement,
+  encodeNodeAnnouncement,
+  signNodeAnnouncement,
+  type DiscoveredPeer,
+  type NodeAnnouncement,
+} from "./announcement.js";
+
+/**
+ * NIP-78 application-specific data, addressable by `d` tag. Addressable (not
+ * ephemeral) because a node that browses once after binding has to find peers
+ * that announced before it arrived; relays keep only the newest event per
+ * (pubkey, kind, `d`), so re-announcing replaces rather than accumulates.
+ */
+export const MESH_NOSTR_KIND = 30078;
+
+/** Scopes the address to this protocol so mesh events do not collide with other apps. */
+export const MESH_NOSTR_D_TAG = "mesh/1/node";
+
+/**
+ * Domain string signed once to derive this node's relay-facing secp256k1 key.
+ * Ed25519 signatures are deterministic, so the same mesh identity always
+ * derives the same Nostr pubkey without a second key file to manage.
+ */
+const NOSTR_KEY_DOMAIN = "mesh/1/nostr-discovery-key/v1";
+
+const RelayUrlSchema = z
+  .string()
+  .refine(
+    (url) => url.startsWith("ws://") || url.startsWith("wss://"),
+    "relay must be a ws:// or wss:// url",
+  );
+
+const NostrDiscoveryOptionsSchema = z
+  .object({
+    /**
+     * Relays to publish to and read from. Operator-supplied and required —
+     * there is no default relay set, because a default would be a central
+     * service the mesh depends on (invariant 1).
+     */
+    relays: z.array(RelayUrlSchema).min(1, "at least one relay url is required"),
+    nodeId: z.string().min(1),
+    /** HTTP(S) base url or libp2p multiaddr peers should dial. */
+    baseUrl: z.string().min(1),
+    /** Signs the announcement so readers can bind `nodeId` to a key. */
+    identity: z
+      .custom<IdentityProvider>((value) => typeof value === "object" && value !== null)
+      .optional(),
+    /** Self-declared posture written into the announcement. */
+    trustProfile: z.enum(["owned", "public"]).default("owned"),
+    /** How long an announcement stays valid; it is republished at half this. */
+    ttlMs: z.number().int().positive().default(600_000),
+    /** Drop announcements that carry no Ed25519 signature while browsing. */
+    requireSigned: z.boolean().default(true),
+    /** How long a relay may take to answer a publish or an initial read. */
+    timeoutMs: z.number().int().positive().default(5_000),
+    /** Internal testing seam — production callers omit this. */
+    _pool: z.custom<NostrRelayPool>((value) => typeof value === "object" && value !== null).optional(),
+  })
+  .strict();
+
+export type NostrDiscoveryOptions = z.input<typeof NostrDiscoveryOptionsSchema>;
+
+/** The slice of `SimplePool` this adapter uses, so tests can supply a relay-less one. */
+export interface NostrRelayPool {
+  publish(relays: string[], event: NostrEvent): Promise<string>[];
+  subscribe(
+    relays: string[],
+    filter: Filter,
+    params: { onevent?: (event: NostrEvent) => void; oneose?: () => void; maxWait?: number },
+  ): { close(reason?: string): void };
+  destroy(): void;
+}
+
+export interface NostrDiscovery {
+  /** Publishes an announcement and returns the relays that accepted it. */
+  advertise(): Promise<string[]>;
+  browse(signal?: AbortSignal): AsyncIterable<DiscoveredPeer>;
+  close(): Promise<void>;
+  /** The relay-facing pubkey this node publishes under. */
+  readonly nostrPublicKey: Promise<string>;
+}
+
+/**
+ * Creates a Nostr-backed discovery handle for a mesh node.
+ *
+ * Advertising and browsing are independent, and both are supplemental: static
+ * `--peer` addresses and mDNS keep working with every relay offline. Relays
+ * carry claims, never authority — see ADR 0009.
+ */
+export function createNostrDiscovery(options: NostrDiscoveryOptions): NostrDiscovery {
+  const {
+    relays,
+    nodeId,
+    baseUrl,
+    identity,
+    trustProfile,
+    ttlMs,
+    requireSigned,
+    timeoutMs,
+    _pool,
+  } = NostrDiscoveryOptionsSchema.parse(options);
+
+  let pool: NostrRelayPool | null = null;
+  let refreshTimer: ReturnType<typeof setInterval> | null = null;
+  const subscriptions = new Set<{ close(reason?: string): void }>();
+
+  function getPool(): NostrRelayPool {
+    pool ??= _pool ?? (new SimplePool() as unknown as NostrRelayPool);
+    return pool;
+  }
+
+  // Derived once and reused, so every announcement lands on the same address.
+  const secretKey = (async () => {
+    if (identity === undefined) return generateSecretKey();
+    const proof = await identity.sign(new TextEncoder().encode(NOSTR_KEY_DOMAIN));
+    return new Uint8Array(await crypto.subtle.digest("SHA-256", proof));
+  })();
+
+  async function buildEvent(nowMs: number): Promise<NostrEvent> {
+    const fields = {
+      protocol: "mesh/1" as const,
+      baseUrl,
+      trustProfile,
+      issuedAtMs: nowMs,
+      expiresAtMs: nowMs + ttlMs,
+    };
+    const announcement: NodeAnnouncement =
+      identity === undefined
+        ? { ...fields, nodeId }
+        : await signNodeAnnouncement(fields, identity);
+
+    const template: EventTemplate = {
+      kind: MESH_NOSTR_KIND,
+      created_at: Math.floor(nowMs / 1000),
+      tags: [
+        ["d", MESH_NOSTR_D_TAG],
+        // NIP-40: relays that honour it drop the event when the claim dies.
+        ["expiration", String(Math.floor(fields.expiresAtMs / 1000))],
+      ],
+      content: encodeNodeAnnouncement(announcement),
+    };
+    return finalizeEvent(template, await secretKey);
+  }
+
+  /**
+   * A relay that refused rejects, but one that could not be reached *resolves*
+   * with a "connection failure: …" string — so a fulfilled promise is not by
+   * itself an accepted announcement.
+   */
+  function describePublish(result: PromiseSettledResult<string>): string | null {
+    if (result.status === "rejected") {
+      const reason = result.reason as Error | undefined;
+      return reason?.message ?? String(result.reason);
+    }
+    return result.value.startsWith("connection failure:") ? result.value : null;
+  }
+
+  /** Returns the relays that accepted; rejects only when every relay refused. */
+  async function publishToAnyRelay(): Promise<string[]> {
+    const event = await buildEvent(Date.now());
+    const results = await Promise.allSettled(getPool().publish(relays, event));
+    const failures = results.map(describePublish);
+    const accepted = relays.filter((_, index) => failures[index] === null);
+    if (accepted.length > 0) return accepted;
+    throw new Error(
+      `no nostr relay accepted the announcement (${relays.length} tried): ${failures.join("; ")}`,
+    );
+  }
+
+  return {
+    get nostrPublicKey(): Promise<string> {
+      return secretKey.then(getPublicKey);
+    },
+
+    async advertise(): Promise<string[]> {
+      const accepted = await publishToAnyRelay();
+      if (refreshTimer === null) {
+        // An announcement expires on purpose, so a live node has to restate it.
+        refreshTimer = setInterval(() => {
+          void publishToAnyRelay().catch(() => {
+            // A relay that went away is not this node's problem to crash over.
+          });
+        }, Math.max(1_000, Math.floor(ttlMs / 2)));
+        refreshTimer.unref?.();
+      }
+      return accepted;
+    },
+
+    browse(signal?: AbortSignal): AsyncIterable<DiscoveredPeer> {
+      return {
+        [Symbol.asyncIterator]() {
+          const queue: DiscoveredPeer[] = [];
+          const waiters: Array<(result: IteratorResult<DiscoveredPeer>) => void> = [];
+          const seenEventIds = new Set<string>();
+          let done = false;
+          let subscription: { close(reason?: string): void } | null = null;
+
+          function emit(peer: DiscoveredPeer): void {
+            if (done) return;
+            const waiter = waiters.shift();
+            if (waiter !== undefined) {
+              waiter({ value: peer, done: false });
+            } else {
+              queue.push(peer);
+            }
+          }
+
+          function finish(): void {
+            if (done) return;
+            done = true;
+            if (subscription !== null) {
+              subscriptions.delete(subscription);
+              subscription.close();
+              subscription = null;
+            }
+            for (const resolve of waiters.splice(0)) {
+              resolve({ value: undefined as unknown as DiscoveredPeer, done: true });
+            }
+          }
+
+          const filter: Filter = {
+            kinds: [MESH_NOSTR_KIND],
+            "#d": [MESH_NOSTR_D_TAG],
+          };
+
+          subscription = getPool().subscribe(relays, filter, {
+            maxWait: timeoutMs,
+            onevent: (event) => {
+              // The same announcement arrives once per relay that has it.
+              if (seenEventIds.has(event.id)) return;
+              seenEventIds.add(event.id);
+              void decodeAndVerifyNodeAnnouncement(event.content, {
+                requireSigned,
+              }).then((result) => {
+                if (result.ok) emit(result.value);
+              });
+            },
+          });
+          subscriptions.add(subscription);
+
+          if (signal?.aborted === true) {
+            finish();
+          } else {
+            signal?.addEventListener("abort", finish, { once: true });
+          }
+
+          return {
+            async next(): Promise<IteratorResult<DiscoveredPeer>> {
+              const queued = queue.shift();
+              if (queued !== undefined) return { value: queued, done: false };
+              if (done) {
+                return { value: undefined as unknown as DiscoveredPeer, done: true };
+              }
+              return new Promise<IteratorResult<DiscoveredPeer>>((resolve) => {
+                waiters.push(resolve);
+              });
+            },
+            async return(): Promise<IteratorResult<DiscoveredPeer>> {
+              finish();
+              return { value: undefined as unknown as DiscoveredPeer, done: true };
+            },
+          };
+        },
+      };
+    },
+
+    async close(): Promise<void> {
+      if (refreshTimer !== null) {
+        clearInterval(refreshTimer);
+        refreshTimer = null;
+      }
+      for (const subscription of subscriptions) {
+        subscription.close();
+      }
+      subscriptions.clear();
+      if (pool !== null) {
+        pool.destroy();
+        pool = null;
+      }
+    },
+  };
+}

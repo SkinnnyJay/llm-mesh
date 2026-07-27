@@ -771,6 +771,112 @@ describe("startNode mDNS peers", () => {
   });
 });
 
+describe("startNode nostr discovery", () => {
+  // A discovery feature with nowhere to speak is worse than one that is off,
+  // and there is no default relay set to fall back on (invariant 1).
+  it("refuses --nostr without a relay", async () => {
+    await expect(
+      startNode({ port: 0, dataDir: await tempDataDir(), nostr: true }),
+    ).rejects.toThrow(/need at least one --nostr-relay/);
+  });
+
+  it("refuses --nostr-peers without a relay", async () => {
+    await expect(
+      startNode({ port: 0, dataDir: await tempDataDir(), nostrPeers: true }),
+    ).rejects.toThrow(/need at least one --nostr-relay/);
+  });
+
+  it("routes work to a peer found on a relay when the static peer is dead", async () => {
+    const worker = await start({ port: 0, dataDir: await tempDataDir() });
+    const gateway = await start({
+      port: 0,
+      dataDir: await tempDataDir(),
+      peers: [{ baseUrl: await closedPortUrl() }],
+      nostrRelays: ["wss://relay.test"],
+      nostrPeers: true,
+      nostrPeersTimeoutMs: 200,
+      browseNostrPeers: async function* () {
+        yield { baseUrl: worker.baseUrl, nodeId: worker.nodeId };
+      },
+    });
+
+    const events = await executeAgainst(gateway.baseUrl, "PING!");
+
+    expect(events.filter((event) => event.type === "token").map((event) => event.text)).toEqual([
+      "PONG!",
+    ]);
+  });
+
+  // A relay is a pipe anyone can write to. Even a signature only proves which
+  // key spoke, so a relay-discovered peer is never trusted with private work.
+  it("never forwards private work to a peer that only a relay vouched for", async () => {
+    const discovered = await start({ port: 0, dataDir: await tempDataDir() });
+    const gateway = await start({
+      port: 0,
+      dataDir: await tempDataDir(),
+      nostrRelays: ["wss://relay.test"],
+      nostrPeers: true,
+      nostrPeersTimeoutMs: 200,
+      browseNostrPeers: async function* () {
+        yield { baseUrl: discovered.baseUrl, nodeId: discovered.nodeId };
+      },
+    });
+
+    const events = await executeAgainst(gateway.baseUrl, "secret", undefined, {
+      localOnly: false,
+      sensitivity: "private",
+    });
+
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({
+      type: "failed",
+      error: { code: MeshErrorCode.PolicyDeny },
+    });
+  });
+
+  it("ignores its own announcement instead of forwarding work to itself", async () => {
+    const dataDir = await tempDataDir();
+    const first = await start({ port: 0, dataDir });
+    const selfNodeId = first.nodeId;
+    await first.stop();
+    running.pop();
+
+    const node = await start({
+      port: 0,
+      dataDir,
+      nostrRelays: ["wss://relay.test"],
+      nostrPeers: true,
+      nostrPeersTimeoutMs: 200,
+      browseNostrPeers: async function* () {
+        yield { baseUrl: "http://127.0.0.1:9", nodeId: selfNodeId };
+      },
+    });
+
+    const stats = (await (await fetch(`${node.baseUrl}/v1/stats`)).json()) as Record<
+      string,
+      unknown
+    >;
+    expect(stats.peerCount).toBe(0);
+  });
+
+  // Invariant 1: no relay is a required dependency. Every relay being dead has
+  // to cost an announcement, not the node.
+  it("starts and serves work when every relay is unreachable", async () => {
+    const node = await start({
+      port: 0,
+      dataDir: await tempDataDir(),
+      nostrRelays: ["ws://127.0.0.1:1"],
+      nostr: true,
+    });
+
+    const events = await executeAgainst(node.baseUrl, "PING!");
+
+    expect(events.filter((event) => event.type === "token").map((event) => event.text)).toEqual([
+      "PONG!",
+    ]);
+  });
+});
+
 describe("startNode persistent identity", () => {
   it("keeps the same nodeId across a stop/restart with the same data-dir", async () => {
     const dataDir = await tempDataDir();

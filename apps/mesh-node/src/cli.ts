@@ -98,6 +98,15 @@ program
   .option("--mdns-peers", "browse mDNS once after binding and add what it finds as public peers (never receive private work)", false)
   .option("--mdns-peers-timeout <ms>", "how long the post-bind mDNS browse listens", "1500")
   .option(
+    "--nostr-relay <url>",
+    "nostr relay to announce on and read from (repeatable; no default set)",
+    collectPeer,
+    env.nostrRelays,
+  )
+  .option("--nostr", "publish a signed announcement to --nostr-relay after binding (optional; --peer still works without it)", false)
+  .option("--nostr-peers", "read --nostr-relay once after binding and add verified announcements as public peers (never receive private work)", false)
+  .option("--nostr-peers-timeout <ms>", "how long the post-bind relay read waits", "3000")
+  .option(
     "--log-dir <path>",
     "append markdown logs to <path>/<log-name>.md (off unless set)",
     env.logDir,
@@ -135,6 +144,10 @@ program
       mdnsHost?: string;
       mdnsPeers: boolean;
       mdnsPeersTimeout: string;
+      nostrRelay: string[];
+      nostr: boolean;
+      nostrPeers: boolean;
+      nostrPeersTimeout: string;
       logDir?: string;
       logName?: string;
       logLevel?: string;
@@ -188,6 +201,10 @@ program
         ...(options.mdnsHost === undefined ? {} : { mdnsHost: options.mdnsHost }),
         mdnsPeers: options.mdnsPeers,
         mdnsPeersTimeoutMs: Number(options.mdnsPeersTimeout),
+        nostrRelays: options.nostrRelay,
+        nostr: options.nostr,
+        nostrPeers: options.nostrPeers,
+        nostrPeersTimeoutMs: Number(options.nostrPeersTimeout),
       });
       process.stdout.write(`listening ${node.baseUrl}\n`);
       if (node.libp2pUrl !== undefined && node.libp2pUrl !== node.baseUrl) {
@@ -195,6 +212,14 @@ program
       }
       if (options.mdns) {
         process.stdout.write(`mDNS advertised on _mesh-node._tcp (${options.mdnsHost ?? options.host}:${new URL(node.baseUrl).port})\n`);
+      }
+      if (options.nostr) {
+        const accepted = node.nostrRelaysAccepted ?? [];
+        process.stdout.write(
+          `nostr announced on ${accepted.length}/${options.nostrRelay.length} relay(s)${
+            accepted.length > 0 ? `: ${accepted.join(", ")}` : " — no relay accepted it"
+          }\n`,
+        );
       }
       installShutdownHandlers(node);
     },

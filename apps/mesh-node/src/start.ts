@@ -3,6 +3,7 @@ import path from "node:path";
 import { createSoftwareAttestationProvider, issueNodeProfile } from "@mesh/attest";
 import { asSessionId } from "@mesh/domain";
 import { createMdnsDiscovery } from "@mesh/discovery-mdns";
+import { createNostrDiscovery } from "@mesh/discovery-nostr";
 import { createOllamaExecutor } from "@mesh/executor-ollama";
 import { loadOrCreateIdentity } from "@mesh/identity";
 import { createSilentLogger, type MeshLogger } from "@mesh/logging";
@@ -110,6 +111,21 @@ export const StartNodeOptionsSchema = z
     /** How long the post-bind mDNS browse listens before giving up. */
     mdnsPeersTimeoutMs: z.number().int().positive().default(1500),
     /**
+     * Nostr relays to announce on and read from. There is no default set:
+     * a relay this project chose for you would be a central service the mesh
+     * depends on (invariant 1, ADR 0009).
+     */
+    nostrRelays: z.array(z.string().min(1)).default([]),
+    /** Publish a signed announcement to `nostrRelays` after binding. */
+    nostr: z.boolean().default(false),
+    /**
+     * Read `nostrRelays` once after binding and add verified announcements to
+     * the peer list as public peers. Static --peer entries keep their position.
+     */
+    nostrPeers: z.boolean().default(false),
+    /** How long the post-bind relay read waits before giving up. */
+    nostrPeersTimeoutMs: z.number().int().positive().default(3000),
+    /**
      * Publish/subscribe signed capability records over GossipSub (libp2p only).
      * Requires --transport libp2p or both.
      */
@@ -154,6 +170,10 @@ export const StartNodeOptionsSchema = z
     browsePeers: z
       .custom<BrowsePeers>((value) => typeof value === "function")
       .optional(),
+    /** Test seam: replaces the real relay read. */
+    browseNostrPeers: z
+      .custom<BrowsePeers>((value) => typeof value === "function")
+      .optional(),
   })
   .strict();
 
@@ -162,7 +182,13 @@ interface PeerAnnouncement {
   nodeId?: string;
 }
 
-type BrowsePeers = () => AsyncIterable<PeerAnnouncement>;
+/**
+ * The signal ends the browse. Both discovery adapters stop their iterator when
+ * it fires, which is what lets the merge below finish without cancelling an
+ * iterator whose `next()` is still pending — a `return()` queued behind a
+ * pending `next()` never runs.
+ */
+type BrowsePeers = (signal: AbortSignal) => AsyncIterable<PeerAnnouncement>;
 
 function isLoopback(host: string): boolean {
   return host === "127.0.0.1" || host === "localhost" || host === "::1";
@@ -198,6 +224,8 @@ export interface RunningNode {
   readonly baseUrl: string;
   /** Dialable libp2p multiaddr, present when libp2p is bound. */
   readonly libp2pUrl?: string;
+  /** Relays that accepted this node's announcement, present when --nostr is on. */
+  readonly nostrRelaysAccepted?: readonly string[];
   readonly nodeId: string;
   stop(): Promise<void>;
 }
@@ -247,6 +275,10 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     mdnsHost,
     mdnsPeers,
     mdnsPeersTimeoutMs,
+    nostrRelays,
+    nostr,
+    nostrPeers,
+    nostrPeersTimeoutMs,
     gossip,
     allowedPeers,
     allowedCheckpointIssuers,
@@ -255,6 +287,7 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     checkpointToken,
     allowOpenCheckpoints,
     browsePeers,
+    browseNostrPeers,
     tlsCertPath,
     tlsKeyPath,
     logger: providedLogger,
@@ -319,6 +352,13 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
   }
   if (mdns && !wantsHttp) {
     throw new Error("--mdns advertises an http url; use --transport http or both");
+  }
+  // Nostr without a relay is a discovery feature with nowhere to speak, and
+  // this project ships no default relay set for it to fall back on.
+  if ((nostr || nostrPeers) && nostrRelays.length === 0) {
+    throw new Error(
+      "--nostr and --nostr-peers need at least one --nostr-relay <wss://…> (or MESH_NOSTR_RELAYS); there is no default relay set",
+    );
   }
 
   const tls =
@@ -509,6 +549,41 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     });
   }
 
+  // Nostr announces whatever address this node actually bound — an http url or
+  // a libp2p multiaddr — so it works for a node with no http listener at all.
+  let nostrDiscovery: ReturnType<typeof createNostrDiscovery> | null = null;
+  let nostrRelaysAccepted: string[] = [];
+  if (nostr) {
+    nostrDiscovery = createNostrDiscovery({
+      relays: nostrRelays,
+      nodeId: nodeId as string,
+      baseUrl: resolvedBaseUrl,
+      identity,
+    });
+    try {
+      nostrRelaysAccepted = await nostrDiscovery.advertise();
+    } catch (error) {
+      // No relay is a required dependency (invariant 1): a node whose relays
+      // are all down keeps running on its static peers and mDNS.
+      logger.warn({
+        event: "nostr.advertise_failed",
+        relayCount: nostrRelays.length,
+        reason: (error as Error).message,
+      });
+    }
+  }
+
+  if (nostrPeers) {
+    await mergeDiscoveredPeers(peers, {
+      browse:
+        browseNostrPeers ??
+        realNostrBrowse(nostrRelays, nodeId as string, resolvedBaseUrl),
+      timeoutMs: nostrPeersTimeoutMs,
+      selfNodeId: nodeId as string,
+      selfBaseUrl: resolvedBaseUrl,
+    });
+  }
+
   logger.info({
     event: "node.started",
     nodeId: nodeId as string,
@@ -518,14 +593,17 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     executor,
     peerCount: peers.length,
     mdns,
+    nostr,
   });
 
   return {
     baseUrl: resolvedBaseUrl,
     ...(libp2pUrl === null ? {} : { libp2pUrl }),
+    ...(nostr ? { nostrRelaysAccepted } : {}),
     nodeId: nodeId as string,
     async stop() {
       if (discovery !== null) await discovery.close();
+      if (nostrDiscovery !== null) await nostrDiscovery.close();
       await httpTransport.close();
       await libp2pTransport?.close();
       meshStore.close();
@@ -553,10 +631,10 @@ function isIpv4(host: string): boolean {
 }
 
 function realBrowse(nodeId: string): BrowsePeers {
-  return async function* browse() {
+  return async function* browse(signal: AbortSignal) {
     const discovery = createMdnsDiscovery({ nodeId, port: 0 });
     try {
-      yield* discovery.browse();
+      yield* discovery.browse(signal);
     } finally {
       await discovery.close();
     }
@@ -564,13 +642,34 @@ function realBrowse(nodeId: string): BrowsePeers {
 }
 
 /**
- * Appends peers seen on mDNS to `peers` in place, so the node picks them up on
+ * Reads mesh announcements off the operator's relays. Only announcements whose
+ * node id re-derives from the key that signed them get this far — the adapter
+ * drops the rest — so a relay cannot invent a peer under a known node id.
+ */
+function realNostrBrowse(
+  relays: string[],
+  nodeId: string,
+  baseUrl: string,
+): BrowsePeers {
+  return async function* browse(signal: AbortSignal) {
+    const discovery = createNostrDiscovery({ relays, nodeId, baseUrl });
+    try {
+      yield* discovery.browse(signal);
+    } finally {
+      await discovery.close();
+    }
+  };
+}
+
+/**
+ * Appends discovered peers to `peers` in place, so the node picks them up on
  * the next request. Skips this node's own advertisement (which would make it
  * forward work to itself) and any address already configured statically.
  *
- * A multicast advertisement is an unauthenticated claim that anyone on the LAN
- * can make, so discovered peers join as `public` and never receive private
- * work. Promoting one to `owned` is an explicit `--peer` decision.
+ * An advertisement is a claim anyone on the LAN — or anyone with a relay
+ * connection — can make, and even a verified signature only proves which key
+ * said it. So discovered peers join as `public` and never receive private work.
+ * Promoting one to `owned` is an explicit `--peer` decision.
  */
 async function mergeDiscoveredPeers(
   peers: Array<{ baseUrl: string; trustProfile: "owned" | "public" }>,
@@ -581,17 +680,11 @@ async function mergeDiscoveredPeers(
     selfBaseUrl: string;
   },
 ): Promise<void> {
-  const iterator = options.browse()[Symbol.asyncIterator]();
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const deadline = new Promise<"timeout">((resolve) => {
-    timer = setTimeout(() => resolve("timeout"), options.timeoutMs);
-  });
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), options.timeoutMs);
 
   try {
-    for (;;) {
-      const next = await Promise.race([iterator.next(), deadline]);
-      if (next === "timeout" || next.done === true) break;
-      const peer = next.value;
+    for await (const peer of options.browse(controller.signal)) {
       if (peer.nodeId === options.selfNodeId) continue;
       if (peer.baseUrl === options.selfBaseUrl) continue;
       if (peers.some((existing) => existing.baseUrl === peer.baseUrl)) continue;
@@ -599,6 +692,6 @@ async function mergeDiscoveredPeers(
     }
   } finally {
     clearTimeout(timer);
-    await iterator.return?.(undefined);
+    controller.abort();
   }
 }

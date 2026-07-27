@@ -491,41 +491,46 @@ Zustand is a **React** (and vanilla store) UI state library. Mesh session/journa
 
 | Field | Value |
 |---|---|
-| Phase | **M7+** (after owned LAN + failover demo) |
-| Decision | **Defer implement**; **evaluate** `nostr-tools` first; NDK only if relay/session ergonomics demand it |
-| Candidates | `nostr-tools@2.24.1`, `@nostr-dev-kit/ndk@3.0.3` |
+| Phase | **M7d — shipped** (after owned LAN + failover demo) |
+| Decision | **Adopted** `nostr-tools@2.24.1` (pinned exact) in `adapters/discovery-nostr`, off by default, no default relay set — see [ADR 0009](adr/0009-nostr-discovery.md). NDK evaluated and not needed: one event kind and one filter did not justify the surface |
+| Candidates | `nostr-tools@2.24.1` ✓, `@nostr-dev-kit/ndk@3.0.3` ✗ |
 | Port | `DiscoveryProvider` |
-| Required? | **No** — must never be a required dependency for mesh operation |
+| Required? | **No** — relays are operator-supplied, and every relay being down costs an announcement, not a node |
 
 ### Role in mesh
 
 Optional internet discovery: publish/subscribe signed capability announcements (or pointers) via relays. Relays are **not** trust authorities. Discovery ≠ trust.
 
-### Abstraction
+### Abstraction (as shipped)
 
 ```ts
-export interface DiscoveryProvider {
-  readonly id: string;
-  start(context: DiscoveryContext): Promise<void>;
-  announce(record: SignedNodeRecord): Promise<void>;
-  peers(signal?: AbortSignal): AsyncIterable<DiscoveredPeer>;
-  stop(): Promise<void>;
+export interface NostrDiscovery {
+  advertise(): Promise<void>;
+  browse(signal?: AbortSignal): AsyncIterable<DiscoveredPeer>;
+  close(): Promise<void>;
 }
-// adapters/discovery-nostr implements this; core has zero nostr imports
+// adapters/discovery-nostr; same shape as discovery-mdns, core has zero nostr imports
 ```
 
-### Security / privacy research notes (pre-ADR)
+`createNostrDiscovery({ relays, nodeId, baseUrl, identity? })` — `relays` is required
+and has no default. `mesh-node` wires it as `--nostr` / `--nostr-peers` /
+`--nostr-relay`, and refuses to start if either feature is on without a relay.
 
-1. Define dedicated event kinds / content shape; avoid leaking prompts or full capability blobs if metadata is sensitive.  
-2. Prefer announcing **signed digests + endpoints**, fetch full records over authenticated mesh transport.  
-3. Multi-relay; merge peer tables; do not replace known-good peers from one relay.  
-4. Sybil/spam: rate limits, PoW-at-admission only if researched as net-positive.  
-5. Open research item (research-02 §33.10) must become an ADR before coding.  
+### Security / privacy decisions (as shipped)
+
+1. **Event shape:** NIP-78 addressable kind `30078`, `d` tag `mesh/1/node`, NIP-40 `expiration` tag. Addressable, not ephemeral, so a node browsing once after binding sees peers that announced earlier; replacement per (pubkey, kind, `d`) keeps one current record per node.  
+2. **Content is thin:** protocol, node id, one dial address, self-declared trust profile, issued-at, expiry, public key, signature. No models, executors, capacity, or operator metadata — those stay behind an authenticated `GET /v1/profile`. Prompts and outputs never touch a relay.  
+3. **Two signature layers:** the Nostr secp256k1 signature proves the event reached the relay intact; the inner Ed25519 signature over JCS canonical bytes binds `nodeId` to the key that signed it (ADR 0002). Only the inner one is trusted, and unsigned announcements are dropped by default.  
+4. **Multi-relay, additive merge:** discovered peers are appended as `public`; static `--peer` entries keep their position and are never replaced or reordered by a relay.  
+5. **Sybil/spam: unaddressed.** Anyone can publish a well-signed announcement for a node they control; admission is what keeps that cheap. Rate limits and PoW-at-admission remain unresearched.  
+6. Research item research-02 §33.10 is closed by [ADR 0009](adr/0009-nostr-discovery.md).  
 
 ### Reject
 
-- Making Nostr the only discovery path  
+- Making Nostr the only discovery path — static `--peer` and mDNS keep working with every relay down  
+- A default relay list (a required central service under another name)  
 - Trusting relay-provided identity without mesh signatures  
+- Publishing capability blobs or profiles to relays  
 - Shipping Nostr in M1–M4  
 
 ### Section review (self)
@@ -787,7 +792,7 @@ Normalizes talking to local CLI coding agents (Claude Code, Codex CLI, Cursor CL
 | **M3** | mDNS discovery adapter (candidate TBD after spike) |
 | **M5+** | acpx (CLI-agent executor) — requires `PolicyEngine`/trust profiles first, no milestone slot reserved |
 | **M6** | sigstore verify + CI Cosign/SLSA |
-| **M7+** | libp2p stack + GossipSub; nostr-tools discovery |
+| **M7+** | libp2p stack + GossipSub; `nostr-tools@2.24.1` discovery (adapter only, off by default) |
 | **Never in core** | zustand, chalk, fastify types, nostr, libp2p |
 | **Reject** | `p-concurrency`, `p-schedule` (missing), dual ORM |
 
@@ -809,6 +814,6 @@ Same rubric as before, after library research + red-team fixes.
 | M1 actionability | 7 | 9 | Clear M1 adopt list + rejects |
 | **Overall** | **6.3** | **9.0** | +2.7 |
 
-Remaining gaps (intentional): pinned lockfile versions at bootstrap; mDNS winner after macOS spike; Nostr event-kind ADR; canonical encode ADR.
+Remaining gaps (intentional): pinned lockfile versions at bootstrap; mDNS winner after macOS spike; canonical encode ADR. Nostr event kinds are settled in [ADR 0009](adr/0009-nostr-discovery.md).
 
 ---

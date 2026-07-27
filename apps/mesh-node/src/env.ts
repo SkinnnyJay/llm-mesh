@@ -24,6 +24,7 @@ export interface NodeEnvDefaults {
   dcutr: boolean;
   dht: boolean;
   bootstrapPeers: string[];
+  nostrRelays: string[];
   allowedIssuers: string[];
   requireAllowedIssuers: boolean;
   checkpointToken: string | undefined;
@@ -55,6 +56,7 @@ export function nodeEnvDefaults(
     dcutr: env.MESH_DCUTR === "1",
     dht: env.MESH_DHT === "1",
     bootstrapPeers: splitList(env.MESH_BOOTSTRAP_PEERS),
+    nostrRelays: splitList(env.MESH_NOSTR_RELAYS),
     allowedIssuers: splitList(env.MESH_ALLOWED_ISSUERS),
     requireAllowedIssuers: env.MESH_REQUIRE_CHECKPOINT_ISSUERS === "1",
     checkpointToken: env.MESH_CHECKPOINT_TOKEN,

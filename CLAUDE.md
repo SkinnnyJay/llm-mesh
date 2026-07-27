@@ -91,7 +91,7 @@ Until that works, do not build marketplaces, global reputation, blockchains, KV-
 | Binaries | `mesh-node` + `mesh-client` (shared packages) |
 | Executor | Fake until M1 green → Ollama next (before two-node) |
 | Transport | HTTP + SSE / chunked streaming (Fastify) |
-| Discovery | Static/loopback → mDNS → (later libp2p / Nostr / DHT) |
+| Discovery | Static/loopback → mDNS → optional Nostr relays → libp2p DHT |
 | Persistence | SQLite default; memory adapter for unit/contract tests |
 | Identity | Ed25519; `--insecure-dev` ladder only; M1 exit = signed |
 | Validation | Zod at every public factory/manager/boundary; trust inside |

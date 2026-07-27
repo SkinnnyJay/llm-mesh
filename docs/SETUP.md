@@ -23,7 +23,7 @@ llm-mesh/
 ├── packages/           # protocol, domain, identity, sessions, node-core,
 │                       # client-core, testing, logging, attest, sdk
 ├── adapters/           # transport-http, transport-libp2p, session-sqlite,
-│                       # discovery-mdns, executor-ollama
+│                       # discovery-mdns, discovery-nostr, executor-ollama
 ├── tests/              # contract, integration, e2e, security, evals
 ├── scripts/            # demo-local-mesh.sh, release manifest verification
 ├── docs/               # GOAL, SETUP, research, adr, superpowers/specs
@@ -111,7 +111,7 @@ environment variables win over the file, and flags win over both.
 **M5 complete** — private work stays off public nodes, per the [M5 plan](superpowers/plans/2026-07-26-m5-trust-policy.md). M1a–M1d, M3, and M4 are closed; see the README roadmap.
 
 - **Apps:** `mesh-node` (`start`, `discover`, `doctor`, `stats`), `mesh-client` (`ping`, `chat`, `checkpoint get|rehydrate`, `failover`)  
-- **Adapters:** `transport-http`, `transport-libp2p`, `session-sqlite`, `discovery-mdns`, `executor-ollama`  
+- **Adapters:** `transport-http`, `transport-libp2p`, `session-sqlite`, `discovery-mdns`, `discovery-nostr`, `executor-ollama`  
 - **Packages:** `protocol`, `domain`, `identity`, `sessions`, `node-core`, `client-core`, `testing`, `logging`, `attest`, `sdk`  
 - **Harness:** `@mesh/testing` fake executor + in-process transport + transport/executor contract suites; SQLite for app bootstrap  
 - **Tests:** `npm test` — 364 passing (2 skipped: live Ollama, live multicast) (Vitest)  

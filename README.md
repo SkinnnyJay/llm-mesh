@@ -12,7 +12,7 @@ Local-first, zero-trust **decentralized AI compute mesh**: discover owned nodes,
 
 **M6c complete (public node profiles).** A node serves a signed self-description at `GET /v1/profile`, and `mesh-client profile --url <node>` fetches it, re-derives the node id from the signing key, checks expiry, and prints a summary — or exits non-zero on a tampered or stale profile. Hardware-rooted attestation stays reserved (ADR 0004).
 
-**M7 slice complete (libp2p is operator-usable).** A gateway now runs real work over libp2p: a client speaks plain HTTP to the gateway, the gateway dials workers by multiaddr, and a killed worker's signed checkpoint travels to its replacement over libp2p — gated end to end in [`tests/e2e/m7-libp2p-gate.test.ts`](tests/e2e/m7-libp2p-gate.test.ts) and runnable via [`scripts/demo-libp2p-mesh.sh`](scripts/demo-libp2p-mesh.sh). `--allowed-peer` pins which peers a node will dial or accept (ADR 0005), `--autonat` / `--dcutr` add AutoNAT reachability probes and DCUtR hole punching on top of circuit-relay v2 (ADR 0007), and `--dht` adds Kademlia peer routing so a node can reach a peer it was never configured with (ADR 0008). **Not** production P2P: the DHT needs bootstrap peers you supply and is gated on loopback only, there is no Nostr discovery, and the NAT services are tested where there is no NAT to traverse — see [§Production P2P](#production-p2p-m7).
+**M7 slice complete (libp2p is operator-usable).** A gateway now runs real work over libp2p: a client speaks plain HTTP to the gateway, the gateway dials workers by multiaddr, and a killed worker's signed checkpoint travels to its replacement over libp2p — gated end to end in [`tests/e2e/m7-libp2p-gate.test.ts`](tests/e2e/m7-libp2p-gate.test.ts) and runnable via [`scripts/demo-libp2p-mesh.sh`](scripts/demo-libp2p-mesh.sh). `--allowed-peer` pins which peers a node will dial or accept (ADR 0005), `--autonat` / `--dcutr` add AutoNAT reachability probes and DCUtR hole punching on top of circuit-relay v2 (ADR 0007), and `--dht` adds Kademlia peer routing so a node can reach a peer it was never configured with (ADR 0008). `--nostr` / `--nostr-peers` add optional discovery over Nostr relays you supply, so two nodes on different networks can find each other without a registry (ADR 0009). **Not** production P2P: the DHT needs bootstrap peers you supply and is gated on loopback only, relay discovery is gated against an in-memory relay rather than the real ones, and the NAT services are tested where there is no NAT to traverse — see [§Production P2P](#production-p2p-m7).
 
 | Doc | What |
 |---|---|
@@ -63,7 +63,7 @@ apps/mesh-node          apps/mesh-client
 packages/               protocol · domain · identity · sessions
                         node-core · client-core · testing · attest · sdk
 adapters/               transport-http · transport-libp2p · session-sqlite
-                        discovery-mdns · executor-ollama
+                        discovery-mdns · discovery-nostr · executor-ollama
 docs/                   goal, setup, research, ADRs, specs
 ```
 
@@ -224,6 +224,8 @@ npm run mesh-client -- chat --url http://127.0.0.1:8787 --message "our api key" 
 | `mesh-node start --mdns` | Advertises this node on `_mesh-node._tcp`; `--mdns-host <ip>` picks the LAN IP to publish |
 | `mesh-node start --mdns-peers` | Browses mDNS once after binding and adds what it finds as **public** peers — a multicast advertisement is an unauthenticated claim, so discovered nodes take normal work but never private work. Promote one with `--peer` |
 | `mesh-node discover` | Lists nodes advertising on the LAN without starting one |
+| `mesh-node start --nostr --nostr-relay <wss://…>` | Publishes a signed announcement to relays you supply (repeatable, or `MESH_NOSTR_RELAYS`). Off by default; refuses to start without a relay, since there is no default relay set ([ADR 0009](docs/adr/0009-nostr-discovery.md)) |
+| `mesh-node start --nostr-peers --nostr-relay <wss://…>` | Reads those relays once after binding and adds verified announcements as **public** peers. An announcement whose node id does not re-derive from the key that signed it is dropped |
 | `mesh-node start --transport http\|libp2p\|both` | Adds a tcp+noise libp2p listener; `--relay` / `--relay-server` opt into circuit-relay v2 |
 | `mesh-node start --autonat --dcutr` | AutoNAT reachability probes and DCUtR hole punching (or `MESH_AUTONAT=1` / `MESH_DCUTR=1`). Off by default; libp2p only; loopback-tested only ([ADR 0007](docs/adr/0007-nat-traversal-autonat-dcutr.md)) |
 | `mesh-node start --dht [--bootstrap <multiaddr>]` | Kademlia peer routing: resolve a peer id you were never configured with (or `MESH_DHT=1` / `MESH_BOOTSTRAP_PEERS`). Off by default; libp2p only; needs at least one reachable bootstrap peer, which you supply ([ADR 0008](docs/adr/0008-kad-dht-peer-routing.md)) |
@@ -256,6 +258,7 @@ Both CLIs read `.env` from the working directory at startup. Copy [`.env.example
 | `MESH_ALLOWED_PEERS` | `mesh-node start --transport libp2p\|both` | empty (any peer may connect) |
 | `MESH_AUTONAT` / `MESH_DCUTR` | `mesh-node start --transport libp2p\|both` | `0` / `0` (set to `1` to enable) |
 | `MESH_DHT` / `MESH_BOOTSTRAP_PEERS` | `mesh-node start --transport libp2p\|both` | `0` / empty (falls back to the libp2p `--peer` addresses) |
+| `MESH_NOSTR_RELAYS` | `mesh-node start --nostr` / `--nostr-peers` | empty — no default relay set; either flag without one refuses to start |
 | `MESH_NODE_URL` | `mesh-client --url` | none (flag required) |
 | `MESH_LOG_DIR` / `MESH_LOG_NAME` / `MESH_LOG_LEVEL` | both | off / `mesh-node`\|`mesh-client` / `info` |
 
@@ -438,6 +441,23 @@ mesh-node start --transport libp2p --dht --bootstrap /ip4/127.0.0.1/tcp/<seed-po
 
 What is not proven: anything about scale, churn, or hostility. Three cooperating processes on one host is not a network, and Kademlia's real problems — Sybil crowding, routing-table eclipse, record poisoning — need many nodes and an adversary to show. A DHT record is a claim about where a peer lives, never a trust signal: `--allowed-peer` still gates every connection the DHT names, and admission still decides every request. See [ADR 0008](docs/adr/0008-kad-dht-peer-routing.md).
 
+### Optional internet discovery — Nostr relays (shipped, bring your own relay)
+
+```bash
+# Worker announces where it lives; gateway reads the same relays and adds it.
+mesh-node start --port 8788 --data-dir ./.mesh-w1 \
+  --nostr --nostr-relay wss://relay.example --nostr-relay wss://relay2.example
+
+mesh-node start --port 8787 --data-dir ./.mesh-gw \
+  --nostr-peers --nostr-relay wss://relay.example --nostr-relay wss://relay2.example
+```
+
+`--nostr` publishes a signed announcement — protocol, node id, one dial address, self-declared trust profile, issued-at, expiry — as a NIP-78 addressable event (kind `30078`, `d` tag `mesh/1/node`) with a NIP-40 expiration, republished before it goes stale. `--nostr-peers` reads the same relays once after binding and merges what it finds as **public** peers. `--nostr-relay <wss://…>` is repeatable (or `MESH_NOSTR_RELAYS`), both features are off by default, and either flag **without a relay refuses to start** — there is no default relay set, because a relay list this project picked for you would be a required central service (invariant 1) and a chokepoint for whoever runs it. This is the one discovery path that works for a libp2p-only node: it announces whatever address the node actually bound, http url or multiaddr.
+
+**A relay is a pipe, not an authority.** The Nostr event's own secp256k1 signature only proves some key wrote it, so the claim inside carries an Ed25519 signature from the node's mesh identity, and a reader believes `nodeId` only after re-deriving it from the key that signed (ADR 0002). An announcement that fails that check is dropped, so **nobody can advertise a fresh address under a node id you already trust** — gated in [`tests/e2e/m7d-nostr-gate.test.ts`](tests/e2e/m7d-nostr-gate.test.ts), which also proves work runs on a peer learned only from a relay and that such a peer is still refused private work. No relay is a required dependency: every relay being down costs an announcement and a log line, not a node.
+
+**Announcing is publishing.** A node id and a reachable address land on a stranger's disk, publicly, for as long as they choose, and the derived relay pubkey links every announcement a node makes. Nothing else goes to a relay — no prompts, outputs, models, or capacity — and the default is off for exactly this reason. Sybil and spam are unaddressed: anyone can publish a well-signed announcement for a node they control, and admission is what keeps that cheap. See [ADR 0009](docs/adr/0009-nostr-discovery.md).
+
 ### Still open (not shipped, not faked)
 
 | Gap | Where it stands |
@@ -445,7 +465,7 @@ What is not proven: anything about scale, churn, or hostility. Three cooperating
 | DHT at scale | Kademlia routing ships (above) and is gated on loopback only. No multi-host run, no churn or adversary testing, no Sybil/eclipse mitigations beyond the allowlist |
 | Proven NAT traversal | AutoNAT, DCUtR, and circuit-relay v2 are wired and unit-tested on loopback (above). No multi-host gate, no public relay set — that a node behind a home router becomes reachable is untested, not demonstrated |
 | WAN / internet mesh | Everything gated here runs on loopback or a LAN. No public bootstrap peers (by design), no address advertisement beyond what libp2p observes locally |
-| Nostr discovery | Researched only ([LIBRARIES §11](docs/LIBRARIES.md)); nothing implemented |
+| Nostr at scale or under hostility | The adapter ships (above), gated against an in-memory relay. Real relay behaviour — rate limits, kind allowlists, write auth, silent drops, partial propagation — runs only under `MESH_NOSTR_LIVE=1` and is in no gate. No Sybil or spam defence beyond admission |
 | Backpressure tuning | libp2p defaults, unmeasured under load |
 
 ## Roadmap (short)
@@ -459,7 +479,7 @@ What is not proven: anything about scale, churn, or hostility. Three cooperating
 | **M6a** ✓ | Supply-chain attestation — Ed25519 manifests, Cosign keyless, SLSA provenance, `doctor --dist` |
 | **M6b** ✓ | Signed software attestation over HTTP; hardware roots reserved (ADR 0004) |
 | **M6c** ✓ | Public node profiles — signed `GET /v1/profile`, verified by `mesh-client profile` |
-| **M7** ◐ | libp2p carries real work, failover, and a peer allowlist; AutoNAT + DCUtR wired but only loopback-tested; Kad-DHT routing ships with operator-supplied bootstrap; WAN scale still open |
+| **M7** ◐ | libp2p carries real work, failover, and a peer allowlist; AutoNAT + DCUtR wired but only loopback-tested; Kad-DHT routing ships with operator-supplied bootstrap; optional Nostr relay discovery ships with operator-supplied relays; WAN scale still open |
 
 Audience ramp: **personal owned LAN → org allowlist → public later**.
 

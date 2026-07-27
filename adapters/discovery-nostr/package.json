@@ -1,0 +1,26 @@
+{
+  "name": "@mesh/discovery-nostr",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "prebuild": "npm run build --workspace @mesh/domain --workspace @mesh/protocol --workspace @mesh/identity",
+    "build": "tsc -p tsconfig.json",
+    "pretypecheck": "npm run build --workspace @mesh/domain --workspace @mesh/protocol --workspace @mesh/identity",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@mesh/domain": "0.0.0",
+    "@mesh/identity": "0.0.0",
+    "@mesh/protocol": "0.0.0",
+    "nostr-tools": "2.24.1",
+    "zod": "^4.4.3"
+  }
+}
