@@ -30,6 +30,8 @@ program
   .option("--insecure", "allow non-loopback cleartext bind (dev only)", false)
   .option("--mdns", "advertise this node via mDNS after binding (supplemental; --peer still works without mDNS)", false)
   .option("--mdns-host <ip>", "LAN interface IP to advertise via mDNS (default: listen host; 127.0.0.1 is loopback-only)")
+  .option("--mdns-peers", "browse mDNS once after binding and add what it finds as owned peers", false)
+  .option("--mdns-peers-timeout <ms>", "how long the post-bind mDNS browse listens", "1500")
   .action(
     async (options: {
       host: string;
@@ -46,6 +48,8 @@ program
       insecure: boolean;
       mdns: boolean;
       mdnsHost?: string;
+      mdnsPeers: boolean;
+      mdnsPeersTimeout: string;
     }) => {
       const node = await startNode({
         host: options.host,
@@ -68,6 +72,8 @@ program
         relayServer: options.relayServer,
         mdns: options.mdns,
         ...(options.mdnsHost === undefined ? {} : { mdnsHost: options.mdnsHost }),
+        mdnsPeers: options.mdnsPeers,
+        mdnsPeersTimeoutMs: Number(options.mdnsPeersTimeout),
       });
       process.stdout.write(`listening ${node.baseUrl}\n`);
       if (node.libp2pUrl !== undefined && node.libp2pUrl !== node.baseUrl) {

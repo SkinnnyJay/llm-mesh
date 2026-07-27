@@ -351,6 +351,52 @@ describe("startNode transport selection", () => {
   });
 });
 
+describe("startNode mDNS peers", () => {
+  it("routes work to a discovered peer when the static peer is dead", async () => {
+    const worker = await start({ port: 0, dataDir: await tempDataDir() });
+    const gateway = await start({
+      port: 0,
+      dataDir: await tempDataDir(),
+      peers: [{ baseUrl: await closedPortUrl() }],
+      mdnsPeers: true,
+      mdnsPeersTimeoutMs: 200,
+      browsePeers: async function* () {
+        yield { baseUrl: worker.baseUrl, nodeId: worker.nodeId };
+      },
+    });
+
+    const events = await executeAgainst(gateway.baseUrl, "PING!");
+
+    expect(events.filter((event) => event.type === "token").map((event) => event.text)).toEqual([
+      "PONG!",
+    ]);
+  });
+
+  it("ignores its own advertisement instead of forwarding work to itself", async () => {
+    const dataDir = await tempDataDir();
+    const first = await start({ port: 0, dataDir });
+    const selfNodeId = first.nodeId;
+    await first.stop();
+    running.pop();
+
+    const node = await start({
+      port: 0,
+      dataDir,
+      mdnsPeers: true,
+      mdnsPeersTimeoutMs: 200,
+      browsePeers: async function* () {
+        yield { baseUrl: "http://127.0.0.1:9", nodeId: selfNodeId };
+      },
+    });
+
+    const stats = (await (await fetch(`${node.baseUrl}/v1/stats`)).json()) as Record<
+      string,
+      unknown
+    >;
+    expect(stats.peerCount).toBe(0);
+  });
+});
+
 describe("startNode persistent identity", () => {
   it("keeps the same nodeId across a stop/restart with the same data-dir", async () => {
     const dataDir = await tempDataDir();

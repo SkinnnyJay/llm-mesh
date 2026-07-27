@@ -71,8 +71,27 @@ export const StartNodeOptionsSchema = z
     mdns: z.boolean().default(false),
     /** LAN interface IP to advertise via mDNS. Defaults to the listen host. */
     mdnsHost: z.string().optional(),
+    /**
+     * When true, browses mDNS once after binding and adds what it finds to the
+     * peer list as owned peers. Static --peer entries keep their position, so
+     * discovery only ever widens the candidate set.
+     */
+    mdnsPeers: z.boolean().default(false),
+    /** How long the post-bind mDNS browse listens before giving up. */
+    mdnsPeersTimeoutMs: z.number().int().positive().default(1500),
+    /** Test seam: replaces the real multicast browse. */
+    browsePeers: z
+      .custom<BrowsePeers>((value) => typeof value === "function")
+      .optional(),
   })
   .strict();
+
+interface PeerAnnouncement {
+  baseUrl: string;
+  nodeId?: string;
+}
+
+type BrowsePeers = () => AsyncIterable<PeerAnnouncement>;
 
 function isLoopback(host: string): boolean {
   return host === "127.0.0.1" || host === "localhost" || host === "::1";
@@ -137,6 +156,9 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     relayServer,
     mdns,
     mdnsHost,
+    mdnsPeers,
+    mdnsPeersTimeoutMs,
+    browsePeers,
   } = StartNodeOptionsSchema.parse(options);
 
   const wantsHttp = transport === "http" || transport === "both";
@@ -259,6 +281,15 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     await discovery.advertise();
   }
 
+  if (mdnsPeers) {
+    await mergeDiscoveredPeers(peers, {
+      browse: browsePeers ?? realBrowse(nodeId as string),
+      timeoutMs: mdnsPeersTimeoutMs,
+      selfNodeId: nodeId as string,
+      selfBaseUrl: resolvedBaseUrl,
+    });
+  }
+
   return {
     baseUrl: resolvedBaseUrl,
     ...(libp2pUrl === null ? {} : { libp2pUrl }),
@@ -274,4 +305,51 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
 
 function isIpv4(host: string): boolean {
   return /^\d{1,3}(\.\d{1,3}){3}$/.test(host);
+}
+
+function realBrowse(nodeId: string): BrowsePeers {
+  return async function* browse() {
+    const discovery = createMdnsDiscovery({ nodeId, port: 0 });
+    try {
+      yield* discovery.browse();
+    } finally {
+      await discovery.close();
+    }
+  };
+}
+
+/**
+ * Appends peers seen on mDNS to `peers` in place, so the node picks them up on
+ * the next request. Skips this node's own advertisement (which would make it
+ * forward work to itself) and any address already configured statically.
+ */
+async function mergeDiscoveredPeers(
+  peers: Array<{ baseUrl: string; trustProfile: "owned" | "public" }>,
+  options: {
+    browse: BrowsePeers;
+    timeoutMs: number;
+    selfNodeId: string;
+    selfBaseUrl: string;
+  },
+): Promise<void> {
+  const iterator = options.browse()[Symbol.asyncIterator]();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<"timeout">((resolve) => {
+    timer = setTimeout(() => resolve("timeout"), options.timeoutMs);
+  });
+
+  try {
+    for (;;) {
+      const next = await Promise.race([iterator.next(), deadline]);
+      if (next === "timeout" || next.done === true) break;
+      const peer = next.value;
+      if (peer.nodeId === options.selfNodeId) continue;
+      if (peer.baseUrl === options.selfBaseUrl) continue;
+      if (peers.some((existing) => existing.baseUrl === peer.baseUrl)) continue;
+      peers.push({ baseUrl: peer.baseUrl, trustProfile: "owned" });
+    }
+  } finally {
+    clearTimeout(timer);
+    await iterator.return?.(undefined);
+  }
 }
