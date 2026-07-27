@@ -38,6 +38,7 @@ Phases: **M1** (must) · **M1d–M3** (near) · **M5–M6** (trust/supply-chain)
 | 15 | [YAML config](#15-yaml-config) | M1 | done |
 | 16 | [OpenTelemetry](#16-opentelemetry) | later | done |
 | 17 | [JCS canonicalize](#17-jcs-canonicalize) | M1a | done |
+| 18 | [ACPX (CLI-agent executor)](#18-acpx-cli-agent-executor) | M5+ | done |
 
 ---
 
@@ -682,6 +683,41 @@ Human-facing node/client config. Parse YAML → unknown → Zod `.strict()` sche
 
 ---
 
+## 18. ACPX (CLI-agent executor)
+
+| Field | Value |
+|---|---|
+| Phase | **M5+** (requires real `PolicyEngine`/trust profiles first) |
+| Decision | **Defer** — researched, not adopted; no milestone slot reserved |
+| Package | `acpx` (npm, OpenClaw, **alpha** — interfaces explicitly likely to change) |
+| Port | `Executor` — would be `adapters/executor-cli-agent`, not core |
+| Full research | [`docs/research/2026-07-27-acpx-cli-agent-executor.md`](research/2026-07-27-acpx-cli-agent-executor.md) |
+
+### Role in mesh (if ever adopted)
+
+Normalizes talking to local CLI coding agents (Claude Code, Codex CLI, Cursor CLI) behind one subprocess+NDJSON surface, as an `Executor` adapter alongside fake and Ollama — instead of one bespoke adapter per agent CLI or hand-rolled ACP (Agent Client Protocol) integration.
+
+### Why deferred, not adopted or rejected outright
+
+- Categorically higher-risk than existing/planned executors: file read/write and shell execution, not chat-only inference. `docs/research/research-02.md` §13.2 already scoped this as "later, and trusted-only."
+- No `PolicyEngine`/trust profile exists yet (M5) to gate a tool-executing capability properly; a `localOnly` config boolean is a weaker control than an enforced trust profile.
+- `acpx` is alpha software from a small third-party maintainer with an explicit "CLI/runtime interfaces are likely to change" warning — locking a dependency and a Zod config schema against it now would be designing against a moving target with no scheduled build date.
+- No confirmed near-term user demand from the project's stated audience (personal owned LAN → small org).
+
+### Reject / avoid (even if revisited)
+
+- Do not expose this executor to anything beyond the node owner/loopback without an enforced trust profile (M5+), regardless of config defaults.
+- Do not treat it as failover-eligible for the M4 demo — a tool-executing agent's side effects are not replayable the way a chat token stream is; this was explicitly scoped out.
+- Do not build three bespoke per-agent adapters instead of one ACPX-normalized adapter if this is ever adopted — see full research doc for the alternatives considered.
+- Do not give clients a raw flag string; any client-facing hint schema must be an explicit allowlisted field set, validated against node config before touching subprocess argv.
+
+### Section review (self)
+
+- Full draft architecture, independent CEO-scope and eng-architecture review findings, and a minimal-slice recommendation live in the linked research doc — read that before reopening this section at M5.
+- Related: `docs/adr/0006-executor-cancellation-abortsignal.md` settled a `Executor` interface question (AbortSignal-only cancellation) that this investigation surfaced; that decision applies to all executors, not just this one.
+
+---
+
 ## Quick adopt matrix
 
 | Phase | Adopt now (when coding) |
@@ -690,6 +726,7 @@ Human-facing node/client config. Parse YAML → unknown → Zod `.strict()` sche
 | **M1b+** | fastify, `@fastify/sse`, commander, chalk (apps), better-sqlite3, kysely |
 | **M1 (band)** | zod, pino, fastify, `@fastify/sse`, commander, noble curves/hashes, yaml, vitest, fast-check, p-limit, p-queue, p-map, p-retry, p-timeout, chalk (apps), better-sqlite3, kysely, canonicalize |
 | **M3** | mDNS discovery adapter (candidate TBD after spike) |
+| **M5+** | acpx (CLI-agent executor) — requires `PolicyEngine`/trust profiles first, no milestone slot reserved |
 | **M6** | sigstore verify + CI Cosign/SLSA |
 | **M7+** | libp2p stack + GossipSub; nostr-tools discovery |
 | **Never in core** | zustand, chalk, fastify types, nostr, libp2p |
