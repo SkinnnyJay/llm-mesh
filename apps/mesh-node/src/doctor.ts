@@ -1,7 +1,11 @@
 import { access, constants, mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { loadOrCreateIdentity, type IdentityProvider } from "@mesh/identity";
-import { createSoftwareAttestationProvider } from "@mesh/attest";
+import {
+  createSoftwareAttestationProvider,
+  issueNodeProfile,
+  verifyNodeProfile,
+} from "@mesh/attest";
 import { assertManifestMatchesDist, verifySignedManifest } from "@mesh/attest";
 import { createSqliteMeshStore } from "@mesh/session-sqlite";
 import { z } from "zod";
@@ -185,6 +189,26 @@ export async function runDoctor(options: DoctorOptions): Promise<DoctorResult> {
     } catch (e) {
       lines.push(row(requireAttestation ? "fail" : "warn", "attest", (e as Error).message));
       if (requireAttestation) failed = true;
+    }
+  }
+
+  // 8. profile: can this node sign and verify the profile it serves at
+  // /v1/profile? The probe never leaves the process, so its executor list is
+  // a placeholder rather than a claim about what this node runs.
+  if (identity === undefined) {
+    lines.push(row("warn", "profile", "no identity to sign a profile with"));
+  } else {
+    const probe = await issueNodeProfile({
+      identity,
+      trustProfile: "owned",
+      executors: ["probe"],
+    });
+    const verified = await verifyNodeProfile(probe);
+    if (verified.ok) {
+      lines.push(row("ok", "profile", `${probe.nodeId} self-signed and verified`));
+    } else {
+      lines.push(row("fail", "profile", verified.error.message));
+      failed = true;
     }
   }
 

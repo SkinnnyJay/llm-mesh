@@ -1,6 +1,6 @@
 import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
-import { createSoftwareAttestationProvider } from "@mesh/attest";
+import { createSoftwareAttestationProvider, issueNodeProfile } from "@mesh/attest";
 import { asSessionId } from "@mesh/domain";
 import { createMdnsDiscovery } from "@mesh/discovery-mdns";
 import { createOllamaExecutor } from "@mesh/executor-ollama";
@@ -261,6 +261,19 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     claims: { executor, transport },
   });
 
+  // Signed public profile served at GET /v1/profile: what this node says it
+  // is, freshly stamped on every fetch so the expiry means something. The
+  // fetcher's local policy still decides whether to believe any of it.
+  const getProfile = () => {
+    const capabilities = getCapabilities();
+    return issueNodeProfile({
+      identity,
+      trustProfile: capabilities.trustProfile,
+      executors: capabilities.executors,
+      ...(executor === "ollama" ? { models: [model] } : {}),
+    });
+  };
+
   // The transports must exist before the node (which dials through them), so
   // the checkpoint hooks reach the node lazily.
   let node: InProcessNode;
@@ -285,6 +298,7 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
       transport,
     }),
     getAttestation: () => attestation.issue(),
+    getProfile,
     exportCheckpoint,
     rehydrateCheckpoint,
   });

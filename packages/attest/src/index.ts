@@ -16,6 +16,12 @@ export {
 } from "./hardware-attestation.js";
 export { createSoftwareAttestationProvider } from "./software-attestation.js";
 export type { SoftwareAttestationOptions } from "./software-attestation.js";
+export {
+  DEFAULT_PROFILE_TTL_MS,
+  issueNodeProfile,
+  verifyNodeProfile,
+} from "./node-profile.js";
+export type { IssueNodeProfileOptions } from "./node-profile.js";
 
 const ReleaseManifestSchema = z
   .object({

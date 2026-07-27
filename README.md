@@ -6,9 +6,11 @@ Local-first, zero-trust **decentralized AI compute mesh**: discover owned nodes,
 
 ## Status
 
-**Milestone 5 complete (POC) — private work stays off public nodes.** Peers carry a trust profile, prompts carry a sensitivity, and a gateway refuses to forward private work to a public peer instead of leaking it or silently running it locally. Milestone 4's north-star demo still runs: a client chats on node B, B is killed, and a fresh node A rehydrates B's signed portable checkpoint and continues the same session. The three-node shape is gated too: a client that only knows gateway **N1** keeps the same conversation after worker **N3** dies, because N1 installs N3's cached checkpoint on **N2** and routes the next turn there. `npm test` passes **364 tests** (2 skipped: live Ollama, live multicast) across protocol, identity, sessions, node-core, placement, trust, checkpoints, transport (HTTP/TLS/libp2p), discovery, attestation, CLI, and executor-ollama.
+**Milestone 5 complete (POC) — private work stays off public nodes.** Peers carry a trust profile, prompts carry a sensitivity, and a gateway refuses to forward private work to a public peer instead of leaking it or silently running it locally. Milestone 4's north-star demo still runs: a client chats on node B, B is killed, and a fresh node A rehydrates B's signed portable checkpoint and continues the same session. The three-node shape is gated too: a client that only knows gateway **N1** keeps the same conversation after worker **N3** dies, because N1 installs N3's cached checkpoint on **N2** and routes the next turn there. `npm test` passes **415 tests** (3 skipped: live Ollama, live multicast) across protocol, identity, sessions, node-core, placement, trust, checkpoints, transport (HTTP/TLS/libp2p), discovery, attestation, profiles, CLI, and executor-ollama.
 
-**M6a complete (supply-chain attestation).** `mesh-node doctor --require-manifest <path> --dist <file>` verifies Ed25519 release manifests against dist bytes at runtime. CI signs and verifies via `@mesh/attest` on every push, Cosign keyless on published releases, and `actions/attest-build-provenance` for best-effort SLSA provenance (CI-only; see ADR 0003). **Next:** M6b hardware attestation, M6c production P2P / public profiles.
+**M6a complete (supply-chain attestation).** `mesh-node doctor --require-manifest <path> --dist <file>` verifies Ed25519 release manifests against dist bytes at runtime. CI signs and verifies via `@mesh/attest` on every push, Cosign keyless on published releases, and `actions/attest-build-provenance` for best-effort SLSA provenance (CI-only; see ADR 0003).
+
+**M6c complete (public node profiles).** A node serves a signed self-description at `GET /v1/profile`, and `mesh-client profile --url <node>` fetches it, re-derives the node id from the signing key, checks expiry, and prints a summary — or exits non-zero on a tampered or stale profile. Hardware-rooted attestation stays reserved (ADR 0004). **Next:** M7 production P2P — libp2p beyond the loopback demo.
 
 | Doc | What |
 |---|---|
@@ -222,6 +224,7 @@ npm run mesh-client -- chat --url http://127.0.0.1:8787 --message "our api key" 
 | `mesh-node start --allowed-issuer <nodeId>` | Only these node ids may rehydrate a session here (repeatable). Unset means any valid signature is accepted, which `doctor` warns about |
 | `mesh-node start --require-allowed-issuers` | Refuses to start with that door open; also `MESH_REQUIRE_CHECKPOINT_ISSUERS=1` |
 | `mesh-client ping --url <node> --json` | Prints `{ ok, text, rttMs, nodeId }` instead of just `PONG!` |
+| `mesh-client profile --url <node> [--json]` | Fetches and verifies the node's signed public profile; exits non-zero on a bad signature, a relabelled node id, or an expired profile |
 | `mesh-client chat --fallback-url <node> --state-dir <dir>` | Client-side auto-failover: caches the signed checkpoint per session and rehydrates a fallback when the primary is unreachable (repeat `--fallback-url` for more). A node that *refuses* the work stops the attempt — only `EXECUTOR_UNAVAILABLE` moves on |
 | `mesh-client failover --private` | Keeps the continued turn private, so migrating a session cannot quietly downgrade its sensitivity |
 
@@ -327,6 +330,30 @@ Evidence, end to end ([`tests/e2e/m5-gate.test.ts`](tests/e2e/m5-gate.test.ts)):
 
 Not yet: a full policy engine, trust bundles, and org allowlists beyond the checkpoint issuer list.
 
+## Public node profiles (M6c)
+
+Before you trust a node with work, you need to know what it says it is — and you need that answer to survive the network between you. Every node serves a **signed profile** at `GET /v1/profile`, stamped fresh on each fetch:
+
+```bash
+mesh-client profile --url http://127.0.0.1:8787
+```
+
+```text
+nodeId:      node_22e66eb290f0411d9d05bc1c4319feaa
+publicKey:   b246e05e58101085bf9c8782dc70627e49bbb6bd4f34151b36a7f48f75ec4c27
+trust:       owned (self-declared)
+executors:   fake
+issuedAt:    2026-07-27T08:12:52.995Z
+expiresAt:   2026-07-27T08:17:52.995Z
+signature:   verified
+```
+
+`--json` prints the raw verified record instead. The client refuses to hand back anything it could not check: a tampered field is `INVALID_SIGNATURE`, a profile whose `nodeId` is not re-derivable from its `publicKey` is `INVALID_SIGNATURE`, a stale one is `EXPIRED`, and anything off-schema is `SCHEMA_INVALID` — each exits non-zero rather than printing a warning.
+
+The profile is signed over JCS canonical bytes with the node's Ed25519 identity, the same construction as checkpoints, capability records, and release manifests, and it carries a five-minute expiry so a captured copy goes stale on its own. It contains no peer id and no dial address, so publishing over HTTP does not force a node to expose its libp2p identity. Nodes running `--gossip` already publish the equivalent claims as signed capability records on `mesh/1/capabilities`; the HTTP profile is the pull-based view of the same facts, for clients and operators who are not on the gossip mesh.
+
+**Everything in a profile is a claim.** A verified signature proves the record came from the node that owns that key and was not altered in flight — it does not prove the node runs those executors, and `trustProfile` is the node's own posture, not your judgement of it. Trust stays local: your `--peer` / `--public-peer` decisions still decide where work may run. `mesh-node doctor` reports `ok profile <nodeId> self-signed and verified` when a node can produce and check its own profile.
+
 ## Roadmap (short)
 
 | Band | Exit |
@@ -336,7 +363,9 @@ Not yet: a full policy engine, trust bundles, and org allowlists beyond the chec
 | **M4** ✓ | Kill execution node; session continues from a signed checkpoint (three-node N3→N2 gated) |
 | **M5** ✓ | Real trust/policy — private work stays off public nodes |
 | **M6a** ✓ | Supply-chain attestation — Ed25519 manifests, Cosign keyless, SLSA provenance, `doctor --dist` |
-| **M6b+** | Hardware attestation, production P2P (libp2p transport is in but unproven at scale), public profiles |
+| **M6b** ✓ | Signed software attestation over HTTP; hardware roots reserved (ADR 0004) |
+| **M6c** ✓ | Public node profiles — signed `GET /v1/profile`, verified by `mesh-client profile` |
+| **M7** | Production P2P — libp2p transport is in, but unproven beyond the loopback demo |
 
 Audience ramp: **personal owned LAN → org allowlist → public later**.
 

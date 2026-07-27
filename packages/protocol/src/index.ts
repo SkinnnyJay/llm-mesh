@@ -28,6 +28,12 @@ export {
 export { ExecutionEventSchema } from "./events.js";
 export { computePolicyDigest } from "./policy-digest.js";
 export {
+  SignableNodeProfileSchema,
+  SignedNodeProfileSchema,
+  buildSignableNodeProfile,
+  canonicalNodeProfileBytes,
+} from "./profile.js";
+export {
   effectiveDataPolicy,
   looksLikeSecretPrompt,
   transcriptContainsSecretLike,
@@ -57,6 +63,7 @@ export type {
   SignableCheckpoint,
 } from "./checkpoint.js";
 export type { Envelope, SignableEnvelope } from "./envelope.js";
+export type { SignableNodeProfile, SignedNodeProfile } from "./profile.js";
 export type {
   IncomingExecuteHandler,
   PeerConnection,

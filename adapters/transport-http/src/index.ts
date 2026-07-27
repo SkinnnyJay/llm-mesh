@@ -3,6 +3,7 @@ import type {
   NodeCapabilities,
   PeerConnection,
   PeerTransport,
+  SignedNodeProfile,
 } from "@mesh/protocol";
 import {
   createHttpPeerConnection,
@@ -22,6 +23,7 @@ export interface HttpPeerTransportOptions extends CheckpointHooks {
   getCapabilities?: () => NodeCapabilities | Promise<NodeCapabilities>;
   getStats?: () => Record<string, unknown> | Promise<Record<string, unknown>>;
   getAttestation?: () => AttestationEvidence | Promise<AttestationEvidence>;
+  getProfile?: () => SignedNodeProfile | Promise<SignedNodeProfile>;
   https?: { cert: Buffer | string; key: Buffer | string };
 }
 
@@ -48,6 +50,9 @@ export function createHttpPeerTransport(
         ...(options.getStats !== undefined ? { getStats: options.getStats } : {}),
         ...(options.getAttestation !== undefined
           ? { getAttestation: options.getAttestation }
+          : {}),
+        ...(options.getProfile !== undefined
+          ? { getProfile: options.getProfile }
           : {}),
         ...(options.https !== undefined ? { https: options.https } : {}),
         checkpoints: {

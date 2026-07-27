@@ -26,16 +26,21 @@
     "./auto-failover": {
       "types": "./dist/auto-failover.d.ts",
       "import": "./dist/auto-failover.js"
+    },
+    "./profile": {
+      "types": "./dist/profile.d.ts",
+      "import": "./dist/profile.js"
     }
   },
   "scripts": {
-    "prebuild": "npm run build --workspace @mesh/domain --workspace @mesh/identity --workspace @mesh/logging --workspace @mesh/protocol --workspace @mesh/transport-http",
+    "prebuild": "npm run build --workspace @mesh/attest --workspace @mesh/domain --workspace @mesh/identity --workspace @mesh/logging --workspace @mesh/protocol --workspace @mesh/transport-http",
     "build": "tsc -p tsconfig.json",
-    "pretypecheck": "npm run build --workspace @mesh/domain --workspace @mesh/identity --workspace @mesh/logging --workspace @mesh/protocol --workspace @mesh/transport-http",
+    "pretypecheck": "npm run build --workspace @mesh/attest --workspace @mesh/domain --workspace @mesh/identity --workspace @mesh/logging --workspace @mesh/protocol --workspace @mesh/transport-http",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run"
   },
   "dependencies": {
+    "@mesh/attest": "0.0.0",
     "@mesh/domain": "0.0.0",
     "@mesh/identity": "0.0.0",
     "@mesh/logging": "0.0.0",

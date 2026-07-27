@@ -8,6 +8,7 @@ import { chatWithFailover } from "./auto-failover.js";
 import { clientEnvDefaults, loadMeshEnv } from "./env.js";
 import { fetchCheckpoint, rehydrate } from "./failover.js";
 import { PONG_RESPONSE, ping, pingDetailed } from "./ping.js";
+import { fetchNodeProfile, formatNodeProfile } from "./profile.js";
 
 function collect(value: string, previous: string[]): string[] {
   return [...previous, value];
@@ -112,6 +113,20 @@ withLogOptions(
     process.stdout.write(`${answer}\n`);
   },
 );
+
+program
+  .command("profile")
+  .description("Fetch and verify a node's signed public profile")
+  .requiredOption("--url <url>", "base url of the node, e.g. http://127.0.0.1:8787", env.url)
+  .option("--json", "print the verified profile as JSON")
+  .action(async (options: { url: string; json?: boolean }) => {
+    const profile = await fetchNodeProfile(options.url);
+    process.stdout.write(
+      options.json
+        ? `${JSON.stringify(profile)}\n`
+        : `${formatNodeProfile(profile)}\n`,
+    );
+  });
 
 const checkpointCmd = program.command("checkpoint").description("Inspect or migrate session checkpoints");
 

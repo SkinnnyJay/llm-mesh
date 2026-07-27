@@ -300,3 +300,27 @@ describe("runDoctor attestation", () => {
     expect(result.lines).toContain("doctor: healthy");
   });
 });
+
+describe("runDoctor profile", () => {
+  it("reports that this node can sign and verify its own profile", async () => {
+    const dataDir = await tempDataDir();
+    const node = await start(dataDir);
+
+    const result = await runDoctor({ dataDir });
+
+    expect(result.ok).toBe(true);
+    const line = result.lines.find((l) => l.startsWith("ok   profile"));
+    expect(line).toBeDefined();
+    expect(line).toContain(node.nodeId);
+    expect(line).toContain("self-signed and verified");
+  });
+
+  it("warns without an identity but stays healthy", async () => {
+    const dataDir = await tempDataDir();
+
+    const result = await runDoctor({ dataDir });
+
+    expect(result.ok).toBe(true);
+    expect(result.lines.some((l) => l.startsWith("warn profile"))).toBe(true);
+  });
+});

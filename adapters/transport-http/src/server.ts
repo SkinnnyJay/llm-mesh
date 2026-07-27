@@ -8,6 +8,7 @@ import {
   type IncomingExecuteHandler,
   type NodeCapabilities,
   type SessionCheckpoint,
+  type SignedNodeProfile,
 } from "@mesh/protocol";
 import Fastify from "fastify";
 
@@ -41,6 +42,7 @@ export async function startHttpServer(
     getCapabilities?: () => NodeCapabilities | Promise<NodeCapabilities>;
     getStats?: () => Record<string, unknown> | Promise<Record<string, unknown>>;
     getAttestation?: () => AttestationEvidence | Promise<AttestationEvidence>;
+    getProfile?: () => SignedNodeProfile | Promise<SignedNodeProfile>;
     https?: { cert: Buffer | string; key: Buffer | string };
   },
 ): Promise<HttpServer> {
@@ -66,6 +68,11 @@ export async function startHttpServer(
   if (options.getAttestation !== undefined) {
     const getAttestation = options.getAttestation;
     app.get("/v1/attestation", async () => getAttestation());
+  }
+
+  if (options.getProfile !== undefined) {
+    const getProfile = options.getProfile;
+    app.get("/v1/profile", async () => getProfile());
   }
 
   const exportCheckpoint = options.checkpoints?.exportCheckpoint;
