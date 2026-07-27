@@ -395,6 +395,52 @@ describe("startNode mDNS peers", () => {
     >;
     expect(stats.peerCount).toBe(0);
   });
+
+  // Anyone on the LAN can publish an mDNS record, so a discovered address is a
+  // claim, not a fact. Treating it as owned would hand private prompts to any
+  // machine that shouts on the local network.
+  it("never forwards private work to a peer that only mDNS vouched for", async () => {
+    const discovered = await start({ port: 0, dataDir: await tempDataDir() });
+    const gateway = await start({
+      port: 0,
+      dataDir: await tempDataDir(),
+      mdnsPeers: true,
+      mdnsPeersTimeoutMs: 200,
+      browsePeers: async function* () {
+        yield { baseUrl: discovered.baseUrl, nodeId: discovered.nodeId };
+      },
+    });
+
+    const events = await executeAgainst(gateway.baseUrl, "secret", undefined, {
+      localOnly: false,
+      sensitivity: "private",
+    });
+
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({
+      type: "failed",
+      error: { code: MeshErrorCode.PolicyDeny },
+    });
+  });
+
+  it("still routes normal work to a discovered peer", async () => {
+    const discovered = await start({ port: 0, dataDir: await tempDataDir() });
+    const gateway = await start({
+      port: 0,
+      dataDir: await tempDataDir(),
+      mdnsPeers: true,
+      mdnsPeersTimeoutMs: 200,
+      browsePeers: async function* () {
+        yield { baseUrl: discovered.baseUrl, nodeId: discovered.nodeId };
+      },
+    });
+
+    const events = await executeAgainst(gateway.baseUrl, "PING!");
+
+    expect(events.filter((event) => event.type === "token").map((event) => event.text)).toEqual([
+      "PONG!",
+    ]);
+  });
 });
 
 describe("startNode persistent identity", () => {

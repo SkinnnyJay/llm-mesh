@@ -60,7 +60,9 @@ export const StartNodeOptionsSchema = z
     dataDir: z.string().min(1),
     executor: z.enum(["fake", "ollama"]).default("fake"),
     ollamaUrl: z.url().default("http://127.0.0.1:11434"),
-    model: z.string().min(1).default(process.env.MESH_OLLAMA_MODEL ?? "llama3.2"),
+    // Defaults here are frozen at import time, which is before the CLI reads
+    // `.env`; MESH_* resolution belongs in `nodeEnvDefaults`.
+    model: z.string().min(1).default("llama3.2"),
     peers: z.array(PeerOptionSchema).default([]),
     /**
      * Which listeners to bind. `http` keeps the CLI-facing SSE server only,
@@ -84,8 +86,8 @@ export const StartNodeOptionsSchema = z
     tlsKeyPath: z.string().optional(),
     /**
      * When true, browses mDNS once after binding and adds what it finds to the
-     * peer list as owned peers. Static --peer entries keep their position, so
-     * discovery only ever widens the candidate set.
+     * peer list as public peers. Static --peer entries keep their position, so
+     * discovery only ever widens the candidate set for normal work.
      */
     mdnsPeers: z.boolean().default(false),
     /** How long the post-bind mDNS browse listens before giving up. */
@@ -417,6 +419,10 @@ function realBrowse(nodeId: string): BrowsePeers {
  * Appends peers seen on mDNS to `peers` in place, so the node picks them up on
  * the next request. Skips this node's own advertisement (which would make it
  * forward work to itself) and any address already configured statically.
+ *
+ * A multicast advertisement is an unauthenticated claim that anyone on the LAN
+ * can make, so discovered peers join as `public` and never receive private
+ * work. Promoting one to `owned` is an explicit `--peer` decision.
  */
 async function mergeDiscoveredPeers(
   peers: Array<{ baseUrl: string; trustProfile: "owned" | "public" }>,
@@ -441,7 +447,7 @@ async function mergeDiscoveredPeers(
       if (peer.nodeId === options.selfNodeId) continue;
       if (peer.baseUrl === options.selfBaseUrl) continue;
       if (peers.some((existing) => existing.baseUrl === peer.baseUrl)) continue;
-      peers.push({ baseUrl: peer.baseUrl, trustProfile: "owned" });
+      peers.push({ baseUrl: peer.baseUrl, trustProfile: "public" });
     }
   } finally {
     clearTimeout(timer);
