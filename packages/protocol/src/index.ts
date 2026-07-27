@@ -1,3 +1,11 @@
+export {
+  AttestationClaimsSchema,
+  AttestationEvidenceSchema,
+  AttestationKindSchema,
+  SignableAttestationEvidenceSchema,
+  buildSignableAttestationEvidence,
+  canonicalAttestationEvidenceBytes,
+} from "./attestation.js";
 export { canonicalBytes, canonicalJson } from "./canonical.js";
 export { NodeCapabilitiesSchema } from "./capabilities.js";
 export type { NodeCapabilities } from "./capabilities.js";
@@ -34,6 +42,13 @@ export {
   SignatureSchema,
   TimestampMsSchema,
 } from "./schemas.js";
+export type {
+  AttestationClaims,
+  AttestationEvidence,
+  AttestationKind,
+  AttestationProvider,
+  SignableAttestationEvidence,
+} from "./attestation.js";
 export type { ExecutionEvent } from "./events.js";
 export type { DataPolicy, ChatRequestPayload } from "./chat.js";
 export type {

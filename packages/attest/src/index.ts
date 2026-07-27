@@ -10,6 +10,13 @@ import {
 } from "@mesh/domain";
 import { z } from "zod";
 
+export {
+  createSgxAttestationProvider,
+  createTpmAttestationProvider,
+} from "./hardware-attestation.js";
+export { createSoftwareAttestationProvider } from "./software-attestation.js";
+export type { SoftwareAttestationOptions } from "./software-attestation.js";
+
 const ReleaseManifestSchema = z
   .object({
     version: z.literal(1),

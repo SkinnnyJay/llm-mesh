@@ -1,0 +1,68 @@
+import { z } from "zod";
+import { canonicalBytes } from "./canonical.js";
+import {
+  NonEmptyStringSchema,
+  ProtocolSchema,
+  TimestampMsSchema,
+} from "./schemas.js";
+
+/**
+ * How the evidence was produced. `software` is a self-report signed by the
+ * node's own key: it proves who is speaking, not what is running. `tpm` and
+ * `sgx` are reserved for hardware-rooted quotes (see ADR 0004); no backend
+ * issues them yet.
+ */
+export const AttestationKindSchema = z.enum(["software", "tpm", "sgx"]);
+
+export const AttestationClaimsSchema = z
+  .record(z.string().min(1).max(64), z.string().min(1).max(512))
+  .refine((claims) => Object.keys(claims).length <= 32, "at most 32 claims");
+
+export const SignableAttestationEvidenceSchema = z
+  .object({
+    protocol: ProtocolSchema,
+    kind: AttestationKindSchema,
+    nodeId: NonEmptyStringSchema,
+    /** Ed25519 public key the verifier re-derives `nodeId` from. */
+    publicKey: z
+      .string()
+      .regex(/^[0-9a-f]{64}$/, "publicKey must be 64 lowercase hex chars"),
+    issuedAtMs: TimestampMsSchema,
+    claims: AttestationClaimsSchema,
+  })
+  .strict();
+
+export const AttestationEvidenceSchema = SignableAttestationEvidenceSchema.extend({
+  signature: z
+    .string()
+    .regex(/^[0-9a-f]{128}$/, "signature must be 128 lowercase hex chars"),
+}).strict();
+
+export type AttestationKind = z.infer<typeof AttestationKindSchema>;
+export type AttestationClaims = z.infer<typeof AttestationClaimsSchema>;
+export type SignableAttestationEvidence = z.infer<
+  typeof SignableAttestationEvidenceSchema
+>;
+export type AttestationEvidence = z.infer<typeof AttestationEvidenceSchema>;
+
+/**
+ * Extension point for attestation backends. `verify` takes `unknown` because
+ * evidence arrives off the wire; each backend re-parses before trusting it.
+ */
+export interface AttestationProvider {
+  issue(): Promise<AttestationEvidence>;
+  verify(evidence: unknown): Promise<boolean>;
+}
+
+export function buildSignableAttestationEvidence(
+  evidence: AttestationEvidence,
+): SignableAttestationEvidence {
+  const { signature: _signature, ...signable } = evidence;
+  return signable;
+}
+
+export function canonicalAttestationEvidenceBytes(
+  evidence: SignableAttestationEvidence,
+): Uint8Array {
+  return canonicalBytes(evidence);
+}

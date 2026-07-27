@@ -171,14 +171,21 @@ program
   .requiredOption("--data-dir <path>", "directory for node state")
   .option("--url <baseUrl>", "base URL of a running node to health-check")
   .option("--require-manifest <path>", "path to a signed release manifest JSON to verify")
+  .option("--dist <path>", "dist file to hash-check against the manifest's distSha256 (requires --require-manifest)")
   .option(
     "--allowed-issuer <nodeId>",
     "checkpoint issuers this node is started with (repeatable)",
     collectPeer,
     env.allowedIssuers,
   )
-  .action(async (options: { dataDir: string; url?: string; requireManifest?: string; allowedIssuer: string[] }) => {
-    const result = await runDoctor({ dataDir: options.dataDir, url: options.url, requireManifest: options.requireManifest, allowedIssuers: options.allowedIssuer });
+  .option("--require-attestation", "fail unless this node can issue and verify software attestation evidence", false)
+  .action(async (options: { dataDir: string; url?: string; requireManifest?: string; dist?: string; allowedIssuer: string[]; requireAttestation: boolean }) => {
+    if (options.dist !== undefined && options.requireManifest === undefined) {
+      process.stderr.write("mesh-node doctor: --dist requires --require-manifest\n");
+      process.exitCode = 1;
+      return;
+    }
+    const result = await runDoctor({ dataDir: options.dataDir, url: options.url, requireManifest: options.requireManifest, dist: options.dist, allowedIssuers: options.allowedIssuer, requireAttestation: options.requireAttestation });
     for (const line of result.lines) {
       process.stdout.write(`${line}\n`);
     }

@@ -8,7 +8,7 @@ Local-first, zero-trust **decentralized AI compute mesh**: discover owned nodes,
 
 **Milestone 5 complete (POC) — private work stays off public nodes.** Peers carry a trust profile, prompts carry a sensitivity, and a gateway refuses to forward private work to a public peer instead of leaking it or silently running it locally. Milestone 4's north-star demo still runs: a client chats on node B, B is killed, and a fresh node A rehydrates B's signed portable checkpoint and continues the same session. The three-node shape is gated too: a client that only knows gateway **N1** keeps the same conversation after worker **N3** dies, because N1 installs N3's cached checkpoint on **N2** and routes the next turn there. `npm test` passes **364 tests** (2 skipped: live Ollama, live multicast) across protocol, identity, sessions, node-core, placement, trust, checkpoints, transport (HTTP/TLS/libp2p), discovery, attestation, CLI, and executor-ollama.
 
-**Next:** M6 hardware attestation, production P2P, and public profiles. `@mesh/attest` ships a local Ed25519+JCS release-manifest primitive (`signManifest` / `verifySignedManifest`), CI verifies the manifest against the built bytes, and `mesh-node doctor --require-manifest` refuses to pass without it; full Sigstore/SLSA integration is M6+.
+**M6a complete (supply-chain attestation).** `mesh-node doctor --require-manifest <path> --dist <file>` verifies Ed25519 release manifests against dist bytes at runtime. CI signs and verifies via `@mesh/attest` on every push, Cosign keyless on published releases, and `actions/attest-build-provenance` for best-effort SLSA provenance (CI-only; see ADR 0003). **Next:** M6b hardware attestation, M6c production P2P / public profiles.
 
 | Doc | What |
 |---|---|
@@ -217,7 +217,7 @@ npm run mesh-client -- chat --url http://127.0.0.1:8787 --message "our api key" 
 | `mesh-node start --transport http\|libp2p\|both` | Adds a tcp+noise libp2p listener; `--relay` / `--relay-server` opt into circuit-relay v2 |
 | `mesh-node start --tls-cert --tls-key` | Serves HTTPS; a non-loopback bind needs either TLS or the explicit `--insecure` dev flag |
 | `mesh-node stats --url <node>` | nodeId, uptime, base url, session count, peer count, transport (`--json` for raw) |
-| `mesh-node doctor --data-dir <dir> --require-manifest <file>` | Adds a signed release-manifest check to the readiness report |
+| `mesh-node doctor --data-dir <dir> --require-manifest <file> [--dist <file>]` | Signature-only manifest check; with `--dist`, also verifies dist SHA-256 matches |
 | `mesh-node start --allowed-issuer <nodeId>` | Only these node ids may rehydrate a session here (repeatable). Unset means any valid signature is accepted, which `doctor` warns about |
 | `mesh-node start --require-allowed-issuers` | Refuses to start with that door open; also `MESH_REQUIRE_CHECKPOINT_ISSUERS=1` |
 | `mesh-client ping --url <node> --json` | Prints `{ ok, text, rttMs, nodeId }` instead of just `PONG!` |
@@ -334,7 +334,8 @@ Not yet: a full policy engine, trust bundles, and org allowlists beyond the chec
 | **M3** ✓ | Static two-node — client→A, execute on B; mDNS advertise/browse available |
 | **M4** ✓ | Kill execution node; session continues from a signed checkpoint (three-node N3→N2 gated) |
 | **M5** ✓ | Real trust/policy — private work stays off public nodes |
-| **M6+** | Hardware attestation, production P2P (libp2p transport is in but unproven at scale), public profiles |
+| **M6a** ✓ | Supply-chain attestation — Ed25519 manifests, Cosign keyless, SLSA provenance, `doctor --dist` |
+| **M6b+** | Hardware attestation, production P2P (libp2p transport is in but unproven at scale), public profiles |
 
 Audience ramp: **personal owned LAN → org allowlist → public later**.
 

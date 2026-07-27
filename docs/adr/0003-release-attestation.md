@@ -40,15 +40,24 @@ These are complementary, not alternatives.  Collapsing them into one mechanism w
 - Layer 1 does not provide supply-chain guarantees for external operators; it is an internal integrity check.  
 - Layer 2 does not authenticate individual inference requests or session envelopes; Cosign is not in the hot path.
 
+### Layer 3 — SLSA build provenance (GitHub Attestations, best-effort)
+
+- Used by: operators verifying that a release artifact was built by this repo's CI pipeline, with SLSA-grade provenance.
+- Artifact: SLSA provenance statement attached to `release-artifact.tar.gz` via GitHub's Artifact Attestations API.
+- Runs on: same `release-attest.yml` workflow, after the Cosign step. Marked `continue-on-error: true` — self-hosted runners without OIDC or repos without `attestations: write` skip it silently.
+- Verification: `gh attestation verify release-artifact.tar.gz -R <owner>/<repo>` (requires `gh` CLI).
+- **CI-only.** SLSA provenance depends on GitHub's OIDC token and Attestations API; it cannot be produced or verified offline. This is acceptable because it supplements (not replaces) Layers 1 and 2 — the local-only path remains fully functional via Ed25519 manifests and Cosign keyless.
+
 ## Consequences
 
 - The `attest.yml` CI workflow and `@mesh/attest` package are unchanged.  
 - `release-attest.yml` is a new separate workflow; it does not run on PRs and does not affect the developer inner loop.  
 - Operators who want to verify a published artifact install `cosign` (no mesh stack required) and run `cosign-verify-blob.sh` with `MESH_REPO` set.  
-- Future `mesh-node doctor` may check for a manifest bundle via `--require-manifest`; it will use Layer 1 (Ed25519) because Layer 2 is not available at runtime.
+- Operators who prefer GitHub-native tooling can use `gh attestation verify` instead — both paths are available.
+- `mesh-node doctor --require-manifest <path> --dist <file>` verifies the Ed25519 manifest against dist bytes at runtime (Layer 1). Layer 2/3 are CI-only and not available at runtime.
 
 ## Rejected alternatives
 
 - **Cosign keyless for runtime mesh manifests.** Requires network access to Sigstore in the hot path and couples runtime trust to an external CA. Violates invariant 1 (no required central service).  
 - **Ed25519 `@mesh/attest` for release artifacts only.** Produces a signature that external operators cannot verify without the full TypeScript stack; not idiomatic for supply-chain use.  
-- **GitHub Attestations (`actions/attest-build-provenance`).** Viable alternative to Cosign; deferred because Cosign is lower-level and easier to verify offline. Can replace Cosign in a future ADR without touching Layer 1.
+- **SLSA provenance as the only supply-chain layer.** GitHub Attestations require the `gh` CLI and network access to the Attestations API. Cosign keyless remains because its bundles can be verified offline once downloaded.

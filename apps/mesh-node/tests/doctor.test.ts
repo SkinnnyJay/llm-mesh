@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import net from "node:net";
 import os from "node:os";
@@ -189,5 +189,75 @@ describe("runDoctor --require-manifest", () => {
     expect(result.ok).toBe(false);
     expect(result.lines).toContain("doctor: unhealthy");
     expect(result.lines.some((l) => l.startsWith("fail manifest"))).toBe(true);
+  });
+});
+
+describe("runDoctor --require-manifest --dist (dist verification)", () => {
+  function sha256Hex(data: Buffer): string {
+    return createHash("sha256").update(data).digest("hex");
+  }
+
+  async function fixtureFiles(
+    dataDir: string,
+    distContent = Buffer.from("fixture-dist-payload"),
+  ): Promise<{ manifestPath: string; distPath: string }> {
+    const identity = await createWebCryptoIdentity();
+    const manifest: ReleaseManifest = {
+      version: 1,
+      packageName: "@mesh/node-core",
+      packageVersion: "0.0.1",
+      distSha256: sha256Hex(distContent),
+    };
+    const signed = await signManifest(identity, manifest);
+    const manifestPath = path.join(dataDir, "signed-manifest.json");
+    const distPath = path.join(dataDir, "dist.bin");
+    await writeFile(manifestPath, JSON.stringify(signed));
+    await writeFile(distPath, distContent);
+    return { manifestPath, distPath };
+  }
+
+  it("matching dist file passes", async () => {
+    const dataDir = await tempDataDir();
+    const { manifestPath, distPath } = await fixtureFiles(dataDir);
+
+    const result = await runDoctor({ dataDir, requireManifest: manifestPath, dist: distPath });
+
+    expect(result.ok).toBe(true);
+    expect(result.lines).toContain("doctor: healthy");
+    expect(result.lines.some((l) => l.startsWith("ok   manifest") && l.includes("dist verified"))).toBe(true);
+  });
+
+  it("tampered dist file fails", async () => {
+    const dataDir = await tempDataDir();
+    const { manifestPath } = await fixtureFiles(dataDir);
+    const tamperedDist = path.join(dataDir, "tampered.bin");
+    await writeFile(tamperedDist, "tampered content");
+
+    const result = await runDoctor({ dataDir, requireManifest: manifestPath, dist: tamperedDist });
+
+    expect(result.ok).toBe(false);
+    expect(result.lines).toContain("doctor: unhealthy");
+    expect(result.lines.some((l) => l.startsWith("fail manifest") && l.includes("mismatch"))).toBe(true);
+  });
+
+  it("missing dist file fails", async () => {
+    const dataDir = await tempDataDir();
+    const { manifestPath } = await fixtureFiles(dataDir);
+
+    const result = await runDoctor({ dataDir, requireManifest: manifestPath, dist: "/nonexistent/dist.bin" });
+
+    expect(result.ok).toBe(false);
+    expect(result.lines).toContain("doctor: unhealthy");
+    expect(result.lines.some((l) => l.startsWith("fail manifest"))).toBe(true);
+  });
+
+  it("signature-only check still works without --dist", async () => {
+    const dataDir = await tempDataDir();
+    const { manifestPath } = await fixtureFiles(dataDir);
+
+    const result = await runDoctor({ dataDir, requireManifest: manifestPath });
+
+    expect(result.ok).toBe(true);
+    expect(result.lines.some((l) => l.startsWith("ok   manifest") && !l.includes("dist verified"))).toBe(true);
   });
 });

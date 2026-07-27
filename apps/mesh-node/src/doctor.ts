@@ -1,7 +1,8 @@
 import { access, constants, mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { loadOrCreateIdentity } from "@mesh/identity";
-import { verifySignedManifest } from "@mesh/attest";
+import { loadOrCreateIdentity, type IdentityProvider } from "@mesh/identity";
+import { createSoftwareAttestationProvider } from "@mesh/attest";
+import { assertManifestMatchesDist, verifySignedManifest } from "@mesh/attest";
 import { createSqliteMeshStore } from "@mesh/session-sqlite";
 import { z } from "zod";
 
@@ -10,8 +11,12 @@ export const DoctorOptionsSchema = z
     dataDir: z.string().min(1),
     url: z.string().url().optional(),
     requireManifest: z.string().min(1).optional(),
+    /** File whose bytes are hashed and compared to the manifest's distSha256. */
+    dist: z.string().min(1).optional(),
     /** Node ids this node would accept a checkpoint from; empty means anyone. */
     allowedIssuers: z.array(z.string().min(1)).default([]),
+    /** Turn a missing or unverifiable attestation from a warning into a failure. */
+    requireAttestation: z.boolean().default(false),
   })
   .strict();
 
@@ -28,7 +33,7 @@ function row(status: "ok" | "warn" | "fail", check: string, detail?: string): st
 }
 
 export async function runDoctor(options: DoctorOptions): Promise<DoctorResult> {
-  const { dataDir, url, requireManifest, allowedIssuers } =
+  const { dataDir, url, requireManifest, dist, allowedIssuers, requireAttestation } =
     DoctorOptionsSchema.parse(options);
   const lines: string[] = [];
   let failed = false;
@@ -48,10 +53,11 @@ export async function runDoctor(options: DoctorOptions): Promise<DoctorResult> {
   // 2. identity: warn if missing, fail if corrupt
   const identityPath = path.join(dataDir, "identity.json");
   let nodeId: string | undefined;
+  let identity: IdentityProvider | undefined;
   try {
     await access(identityPath, constants.F_OK);
     // File exists — load and validate (won't create since file is present)
-    const identity = await loadOrCreateIdentity(identityPath);
+    identity = await loadOrCreateIdentity(identityPath);
     nodeId = await identity.getNodeId();
     lines.push(row("ok", "identity", nodeId));
   } catch (err) {
@@ -134,16 +140,51 @@ export async function runDoctor(options: DoctorOptions): Promise<DoctorResult> {
     try {
       const raw = await readFile(requireManifest, "utf8");
       const parsed: unknown = JSON.parse(raw);
-      const result = await verifySignedManifest(parsed);
-      if (!result.ok) {
-        lines.push(row("fail", "manifest", result.error.message));
-        failed = true;
+
+      if (dist !== undefined) {
+        const distBytes = await readFile(dist);
+        const result = await assertManifestMatchesDist(parsed, distBytes);
+        if (!result.ok) {
+          lines.push(row("fail", "manifest", result.error.message));
+          failed = true;
+        } else {
+          lines.push(row("ok", "manifest", `${requireManifest} (dist verified)`));
+        }
       } else {
-        lines.push(row("ok", "manifest", requireManifest));
+        const result = await verifySignedManifest(parsed);
+        if (!result.ok) {
+          lines.push(row("fail", "manifest", result.error.message));
+          failed = true;
+        } else {
+          lines.push(row("ok", "manifest", requireManifest));
+        }
       }
     } catch (e) {
       lines.push(row("fail", "manifest", (e as Error).message));
       failed = true;
+    }
+  }
+
+  // 7. attestation: the self-report this node would hand a peer about itself
+  if (identity === undefined) {
+    lines.push(
+      row(requireAttestation ? "fail" : "warn", "attest", "no identity to sign evidence with"),
+    );
+    if (requireAttestation) failed = true;
+  } else {
+    try {
+      const attestation = createSoftwareAttestationProvider({ identity });
+      const evidence = await attestation.issue();
+      if (!(await attestation.verify(evidence))) {
+        throw new Error("evidence failed its own signature check");
+      }
+      const claims = Object.entries(evidence.claims)
+        .map(([name, value]) => `${name}=${value}`)
+        .join(" ");
+      lines.push(row("ok", "attest", `${evidence.kind} ${claims}`));
+    } catch (e) {
+      lines.push(row(requireAttestation ? "fail" : "warn", "attest", (e as Error).message));
+      if (requireAttestation) failed = true;
     }
   }
 

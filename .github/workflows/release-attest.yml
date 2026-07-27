@@ -17,8 +17,9 @@ on:
   workflow_dispatch:
 
 permissions:
-  id-token: write   # required for Cosign OIDC keyless signing
+  id-token: write        # required for Cosign OIDC keyless signing
   contents: read
+  attestations: write    # required for actions/attest-build-provenance
 
 jobs:
   release-attest:
@@ -77,6 +78,18 @@ jobs:
               "https://token.actions.githubusercontent.com" \
             release-artifact.tar.gz
           echo "Verification passed."
+
+      # SLSA Build Provenance — best-effort; CI-only (requires GitHub OIDC).
+      # Produces a signed SLSA provenance statement attached to the artifact
+      # via GitHub's Artifact Attestations API.  Operators verify with:
+      #   gh attestation verify release-artifact.tar.gz -R <owner>/<repo>
+      # Falls back gracefully (continue-on-error) so local-only builds and
+      # self-hosted runners without OIDC are unaffected.
+      - name: Attest SLSA build provenance
+        uses: actions/attest-build-provenance@v2
+        continue-on-error: true
+        with:
+          subject-path: release-artifact.tar.gz
 
       # Upload the bundle alongside the release artifact so operators can
       # reproduce the verification with scripts/cosign-verify-blob.sh.
