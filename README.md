@@ -6,9 +6,9 @@ Local-first, zero-trust **decentralized AI compute mesh**: discover owned nodes,
 
 ## Status
 
-**Milestone 5 complete (POC) — private work stays off public nodes.** Peers carry a trust profile, prompts carry a sensitivity, and a gateway refuses to forward private work to a public peer instead of leaking it or silently running it locally. Milestone 4's north-star demo still runs: a client chats on node B, B is killed, and a fresh node A rehydrates B's signed portable checkpoint and continues the same session. `npm test` passes **172 tests** (1 skipped live Ollama) across protocol, identity, sessions, node-core, placement, trust, checkpoints, transport, CLI, and executor-ollama.
+**Milestone 5 complete (POC) — private work stays off public nodes.** Peers carry a trust profile, prompts carry a sensitivity, and a gateway refuses to forward private work to a public peer instead of leaking it or silently running it locally. Milestone 4's north-star demo still runs: a client chats on node B, B is killed, and a fresh node A rehydrates B's signed portable checkpoint and continues the same session. The three-node shape is gated too: a client that only knows gateway **N1** keeps getting answers after worker **N3** dies, because N1 routes the next turn to **N2**. `npm test` passes **301 tests** (2 skipped: live Ollama, live multicast) across protocol, identity, sessions, node-core, placement, trust, checkpoints, transport (HTTP/TLS/libp2p), discovery, attestation, CLI, and executor-ollama.
 
-**Next:** M6 attestation, production P2P, and public profiles. `@mesh/attest` ships a local Ed25519+JCS release-manifest primitive (`signManifest` / `verifySignedManifest`); full Sigstore/SLSA integration is M6+.
+**Next:** M6 hardware attestation, production P2P, and public profiles. `@mesh/attest` ships a local Ed25519+JCS release-manifest primitive (`signManifest` / `verifySignedManifest`), CI verifies the manifest against the built bytes, and `mesh-node doctor --require-manifest` refuses to pass without it; full Sigstore/SLSA integration is M6+.
 
 | Doc | What |
 |---|---|
@@ -57,8 +57,9 @@ Distributed tensor parallelism · blockchain / tokens · global consensus · tru
 ```text
 apps/mesh-node          apps/mesh-client
 packages/               protocol · domain · identity · sessions
-                        node-core · client-core · testing
-adapters/               grow when a second implementation appears
+                        node-core · client-core · testing · attest · sdk
+adapters/               transport-http · transport-libp2p · session-sqlite
+                        discovery-mdns · executor-ollama
 docs/                   goal, setup, research, ADRs, specs
 ```
 
@@ -75,24 +76,25 @@ Thin packages first. Extract only for a second impl, security boundary, or cycle
 ```bash
 npm install
 npm run build
-npm test              # 172 tests (1 skipped live Ollama)
+npm test              # 301 tests (2 skipped: live Ollama, live mDNS)
 npm run typecheck
 ```
 
 ## Automated demo (recommended)
 
 The easiest way to see the full demo is the included script.  
-It runs both milestone phases and cleans up all PIDs on exit.
+It runs every milestone phase and cleans up all PIDs on exit.
 
 ```bash
 ./scripts/demo-local-mesh.sh
 ```
 
-Output is divided into two clearly labelled phases:
+Output is divided into three clearly labelled phases:
 
 ```
-=== Phase 1: two-node route (M3) ===   # client→A, A routes to B, B executes
-=== Phase 2: kill-node failover (M4) == # chat on B, kill B, rehydrate onto C
+=== Phase 1: two-node route (M3) ===        # client→A, A routes to B, B executes
+=== Phase 2: kill-node failover (M4) ===    # chat on B, kill B, rehydrate onto C
+=== Phase 3: three-node failover (N3→N2) === # client→N1 only; kill N3; N2 answers
 ```
 
 ## Manual terminal steps
@@ -202,6 +204,20 @@ npm run mesh-client -- chat --url http://127.0.0.1:8787 --message "our api key" 
 # → mesh-client: node rejected the request: POLICY_DENY
 ```
 
+### Other flags worth knowing
+
+| Flag | What it does |
+|---|---|
+| `mesh-node start --mdns` | Advertises this node on `_mesh-node._tcp`; `--mdns-host <ip>` picks the LAN IP to publish |
+| `mesh-node start --mdns-peers` | Browses mDNS once after binding and adds what it finds as owned peers — static `--peer` entries keep their position, so discovery only widens the candidate set |
+| `mesh-node discover` | Lists nodes advertising on the LAN without starting one |
+| `mesh-node start --transport http\|libp2p\|both` | Adds a tcp+noise libp2p listener; `--relay` / `--relay-server` opt into circuit-relay v2 |
+| `mesh-node start --tls-cert --tls-key` | Serves HTTPS; a non-loopback bind needs either TLS or the explicit `--insecure` dev flag |
+| `mesh-node stats --url <node>` | nodeId, uptime, base url, session count, peer count, transport (`--json` for raw) |
+| `mesh-node doctor --data-dir <dir> --require-manifest <file>` | Adds a signed release-manifest check to the readiness report |
+| `mesh-client ping --url <node> --json` | Prints `{ ok, text, rttMs, nodeId }` instead of just `PONG!` |
+| `mesh-client chat --fallback-url <node> --state-dir <dir>` | Client-side auto-failover: caches the signed checkpoint per session and rehydrates a fallback when the primary is unreachable (repeat `--fallback-url` for more) |
+
 ## Kill-node failover (M4)
 
 A session lives in a **signed portable checkpoint**, not in the node that produced it. After each turn the executing node signs `{ sessionId, version, policyDigest, recentMessages, issuerNodeId, issuerPublicKey }` with its Ed25519 identity and serves it at `GET /v1/sessions/:sessionId/checkpoint`. Any other owned node accepts it at `POST /v1/sessions/rehydrate`.
@@ -217,7 +233,29 @@ The narrative, end to end ([`tests/e2e/m4-gate.test.ts`](tests/e2e/m4-gate.test.
 5. Client chats `next turn` on A with the same `sessionId`. A answers, persists v2, and signs its own checkpoint.
 6. A's session reads `hello world` → `next turn` — every acknowledged turn appears exactly once and `policyDigest` is byte-identical to B's.
 
-Not yet: automatic discovery of the replacement peer, sticky placement, and real KV-cache migration. Replay memory (consumed messages) travels with the checkpoint via `recentMessages`; the client does not need to re-send already-acknowledged turns.
+Replay memory (consumed messages) travels with the checkpoint, so the client does not need to re-send already-acknowledged turns.
+
+Not yet: real KV-cache migration, and a gateway that carries transcripts on behalf of its workers (see below).
+
+### Three-node failover (N1 + N2 + N3)
+
+The layout an operator actually runs: a client only ever dials the gateway **N1**, which is started with `--peer N3 --peer N2`. The first turn goes to N3, and N1 remembers N3 as this session's preferred peer. When N3 dies, N1's health probe skips it and the next turn is answered by N2 — the client never changes its URL.
+
+```bash
+mesh-node start --port 8790 --data-dir ./.mesh-n2                       # worker N2
+mesh-node start --port 8791 --data-dir ./.mesh-n3                       # worker N3
+mesh-node start --port 8787 --data-dir ./.mesh-n1 \
+  --peer http://127.0.0.1:8791 --peer http://127.0.0.1:8790             # gateway N1
+```
+
+Two failover paths, both in [`tests/e2e/n3-failover-gate.test.ts`](tests/e2e/n3-failover-gate.test.ts) and in Phase 3 of the demo script:
+
+| Path | What survives | What does not |
+|---|---|---|
+| **Gateway skip** — client keeps dialing N1 | Availability: N2 answers the next turn, and N3's acknowledged turn is not replayed | The transcript: N1 forwards, it does not carry checkpoints, so N2 starts the session from its own empty state |
+| **Client failover** — `chat --url N3 --fallback-url N2 --state-dir …` | Both: the client rehydrates N2 from N3's cached signed checkpoint, so N2 continues the full transcript | Requires the client to know both worker URLs |
+
+Two failure modes are gated too: when every worker is dead the node answers `EXECUTOR_UNAVAILABLE` instead of hanging, and private work whose only *owned* worker died fails rather than falling back to a surviving public peer.
 
 ## Private work placement (M5)
 
@@ -232,19 +270,21 @@ Placement ([`packages/node-core/src/placement.ts`](packages/node-core/src/placem
 
 `sensitivity` is part of the signed policy, so it is covered by `policyDigest` and cannot be stripped in flight; a node verifies both the signature and the digest over the envelope exactly as it arrived, and only then applies the parsed defaults. A node may also pin `allowedCheckpointIssuers`, refusing to rehydrate a session from any node id outside that list even when the checkpoint signature verifies.
 
+A prompt that *looks* like a secret (`sk-…` keys, `api_key=…`, `Bearer …`, a PEM private key block) is placed as if it were private even when the client forgot `--private`. This is a local placement upgrade at the edge, not a rewrite of the signed policy, and it is a heuristic — treat it as a seatbelt, not a DLP product.
+
 Evidence, end to end ([`tests/e2e/m5-gate.test.ts`](tests/e2e/m5-gate.test.ts)): a gateway whose only peer is public denies a private chat and neither node persists the session; the same gateway with an owned peer forwards it; and a public peer still receives normal work.
 
-Not yet: secret scanning of prompt content, a full policy engine, trust bundles, and org allowlists beyond the checkpoint issuer list.
+Not yet: a full policy engine, trust bundles, and org allowlists beyond the checkpoint issuer list.
 
 ## Roadmap (short)
 
 | Band | Exit |
 |---|---|
 | **M1** ✓ | Signed one-node stream + SQLite + Ollama executor |
-| **M3** ✓ | Static two-node — client→A, execute on B (mDNS deferred) |
-| **M4** ✓ | Kill execution node; session continues from a signed checkpoint |
+| **M3** ✓ | Static two-node — client→A, execute on B; mDNS advertise/browse available |
+| **M4** ✓ | Kill execution node; session continues from a signed checkpoint (three-node N3→N2 gated) |
 | **M5** ✓ | Real trust/policy — private work stays off public nodes |
-| **M6+** | Attestation, production P2P, public profiles |
+| **M6+** | Hardware attestation, production P2P (libp2p transport is in but unproven at scale), public profiles |
 
 Audience ramp: **personal owned LAN → org allowlist → public later**.
 
