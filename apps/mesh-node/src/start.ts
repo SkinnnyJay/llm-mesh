@@ -1,4 +1,4 @@
-import { mkdir } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { asSessionId } from "@mesh/domain";
 import { createMdnsDiscovery } from "@mesh/discovery-mdns";
@@ -71,6 +71,10 @@ export const StartNodeOptionsSchema = z
     mdns: z.boolean().default(false),
     /** LAN interface IP to advertise via mDNS. Defaults to the listen host. */
     mdnsHost: z.string().optional(),
+    /** Path to a TLS certificate file (PEM). Required together with tlsKeyPath. */
+    tlsCertPath: z.string().optional(),
+    /** Path to a TLS private key file (PEM). Required together with tlsCertPath. */
+    tlsKeyPath: z.string().optional(),
     /**
      * When true, browses mDNS once after binding and adds what it finds to the
      * peer list as owned peers. Static --peer entries keep their position, so
@@ -97,11 +101,11 @@ function isLoopback(host: string): boolean {
   return host === "127.0.0.1" || host === "localhost" || host === "::1";
 }
 
-function assertBindAllowed(host: string, insecure: boolean): void {
+function assertBindAllowed(host: string, insecure: boolean, hasTls: boolean): void {
   if (isLoopback(host)) return;
-  if (!insecure) {
+  if (!insecure && !hasTls) {
     throw new Error(
-      "refusing non-loopback cleartext bind; pass --insecure or use 127.0.0.1",
+      "refusing non-loopback cleartext bind; pass --insecure, use --tls-cert+--tls-key, or bind to 127.0.0.1",
     );
   }
 }
@@ -159,7 +163,14 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     mdnsPeers,
     mdnsPeersTimeoutMs,
     browsePeers,
+    tlsCertPath,
+    tlsKeyPath,
   } = StartNodeOptionsSchema.parse(options);
+
+  if ((tlsCertPath === undefined) !== (tlsKeyPath === undefined)) {
+    throw new Error("--tls-cert and --tls-key must be provided together");
+  }
+  const hasTls = tlsCertPath !== undefined && tlsKeyPath !== undefined;
 
   const wantsHttp = transport === "http" || transport === "both";
   const wantsLibp2p = transport === "libp2p" || transport === "both";
@@ -168,12 +179,17 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     throw new Error("circuit relay is a libp2p feature; use --transport libp2p or both");
   }
 
-  // Only the cleartext HTTP listener needs the --insecure gate; libp2p links
-  // are Noise-encrypted.
-  if (wantsHttp) assertBindAllowed(host, insecure);
+  // TLS listener does not require --insecure for non-loopback; cleartext does.
+  // libp2p links are Noise-encrypted and never need the gate.
+  if (wantsHttp) assertBindAllowed(host, insecure, hasTls);
   if (mdns && !wantsHttp) {
     throw new Error("--mdns advertises an http url; use --transport http or both");
   }
+
+  const tls =
+    hasTls
+      ? { cert: await readFile(tlsCertPath!), key: await readFile(tlsKeyPath!) }
+      : undefined;
 
   await mkdir(dataDir, { recursive: true });
   const meshStore = createSqliteMeshStore(path.join(dataDir, "sessions.sqlite"));
@@ -205,6 +221,7 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     host,
     port,
     nodeId,
+    ...(tls !== undefined ? { https: tls } : {}),
     getCapabilities,
     getStats: async () => ({
       nodeId: nodeId as string,

@@ -11,6 +11,7 @@ export interface HttpPeerTransportOptions extends CheckpointHooks {
   nodeId?: string;
   getCapabilities?: () => NodeCapabilities | Promise<NodeCapabilities>;
   getStats?: () => Record<string, unknown> | Promise<Record<string, unknown>>;
+  https?: { cert: Buffer | string; key: Buffer | string };
 }
 
 export function createHttpPeerTransport(
@@ -34,6 +35,7 @@ export function createHttpPeerTransport(
           ? { getCapabilities: options.getCapabilities }
           : {}),
         ...(options.getStats !== undefined ? { getStats: options.getStats } : {}),
+        ...(options.https !== undefined ? { https: options.https } : {}),
         checkpoints: {
           ...(options.exportCheckpoint !== undefined
             ? { exportCheckpoint: options.exportCheckpoint }

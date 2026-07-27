@@ -28,6 +28,8 @@ program
   .option("--relay", "dial peers through circuit-relay v2 relays (libp2p only)", false)
   .option("--relay-server", "relay other nodes' traffic through this one (libp2p only)", false)
   .option("--insecure", "allow non-loopback cleartext bind (dev only)", false)
+  .option("--tls-cert <path>", "path to TLS certificate file (PEM); enables HTTPS")
+  .option("--tls-key <path>", "path to TLS private key file (PEM); must be paired with --tls-cert")
   .option("--mdns", "advertise this node via mDNS after binding (supplemental; --peer still works without mDNS)", false)
   .option("--mdns-host <ip>", "LAN interface IP to advertise via mDNS (default: listen host; 127.0.0.1 is loopback-only)")
   .option("--mdns-peers", "browse mDNS once after binding and add what it finds as owned peers", false)
@@ -46,6 +48,8 @@ program
       relay: boolean;
       relayServer: boolean;
       insecure: boolean;
+      tlsCert?: string;
+      tlsKey?: string;
       mdns: boolean;
       mdnsHost?: string;
       mdnsPeers: boolean;
@@ -55,6 +59,8 @@ program
         host: options.host,
         port: Number(options.port),
         insecure: options.insecure,
+        ...(options.tlsCert !== undefined ? { tlsCertPath: options.tlsCert } : {}),
+        ...(options.tlsKey !== undefined ? { tlsKeyPath: options.tlsKey } : {}),
         dataDir: options.dataDir,
         executor: options.executor as "fake" | "ollama",
         ollamaUrl: options.ollamaUrl,

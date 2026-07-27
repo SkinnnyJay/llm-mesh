@@ -39,9 +39,13 @@ export async function startHttpServer(
     checkpoints?: CheckpointHooks;
     getCapabilities?: () => NodeCapabilities | Promise<NodeCapabilities>;
     getStats?: () => Record<string, unknown> | Promise<Record<string, unknown>>;
+    https?: { cert: Buffer | string; key: Buffer | string };
   },
 ): Promise<HttpServer> {
-  const app = Fastify({ bodyLimit: BODY_LIMIT_BYTES });
+  const app = Fastify({
+    bodyLimit: BODY_LIMIT_BYTES,
+    ...(options.https !== undefined ? { https: options.https } : {}),
+  });
   await app.register(fastifySSE);
 
   const nodeId = options.nodeId ?? "unknown";
