@@ -104,6 +104,31 @@ describe("createInProcessNode logging", () => {
     expect(JSON.stringify(entries)).not.toContain("hunter2");
   });
 
+  it("keeps the resent chat history out of the logs on a continued turn", async () => {
+    const { logger, entries } = createMemoryLogger();
+    const node = createInProcessNode({
+      identity: await nodeIdentity(),
+      executor: createEchoExecutor(),
+      replayMemory: createMemoryReplayMemory(),
+      sessionStore: createMemorySessionStore(),
+      clock: () => 1_000,
+      logger,
+    });
+
+    await collect(node.handle(await signedEnvelope(SECRET_PROMPT)));
+    await collect(
+      node.handle(
+        await signedEnvelope("harmless follow up", {
+          messageId: "message_2",
+          nonce: "nonce_2",
+          requestId: asRequestId("request_2"),
+        }),
+      ),
+    );
+
+    expect(JSON.stringify(entries)).not.toContain("hunter2");
+  });
+
   it("emits request.denied with the error code when admission fails", async () => {
     const { logger, entries } = createMemoryLogger();
     const node = createInProcessNode({

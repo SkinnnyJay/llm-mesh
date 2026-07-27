@@ -264,11 +264,20 @@ async function* handleEnvelope(
 
   preferredPeerBySessionId.delete(sessionId);
 
+  // Continuation is re-sent chat history, not migrated executor state: whatever
+  // this node holds for the session — its own turns, or a rehydrated peer's
+  // checkpoint — is what the model gets as context (ADR 0001 §5).
+  const current = await options.sessionStore.get(
+    admitted.value.sessionId as SessionId,
+  );
+  const history = current?.recentMessages ?? [];
+
   const events: ExecutionEvent[] = [];
   const assistantTokens: string[] = [];
   for await (const event of options.executor.execute({
     requestId: admitted.value.requestId as RequestId,
     prompt: admitted.value.payload.prompt,
+    ...(history.length === 0 ? {} : { history }),
     ...(handleOptions.signal === undefined
       ? {}
       : { signal: handleOptions.signal }),
@@ -294,6 +303,7 @@ async function* handleEnvelope(
   );
   const persisted = await persistSession(
     admitted.value.sessionId as SessionId,
+    current,
     admitted.value.payload.prompt,
     assistantTokens.join(""),
     admitted.value.policyDigest,
@@ -585,13 +595,13 @@ function sessionPolicyDigest(
 
 async function persistSession(
   sessionId: SessionId,
+  current: SessionRecord | null,
   prompt: string,
   assistantText: string,
   policyDigest: string,
   turnIsPrivate: boolean,
   options: InProcessNodeOptions,
 ): Promise<Result<SessionRecord, PublicMeshError>> {
-  const current = await options.sessionStore.get(sessionId);
   const record = {
     sessionId,
     version: (current?.version ?? 0) + 1,

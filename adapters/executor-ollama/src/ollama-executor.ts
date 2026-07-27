@@ -49,7 +49,7 @@ export function createOllamaExecutor(options: OllamaExecutorOptions = {}): Execu
           body: JSON.stringify({
             model,
             stream: true,
-            messages: [{ role: "user", content: request.prompt }],
+            messages: chatMessages(request),
           }),
           ...(signal === undefined ? {} : { signal }),
         });
@@ -140,6 +140,20 @@ export function createOllamaExecutor(options: OllamaExecutorOptions = {}): Execu
       }
     },
   };
+}
+
+/**
+ * Prior turns replace the model state a checkpoint cannot carry: the recent
+ * window the node kept is replayed as chat messages before the new prompt.
+ */
+function chatMessages(
+  request: ExecutorRequest,
+): readonly { role: "user" | "assistant"; content: string }[] {
+  const prior = (request.history ?? []).map((message) => ({
+    role: message.role,
+    content: message.text,
+  }));
+  return [...prior, { role: "user", content: request.prompt }];
 }
 
 function parseChunk(line: string): OllamaChunk | null {

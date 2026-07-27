@@ -70,6 +70,36 @@ describe("createOllamaExecutor", () => {
     });
   });
 
+  it("sends prior turns as chat messages ahead of the current prompt", async () => {
+    const fetchMock = vi.fn(async () => ndjsonResponse([chunk("ok", true)]));
+    const executor = createOllamaExecutor({
+      model: "tiny-model",
+      fetch: fetchMock as unknown as typeof globalThis.fetch,
+    });
+
+    await collect(
+      executor.execute({
+        requestId: asRequestId("request_history"),
+        prompt: "what is my cat called?",
+        history: [
+          { role: "user", text: "my cat is named Ada" },
+          { role: "assistant", text: "Nice to meet Ada." },
+        ],
+      }),
+    );
+
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(String(init.body))).toEqual({
+      model: "tiny-model",
+      stream: true,
+      messages: [
+        { role: "user", content: "my cat is named Ada" },
+        { role: "assistant", content: "Nice to meet Ada." },
+        { role: "user", content: "what is my cat called?" },
+      ],
+    });
+  });
+
   it("ignores malformed NDJSON lines", async () => {
     const executor = createOllamaExecutor({
       fetch: stubFetch(() =>

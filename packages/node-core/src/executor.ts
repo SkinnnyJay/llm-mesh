@@ -4,6 +4,12 @@ import type { ExecutionEvent } from "@mesh/protocol";
 export interface ExecutorRequest {
   requestId: RequestId;
   prompt: string;
+  /**
+   * Earlier turns of this session, oldest first, excluding the current prompt.
+   * A rehydrated node continues a conversation by re-sending this window to the
+   * model — no executor state is migrated (ADR 0001 §5).
+   */
+  history?: readonly { role: "user" | "assistant"; text: string }[];
   signal?: AbortSignal;
 }
 

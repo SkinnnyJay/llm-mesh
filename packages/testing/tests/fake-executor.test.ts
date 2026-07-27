@@ -49,6 +49,29 @@ describe("createFakeExecutor", () => {
     ]);
   });
 
+  it("echoes only the prompt when the node supplies chat history", async () => {
+    const executor = createFakeExecutor();
+    const requestId = asRequestId("request_history");
+
+    await expect(
+      collect(
+        executor.execute({
+          requestId,
+          prompt: "second turn",
+          history: [
+            { role: "user", text: "first turn" },
+            { role: "assistant", text: "first turn" },
+          ],
+        }),
+      ),
+    ).resolves.toEqual([
+      { requestId, sequence: 0, type: "accepted" },
+      { requestId, sequence: 1, type: "token", text: "second" },
+      { requestId, sequence: 2, type: "token", text: " turn" },
+      { requestId, sequence: 3, type: "completed" },
+    ]);
+  });
+
   it("emits a cancelled failure when aborted mid-stream", async () => {
     const executor = createFakeExecutor();
     const requestId = asRequestId("request_2");
