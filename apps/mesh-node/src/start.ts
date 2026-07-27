@@ -60,6 +60,10 @@ export const StartNodeOptionsSchema = z
      * `libp2p` binds a tcp+noise multiaddr only, `both` binds each.
      */
     transport: z.enum(["http", "libp2p", "both"]).default("http"),
+    /** Dial peers through circuit-relay v2 relays when direct dials fail. */
+    relay: z.boolean().default(false),
+    /** Relay other nodes' traffic through this one (spends our bandwidth). */
+    relayServer: z.boolean().default(false),
     /**
      * When true, advertises this node via mDNS after binding.
      * Static --peer URLs remain sufficient; mDNS is supplemental.
@@ -129,12 +133,18 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     model,
     peers,
     transport,
+    relay,
+    relayServer,
     mdns,
     mdnsHost,
   } = StartNodeOptionsSchema.parse(options);
 
   const wantsHttp = transport === "http" || transport === "both";
   const wantsLibp2p = transport === "libp2p" || transport === "both";
+
+  if ((relay || relayServer) && !wantsLibp2p) {
+    throw new Error("circuit relay is a libp2p feature; use --transport libp2p or both");
+  }
 
   // Only the cleartext HTTP listener needs the --insecure gate; libp2p links
   // are Noise-encrypted.
@@ -189,6 +199,8 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     ? createLibp2pPeerTransport({
         listenAddress: `/ip4/${isIpv4(host) ? host : "127.0.0.1"}/tcp/0`,
         identityPath,
+        relay,
+        relayServer,
         getCapabilities,
         exportCheckpoint,
         rehydrateCheckpoint,

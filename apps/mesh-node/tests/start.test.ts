@@ -323,6 +323,12 @@ describe("startNode transport selection", () => {
     ]);
   });
 
+  it("refuses circuit relay flags without a libp2p listener", async () => {
+    await expect(
+      startNode({ port: 0, dataDir: await tempDataDir(), relayServer: true }),
+    ).rejects.toThrow("circuit relay is a libp2p feature");
+  });
+
   it("refuses to dial a multiaddr peer when only http is bound", async () => {
     const worker = await start({
       port: 0,

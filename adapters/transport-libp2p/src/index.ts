@@ -1,6 +1,8 @@
 import { noise } from "@chainsafe/libp2p-noise";
 import { yamux } from "@chainsafe/libp2p-yamux";
+import { circuitRelayServer, circuitRelayTransport } from "@libp2p/circuit-relay-v2";
 import { generateKeyPairFromSeed } from "@libp2p/crypto/keys";
+import { identify } from "@libp2p/identify";
 import type { Libp2p, PrivateKey, Stream } from "@libp2p/interface";
 import { peerIdFromPrivateKey } from "@libp2p/peer-id";
 import { tcp } from "@libp2p/tcp";
@@ -59,6 +61,17 @@ export interface Libp2pPeerTransportOptions {
   privateKey?: PrivateKey;
   /** Path to `identity.json`; its seed is read (created if absent). */
   identityPath?: string;
+  /**
+   * Adds the circuit-relay v2 transport, so this node can dial (and listen on)
+   * `/p2p-circuit` addresses when a direct connection is not possible.
+   */
+  relay?: boolean;
+  /**
+   * Runs the circuit-relay v2 hop service, so other nodes may reserve a slot
+   * here and be reached through this node. Off by default: relaying spends
+   * this node's bandwidth on someone else's traffic.
+   */
+  relayServer?: boolean;
   getCapabilities?: () => NodeCapabilities | Promise<NodeCapabilities>;
   exportCheckpoint?: (
     sessionId: string,
@@ -121,11 +134,19 @@ export function createLibp2pPeerTransport(
   async function ensureNode(listen: string[]): Promise<Libp2p> {
     if (node === null) {
       const privateKey = await resolvePrivateKey();
+      // Relay dialing needs identify to learn which peer speaks the hop
+      // protocol; a plain node stays free of both.
+      const services = {
+        ...(options.relay === true ? { identify: identify() } : {}),
+        ...(options.relayServer === true ? { circuitRelay: circuitRelayServer() } : {}),
+      };
       node = await createLibp2p({
         addresses: { listen },
-        transports: [tcp()],
+        transports:
+          options.relay === true ? [tcp(), circuitRelayTransport()] : [tcp()],
         connectionEncrypters: [noise()],
         streamMuxers: [yamux()],
+        ...(Object.keys(services).length === 0 ? {} : { services }),
         ...(privateKey === undefined ? {} : { privateKey }),
       });
     }

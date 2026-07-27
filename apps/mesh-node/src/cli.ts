@@ -25,6 +25,8 @@ program
     [],
   )
   .option("--transport <kind>", "listeners to bind: http, libp2p, or both", "http")
+  .option("--relay", "dial peers through circuit-relay v2 relays (libp2p only)", false)
+  .option("--relay-server", "relay other nodes' traffic through this one (libp2p only)", false)
   .option("--insecure", "allow non-loopback cleartext bind (dev only)", false)
   .option("--mdns", "advertise this node via mDNS after binding (supplemental; --peer still works without mDNS)", false)
   .option("--mdns-host <ip>", "LAN interface IP to advertise via mDNS (default: listen host; 127.0.0.1 is loopback-only)")
@@ -39,6 +41,8 @@ program
       peer: string[];
       publicPeer: string[];
       transport: string;
+      relay: boolean;
+      relayServer: boolean;
       insecure: boolean;
       mdns: boolean;
       mdnsHost?: string;
@@ -60,6 +64,8 @@ program
           })),
         ],
         transport: options.transport as "http" | "libp2p" | "both",
+        relay: options.relay,
+        relayServer: options.relayServer,
         mdns: options.mdns,
         ...(options.mdnsHost === undefined ? {} : { mdnsHost: options.mdnsHost }),
       });
