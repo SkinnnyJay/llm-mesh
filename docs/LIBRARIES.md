@@ -200,9 +200,9 @@ Core must not scatter raw `p-queue` imports across domain — wrap in `node-core
 | Field | Value |
 |---|---|
 | Phase | **M1** |
-| Decision | **Adopt** `pino`; **dev-only** `pino-pretty` |
-| Package | `pino@10.3.1`, `pino-pretty@13.x` (dev) |
-| Port | `Logger` facade in observability/common — core never depends on CLI pretty printing |
+| Decision | **Adopt** `pino`; `pino-pretty` **not wired** (no terminal log mirror) |
+| Package | `pino@10.3.1` |
+| Port | `MeshLogger` facade in `@mesh/logging` — file sink only, no terminal mirror |
 | Docs | https://getpino.io |
 
 ### Role in mesh
@@ -228,7 +228,7 @@ export interface MeshLogger {
 2. Use `redact` paths as defense-in-depth; primary control is not putting sensitive fields in log objects.  
 3. Child loggers bind `requestId` / `sessionId` / `peerId`.  
 4. Core packages import `MeshLogger`, not `chalk` or `pino-pretty`.  
-5. Pretty transport only in local CLI / `NODE_ENV=development`.  
+5. No terminal log mirror — file sink only. Human CLI output goes through stdout/stderr directly.  
 
 ### Section review (self)
 
