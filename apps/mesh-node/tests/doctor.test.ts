@@ -103,6 +103,30 @@ describe("runDoctor", () => {
   });
 });
 
+describe("runDoctor checkpoint issuers", () => {
+  it("warns when rehydrate accepts a checkpoint from any issuer", async () => {
+    const dataDir = await tempDataDir();
+
+    const result = await runDoctor({ dataDir });
+
+    expect(result.ok).toBe(true);
+    expect(
+      result.lines.some(
+        (l) => l.startsWith("warn issuers") && l.includes("--allowed-issuer"),
+      ),
+    ).toBe(true);
+  });
+
+  it("reports ok once issuers are allowlisted", async () => {
+    const dataDir = await tempDataDir();
+
+    const result = await runDoctor({ dataDir, allowedIssuers: ["node_a"] });
+
+    expect(result.ok).toBe(true);
+    expect(result.lines.some((l) => l.startsWith("ok   issuers"))).toBe(true);
+  });
+});
+
 describe("runDoctor --require-manifest", () => {
   const validManifest: ReleaseManifest = {
     version: 1,

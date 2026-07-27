@@ -10,6 +10,8 @@ export const DoctorOptionsSchema = z
     dataDir: z.string().min(1),
     url: z.string().url().optional(),
     requireManifest: z.string().min(1).optional(),
+    /** Node ids this node would accept a checkpoint from; empty means anyone. */
+    allowedIssuers: z.array(z.string().min(1)).default([]),
   })
   .strict();
 
@@ -26,7 +28,8 @@ function row(status: "ok" | "warn" | "fail", check: string, detail?: string): st
 }
 
 export async function runDoctor(options: DoctorOptions): Promise<DoctorResult> {
-  const { dataDir, url, requireManifest } = DoctorOptionsSchema.parse(options);
+  const { dataDir, url, requireManifest, allowedIssuers } =
+    DoctorOptionsSchema.parse(options);
   const lines: string[] = [];
   let failed = false;
 
@@ -85,7 +88,20 @@ export async function runDoctor(options: DoctorOptions): Promise<DoctorResult> {
     lines.push(row("warn", "sqlite", "missing (ok before first start)"));
   }
 
-  // 4. optional health check
+  // 4. rehydrate door: an empty allowlist takes session state from any signer
+  if (allowedIssuers.length === 0) {
+    lines.push(
+      row(
+        "warn",
+        "issuers",
+        "rehydrate accepts any signed checkpoint; set --allowed-issuer or MESH_ALLOWED_ISSUERS",
+      ),
+    );
+  } else {
+    lines.push(row("ok", "issuers", `${allowedIssuers.length} allowlisted`));
+  }
+
+  // 5. optional health check
   if (url !== undefined) {
     try {
       const response = await fetch(`${url}/health`);
@@ -113,7 +129,7 @@ export async function runDoctor(options: DoctorOptions): Promise<DoctorResult> {
     }
   }
 
-  // 5. optional manifest verification
+  // 6. optional manifest verification
   if (requireManifest !== undefined) {
     try {
       const raw = await readFile(requireManifest, "utf8");

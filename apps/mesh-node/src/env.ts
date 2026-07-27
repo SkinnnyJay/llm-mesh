@@ -19,9 +19,19 @@ export interface NodeEnvDefaults {
   dataDir: string;
   ollamaUrl: string;
   ollamaModel: string;
+  allowedIssuers: string[];
+  requireAllowedIssuers: boolean;
   logDir: string | undefined;
   logName: string | undefined;
   logLevel: string | undefined;
+}
+
+function splitList(value: string | undefined): string[] {
+  if (value === undefined) return [];
+  return value
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter((entry) => entry.length > 0);
 }
 
 /** Values the mesh-node CLI uses as option defaults. */
@@ -34,6 +44,8 @@ export function nodeEnvDefaults(
     dataDir: env.MESH_DATA_DIR ?? "./.mesh-data",
     ollamaUrl: env.MESH_OLLAMA_URL ?? "http://127.0.0.1:11434",
     ollamaModel: env.MESH_OLLAMA_MODEL ?? "llama3.2",
+    allowedIssuers: splitList(env.MESH_ALLOWED_ISSUERS),
+    requireAllowedIssuers: env.MESH_REQUIRE_CHECKPOINT_ISSUERS === "1",
     logDir: env.MESH_LOG_DIR,
     logName: env.MESH_LOG_NAME,
     logLevel: env.MESH_LOG_LEVEL,

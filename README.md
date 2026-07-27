@@ -218,6 +218,8 @@ npm run mesh-client -- chat --url http://127.0.0.1:8787 --message "our api key" 
 | `mesh-node start --tls-cert --tls-key` | Serves HTTPS; a non-loopback bind needs either TLS or the explicit `--insecure` dev flag |
 | `mesh-node stats --url <node>` | nodeId, uptime, base url, session count, peer count, transport (`--json` for raw) |
 | `mesh-node doctor --data-dir <dir> --require-manifest <file>` | Adds a signed release-manifest check to the readiness report |
+| `mesh-node start --allowed-issuer <nodeId>` | Only these node ids may rehydrate a session here (repeatable). Unset means any valid signature is accepted, which `doctor` warns about |
+| `mesh-node start --require-allowed-issuers` | Refuses to start with that door open; also `MESH_REQUIRE_CHECKPOINT_ISSUERS=1` |
 | `mesh-client ping --url <node> --json` | Prints `{ ok, text, rttMs, nodeId }` instead of just `PONG!` |
 | `mesh-client chat --fallback-url <node> --state-dir <dir>` | Client-side auto-failover: caches the signed checkpoint per session and rehydrates a fallback when the primary is unreachable (repeat `--fallback-url` for more). A node that *refuses* the work stops the attempt — only `EXECUTOR_UNAVAILABLE` moves on |
 | `mesh-client failover --private` | Keeps the continued turn private, so migrating a session cannot quietly downgrade its sensitivity |
@@ -231,6 +233,7 @@ Both CLIs read `.env` from the working directory at startup. Copy [`.env.example
 | `MESH_NODE_HOST` / `MESH_NODE_PORT` | `mesh-node start` | `127.0.0.1` / `8787` |
 | `MESH_DATA_DIR` | `mesh-node start` | `./.mesh-data` |
 | `MESH_OLLAMA_URL` / `MESH_OLLAMA_MODEL` | `mesh-node start --executor ollama` | `http://127.0.0.1:11434` / `llama3.2` (override with `--ollama-url` / `--model`) |
+| `MESH_ALLOWED_ISSUERS` / `MESH_REQUIRE_CHECKPOINT_ISSUERS` | `mesh-node start`, `mesh-node doctor` | empty (any signed checkpoint accepted) / `0` |
 | `MESH_NODE_URL` | `mesh-client --url` | none (flag required) |
 | `MESH_LOG_DIR` / `MESH_LOG_NAME` / `MESH_LOG_LEVEL` | both | off / `mesh-node`\|`mesh-client` / `info` |
 
@@ -311,7 +314,9 @@ Two knobs decide where a prompt may run, and both are evaluated **before any pro
 
 Placement ([`packages/node-core/src/placement.ts`](packages/node-core/src/placement.ts)) resolves them in one pass: `localOnly` work always executes on the admitting node; private work only considers owned peers; normal work considers every peer. When peers are configured but none are eligible, the node answers `POLICY_DENY` and never dials — **it does not fall back to local execution**, because silently ignoring the operator's routing intent is the wrong kind of surprise. With no peers at all, private work simply runs locally.
 
-`sensitivity` is part of the signed policy, so it is covered by `policyDigest` and cannot be stripped in flight; a node verifies both the signature and the digest over the envelope exactly as it arrived, and only then applies the parsed defaults. A node may also pin `allowedCheckpointIssuers`, refusing to rehydrate a session from any node id outside that list even when the checkpoint signature verifies.
+`sensitivity` is part of the signed policy, so it is covered by `policyDigest` and cannot be stripped in flight; a node verifies both the signature and the digest over the envelope exactly as it arrived, and only then applies the parsed defaults.
+
+A node may also pin `allowedCheckpointIssuers` (`--allowed-issuer <nodeId>`, repeatable, or `MESH_ALLOWED_ISSUERS`), refusing to rehydrate a session from any node id outside that list even when the checkpoint signature verifies. **The list is empty by default**, so a first run and the local demo work without ceremony — but then `POST /v1/sessions/rehydrate` will take session state from any node whose signature checks out. `mesh-node doctor` reports that as `warn issuers`, and `--require-allowed-issuers` (or `MESH_REQUIRE_CHECKPOINT_ISSUERS=1`) refuses to start until the list is set. Turn the gate on for anything reachable beyond loopback.
 
 A denial is a decision, not an outage, so the client will not shop it around: `chat --fallback-url` and `failover` both stop on `POLICY_DENY` rather than retrying the same prompt on a node the first one refused to use. Only `EXECUTOR_UNAVAILABLE` and a dead connection move on to the next URL. Trust is also never inferred from discovery — peers found over mDNS join as `public`, because anyone on the LAN can publish a record.
 

@@ -102,6 +102,12 @@ export const StartNodeOptionsSchema = z
      * (defense-in-depth for rehydrate).
      */
     allowedCheckpointIssuers: z.array(z.string().min(1)).default([]),
+    /**
+     * Refuse to start with an open rehydrate door. Off by default so a first
+     * run and the local demo work without ceremony; deployments that expose a
+     * node beyond loopback should turn it on.
+     */
+    requireAllowedIssuers: z.boolean().default(false),
     /** Content-free operational log; defaults to a sink that discards output. */
     logger: z
       .custom<MeshLogger>((value) => typeof value === "object" && value !== null)
@@ -187,6 +193,7 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     mdnsPeersTimeoutMs,
     gossip,
     allowedCheckpointIssuers,
+    requireAllowedIssuers,
     browsePeers,
     tlsCertPath,
     tlsKeyPath,
@@ -210,6 +217,11 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
   }
   if (gossip && !wantsLibp2p) {
     throw new Error("gossip is a libp2p feature; use --transport libp2p or both");
+  }
+  if (requireAllowedIssuers && allowedCheckpointIssuers.length === 0) {
+    throw new Error(
+      "refusing to start: pass --allowed-issuer <nodeId> or drop --require-allowed-issuers",
+    );
   }
 
   // TLS listener does not require --insecure for non-loopback; cleartext does.

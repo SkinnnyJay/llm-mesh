@@ -41,7 +41,12 @@ program
     "--allowed-issuer <nodeId>",
     "only accept checkpoints from these node ids (repeatable)",
     collectPeer,
-    [],
+    env.allowedIssuers,
+  )
+  .option(
+    "--require-allowed-issuers",
+    "refuse to start unless --allowed-issuer is set",
+    env.requireAllowedIssuers,
   )
   .option("--insecure", "allow non-loopback cleartext bind (dev only)", false)
   .option("--tls-cert <path>", "path to TLS certificate file (PEM); enables HTTPS")
@@ -72,6 +77,7 @@ program
       relayServer: boolean;
       gossip: boolean;
       allowedIssuer: string[];
+      requireAllowedIssuers: boolean;
       insecure: boolean;
       tlsCert?: string;
       tlsKey?: string;
@@ -117,6 +123,7 @@ program
         relayServer: options.relayServer,
         gossip: options.gossip,
         allowedCheckpointIssuers: options.allowedIssuer,
+        requireAllowedIssuers: options.requireAllowedIssuers,
         mdns: options.mdns,
         ...(options.mdnsHost === undefined ? {} : { mdnsHost: options.mdnsHost }),
         mdnsPeers: options.mdnsPeers,
@@ -164,8 +171,14 @@ program
   .requiredOption("--data-dir <path>", "directory for node state")
   .option("--url <baseUrl>", "base URL of a running node to health-check")
   .option("--require-manifest <path>", "path to a signed release manifest JSON to verify")
-  .action(async (options: { dataDir: string; url?: string; requireManifest?: string }) => {
-    const result = await runDoctor({ dataDir: options.dataDir, url: options.url, requireManifest: options.requireManifest });
+  .option(
+    "--allowed-issuer <nodeId>",
+    "checkpoint issuers this node is started with (repeatable)",
+    collectPeer,
+    env.allowedIssuers,
+  )
+  .action(async (options: { dataDir: string; url?: string; requireManifest?: string; allowedIssuer: string[] }) => {
+    const result = await runDoctor({ dataDir: options.dataDir, url: options.url, requireManifest: options.requireManifest, allowedIssuers: options.allowedIssuer });
     for (const line of result.lines) {
       process.stdout.write(`${line}\n`);
     }

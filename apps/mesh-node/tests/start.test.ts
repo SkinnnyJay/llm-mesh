@@ -129,6 +129,35 @@ describe("startNode bind hardening", () => {
   });
 });
 
+describe("startNode checkpoint issuer gate", () => {
+  it("refuses to start when the gate is on and no issuer is allowlisted", async () => {
+    await expect(
+      startNode({
+        port: 0,
+        dataDir: await tempDataDir(),
+        requireAllowedIssuers: true,
+      }),
+    ).rejects.toThrow("--allowed-issuer");
+  });
+
+  it("starts when the gate is on and an issuer is allowlisted", async () => {
+    const node = await start({
+      port: 0,
+      dataDir: await tempDataDir(),
+      requireAllowedIssuers: true,
+      allowedCheckpointIssuers: ["node_owned_peer"],
+    });
+
+    expect(node.baseUrl).toMatch(/^http:\/\/127\.0\.0\.1:/);
+  });
+
+  it("starts with an open allowlist when the gate is off", async () => {
+    const node = await start({ port: 0, dataDir: await tempDataDir() });
+
+    expect(node.baseUrl).toMatch(/^http:\/\/127\.0\.0\.1:/);
+  });
+});
+
 describe("startNode executor selection", () => {
   it("defaults to the fake executor and answers PING! with PONG!", async () => {
     const node = await start({ port: 0, dataDir: await tempDataDir() });
