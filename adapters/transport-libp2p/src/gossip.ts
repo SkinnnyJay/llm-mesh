@@ -1,4 +1,4 @@
-import type { IdentityProvider } from "@mesh/identity";
+import { deriveNodeIdFromPublicKey, type IdentityProvider } from "@mesh/identity";
 import {
   err,
   MeshErrorCode,
@@ -44,8 +44,9 @@ export async function signCapabilityRecord(
 }
 
 /**
- * Verifies the signature and expiry of a capability record.
- * Returns the record on success; err on expired, tampered, or malformed.
+ * Verifies the expiry, node id binding, and signature of a capability record.
+ * Returns the record on success; err on expired, mislabelled, tampered, or
+ * malformed.
  */
 export async function verifyCapabilityRecord(
   record: CapabilityRecord,
@@ -59,6 +60,14 @@ export async function verifyCapabilityRecord(
   const message = canonicalBytes(signable);
   const publicKeyBytes = Buffer.from(record.publicKeyHex, "hex");
   const signatureBytes = Buffer.from(signatureHex, "hex");
+
+  // The node id is a claim until it is re-derived from the key that signed —
+  // the same binding node profiles and checkpoints require.
+  if ((await deriveNodeIdFromPublicKey(publicKeyBytes)) !== record.nodeId) {
+    return err(
+      publicError(MeshErrorCode.InvalidSignature, "nodeId does not match publicKey"),
+    );
+  }
 
   let valid: boolean;
   try {

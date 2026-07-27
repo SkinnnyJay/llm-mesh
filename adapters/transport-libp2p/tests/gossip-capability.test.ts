@@ -1,4 +1,4 @@
-import { createIdentityFromSeed } from "@mesh/identity";
+import { createIdentityFromSeed, type IdentityProvider } from "@mesh/identity";
 import { describe, expect, it } from "vitest";
 import {
   decodeAndVerifyCapabilityRecord,
@@ -28,14 +28,24 @@ function makeSignable(overrides?: Partial<SignableCapabilityRecord>): SignableCa
   };
 }
 
+/** A record whose nodeId and publicKey both belong to `identity`. */
+async function signableFor(
+  identity: IdentityProvider,
+  overrides?: Partial<SignableCapabilityRecord>,
+): Promise<SignableCapabilityRecord> {
+  return makeSignable({
+    nodeId: await identity.getNodeId(),
+    publicKeyHex: Buffer.from(await identity.getPublicKey()).toString("hex"),
+    ...overrides,
+  });
+}
+
 describe("signCapabilityRecord + verifyCapabilityRecord", () => {
   it("sign then verify succeeds", async () => {
     const identity = await createIdentityFromSeed(SEED_A);
-    const pubKeyHex = Buffer.from(await identity.getPublicKey()).toString("hex");
     const nodeId = await identity.getNodeId();
 
-    const signable = makeSignable({ publicKeyHex: pubKeyHex, nodeId });
-    const record = await signCapabilityRecord(signable, identity);
+    const record = await signCapabilityRecord(await signableFor(identity), identity);
 
     const result = await verifyCapabilityRecord(record, NOW_MS);
     expect(result.ok).toBe(true);
@@ -47,10 +57,7 @@ describe("signCapabilityRecord + verifyCapabilityRecord", () => {
 
   it("tampered executors → INVALID_SIGNATURE", async () => {
     const identity = await createIdentityFromSeed(SEED_A);
-    const pubKeyHex = Buffer.from(await identity.getPublicKey()).toString("hex");
-
-    const signable = makeSignable({ publicKeyHex: pubKeyHex });
-    const record = await signCapabilityRecord(signable, identity);
+    const record = await signCapabilityRecord(await signableFor(identity), identity);
 
     const tampered: CapabilityRecord = { ...record, executors: ["ollama", "injected"] };
     const result = await verifyCapabilityRecord(tampered, NOW_MS);
@@ -63,13 +70,7 @@ describe("signCapabilityRecord + verifyCapabilityRecord", () => {
 
   it("expired record → EXPIRED", async () => {
     const identity = await createIdentityFromSeed(SEED_A);
-    const pubKeyHex = Buffer.from(await identity.getPublicKey()).toString("hex");
-
-    const signable = makeSignable({
-      publicKeyHex: pubKeyHex,
-      issuedAtMs: 0,
-      expiresAtMs: 500,
-    });
+    const signable = await signableFor(identity, { issuedAtMs: 0, expiresAtMs: 500 });
     const record = await signCapabilityRecord(signable, identity);
 
     const result = await verifyCapabilityRecord(record, 501);
@@ -79,11 +80,45 @@ describe("signCapabilityRecord + verifyCapabilityRecord", () => {
     }
   });
 
+  // A capability record is only worth anything if the nodeId on it is the key
+  // that signed it. Otherwise any peer can advertise itself under a node id
+  // the receiver already allowlists.
+  it("nodeId that is not derived from publicKey → INVALID_SIGNATURE", async () => {
+    const attacker = await createIdentityFromSeed(SEED_A);
+    const victim = await createIdentityFromSeed(SEED_B);
+
+    // Correctly signed by the attacker's key, but labelled as the victim.
+    const forged = await signCapabilityRecord(
+      await signableFor(attacker, { nodeId: await victim.getNodeId() }),
+      attacker,
+    );
+
+    const result = await verifyCapabilityRecord(forged, NOW_MS);
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe("INVALID_SIGNATURE");
+      expect(result.error.message).toContain("nodeId");
+    }
+  });
+
+  it("decodeAndVerifyCapabilityRecord drops a forged nodeId label", async () => {
+    const attacker = await createIdentityFromSeed(SEED_A);
+    const victim = await createIdentityFromSeed(SEED_B);
+    const forged = await signCapabilityRecord(
+      await signableFor(attacker, { nodeId: await victim.getNodeId() }),
+      attacker,
+    );
+
+    expect(
+      await decodeAndVerifyCapabilityRecord(encodeCapabilityRecord(forged), NOW_MS),
+    ).toBeNull();
+  });
+
   it("decodeAndVerifyCapabilityRecord round-trips through bytes", async () => {
     const identity = await createIdentityFromSeed(SEED_A);
-    const pubKeyHex = Buffer.from(await identity.getPublicKey()).toString("hex");
 
-    const record = await signCapabilityRecord(makeSignable({ publicKeyHex: pubKeyHex }), identity);
+    const record = await signCapabilityRecord(await signableFor(identity), identity);
     const bytes = encodeCapabilityRecord(record);
     const decoded = await decodeAndVerifyCapabilityRecord(bytes, NOW_MS);
 
@@ -93,9 +128,8 @@ describe("signCapabilityRecord + verifyCapabilityRecord", () => {
 
   it("decodeAndVerifyCapabilityRecord drops tampered bytes", async () => {
     const identity = await createIdentityFromSeed(SEED_A);
-    const pubKeyHex = Buffer.from(await identity.getPublicKey()).toString("hex");
 
-    const record = await signCapabilityRecord(makeSignable({ publicKeyHex: pubKeyHex }), identity);
+    const record = await signCapabilityRecord(await signableFor(identity), identity);
     const tampered: CapabilityRecord = { ...record, trustProfile: "attested" };
     const bytes = encodeCapabilityRecord(tampered);
 
