@@ -6,11 +6,13 @@ Local-first, zero-trust **decentralized AI compute mesh**: discover owned nodes,
 
 ## Status
 
-**Milestone 5 complete (POC) — private work stays off public nodes.** Peers carry a trust profile, prompts carry a sensitivity, and a gateway refuses to forward private work to a public peer instead of leaking it or silently running it locally. Milestone 4's north-star demo still runs: a client chats on node B, B is killed, and a fresh node A rehydrates B's signed portable checkpoint and continues the same session. The three-node shape is gated too: a client that only knows gateway **N1** keeps the same conversation after worker **N3** dies, because N1 installs N3's cached checkpoint on **N2** and routes the next turn there. `npm test` passes **415 tests** (3 skipped: live Ollama, live multicast) across protocol, identity, sessions, node-core, placement, trust, checkpoints, transport (HTTP/TLS/libp2p), discovery, attestation, profiles, CLI, and executor-ollama.
+**Milestone 5 complete (POC) — private work stays off public nodes.** Peers carry a trust profile, prompts carry a sensitivity, and a gateway refuses to forward private work to a public peer instead of leaking it or silently running it locally. Milestone 4's north-star demo still runs: a client chats on node B, B is killed, and a fresh node A rehydrates B's signed portable checkpoint and continues the same session. The three-node shape is gated too: a client that only knows gateway **N1** keeps the same conversation after worker **N3** dies, because N1 installs N3's cached checkpoint on **N2** and routes the next turn there. `npm test` passes **425 tests** (3 skipped: live Ollama, live multicast) across protocol, identity, sessions, node-core, placement, trust, checkpoints, transport (HTTP/TLS/libp2p), discovery, attestation, profiles, CLI, and executor-ollama.
 
 **M6a complete (supply-chain attestation).** `mesh-node doctor --require-manifest <path> --dist <file>` verifies Ed25519 release manifests against dist bytes at runtime. CI signs and verifies via `@mesh/attest` on every push, Cosign keyless on published releases, and `actions/attest-build-provenance` for best-effort SLSA provenance (CI-only; see ADR 0003).
 
-**M6c complete (public node profiles).** A node serves a signed self-description at `GET /v1/profile`, and `mesh-client profile --url <node>` fetches it, re-derives the node id from the signing key, checks expiry, and prints a summary — or exits non-zero on a tampered or stale profile. Hardware-rooted attestation stays reserved (ADR 0004). **Next:** M7 production P2P — libp2p beyond the loopback demo.
+**M6c complete (public node profiles).** A node serves a signed self-description at `GET /v1/profile`, and `mesh-client profile --url <node>` fetches it, re-derives the node id from the signing key, checks expiry, and prints a summary — or exits non-zero on a tampered or stale profile. Hardware-rooted attestation stays reserved (ADR 0004).
+
+**M7 slice complete (libp2p is operator-usable).** A gateway now runs real work over libp2p: a client speaks plain HTTP to the gateway, the gateway dials workers by multiaddr, and a killed worker's signed checkpoint travels to its replacement over libp2p — gated end to end in [`tests/e2e/m7-libp2p-gate.test.ts`](tests/e2e/m7-libp2p-gate.test.ts) and runnable via [`scripts/demo-libp2p-mesh.sh`](scripts/demo-libp2p-mesh.sh). `--allowed-peer` pins which peers a node will dial or accept (ADR 0005). **Not** production P2P: no DHT routing, no NAT-traversal guarantees, no Nostr discovery — see [§Production P2P](#production-p2p-m7).
 
 | Doc | What |
 |---|---|
@@ -101,6 +103,12 @@ Output is divided into four clearly labelled phases:
 ```
 
 Phase 4 leaves a readable per-process audit trail in `.logs/`; see [Audit logs](#audit-logs).
+
+The same story over libp2p instead of HTTP — including a worker with no HTTP listener and a peer allowlist — is a second script:
+
+```bash
+./scripts/demo-libp2p-mesh.sh
+```
 
 ## Manual terminal steps
 
@@ -217,6 +225,7 @@ npm run mesh-client -- chat --url http://127.0.0.1:8787 --message "our api key" 
 | `mesh-node start --mdns-peers` | Browses mDNS once after binding and adds what it finds as **public** peers — a multicast advertisement is an unauthenticated claim, so discovered nodes take normal work but never private work. Promote one with `--peer` |
 | `mesh-node discover` | Lists nodes advertising on the LAN without starting one |
 | `mesh-node start --transport http\|libp2p\|both` | Adds a tcp+noise libp2p listener; `--relay` / `--relay-server` opt into circuit-relay v2 |
+| `mesh-node start --allowed-peer <multiaddr-or-peerId>` | Only these libp2p peers may be dialed or accepted (repeatable, or `MESH_ALLOWED_PEERS`). Empty means open, as before; setting it without a libp2p listener is a startup error |
 | `mesh-node start --tls-cert --tls-key` | Serves HTTPS; a non-loopback bind needs either TLS or the explicit `--insecure` dev flag |
 | `mesh-node stats --url <node>` | nodeId, uptime, base url, session count, peer count, transport (`--json` for raw) |
 | `mesh-node doctor --data-dir <dir> --require-manifest <file> [--dist <file>]` | Signature-only manifest check; with `--dist`, also verifies dist SHA-256 matches |
@@ -238,6 +247,7 @@ Both CLIs read `.env` from the working directory at startup. Copy [`.env.example
 | `MESH_DATA_DIR` | `mesh-node start` | `./.mesh-data` |
 | `MESH_OLLAMA_URL` / `MESH_OLLAMA_MODEL` | `mesh-node start --executor ollama` | `http://127.0.0.1:11434` / `llama3.2` (override with `--ollama-url` / `--model`) |
 | `MESH_ALLOWED_ISSUERS` / `MESH_REQUIRE_CHECKPOINT_ISSUERS` | `mesh-node start`, `mesh-node doctor` | empty (any signed checkpoint accepted) / `0` |
+| `MESH_ALLOWED_PEERS` | `mesh-node start --transport libp2p\|both` | empty (any peer may connect) |
 | `MESH_NODE_URL` | `mesh-client --url` | none (flag required) |
 | `MESH_LOG_DIR` / `MESH_LOG_NAME` / `MESH_LOG_LEVEL` | both | off / `mesh-node`\|`mesh-client` / `info` |
 
@@ -354,6 +364,42 @@ The profile is signed over JCS canonical bytes with the node's Ed25519 identity,
 
 **Everything in a profile is a claim.** A verified signature proves the record came from the node that owns that key and was not altered in flight — it does not prove the node runs those executors, and `trustProfile` is the node's own posture, not your judgement of it. Trust stays local: your `--peer` / `--public-peer` decisions still decide where work may run. `mesh-node doctor` reports `ok profile <nodeId> self-signed and verified` when a node can produce and check its own profile.
 
+## Production P2P (M7)
+
+The libp2p transport is no longer a spike you can only reach from a unit test. A worker can run with **no HTTP listener at all** and still take real work:
+
+```bash
+# Worker — libp2p only; prints `listening /ip4/127.0.0.1/tcp/<port>/p2p/<peerId>`
+mesh-node start --transport libp2p --data-dir ./.mesh-w1
+
+# Gateway — HTTP for clients, libp2p for the mesh, pinned to that worker
+mesh-node start --port 8787 --transport both --data-dir ./.mesh-gw \
+  --peer /ip4/127.0.0.1/tcp/<port>/p2p/<peerId> \
+  --allowed-peer <peerId>
+
+mesh-client chat --url http://127.0.0.1:8787 --message "hello over libp2p"
+```
+
+The client never learns a multiaddr; the prompt crosses a tcp+noise stream. Add `--gossip` on libp2p nodes to publish signed, expiring capability records on `mesh/1/capabilities`, and `--relay` / `--relay-server` to opt into circuit-relay v2. [`scripts/demo-libp2p-mesh.sh`](scripts/demo-libp2p-mesh.sh) runs the whole recipe, including killing a worker mid-session.
+
+**Failover works over libp2p too.** The gateway pulls the executing worker's signed checkpoint over `/mesh/1/checkpoint/get` after each turn and installs it on the replacement over `/mesh/1/checkpoint/rehydrate` when the first worker dies — the same guarantee as the HTTP path (M4), on a different wire.
+
+### Peer allowlist
+
+`--allowed-peer <multiaddr-or-peerId>` (repeatable, or `MESH_ALLOWED_PEERS`) installs a libp2p connection gater: peers outside the list are refused **in both directions**, dialing out and accepting in. It is empty by default, so nothing changes until an operator opts in, and setting it without `--transport libp2p|both` refuses to start rather than silently doing nothing.
+
+**It is reachability, not authorization** ([ADR 0005](docs/adr/0005-libp2p-peer-allowlist.md)). Envelope signature, replay, expiry, and policy still decide every request; an allowlisted peer gets no shortcut through admission and is not thereby `owned`. Inbound gating happens after the Noise handshake — that is when the peer id is first known — so a denied peer still costs a TCP connection: this is not a DoS defence.
+
+### Still open (not shipped, not faked)
+
+| Gap | Where it stands |
+|---|---|
+| DHT peer routing | No Kademlia. Peers are static multiaddrs (or mDNS-discovered HTTP urls). Finding a peer you were never told about does not work |
+| NAT traversal | Circuit-relay v2 exists (`--relay` / `--relay-server`) and is unit-tested on loopback. No AutoNAT, no hole punching (DCUtR), no public relay set — a node behind a home router is not reachable by default |
+| WAN / internet mesh | Everything gated here runs on loopback or a LAN. No public bootstrap peers, no address advertisement beyond what libp2p observes locally |
+| Nostr discovery | Researched only ([LIBRARIES §11](docs/LIBRARIES.md)); nothing implemented |
+| Backpressure tuning | libp2p defaults, unmeasured under load |
+
 ## Roadmap (short)
 
 | Band | Exit |
@@ -365,7 +411,7 @@ The profile is signed over JCS canonical bytes with the node's Ed25519 identity,
 | **M6a** ✓ | Supply-chain attestation — Ed25519 manifests, Cosign keyless, SLSA provenance, `doctor --dist` |
 | **M6b** ✓ | Signed software attestation over HTTP; hardware roots reserved (ADR 0004) |
 | **M6c** ✓ | Public node profiles — signed `GET /v1/profile`, verified by `mesh-client profile` |
-| **M7** | Production P2P — libp2p transport is in, but unproven beyond the loopback demo |
+| **M7** ◐ | libp2p carries real work, failover, and a peer allowlist; DHT routing, NAT traversal, and WAN scale still open |
 
 Audience ramp: **personal owned LAN → org allowlist → public later**.
 

@@ -377,6 +377,40 @@ describe("startNode transport selection", () => {
     ).rejects.toThrow("circuit relay is a libp2p feature");
   });
 
+  // An allowlist that quietly does nothing is worse than no allowlist.
+  it("refuses a peer allowlist without a libp2p listener", async () => {
+    await expect(
+      startNode({
+        port: 0,
+        dataDir: await tempDataDir(),
+        allowedPeers: ["12D3KooWEyoppNCUx8Yx66oV9fJnriXwCcXwDDUA2kj6vnc6iDEg"],
+      }),
+    ).rejects.toThrow("--allowed-peer gates libp2p connections");
+  });
+
+  it("refuses to forward to a libp2p peer the allowlist excludes", async () => {
+    const worker = await start({
+      port: 0,
+      dataDir: await tempDataDir(),
+      transport: "libp2p",
+    });
+    const gateway = await start({
+      port: 0,
+      dataDir: await tempDataDir(),
+      transport: "both",
+      peers: [{ baseUrl: worker.baseUrl }],
+      // A real peer id, just not this worker's.
+      allowedPeers: ["12D3KooWEyoppNCUx8Yx66oV9fJnriXwCcXwDDUA2kj6vnc6iDEg"],
+    });
+
+    const events = await executeAgainst(gateway.baseUrl, "PING!");
+
+    expect(events.at(-1)).toMatchObject({
+      type: "failed",
+      error: { code: MeshErrorCode.ExecutorUnavailable },
+    });
+  });
+
   it("refuses to dial a multiaddr peer when only http is bound", async () => {
     const worker = await start({
       port: 0,

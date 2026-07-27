@@ -4,8 +4,8 @@ import { circuitRelayServer, circuitRelayTransport } from "@libp2p/circuit-relay
 import { generateKeyPairFromSeed } from "@libp2p/crypto/keys";
 import { gossipsub } from "@libp2p/gossipsub";
 import { identify } from "@libp2p/identify";
-import type { Libp2p, PrivateKey, Stream } from "@libp2p/interface";
-import { peerIdFromPrivateKey } from "@libp2p/peer-id";
+import type { ConnectionGater, Libp2p, PeerId, PrivateKey, Stream } from "@libp2p/interface";
+import { peerIdFromPrivateKey, peerIdFromString } from "@libp2p/peer-id";
 import { tcp } from "@libp2p/tcp";
 import {
   err,
@@ -96,6 +96,12 @@ export interface Libp2pPeerTransportOptions {
   gossip?: boolean;
   /** Identity used to sign capability records when `gossip: true`. */
   identity?: IdentityProvider;
+  /**
+   * When non-empty, this node only dials and only accepts these peers. Entries
+   * are peer ids (`12D3Koo…`) or multiaddrs carrying `/p2p/<peerId>`. Empty
+   * (the default) keeps the connection layer open, as before.
+   */
+  allowedPeers?: readonly string[];
   getCapabilities?: () => NodeCapabilities | Promise<NodeCapabilities>;
   exportCheckpoint?: (
     sessionId: string,
@@ -134,6 +140,42 @@ export async function createLibp2pPrivateKeyFromSeed(
 export async function peerIdFromSeed(seed: Uint8Array): Promise<string> {
   const privateKey = await createLibp2pPrivateKeyFromSeed(seed);
   return peerIdFromPrivateKey(privateKey).toString();
+}
+
+/** The peer id an allowlist entry names, whether written as an id or a multiaddr. */
+export function allowedPeerId(entry: string): string {
+  const trimmed = entry.trim();
+  try {
+    const candidate = trimmed.startsWith("/")
+      ? multiaddr(trimmed)
+          .getComponents()
+          .find((component) => component.name === "p2p")?.value
+      : trimmed;
+    if (candidate !== undefined) {
+      return peerIdFromString(candidate).toString();
+    }
+  } catch {
+    // Shared error below; the entry is unusable either way.
+  }
+  throw new Error(
+    `mesh libp2p transport: allowed peer "${entry}" is neither a peer id nor a multiaddr carrying /p2p/<peerId>`,
+  );
+}
+
+/**
+ * Refuses connections in both directions with peers outside `allowed`. The
+ * allowlist is a local reachability decision, not an authorization boundary:
+ * envelope signatures and admission remain the authority (ADR 0005).
+ */
+function allowlistGater(allowed: ReadonlySet<string>): ConnectionGater {
+  const deny = (peerId: PeerId): boolean => !allowed.has(peerId.toString());
+  return {
+    denyDialPeer: deny,
+    // A dial without /p2p/ and every inbound connection only names its peer
+    // once the Noise handshake is done, so the gate is checked there too.
+    denyOutboundEncryptedConnection: deny,
+    denyInboundEncryptedConnection: deny,
+  };
 }
 
 /** Minimal pubsub surface we use from gossipsub's service instance. */
@@ -188,6 +230,7 @@ export function createLibp2pPeerTransport(
   options: Libp2pPeerTransportOptions = {},
 ): Libp2pPeerTransport {
   const listenAddress = options.listenAddress ?? "/ip4/127.0.0.1/tcp/0";
+  const allowedPeers = new Set((options.allowedPeers ?? []).map(allowedPeerId));
   let node: Libp2p | null = null;
 
   async function resolvePrivateKey(): Promise<PrivateKey | undefined> {
@@ -229,6 +272,9 @@ export function createLibp2pPeerTransport(
           options.relay === true ? [tcp(), circuitRelayTransport()] : [tcp()],
         connectionEncrypters: [noise()],
         streamMuxers: [yamux()],
+        ...(allowedPeers.size === 0
+          ? {}
+          : { connectionGater: allowlistGater(allowedPeers) }),
         ...(Object.keys(services).length === 0 ? {} : { services }),
         ...(privateKey === undefined ? {} : { privateKey }),
       });

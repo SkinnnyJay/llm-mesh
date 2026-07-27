@@ -99,6 +99,12 @@ export const StartNodeOptionsSchema = z
      */
     gossip: z.boolean().default(false),
     /**
+     * When non-empty, the libp2p listener only dials and only accepts these
+     * peers (peer ids, or multiaddrs carrying `/p2p/<peerId>`). Requires
+     * --transport libp2p or both. See ADR 0005.
+     */
+    allowedPeers: z.array(z.string().min(1)).default([]),
+    /**
      * When non-empty, only these node ids may hand this node a checkpoint
      * (defense-in-depth for rehydrate).
      */
@@ -193,6 +199,7 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     mdnsPeers,
     mdnsPeersTimeoutMs,
     gossip,
+    allowedPeers,
     allowedCheckpointIssuers,
     requireAllowedIssuers,
     browsePeers,
@@ -218,6 +225,13 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
   }
   if (gossip && !wantsLibp2p) {
     throw new Error("gossip is a libp2p feature; use --transport libp2p or both");
+  }
+  // Silently ignoring an allowlist is the dangerous direction, so an allowlist
+  // without a libp2p listener is a startup error rather than a no-op.
+  if (allowedPeers.length > 0 && !wantsLibp2p) {
+    throw new Error(
+      "--allowed-peer gates libp2p connections; use --transport libp2p or both",
+    );
   }
   if (requireAllowedIssuers && allowedCheckpointIssuers.length === 0) {
     throw new Error(
@@ -310,6 +324,7 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
         relay,
         relayServer,
         gossip,
+        allowedPeers: allowedPeers.map(toMultiaddr),
         getCapabilities,
         exportCheckpoint,
         rehydrateCheckpoint,

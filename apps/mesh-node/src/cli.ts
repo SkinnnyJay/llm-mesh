@@ -38,6 +38,12 @@ program
     false,
   )
   .option(
+    "--allowed-peer <multiaddr-or-peerId>",
+    "only dial/accept these libp2p peers (repeatable; libp2p only)",
+    collectPeer,
+    env.allowedPeers,
+  )
+  .option(
     "--allowed-issuer <nodeId>",
     "only accept checkpoints from these node ids (repeatable)",
     collectPeer,
@@ -76,6 +82,7 @@ program
       relay: boolean;
       relayServer: boolean;
       gossip: boolean;
+      allowedPeer: string[];
       allowedIssuer: string[];
       requireAllowedIssuers: boolean;
       insecure: boolean;
@@ -122,6 +129,7 @@ program
         relay: options.relay,
         relayServer: options.relayServer,
         gossip: options.gossip,
+        allowedPeers: options.allowedPeer,
         allowedCheckpointIssuers: options.allowedIssuer,
         requireAllowedIssuers: options.requireAllowedIssuers,
         mdns: options.mdns,

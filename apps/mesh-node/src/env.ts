@@ -19,6 +19,7 @@ export interface NodeEnvDefaults {
   dataDir: string;
   ollamaUrl: string;
   ollamaModel: string;
+  allowedPeers: string[];
   allowedIssuers: string[];
   requireAllowedIssuers: boolean;
   logDir: string | undefined;
@@ -44,6 +45,7 @@ export function nodeEnvDefaults(
     dataDir: env.MESH_DATA_DIR ?? "./.mesh-data",
     ollamaUrl: env.MESH_OLLAMA_URL ?? "http://127.0.0.1:11434",
     ollamaModel: env.MESH_OLLAMA_MODEL ?? "llama3.2",
+    allowedPeers: splitList(env.MESH_ALLOWED_PEERS),
     allowedIssuers: splitList(env.MESH_ALLOWED_ISSUERS),
     requireAllowedIssuers: env.MESH_REQUIRE_CHECKPOINT_ISSUERS === "1",
     logDir: env.MESH_LOG_DIR,

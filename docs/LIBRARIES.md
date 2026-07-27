@@ -32,7 +32,7 @@ Phases: **M1** (must) · **M1d–M3** (near) · **M5–M6** (trust/supply-chain)
 | 9 | [Vitest + fast-check](#9-vitest--fast-check) | M1 | done |
 | 10 | [Zustand](#10-zustand) | App-UI | done |
 | 11 | [Nostr discovery](#11-nostr-discovery) | M7+ | done |
-| 12 | [libp2p + GossipSub](#12-libp2p--gossipsub) | M7+ | done |
+| 12 | [libp2p + GossipSub](#12-libp2p--gossipsub) | M7 | done |
 | 13 | [mDNS](#13-mdns) | M3 | done |
 | 14 | [Sigstore / SLSA](#14-sigstore--slsa) | M6 | done |
 | 15 | [YAML config](#15-yaml-config) | M1 | done |
@@ -538,8 +538,8 @@ export interface DiscoveryProvider {
 
 | Field | Value |
 |---|---|
-| Phase | **M7+** production P2P (after HTTP POC + failover) |
-| Decision | **Defer implement**; **evaluate** pinned js-libp2p stack together. Spike landed: `adapters/transport-libp2p` (see below) |
+| Phase | **M7** production P2P (after HTTP POC + failover) |
+| Decision | **Adopted for the mesh side**, pinned as a set: `adapters/transport-libp2p` carries real work, failover, gossip, and a peer allowlist (see below). DHT/NAT traversal still deferred |
 | Snapshot (2026-07) | `libp2p@3.3.6`, `@libp2p/gossipsub@16.1.0`, `@libp2p/mdns@12.0.27`, `@libp2p/tcp@11.0.24`, `@chainsafe/libp2p-noise@17.0.0`, `@chainsafe/libp2p-yamux@8.0.1` |
 | Ports | `PeerTransport`, `DiscoveryProvider` (and optionally gossip control-plane bus) |
 
@@ -575,8 +575,17 @@ asserts B receives and verifies A's record over a real mesh.
 
 Wired today: `mesh-node start --transport libp2p|both --gossip` publishes signed capability
 records; PeerId ↔ NodeId binding is ADR 0002; circuit-relay v2 via `--relay`/`--relay-server`;
-capabilities + checkpoint get/rehydrate over libp2p protocols as well as HTTP. Still M7+: peer-id
-allowlists / connection gating, DHT peer routing, and backpressure tuning beyond libp2p defaults.
+capabilities + checkpoint get/rehydrate over libp2p protocols as well as HTTP.
+
+M7 closed the operator gap: a gateway routes real client work to libp2p-only workers, kill-node
+failover carries a signed checkpoint between them over libp2p, and `--allowed-peer` installs a
+connection gater that refuses non-listed peers in both directions (ADR 0005, empty by default).
+`tests/e2e/m7-libp2p-gate.test.ts` gates the route, the failover, the allowlist, and a live gossip
+record against nodes started the way an operator starts them.
+
+Still open: DHT peer routing (no Kademlia — peers are static multiaddrs), NAT traversal beyond a
+manually configured relay (no AutoNAT, no DCUtR hole punching, no public relay set), WAN address
+advertisement, and backpressure tuning beyond libp2p defaults.
 
 ### Section review (self)
 
