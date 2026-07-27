@@ -1,8 +1,8 @@
-import { gossipsub } from "@chainsafe/libp2p-gossipsub";
 import { noise } from "@chainsafe/libp2p-noise";
 import { yamux } from "@chainsafe/libp2p-yamux";
 import { circuitRelayServer, circuitRelayTransport } from "@libp2p/circuit-relay-v2";
 import { generateKeyPairFromSeed } from "@libp2p/crypto/keys";
+import { gossipsub } from "@libp2p/gossipsub";
 import { identify } from "@libp2p/identify";
 import type { Libp2p, PrivateKey, Stream } from "@libp2p/interface";
 import { peerIdFromPrivateKey } from "@libp2p/peer-id";
@@ -145,51 +145,6 @@ interface PubSubHandle {
   removeEventListener(event: string, listener: (event: CustomEvent) => void): void;
 }
 
-/**
- * Gossipsub v14 expects the v2 stream-handler calling convention:
- *   handler({ stream, connection })
- * libp2p v3 calls:
- *   handler(stream, connection)
- *
- * Patch the registrar so gossipsub's `onIncomingStream` receives the correct
- * shape without touching gossipsub source code.
- */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function gossipsubCompat(opts?: Record<string, unknown>): (components: any) => any {
-  const factory = gossipsub(opts);
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  return (components: any) => {
-    const origRegistrar = components.registrar;
-    // Use a Proxy so libp2p's getter-based components class still works.
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const patchedComponents = new Proxy(components, {
-      get(target, prop) {
-        if (prop !== "registrar") return target[prop];
-        return new Proxy(origRegistrar, {
-          get(rTarget, rProp) {
-            if (rProp !== "handle") return rTarget[rProp];
-            return async (
-              protocol: string | string[],
-              // eslint-disable-next-line @typescript-eslint/no-explicit-any
-              handler: (data: unknown) => void,
-              handlerOpts?: unknown,
-            ) => {
-              // gossipsub passes v2 handler: (data: {stream,connection}) => void
-              // libp2p v3 invokes: handler(stream, connection)
-              // eslint-disable-next-line @typescript-eslint/no-explicit-any
-              const adapted = (stream: any, connection: any): void => {
-                handler({ stream, connection });
-              };
-              return rTarget.handle(protocol, adapted, handlerOpts);
-            };
-          },
-        });
-      },
-    });
-    return factory(patchedComponents);
-  };
-}
-
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function getPubSub(libp2p: Libp2p): PubSubHandle | null {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -259,7 +214,13 @@ export function createLibp2pPeerTransport(
         ...(needsIdentify ? { identify: identify() } : {}),
         ...(options.relayServer === true ? { circuitRelay: circuitRelayServer() } : {}),
         ...(options.gossip === true
-          ? { pubsub: gossipsubCompat({ emitSelf: false, allowPublishToZeroTopicPeers: true, floodPublish: true }) }
+          ? {
+              pubsub: gossipsub({
+                emitSelf: false,
+                allowPublishToZeroTopicPeers: true,
+                floodPublish: true,
+              }),
+            }
           : {}),
       };
       node = await createLibp2p({

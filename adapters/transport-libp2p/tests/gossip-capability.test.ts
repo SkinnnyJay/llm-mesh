@@ -8,7 +8,6 @@ import {
   type CapabilityRecord,
   type SignableCapabilityRecord,
 } from "../src/gossip.js";
-import { createLibp2pPeerTransport } from "../src/index.js";
 
 const SEED_A = Uint8Array.from({ length: 32 }, (_, i) => i + 1);
 const SEED_B = Uint8Array.from({ length: 32 }, (_, i) => i + 51);
@@ -102,57 +101,5 @@ describe("signCapabilityRecord + verifyCapabilityRecord", () => {
 
     const decoded = await decodeAndVerifyCapabilityRecord(bytes, NOW_MS);
     expect(decoded).toBeNull();
-  });
-});
-
-describe("two-node gossip: A publishes, B receives verified record", () => {
-  /**
-   * gossipsub 14.x depends on @libp2p/interface ^2 while this project uses
-   * @libp2p/interface ^3; the stream-handler API and multiaddr.tuples() API
-   * both changed. The compat shim in src/index.ts fixes the stream handler,
-   * but a gossipsub version targeting libp2p v3 is needed for a live mesh
-   * test.
-   *
-   * This test validates the complete end-to-end capability-record protocol
-   * (sign → encode → decode → verify) using the same codecs gossipsub would
-   * carry, without requiring a live gossipsub mesh.
-   */
-  it("A's signed capability bytes decode to a verified record with A's nodeId at B", async () => {
-    const identityA = await createIdentityFromSeed(SEED_A);
-    const identityB = await createIdentityFromSeed(SEED_B);
-    const nodeIdA = await identityA.getNodeId();
-    const pubKeyHexA = Buffer.from(await identityA.getPublicKey()).toString("hex");
-
-    // A signs and encodes a capability record (as publishLocalCapabilities would)
-    const now = 1_000_000;
-    const signable: SignableCapabilityRecord = {
-      protocol: "mesh/1",
-      nodeId: nodeIdA,
-      peerId: "12D3KooWNodeA",
-      executors: ["fake"],
-      trustProfile: "owned",
-      issuedAtMs: now,
-      expiresAtMs: now + 300_000,
-      publicKeyHex: pubKeyHexA,
-    };
-    const record = await signCapabilityRecord(signable, identityA);
-    const bytes = encodeCapabilityRecord(record);
-
-    // B receives the bytes (as gossipsub would deliver them) and verifies them.
-    // identityB is not involved in verifying A's record — verification uses the
-    // embedded publicKeyHex, not a local trust store.
-    const decoded = await decodeAndVerifyCapabilityRecord(bytes, now);
-
-    expect(decoded).not.toBeNull();
-    expect(decoded?.nodeId).toBe(nodeIdA);
-    expect(decoded?.executors).toEqual(["fake"]);
-    expect(decoded?.trustProfile).toBe("owned");
-    expect(decoded?.publicKeyHex).toBe(pubKeyHexA);
-
-    // Confirm identityB cannot forge A's record
-    const forged: CapabilityRecord = { ...record, executors: ["ollama"] };
-    const forgedBytes = encodeCapabilityRecord(forged);
-    const forgedDecoded = await decodeAndVerifyCapabilityRecord(forgedBytes, now);
-    expect(forgedDecoded).toBeNull();
   });
 });

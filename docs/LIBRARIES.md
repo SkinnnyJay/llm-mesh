@@ -540,7 +540,7 @@ export interface DiscoveryProvider {
 |---|---|
 | Phase | **M7+** production P2P (after HTTP POC + failover) |
 | Decision | **Defer implement**; **evaluate** pinned js-libp2p stack together. Spike landed: `adapters/transport-libp2p` (see below) |
-| Snapshot (2026-07) | `libp2p@3.3.6`, `@chainsafe/libp2p-gossipsub@14.1.2`, `@libp2p/mdns@12.0.27`, `@libp2p/tcp@11.0.24`, `@chainsafe/libp2p-noise@17.0.0`, `@chainsafe/libp2p-yamux@8.0.1` |
+| Snapshot (2026-07) | `libp2p@3.3.6`, `@libp2p/gossipsub@16.1.0`, `@libp2p/mdns@12.0.27`, `@libp2p/tcp@11.0.24`, `@chainsafe/libp2p-noise@17.0.0`, `@chainsafe/libp2p-yamux@8.0.1` |
 | Ports | `PeerTransport`, `DiscoveryProvider` (and optionally gossip control-plane bus) |
 
 ### Role
@@ -566,10 +566,17 @@ Same `PeerTransport` contract as HTTP adapter. Domain must not import `libp2p` t
 adapter passes. `baseUrl` is a dialable multiaddr including the peer id; the execute stream is
 NDJSON over protocol `/mesh/1/execute`.
 
+GossipSub uses `@libp2p/gossipsub@16.1.0`, which peers `@libp2p/interface@^3` like the rest of
+the pinned set — `@chainsafe/libp2p-gossipsub@14.x` targets interface v2 and needed a registrar
+shim to survive the v3 stream-handler signature. With `gossip: true` the transport subscribes to
+`mesh/1/capabilities` on `listen()` and publishes a signed, expiring `CapabilityRecord` whenever a
+peer subscribes. A live two-node test (`tests/gossip-live.test.ts`) dials A↔B over loopback TCP and
+asserts B receives and verifies A's record over a real mesh.
+
 Deliberately **not** done — still M7+ work: no CLI/`mesh-node` wiring (HTTP stays the default),
 no PeerId ↔ `NodeId` binding ADR, no peer-id allowlist or connection gating, no relay/NAT
-traversal or DHT/mDNS peer routing, no GossipSub, no capabilities/checkpoint routes (HTTP-only
-today), and no backpressure/limit tuning beyond libp2p defaults.
+traversal or DHT/mDNS peer routing, no capabilities/checkpoint routes (HTTP-only today), and no
+backpressure/limit tuning beyond libp2p defaults.
 
 ### Section review (self)
 
