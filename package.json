@@ -14,8 +14,10 @@
     "doc": "docs"
   },
   "scripts": {
-    "build": "npm run build --workspaces --if-present",
-    "typecheck": "npm run typecheck --workspaces --if-present",
+    "clean": "bash scripts/clean.sh",
+    "build": "npm run build:topo",
+    "build:topo": "npm run build --workspace @mesh/domain && npm run build --workspace @mesh/protocol && npm run build --workspace @mesh/identity && npm run build --workspace @mesh/logging && npm run build --workspace @mesh/sessions && npm run build --workspace @mesh/node-core && npm run build --workspace @mesh/client-core && npm run build --workspace @mesh/testing && npm run build --workspace @mesh/attest && npm run build --workspace @mesh/session-sqlite && npm run build --workspace @mesh/transport-http && npm run build --workspace @mesh/transport-libp2p && npm run build --workspace @mesh/executor-ollama && npm run build --workspace @mesh/discovery-mdns && npm run build --workspace mesh-node && npm run build --workspace mesh-client && npm run build --workspace @mesh/sdk",
+    "typecheck": "npm run build && npm run typecheck --workspaces --if-present",
     "test": "vitest run",
     "test:unit": "vitest run",
     "mesh-node": "npm run build --workspace mesh-node --if-present && node apps/mesh-node/dist/cli.js",

@@ -5,7 +5,6 @@ import {
   NodeCapabilitiesSchema,
   SessionCheckpointSchema,
 } from "@mesh/protocol";
-import type { Uint8ArrayList } from "uint8arraylist";
 import { z } from "zod";
 
 /** libp2p protocol id for the mesh execute stream. */
@@ -69,8 +68,11 @@ export function encodeLine(value: unknown): Uint8Array {
 /** Mirrors the HTTP adapter body limit so one frame cannot exhaust memory. */
 export const MAX_LINE_BYTES = 1_048_576;
 
+/** Bytes we can decode from a libp2p stream chunk (avoids dual uint8arraylist brands). */
+type StreamChunk = { subarray(begin?: number, end?: number): Uint8Array };
+
 export async function* readLines(
-  chunks: AsyncIterable<Uint8Array | Uint8ArrayList>,
+  chunks: AsyncIterable<StreamChunk>,
   maxLineBytes: number = MAX_LINE_BYTES,
 ): AsyncIterable<string> {
   const decoder = new TextDecoder();
