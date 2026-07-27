@@ -573,10 +573,10 @@ shim to survive the v3 stream-handler signature. With `gossip: true` the transpo
 peer subscribes. A live two-node test (`tests/gossip-live.test.ts`) dials A↔B over loopback TCP and
 asserts B receives and verifies A's record over a real mesh.
 
-Deliberately **not** done — still M7+ work: no CLI/`mesh-node` wiring (HTTP stays the default),
-no PeerId ↔ `NodeId` binding ADR, no peer-id allowlist or connection gating, no relay/NAT
-traversal or DHT/mDNS peer routing, no capabilities/checkpoint routes (HTTP-only today), and no
-backpressure/limit tuning beyond libp2p defaults.
+Wired today: `mesh-node start --transport libp2p|both --gossip` publishes signed capability
+records; PeerId ↔ NodeId binding is ADR 0002; circuit-relay v2 via `--relay`/`--relay-server`;
+capabilities + checkpoint get/rehydrate over libp2p protocols as well as HTTP. Still M7+: peer-id
+allowlists / connection gating, DHT peer routing, and backpressure tuning beyond libp2p defaults.
 
 ### Section review (self)
 

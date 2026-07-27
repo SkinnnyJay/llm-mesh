@@ -5,6 +5,7 @@ import {
   buildSignableEnvelope,
   canonicalBytes,
   computePolicyDigest,
+  effectiveDataPolicy,
   type DataPolicy,
   type Envelope,
 } from "@mesh/protocol";
@@ -58,9 +59,13 @@ async function signChatEnvelope(
   sessionId: string | undefined,
   isPrivate: boolean,
 ): Promise<Envelope> {
-  const policy: DataPolicy = isPrivate
-    ? { localOnly: false, sensitivity: "private" }
-    : { localOnly: false };
+  // Secret-like prompts are signed as private so policyDigest matches placement.
+  const policy: DataPolicy = effectiveDataPolicy(
+    isPrivate
+      ? { localOnly: false, sensitivity: "private" }
+      : { localOnly: false },
+    prompt,
+  );
   const issuedAtMs = Date.now();
   const unsigned: Envelope = {
     protocol: "mesh/1",

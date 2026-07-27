@@ -12,6 +12,8 @@
  * G10c: every worker dead → EXECUTOR_UNAVAILABLE instead of a hang
  * G10d: private work whose only owned worker died never lands on the public one
  * G10e: ping/stats report on the gateway itself, not the executing worker
+ * G10f: secret-like turn (no --private) never hands its transcript to a public peer
+ * G10g: after a secret turn, a later normal turn may use a public peer without the transcript
  */
 
 import { randomBytes } from "node:crypto";
@@ -267,4 +269,89 @@ describe("N3 gate — N1 + N2 + N3, kill N3, continue on N2", () => {
       transport: "http",
     });
   });
+
+  it(
+    "G10f: secret-like turn never hands its transcript to a surviving public peer",
+    { timeout: 20_000 },
+    async () => {
+      const dirN2 = await tempDir("n2");
+      const dirN3 = await tempDir("n3");
+      const n2 = await start({ port: 0, dataDir: dirN2 });
+      const n3 = await start({ port: 0, dataDir: dirN3 });
+      const n1 = await start({
+        port: 0,
+        dataDir: await tempDir("n1"),
+        peers: [
+          { baseUrl: n3.baseUrl, trustProfile: "owned" },
+          { baseUrl: n2.baseUrl, trustProfile: "public" },
+        ],
+      });
+
+      const sessionId = "e2e-n3-secret";
+      const secret = "my api key is sk-abcdefghijklmnopqrstuvwxyz here";
+      // Client signs secret-like prompts as private (no --private flag).
+      await expect(chat({ url: n1.baseUrl, message: secret, sessionId })).resolves.toBe(
+        secret,
+      );
+      await expect(fetchCheckpoint(n3.baseUrl, sessionId)).resolves.not.toBeNull();
+      await expect(fetchCheckpoint(n2.baseUrl, sessionId)).resolves.toBeNull();
+
+      await kill(n3);
+
+      // Owned worker is dead; public peer must not receive the secret transcript
+      // (and private placement refuses the public peer for a secret-like prompt).
+      await expect(
+        chat({ url: n1.baseUrl, message: secret, sessionId }),
+      ).rejects.toThrow(/POLICY_DENY/);
+      await expect(fetchCheckpoint(n2.baseUrl, sessionId)).resolves.toBeNull();
+
+      await stopNodes();
+      await expect(readSession(dirN2, sessionId)).resolves.toBeNull();
+      expect(userMessages((await readSession(dirN3, sessionId))!.recentMessages)).toEqual([
+        secret,
+      ]);
+    },
+  );
+
+  it(
+    "G10g: later normal turn may use a public peer without the secret transcript",
+    { timeout: 20_000 },
+    async () => {
+      const dirN2 = await tempDir("n2");
+      const n2 = await start({ port: 0, dataDir: dirN2 });
+      const n3 = await start({ port: 0, dataDir: await tempDir("n3") });
+      const n1 = await start({
+        port: 0,
+        dataDir: await tempDir("n1"),
+        peers: [
+          { baseUrl: n3.baseUrl, trustProfile: "owned" },
+          { baseUrl: n2.baseUrl, trustProfile: "public" },
+        ],
+      });
+
+      const sessionId = "e2e-n3-secret-then-normal";
+      const secret = "my api key is sk-abcdefghijklmnopqrstuvwxyz here";
+      await expect(chat({ url: n1.baseUrl, message: secret, sessionId })).resolves.toBe(
+        secret,
+      );
+
+      await kill(n3);
+
+      // Normal follow-up is placeable on the public peer, but N1 must not push
+      // the secret-bearing checkpoint there.
+      await expect(
+        chat({ url: n1.baseUrl, message: "hello after secret", sessionId }),
+      ).resolves.toBe("hello after secret");
+
+      const onN2 = await fetchCheckpoint(n2.baseUrl, sessionId);
+      expect(onN2).not.toBeNull();
+      expect(userMessages(onN2!.recentMessages)).toEqual(["hello after secret"]);
+      expect(onN2!.recentMessages.some((m) => m.text.includes("sk-"))).toBe(false);
+
+      await stopNodes();
+      expect(userMessages((await readSession(dirN2, sessionId))!.recentMessages)).toEqual([
+        "hello after secret",
+      ]);
+    },
+  );
 });

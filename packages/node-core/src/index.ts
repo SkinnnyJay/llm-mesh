@@ -7,6 +7,10 @@ export { createInProcessNode } from "./in-process-node.js";
 export { createMemoryReplayMemory } from "./replay-memory.js";
 export { placeWork, selectPeers } from "./placement.js";
 export type { PeerRef, PlacementDecision, TrustProfile } from "./placement.js";
-export { looksLikeSecretPrompt } from "./secret-pattern.js";
+export {
+  effectiveDataPolicy,
+  looksLikeSecretPrompt,
+  transcriptContainsSecretLike,
+} from "@mesh/protocol";
 export type { InProcessNode } from "./in-process-node.js";
 export type { ReplayMemory } from "./replay-memory.js";

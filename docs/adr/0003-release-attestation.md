@@ -30,7 +30,7 @@ These are complementary, not alternatives.  Collapsing them into one mechanism w
 - Used by: operators verifying a published release artifact.  
 - Artifact: `release-artifact.tar.gz` (built `packages/*/dist` trees) + `release-artifact.bundle` (Cosign bundle including the Fulcio certificate and Rekor log entry).  
 - Key: none persisted — Cosign obtains a short-lived certificate from Fulcio bound to the GitHub Actions OIDC token.  Certificate and signature are recorded in the Rekor public transparency log.  
-- Verification: `MESH_REPO=<owner>/<repo> ./scripts/cosign-verify-blob.sh release-artifact.tar.gz release-artifact.bundle`.  
+- Verification: `MESH_REPO=<owner>/<repo> ./scripts/cosign-verify-blob.sh release-artifact.tar.gz release-artifact.bundle` (or omit `MESH_REPO` when `git remote origin` points at the publishing GitHub repo).  
 - Runs on: `release: [published]` + `workflow_dispatch` (`release-attest.yml`).  
 - Requires a GitHub-hosted runner with `id-token: write` permission; does not run in dev.
 - CI verify step binds identity via `${{ github.repository }}` (no hardcoded slug).

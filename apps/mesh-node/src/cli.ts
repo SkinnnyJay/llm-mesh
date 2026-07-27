@@ -27,6 +27,17 @@ program
   .option("--transport <kind>", "listeners to bind: http, libp2p, or both", "http")
   .option("--relay", "dial peers through circuit-relay v2 relays (libp2p only)", false)
   .option("--relay-server", "relay other nodes' traffic through this one (libp2p only)", false)
+  .option(
+    "--gossip",
+    "publish/subscribe signed capability records over GossipSub (libp2p only)",
+    false,
+  )
+  .option(
+    "--allowed-issuer <nodeId>",
+    "only accept checkpoints from these node ids (repeatable)",
+    collectPeer,
+    [],
+  )
   .option("--insecure", "allow non-loopback cleartext bind (dev only)", false)
   .option("--tls-cert <path>", "path to TLS certificate file (PEM); enables HTTPS")
   .option("--tls-key <path>", "path to TLS private key file (PEM); must be paired with --tls-cert")
@@ -47,6 +58,8 @@ program
       transport: string;
       relay: boolean;
       relayServer: boolean;
+      gossip: boolean;
+      allowedIssuer: string[];
       insecure: boolean;
       tlsCert?: string;
       tlsKey?: string;
@@ -76,6 +89,8 @@ program
         transport: options.transport as "http" | "libp2p" | "both",
         relay: options.relay,
         relayServer: options.relayServer,
+        gossip: options.gossip,
+        allowedCheckpointIssuers: options.allowedIssuer,
         mdns: options.mdns,
         ...(options.mdnsHost === undefined ? {} : { mdnsHost: options.mdnsHost }),
         mdnsPeers: options.mdnsPeers,

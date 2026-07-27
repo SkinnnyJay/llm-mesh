@@ -37,9 +37,15 @@ if ! command -v cosign &>/dev/null; then
   exit 1
 fi
 
-# Set MESH_REPO to the GitHub slug that published the release, e.g. acme/llm-mesh.
+# Prefer MESH_REPO; otherwise derive owner/repo from the git origin remote.
 if [[ -z "${MESH_REPO:-}" ]]; then
-  echo "error: MESH_REPO is required (e.g. MESH_REPO=acme/llm-mesh)." >&2
+  origin="$(git remote get-url origin 2>/dev/null || true)"
+  if [[ "$origin" =~ github\.com[:/]([^/]+/[^/]+)(\.git)?$ ]]; then
+    MESH_REPO="${BASH_REMATCH[1]%.git}"
+  fi
+fi
+if [[ -z "${MESH_REPO:-}" ]]; then
+  echo "error: MESH_REPO is required (e.g. MESH_REPO=acme/llm-mesh), or set git remote origin." >&2
   exit 1
 fi
 REPO="$MESH_REPO"

@@ -20,6 +20,11 @@ export {
 export { ExecutionEventSchema } from "./events.js";
 export { computePolicyDigest } from "./policy-digest.js";
 export {
+  effectiveDataPolicy,
+  looksLikeSecretPrompt,
+  transcriptContainsSecretLike,
+} from "./secret-pattern.js";
+export {
   MESH_PROTOCOL,
   MeshErrorCodeSchema,
   NonEmptyStringSchema,

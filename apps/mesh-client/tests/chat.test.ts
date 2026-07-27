@@ -51,6 +51,19 @@ describe("chat", () => {
     ).rejects.toThrow(/POLICY_DENY/);
   });
 
+  it("signs secret-like prompts as private even without --private", async () => {
+    const node = await startFakeNode([
+      { baseUrl: "http://public.example:8790", trustProfile: "public" },
+    ]);
+
+    await expect(
+      chat({
+        url: node.baseUrl,
+        message: "my api key is sk-abcdefghijklmnopqrstuvwxyz here",
+      }),
+    ).rejects.toThrow(/POLICY_DENY/);
+  });
+
   it("sends a non-private prompt to a public peer", async () => {
     const worker = await startFakeNode();
     const gateway = await startFakeNode([

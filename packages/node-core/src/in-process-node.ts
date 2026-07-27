@@ -15,6 +15,8 @@ import {
   SessionCheckpointSchema,
   buildSignableCheckpoint,
   computeCheckpointDigest,
+  effectiveDataPolicy,
+  transcriptContainsSecretLike,
   type ConsumedMessage,
   type ExecutionEvent,
   type Envelope,
@@ -26,7 +28,6 @@ import { admitEnvelope } from "./admission.js";
 import { signCheckpoint, verifyCheckpoint } from "./checkpoint.js";
 import { bytesToHex } from "./hex.js";
 import { selectPeers, type PeerRef } from "./placement.js";
-import { looksLikeSecretPrompt } from "./secret-pattern.js";
 import type { ReplayMemory } from "./replay-memory.js";
 
 export interface InProcessNodeOptions {
@@ -92,6 +93,8 @@ export function createInProcessNode(
   const checkpointsBySessionId = new Map<string, SessionCheckpoint>();
   const consumedBySessionId = new Map<string, ConsumedMessage[]>();
   const preferredPeerBySessionId = new Map<string, string>();
+  /** Sessions whose transcript must never be pushed to a public peer. */
+  const ownedHandOverBySessionId = new Map<string, true>();
 
   return {
     handle(envelope, handleOptions = {}) {
@@ -103,6 +106,7 @@ export function createInProcessNode(
         checkpointsBySessionId,
         consumedBySessionId,
         preferredPeerBySessionId,
+        ownedHandOverBySessionId,
       );
     },
     exportCheckpoint(sessionId) {
@@ -114,6 +118,7 @@ export function createInProcessNode(
         options,
         checkpointsBySessionId,
         consumedBySessionId,
+        ownedHandOverBySessionId,
       );
     },
   };
@@ -135,6 +140,7 @@ async function* handleEnvelope(
   checkpointsBySessionId: Map<string, SessionCheckpoint>,
   consumedBySessionId: Map<string, ConsumedMessage[]>,
   preferredPeerBySessionId: Map<string, string>,
+  ownedHandOverBySessionId: Map<string, true>,
 ): AsyncIterable<ExecutionEvent> {
   const skipReplay = isResumeWithCache(
     handleOptions.resumeFromSequence,
@@ -173,15 +179,15 @@ async function* handleEnvelope(
   const peers = options.peers ?? [];
   const policy = admitted.value.payload.policy;
   const prompt = admitted.value.payload.prompt;
+  const effectivePolicy = effectiveDataPolicy(policy, prompt);
+  const sessionId = admitted.value.sessionId as string;
+  if (effectivePolicy.sensitivity === "private") {
+    ownedHandOverBySessionId.set(sessionId, true);
+  }
 
   if (!policy.localOnly) {
-    const effectivePolicy =
-      looksLikeSecretPrompt(prompt) && policy.sensitivity !== "private"
-        ? { ...policy, sensitivity: "private" as const }
-        : policy;
     const eligible = selectPeers({ peers, policy: effectivePolicy });
     if (eligible.length > 0) {
-      const sessionId = admitted.value.sessionId as string;
       const preferred = preferredPeerBySessionId.get(sessionId);
       if (preferred !== undefined) {
         const preferredIdx = eligible.findIndex((p) => p.baseUrl === preferred);
@@ -201,6 +207,7 @@ async function* handleEnvelope(
         sessionId,
         preferredPeerBySessionId,
         checkpointsBySessionId,
+        ownedHandOverBySessionId,
         hadPublicLeftovers,
       });
       return;
@@ -214,7 +221,7 @@ async function* handleEnvelope(
     }
   }
 
-  preferredPeerBySessionId.delete(admitted.value.sessionId as string);
+  preferredPeerBySessionId.delete(sessionId);
 
   const events: ExecutionEvent[] = [];
   const assistantTokens: string[] = [];
@@ -291,6 +298,7 @@ interface ForwardContext {
   sessionId: string;
   preferredPeerBySessionId: Map<string, string>;
   checkpointsBySessionId: Map<string, SessionCheckpoint>;
+  ownedHandOverBySessionId: Map<string, true>;
   hadPublicLeftovers: boolean;
 }
 
@@ -315,7 +323,7 @@ async function* forwardToEligiblePeers(
       if (!alive) continue;
     }
 
-    if (!(await handOverCheckpoint(peer.baseUrl, context))) continue;
+    if (!(await handOverCheckpoint(peer, context))) continue;
 
     let connection: PeerConnection;
     try {
@@ -355,9 +363,13 @@ async function* forwardToEligiblePeers(
  * Gives the peer the transcript the previous worker produced, so failing over
  * continues the session instead of starting an empty one. Returns false when
  * the peer refused or is unreachable, which retires it for this turn.
+ *
+ * Public peers never receive a transcript that was produced under private
+ * effective sensitivity or that contains secret-like user turns — even when
+ * this turn's signed policy would admit them for the new prompt alone.
  */
 async function handOverCheckpoint(
-  baseUrl: string,
+  peer: PeerRef,
   context: ForwardContext,
 ): Promise<boolean> {
   const push = context.node.pushPeerCheckpoint;
@@ -365,18 +377,30 @@ async function handOverCheckpoint(
   if (push === undefined || cached === undefined) return true;
 
   // The peer that issued the cached checkpoint already holds it.
-  if (context.preferredPeerBySessionId.get(context.sessionId) === baseUrl) {
+  if (context.preferredPeerBySessionId.get(context.sessionId) === peer.baseUrl) {
     return true;
   }
-  // Only hand over a transcript produced under this turn's policy: a peer
-  // admitted for this turn was not necessarily admissible for older content.
-  if (cached.policyDigest !== context.envelope.policyDigest) return true;
+
+  if (
+    requiresOwnedHandOver(context, cached) &&
+    (peer.trustProfile ?? "owned") === "public"
+  ) {
+    return true;
+  }
 
   try {
-    return (await push(baseUrl, cached)).ok;
+    return (await push(peer.baseUrl, cached)).ok;
   } catch {
     return false;
   }
+}
+
+function requiresOwnedHandOver(
+  context: ForwardContext,
+  cached: SessionCheckpoint,
+): boolean {
+  if (context.ownedHandOverBySessionId.has(context.sessionId)) return true;
+  return transcriptContainsSecretLike(cached.recentMessages);
 }
 
 /** Keeps the worker's signed checkpoint so this node can pass it on. */
@@ -394,6 +418,9 @@ async function cachePeerCheckpoint(
   if (!(await verifyCheckpoint(context.node.identity, checkpoint))) return;
 
   context.checkpointsBySessionId.set(context.sessionId, checkpoint);
+  if (transcriptContainsSecretLike(checkpoint.recentMessages)) {
+    context.ownedHandOverBySessionId.set(context.sessionId, true);
+  }
 }
 
 function peerUnavailableEvent(requestId: string): ExecutionEvent {
@@ -471,6 +498,7 @@ async function rehydrateCheckpoint(
   options: InProcessNodeOptions,
   checkpointsBySessionId: Map<string, SessionCheckpoint>,
   consumedBySessionId: Map<string, ConsumedMessage[]>,
+  ownedHandOverBySessionId: Map<string, true>,
 ): Promise<Result<void, PublicMeshError>> {
   const parsed = SessionCheckpointSchema.safeParse(candidate);
   if (!parsed.success) {
@@ -532,6 +560,9 @@ async function rehydrateCheckpoint(
   consumedBySessionId.set(sessionId, [...checkpoint.consumedMessages]);
 
   checkpointsBySessionId.set(sessionId, checkpoint);
+  if (transcriptContainsSecretLike(checkpoint.recentMessages)) {
+    ownedHandOverBySessionId.set(sessionId, true);
+  }
   return ok(undefined);
 }
 

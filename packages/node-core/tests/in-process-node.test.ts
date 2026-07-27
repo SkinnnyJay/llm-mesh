@@ -1282,7 +1282,7 @@ describe("gateway checkpoint hand-over", () => {
     expect(calls).toEqual([`push ${peerB}`]);
   });
 
-  it("keeps the transcript to itself when the turn's policy is not the checkpoint's", async () => {
+  it("hands prior transcript to an owned peer even when policy digests differ", async () => {
     const envelope1 = await createSignedEnvelope("turn 1");
     const privatePolicy = { localOnly: false, sensitivity: "private" as const };
     const envelope2 = await createSignedEnvelope("turn 2", {
@@ -1311,6 +1311,104 @@ describe("gateway checkpoint hand-over", () => {
     peerAAlive = false;
     calls.length = 0;
 
+    await collect(node.handle(envelope2));
+    // Owned peers may continue the transcript across a sensitivity change;
+    // public peers are filtered separately.
+    expect(calls).toEqual([`push ${peerB}`, `dial ${peerB}`]);
+  });
+
+  it("never hands a private-sensitivity transcript to a public peer on a later normal turn", async () => {
+    const privatePolicy = { localOnly: false, sensitivity: "private" as const };
+    const envelope1 = await createSignedEnvelope("confidential brief", {
+      payload: { prompt: "confidential brief", policy: privatePolicy },
+      policyDigest: await computePolicyDigest(privatePolicy),
+    });
+    const envelope2 = await createSignedEnvelope("hello after private", {
+      messageId: "message_2",
+      requestId: asRequestId("request_2"),
+    });
+    const checkpoint = await workerCheckpoint(envelope1.policyDigest);
+    const calls: string[] = [];
+    let peerAAlive = true;
+
+    const node = await createGateway(
+      {
+        peers: [
+          { baseUrl: peerA, trustProfile: "owned" },
+          { baseUrl: peerB, trustProfile: "public" },
+        ],
+        probe: async (url) => (url === peerA ? peerAAlive : true),
+        fetchPeerCheckpoint: async () => checkpoint,
+        pushPeerCheckpoint: async (url) => {
+          calls.push(`push ${url}`);
+          return { ok: true, value: undefined };
+        },
+      },
+      calls,
+    );
+
+    await collect(node.handle(envelope1));
+    peerAAlive = false;
+    calls.length = 0;
+
+    await collect(node.handle(envelope2));
+    expect(calls).toEqual([`dial ${peerB}`]);
+  });
+
+  it("never hands a secret-turn checkpoint to a public peer when digests match", async () => {
+    const secretPrompt = "my api key is sk-abcdefghijklmnopqrstuvwxyz here";
+    const normalPolicy = { localOnly: false };
+    const envelope1 = await createSignedEnvelope(secretPrompt, {
+      payload: { prompt: secretPrompt, policy: normalPolicy },
+      policyDigest: await computePolicyDigest(normalPolicy),
+    });
+    const envelope2 = await createSignedEnvelope("hello after secret", {
+      messageId: "message_2",
+      requestId: asRequestId("request_2"),
+    });
+
+    const workerIdentity = await createIdentityFromSeed(
+      Uint8Array.from({ length: 32 }, (_, index) => index + 201),
+    );
+    const checkpoint = await signCheckpoint(workerIdentity, {
+      protocol: "mesh/1",
+      sessionId: "session_1",
+      version: 1,
+      policyDigest: envelope1.policyDigest,
+      recentMessages: [
+        { role: "user", text: secretPrompt },
+        { role: "assistant", text: "ok" },
+      ],
+      consumedMessages: [],
+      updatedAtMs: 1_000,
+      issuerNodeId: await workerIdentity.getNodeId(),
+      issuerPublicKey: bytesToHex(await workerIdentity.getPublicKey()),
+    });
+
+    const calls: string[] = [];
+    let peerAAlive = true;
+    const node = await createGateway(
+      {
+        peers: [
+          { baseUrl: peerA, trustProfile: "owned" },
+          { baseUrl: peerB, trustProfile: "public" },
+        ],
+        probe: async (url) => (url === peerA ? peerAAlive : true),
+        fetchPeerCheckpoint: async () => checkpoint,
+        pushPeerCheckpoint: async (url) => {
+          calls.push(`push ${url}`);
+          return { ok: true, value: undefined };
+        },
+      },
+      calls,
+    );
+
+    await collect(node.handle(envelope1));
+    peerAAlive = false;
+    calls.length = 0;
+
+    // Turn two is normal, so the public peer is eligible for the new prompt —
+    // but must not receive the secret-bearing transcript.
     await collect(node.handle(envelope2));
     expect(calls).toEqual([`dial ${peerB}`]);
   });

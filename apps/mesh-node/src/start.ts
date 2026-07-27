@@ -89,6 +89,16 @@ export const StartNodeOptionsSchema = z
     mdnsPeers: z.boolean().default(false),
     /** How long the post-bind mDNS browse listens before giving up. */
     mdnsPeersTimeoutMs: z.number().int().positive().default(1500),
+    /**
+     * Publish/subscribe signed capability records over GossipSub (libp2p only).
+     * Requires --transport libp2p or both.
+     */
+    gossip: z.boolean().default(false),
+    /**
+     * When non-empty, only these node ids may hand this node a checkpoint
+     * (defense-in-depth for rehydrate).
+     */
+    allowedCheckpointIssuers: z.array(z.string().min(1)).default([]),
     /** Test seam: replaces the real multicast browse. */
     browsePeers: z
       .custom<BrowsePeers>((value) => typeof value === "function")
@@ -168,6 +178,8 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     mdnsHost,
     mdnsPeers,
     mdnsPeersTimeoutMs,
+    gossip,
+    allowedCheckpointIssuers,
     browsePeers,
     tlsCertPath,
     tlsKeyPath,
@@ -183,6 +195,9 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
 
   if ((relay || relayServer) && !wantsLibp2p) {
     throw new Error("circuit relay is a libp2p feature; use --transport libp2p or both");
+  }
+  if (gossip && !wantsLibp2p) {
+    throw new Error("gossip is a libp2p feature; use --transport libp2p or both");
   }
 
   // TLS listener does not require --insecure for non-loopback; cleartext does.
@@ -244,8 +259,10 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     ? createLibp2pPeerTransport({
         listenAddress: `/ip4/${isIpv4(host) ? host : "127.0.0.1"}/tcp/0`,
         identityPath,
+        identity,
         relay,
         relayServer,
+        gossip,
         getCapabilities,
         exportCheckpoint,
         rehydrateCheckpoint,
@@ -261,6 +278,9 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     replayMemory: meshStore.replayMemory,
     sessionStore: meshStore.sessionStore,
     peers,
+    ...(allowedCheckpointIssuers.length > 0
+      ? { allowedCheckpointIssuers }
+      : {}),
     dial: (peerUrl) => {
       if (!isLibp2pAddress(peerUrl)) return httpTransport.dial(peerUrl);
       return requireLibp2p(libp2pTransport, peerUrl).dial(toMultiaddr(peerUrl));
