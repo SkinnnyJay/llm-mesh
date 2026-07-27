@@ -83,6 +83,20 @@ describe("mesh-client ping CLI", () => {
     expect(result.code).toBe(0);
   }, 20_000);
 
+  it("--json prints JSON with ok, text, rttMs >= 0, and nodeId", async () => {
+    const baseUrl = await startNodeCli();
+
+    const result = await runClientCli(["ping", "--url", baseUrl, "--json"]);
+
+    expect(result.code).toBe(0);
+    const parsed = JSON.parse(result.stdout.trim()) as Record<string, unknown>;
+    expect(parsed.ok).toBe(true);
+    expect(parsed.text).toBe("PONG!");
+    expect(typeof parsed.rttMs).toBe("number");
+    expect(parsed.rttMs as number).toBeGreaterThanOrEqual(0);
+    expect(typeof parsed.nodeId).toBe("string");
+  }, 20_000);
+
   it("exits 1 when the node is unreachable", async () => {
     const result = await runClientCli(["ping", "--url", "http://127.0.0.1:1"]);
 

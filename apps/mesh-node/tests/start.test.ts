@@ -232,6 +232,46 @@ describe("startNode capabilities", () => {
   });
 });
 
+describe("startNode stats", () => {
+  it("GET /v1/stats returns nodeId matching identity, numeric startedAtMs, and http transport", async () => {
+    const node = await start({ port: 0, dataDir: await tempDataDir() });
+
+    const response = await fetch(`${node.baseUrl}/v1/stats`);
+    expect(response.status).toBe(200);
+    const stats = await response.json() as Record<string, unknown>;
+    expect(stats.nodeId).toBe(node.nodeId);
+    expect(typeof stats.startedAtMs).toBe("number");
+    expect(stats.startedAtMs).toBeGreaterThan(0);
+    expect(stats.baseUrl).toBe(node.baseUrl);
+    expect(stats.sessionCount).toBeGreaterThanOrEqual(0);
+    expect(stats.peerCount).toBe(0);
+    expect(stats.transport).toBe("http");
+  });
+
+  it("sessionCount increments after a chat", async () => {
+    const node = await start({ port: 0, dataDir: await tempDataDir() });
+
+    await executeAgainst(node.baseUrl, "PING!");
+
+    const response = await fetch(`${node.baseUrl}/v1/stats`);
+    const stats = await response.json() as Record<string, unknown>;
+    expect(stats.sessionCount).toBeGreaterThanOrEqual(1);
+  });
+
+  it("peerCount reflects configured peers", async () => {
+    const worker = await start({ port: 0, dataDir: await tempDataDir() });
+    const gateway = await start({
+      port: 0,
+      dataDir: await tempDataDir(),
+      peers: [{ baseUrl: worker.baseUrl }],
+    });
+
+    const response = await fetch(`${gateway.baseUrl}/v1/stats`);
+    const stats = await response.json() as Record<string, unknown>;
+    expect(stats.peerCount).toBe(1);
+  });
+});
+
 describe("startNode persistent identity", () => {
   it("keeps the same nodeId across a stop/restart with the same data-dir", async () => {
     const dataDir = await tempDataDir();

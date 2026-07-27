@@ -38,6 +38,7 @@ export async function startHttpServer(
     nodeId?: string;
     checkpoints?: CheckpointHooks;
     getCapabilities?: () => NodeCapabilities | Promise<NodeCapabilities>;
+    getStats?: () => Record<string, unknown> | Promise<Record<string, unknown>>;
   },
 ): Promise<HttpServer> {
   const app = Fastify({ bodyLimit: BODY_LIMIT_BYTES });
@@ -49,6 +50,11 @@ export async function startHttpServer(
   if (options.getCapabilities !== undefined) {
     const getCapabilities = options.getCapabilities;
     app.get("/v1/capabilities", async () => getCapabilities());
+  }
+
+  if (options.getStats !== undefined) {
+    const getStats = options.getStats;
+    app.get("/v1/stats", async () => getStats());
   }
 
   const exportCheckpoint = options.checkpoints?.exportCheckpoint;

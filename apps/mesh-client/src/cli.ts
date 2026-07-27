@@ -5,7 +5,7 @@ import { Command } from "commander";
 import { chat } from "./chat.js";
 import { chatWithFailover } from "./auto-failover.js";
 import { fetchCheckpoint, rehydrate } from "./failover.js";
-import { PONG_RESPONSE, ping } from "./ping.js";
+import { PONG_RESPONSE, ping, pingDetailed } from "./ping.js";
 
 function collect(value: string, previous: string[]): string[] {
   return [...previous, value];
@@ -19,12 +19,18 @@ program
   .command("ping")
   .description("Send a signed PING! and expect PONG!")
   .requiredOption("--url <url>", "base url of the node, e.g. http://127.0.0.1:8787")
-  .action(async (options: { url: string }) => {
-    const text = await ping(options.url);
-    if (text !== PONG_RESPONSE) {
-      throw new Error(`expected ${PONG_RESPONSE} but received ${JSON.stringify(text)}`);
+  .option("--json", "print detailed result as JSON including rttMs and nodeId")
+  .action(async (options: { url: string; json?: boolean }) => {
+    if (options.json) {
+      const result = await pingDetailed(options.url);
+      process.stdout.write(`${JSON.stringify(result)}\n`);
+    } else {
+      const text = await ping(options.url);
+      if (text !== PONG_RESPONSE) {
+        throw new Error(`expected ${PONG_RESPONSE} but received ${JSON.stringify(text)}`);
+      }
+      process.stdout.write(`${PONG_RESPONSE}\n`);
     }
-    process.stdout.write(`${PONG_RESPONSE}\n`);
   });
 
 program

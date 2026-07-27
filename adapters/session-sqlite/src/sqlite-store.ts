@@ -35,6 +35,7 @@ export interface SqliteReplayMemory {
 export interface SqliteMeshStore {
   sessionStore: SqliteSessionStore;
   replayMemory: SqliteReplayMemory;
+  sessionCount(): Promise<number>;
   close(): void;
 }
 
@@ -169,10 +170,12 @@ export function createSqliteMeshStore(dbPath: string): SqliteMeshStore {
   const db = new Kysely<DB>({ dialect: new SqliteDialect({ database: sqlite }) });
   const sessionStore = buildSessionStore(sqlite, db, null);
   const replayMemory = buildReplayMemory(sqlite);
+  const stmtCount = sqlite.prepare<[], { count: number }>(`SELECT COUNT(*) AS count FROM sessions`);
 
   return {
     sessionStore,
     replayMemory,
+    sessionCount: async () => stmtCount.get()?.count ?? 0,
     close() {
       sqlite.close();
     },

@@ -58,6 +58,15 @@ export interface RunningNode {
   stop(): Promise<void>;
 }
 
+export interface NodeStats {
+  nodeId: string;
+  startedAtMs: number;
+  baseUrl: string;
+  sessionCount: number;
+  peerCount: number;
+  transport: "http" | "libp2p" | "both";
+}
+
 async function healthProbe(baseUrl: string): Promise<boolean> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 300);
@@ -82,6 +91,10 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
 
   const identity = await loadOrCreateIdentity(path.join(dataDir, "identity.json"));
   const nodeId = await identity.getNodeId();
+
+  const startedAtMs = Date.now();
+  let resolvedBaseUrl = "";
+
   // The transport must exist before the node (which dials through it), so the
   // checkpoint routes reach the node lazily.
   let node: InProcessNode;
@@ -94,6 +107,14 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
       nodeId,
       executors: [executor],
       trustProfile: "owned",
+    }),
+    getStats: async () => ({
+      nodeId: nodeId as string,
+      startedAtMs,
+      baseUrl: resolvedBaseUrl,
+      sessionCount: await meshStore.sessionCount(),
+      peerCount: peers.length,
+      transport: "http" as const,
     }),
     exportCheckpoint: (sessionId) => node.exportCheckpoint(asSessionId(sessionId)),
     rehydrateCheckpoint: (checkpoint) => node.rehydrateCheckpoint(checkpoint),
@@ -116,6 +137,7 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     ({ baseUrl } = await transport.listen((envelope, handleOptions) =>
       node.handle(envelope, handleOptions),
     ));
+    resolvedBaseUrl = baseUrl;
   } catch (error) {
     meshStore.close();
     throw error;

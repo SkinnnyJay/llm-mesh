@@ -108,6 +108,33 @@ program
     }
   });
 
+program
+  .command("stats")
+  .description("Fetch runtime stats from a running mesh node")
+  .requiredOption("--url <url>", "base url of the node, e.g. http://127.0.0.1:8787")
+  .option("--json", "print raw JSON")
+  .action(async (options: { url: string; json?: boolean }) => {
+    const res = await fetch(`${options.url}/v1/stats`);
+    if (!res.ok) {
+      throw new Error(`stats fetch failed with HTTP ${res.status} from ${options.url}`);
+    }
+    const stats = await res.json() as Record<string, unknown>;
+    if (options.json) {
+      process.stdout.write(`${JSON.stringify(stats)}\n`);
+    } else {
+      const startedAt =
+        typeof stats.startedAtMs === "number"
+          ? new Date(stats.startedAtMs).toISOString()
+          : String(stats.startedAtMs);
+      process.stdout.write(`nodeId:      ${stats.nodeId}\n`);
+      process.stdout.write(`startedAt:   ${startedAt}\n`);
+      process.stdout.write(`baseUrl:     ${stats.baseUrl}\n`);
+      process.stdout.write(`sessions:    ${stats.sessionCount}\n`);
+      process.stdout.write(`peers:       ${stats.peerCount}\n`);
+      process.stdout.write(`transport:   ${stats.transport}\n`);
+    }
+  });
+
 function collectPeer(value: string, previous: string[]): string[] {
   return [...previous, value];
 }
