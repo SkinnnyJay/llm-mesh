@@ -1,0 +1,152 @@
+import { randomBytes } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import {
+  createLogger,
+  createMemoryLogger,
+  createSilentLogger,
+} from "../src/index.js";
+
+const tempDirs: string[] = [];
+
+afterEach(async () => {
+  while (tempDirs.length > 0) {
+    await rm(tempDirs.pop()!, { recursive: true, force: true });
+  }
+});
+
+async function tempDir(): Promise<string> {
+  const dir = await mkdtemp(
+    path.join(os.tmpdir(), `mesh-logging-${randomBytes(4).toString("hex")}-`),
+  );
+  tempDirs.push(dir);
+  return dir;
+}
+
+describe("createMemoryLogger", () => {
+  it("records events with their bound metadata", () => {
+    const { logger, entries } = createMemoryLogger({
+      bindings: { component: "mesh-node" },
+    });
+
+    logger.info({ event: "node.started", nodeId: "node_abc" });
+
+    expect(entries).toEqual([
+      {
+        level: "info",
+        event: "node.started",
+        meta: { component: "mesh-node", nodeId: "node_abc" },
+      },
+    ]);
+  });
+
+  it("filters entries below the configured level", () => {
+    const { logger, entries } = createMemoryLogger({ level: "warn" });
+
+    logger.debug({ event: "peer.skip" });
+    logger.info({ event: "request.admitted" });
+    logger.warn({ event: "peer.unavailable" });
+    logger.error({ event: "request.denied" });
+
+    expect(entries.map((entry) => entry.event)).toEqual([
+      "peer.unavailable",
+      "request.denied",
+    ]);
+  });
+
+  it("keeps child bindings alongside per-call metadata", () => {
+    const { logger, entries } = createMemoryLogger();
+
+    logger
+      .child({ sessionId: "session_1" })
+      .info({ event: "request.admitted", requestId: "req_1" });
+
+    expect(entries[0]?.meta).toEqual({
+      sessionId: "session_1",
+      requestId: "req_1",
+    });
+  });
+
+  it("redacts sensitive keys that reach a log object by mistake", () => {
+    const { logger, entries } = createMemoryLogger();
+
+    logger.info({ event: "request.admitted", prompt: "my api key is sk-live" });
+
+    expect(entries[0]?.meta.prompt).toBe("[redacted]");
+  });
+});
+
+describe("createLogger", () => {
+  it("writes nothing when no logDir is configured", () => {
+    const logger = createLogger({ name: "node-a" });
+    expect(() => logger.info({ event: "node.started" })).not.toThrow();
+  });
+
+  it("appends markdown entries to <logDir>/<name>.md", async () => {
+    const logDir = await tempDir();
+    const logger = createLogger({
+      logDir,
+      name: "node-a",
+      bindings: { component: "mesh-node" },
+    });
+
+    logger.info({ event: "node.started", nodeId: "node_abc" });
+    logger.warn({ event: "peer.unavailable", peer: "http://127.0.0.1:8788" });
+
+    const contents = readFileSync(path.join(logDir, "node-a.md"), "utf8");
+    expect(contents).toMatch(
+      /^## \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z {2}INFO {2}node\.started$/m,
+    );
+    expect(contents).toContain("- component: mesh-node");
+    expect(contents).toContain("- nodeId: node_abc");
+    expect(contents).toMatch(/ {2}WARN {2}peer\.unavailable$/m);
+    expect(contents).toContain("- peer: http://127.0.0.1:8788");
+  });
+
+  it("keeps the level filter independent of enabling the file sink", async () => {
+    const logDir = await tempDir();
+    const logger = createLogger({ logDir, name: "node-b", level: "error" });
+
+    logger.info({ event: "node.started" });
+    logger.error({ event: "request.denied", errorCode: "POLICY_DENY" });
+
+    const contents = readFileSync(path.join(logDir, "node-b.md"), "utf8");
+    expect(contents).not.toContain("node.started");
+    expect(contents).toContain("ERROR  request.denied");
+    expect(contents).toContain("- errorCode: POLICY_DENY");
+  });
+
+  it("writes one file per process name", async () => {
+    const logDir = await tempDir();
+    createLogger({ logDir, name: "node-a" }).info({ event: "node.started" });
+    createLogger({ logDir, name: "client-1" }).info({ event: "client.request" });
+
+    expect(existsSync(path.join(logDir, "node-a.md"))).toBe(true);
+    expect(existsSync(path.join(logDir, "client-1.md"))).toBe(true);
+  });
+
+  it("keeps multi-line values on a single bullet", async () => {
+    const logDir = await tempDir();
+    const logger = createLogger({ logDir, name: "node-c" });
+
+    logger.error({ event: "request.denied", message: "line one\nline two" });
+
+    const contents = readFileSync(path.join(logDir, "node-c.md"), "utf8");
+    expect(contents).toContain("- message: line one line two");
+  });
+});
+
+describe("createSilentLogger", () => {
+  it("accepts child bindings and drops every level", () => {
+    const logger = createSilentLogger().child({ component: "mesh-client" });
+    expect(() => {
+      logger.debug({ event: "a" });
+      logger.info({ event: "b" });
+      logger.warn({ event: "c" });
+      logger.error({ event: "d" });
+    }).not.toThrow();
+  });
+});
