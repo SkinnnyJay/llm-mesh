@@ -32,7 +32,7 @@ import type {
   PeerTransport,
   SessionCheckpoint,
 } from "@mesh/protocol";
-import { multiaddr } from "@multiformats/multiaddr";
+import { multiaddr, type Multiaddr } from "@multiformats/multiaddr";
 import { createLibp2p } from "libp2p";
 import {
   decodeAndVerifyCapabilityRecord,
@@ -256,6 +256,48 @@ function allowlistGater(allowed: ReadonlySet<string>): ConnectionGater {
     denyOutboundEncryptedConnection: deny,
     denyInboundEncryptedConnection: deny,
   };
+}
+
+function isLoopbackAddress(address: Multiaddr): boolean {
+  const host = address
+    .getComponents()
+    .find((component) => component.name === "ip4" || component.name === "ip6")?.value;
+  return host === "127.0.0.1" || host === "::1" || host === "0.0.0.0";
+}
+
+function isCircuitAddress(address: Multiaddr): boolean {
+  return address.getComponents().some((component) => component.name === "p2p-circuit");
+}
+
+function isPeerIdOnlyAddress(address: Multiaddr): boolean {
+  const components = address.getComponents();
+  return components.length === 1 && components[0]?.name === "p2p";
+}
+
+/**
+ * Pick an address a stranger can actually dial. Circuit first (the peer
+ * reserved a relay because its direct path is not enough), then any
+ * non-loopback, then whatever is left. Loopback is last because it is the
+ * address every node binds and almost never the one another host can use —
+ * returning it first is how a DHT "find" can look successful and still be
+ * undialable across a network boundary (ADR 0010).
+ */
+export function pickDialAddress(
+  addresses: readonly Multiaddr[],
+  peerId: string,
+): Multiaddr | null {
+  if (addresses.length === 0) return null;
+  const withPeer = addresses.map((address) => {
+    const last = address.getComponents().at(-1);
+    const addressed = last?.name === "p2p" && last.value === peerId;
+    return addressed ? address : address.encapsulate(`/p2p/${peerId}`);
+  });
+  return (
+    withPeer.find(isCircuitAddress) ??
+    withPeer.find((address) => !isLoopbackAddress(address)) ??
+    withPeer[0] ??
+    null
+  );
 }
 
 /** Minimal pubsub surface we use from gossipsub's service instance. */
@@ -498,7 +540,31 @@ export function createLibp2pPeerTransport(
 
     async dial(baseUrl) {
       const libp2p = await ensureNode([]);
-      const address = multiaddr(baseUrl);
+      let address = multiaddr(baseUrl);
+      // `--peer /p2p/<id>` is a DHT claim, not a dial target. Resolve it to a
+      // concrete address first; otherwise libp2p reaches into the peerstore and
+      // often dials the peer's loopback listen address, which never works off
+      // the host that bound it.
+      if (isPeerIdOnlyAddress(address)) {
+        if (options.dht !== true) {
+          throw new Error(
+            `libp2p transport: cannot dial peer-id-only address ${baseUrl} without dht`,
+          );
+        }
+        const peerId = address.getComponents()[0]!.value!;
+        const resolved = await (async () => {
+          const info = await libp2p.peerRouting
+            .findPeer(peerIdFromString(peerId), {
+              signal: AbortSignal.timeout(BOOTSTRAP_DIAL_TIMEOUT_MS),
+            })
+            .catch(() => null);
+          return pickDialAddress(info?.multiaddrs ?? [], peerId);
+        })();
+        if (resolved === null) {
+          throw new Error(`libp2p transport: dht could not resolve ${baseUrl}`);
+        }
+        address = resolved;
+      }
       const connection = await libp2p.dial(address);
 
       return {
@@ -541,15 +607,8 @@ export function createLibp2pPeerTransport(
       const info = await node.peerRouting
         .findPeer(peerIdFromString(peerId), findOptions)
         .catch(() => null);
-      const address = info?.multiaddrs.at(0);
-      if (address === undefined) return null;
-      // findPeer answers with transport addresses; dialing wants the peer id.
-      // A relayed address already carries the *relay's* id, so the test is
-      // whether the address ends at the peer we asked about, not whether a
-      // `/p2p/` appears anywhere in it.
-      const last = address.getComponents().at(-1);
-      const addressed = last?.name === "p2p" && last.value === peerId;
-      return (addressed ? address : address.encapsulate(`/p2p/${peerId}`)).toString();
+      const picked = pickDialAddress(info?.multiaddrs ?? [], peerId);
+      return picked?.toString() ?? null;
     },
 
     multiaddrs() {

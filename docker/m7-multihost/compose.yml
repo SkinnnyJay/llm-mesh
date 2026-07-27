@@ -116,6 +116,9 @@ services:
       # relay's peer id is only knowable once the relay is running, so the
       # script discovers it and exports it before starting this service.
       - --relay-peer=/dns4/relay/tcp/4001/p2p/${MESH_RELAY_PEER_ID?start this topology with scripts/prove-m7-multihost.sh, which discovers the relay peer id}
+      # Advertise the circuit, not the bind. Without this the DHT hands out
+      # 127.0.0.1 (every node's listen address) and peer-id dials die off-host.
+      - --announce=/dns4/relay/tcp/4001/p2p/${MESH_RELAY_PEER_ID}/p2p-circuit
       - --dht
       - --bootstrap=/dns4/relay/tcp/4001/p2p/${MESH_RELAY_PEER_ID}
       - --nostr

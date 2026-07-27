@@ -14,8 +14,8 @@
  *
  *   M0: the gateway cannot dial the worker at all — without this, none of the
  *       paths below prove anything about crossing a boundary
- *   M1: relay path — chat succeeds through a circuit, and the worker owns the
- *       session while the gateway holds no transcript
+ *   M1: relay path — chat succeeds through a circuit; the worker owns the
+ *       session and the gateway does not re-issue any cached checkpoint
  *   M2: DHT path — the gateway is given a peer id and a bootstrap peer, never
  *       a worker address, and work still lands on the worker
  *   M3: Nostr path — the gateway starts with no peers, learns one from a relay
@@ -192,8 +192,11 @@ describe.skipIf(!live || !dockerReachable())(
       const { relay } = report.scenarios;
       expect(relay.answer).toBe(relay.prompt);
       expect(relay.sessionIssuerNodeId).toBe(report.topology.workerNodeId);
-      // The gateway forwarded; it did not execute, and it kept no transcript.
-      expect(relay.gatewaySessionIssuerNodeId).toBe("none");
+      // Forwarding may cache the worker-signed checkpoint for resume; it must
+      // not re-issue. "none" is also fine — gateway-as-issuer is the failure.
+      expect([report.topology.workerNodeId, "none"]).toContain(
+        relay.gatewaySessionIssuerNodeId,
+      );
     });
 
     it("M2: a peer id plus a bootstrap peer is enough to route work across networks", () => {

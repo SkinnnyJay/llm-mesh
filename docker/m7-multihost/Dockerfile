@@ -17,10 +17,20 @@ COPY packages ./packages
 COPY adapters ./adapters
 COPY apps ./apps
 COPY tsconfig.base.json ./
-RUN npm ci
+# better-sqlite3's published linux-arm64 prebuild requires GLIBC_2.38;
+# bookworm ships 2.36. Delete the prebuilds and compile against the image
+# libc, or mesh-node aborts before it can listen.
+RUN npm ci \
+  && rm -rf node_modules/better-sqlite3/prebuilds \
+  && npm rebuild better-sqlite3 --build-from-source
 
 COPY scripts ./scripts
-RUN npm run build
+# Host tsbuildinfo must not survive into the image: .dockerignore excludes
+# **/dist, and an incremental "up to date" with no outputs makes the next
+# workspace fail to resolve @mesh/* types (TS2307). Belt-and-suspenders in case
+# a future COPY path reintroduces buildinfo.
+RUN find . -name '*.tsbuildinfo' -delete \
+  && npm run build
 
 # Node state (identity, sessions) lives here; a fresh container is a fresh node.
 RUN mkdir -p /data && chown node:node /data

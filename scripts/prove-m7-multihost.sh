@@ -127,24 +127,28 @@ node_id_of() {
 }
 
 # Prints the issuer of the checkpoint a node holds for a session, or "none".
+# Must not use a pipe with `|| printf` under `set -o pipefail`: a missing
+# checkpoint exits 1, the parser still writes "none", then the fallback appends
+# another "none" and the caller sees "nonenone".
 session_issuer() {
-  node "$CLIENT_CLI" checkpoint get --url "$1" --session-id "$2" \
-    --checkpoint-token "$MESH_CHECKPOINT_TOKEN" 2>/dev/null \
-    | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{
-        try { process.stdout.write(JSON.parse(s).issuerNodeId) } catch { process.stdout.write("none") }
-      })' || printf 'none'
+  local raw
+  raw=$(node "$CLIENT_CLI" checkpoint get --url "$1" --session-id "$2" \
+    --checkpoint-token "$MESH_CHECKPOINT_TOKEN" 2>/dev/null || true)
+  node -e 'const s = process.argv[1] ?? "";
+    try { process.stdout.write(JSON.parse(s).issuerNodeId) }
+    catch { process.stdout.write("none") }' -- "$raw"
 }
 
 # The user turns a node's checkpoint holds for a session, comma-separated.
 session_prompts() {
-  node "$CLIENT_CLI" checkpoint get --url "$1" --session-id "$2" \
-    --checkpoint-token "$MESH_CHECKPOINT_TOKEN" 2>/dev/null \
-    | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{
-        try {
-          const cp = JSON.parse(s);
-          process.stdout.write(cp.recentMessages.filter(m=>m.role==="user").map(m=>m.text).join(","));
-        } catch { process.stdout.write("none") }
-      })' || printf 'none'
+  local raw
+  raw=$(node "$CLIENT_CLI" checkpoint get --url "$1" --session-id "$2" \
+    --checkpoint-token "$MESH_CHECKPOINT_TOKEN" 2>/dev/null || true)
+  node -e 'const s = process.argv[1] ?? "";
+    try {
+      const cp = JSON.parse(s);
+      process.stdout.write(cp.recentMessages.filter(m=>m.role==="user").map(m=>m.text).join(","));
+    } catch { process.stdout.write("none") }' -- "$raw"
 }
 
 peer_count() {
@@ -172,13 +176,25 @@ ok "relay announces $RELAY_ADDR"
 
 log "Starting the worker on mesh-a (announces on the in-compose nostr relay)…"
 compose up -d worker >/dev/null
-WORKER_DIRECT=$(wait_for_log worker 'listening \(/ip4/172\.31\.10\.[0-9]*/tcp/[0-9]*/p2p/.*\)$') \
-  || { compose logs --no-log-prefix worker | tail -30 >&2; fail "worker never bound a libp2p address"; }
+# With --announce the worker only *logs* the circuit address (what strangers
+# should dial). The direct TCP bind still exists on mesh-a; scenario 0 needs it.
 WORKER_CIRCUIT=$(wait_for_log worker 'listening \(/dns4/relay/.*p2p-circuit/p2p/.*\)$') \
   || { compose logs --no-log-prefix worker | tail -30 >&2; fail "worker never reserved a relay slot"; }
-WORKER_PEER_ID="${WORKER_DIRECT##*/p2p/}"
+WORKER_PEER_ID="${WORKER_CIRCUIT##*/p2p/}"
 wait_for_http "$WORKER_URL" "worker" || fail "worker http listener never came up"
 WORKER_NODE_ID=$(node_id_of "$WORKER_URL")
+WORKER_IP="172.31.10.10"
+WORKER_PORT=$(compose exec -T worker node --input-type=commonjs -e '
+  const fs = require("fs");
+  const ports = fs.readFileSync("/proc/net/tcp", "utf8").trim().split("\n").slice(1)
+    .map((line) => line.trim().split(/\s+/))
+    .filter((cols) => cols[3] === "0A")
+    .map((cols) => parseInt(cols[1].split(":")[1], 16))
+    .filter((port) => port !== 8787);
+  if (ports.length === 0) process.exit(1);
+  process.stdout.write(String(ports[0]));
+') || fail "could not find the worker's libp2p listen port inside the container"
+WORKER_DIRECT="/ip4/${WORKER_IP}/tcp/${WORKER_PORT}/p2p/${WORKER_PEER_ID}"
 ok "worker direct (mesh-a only): $WORKER_DIRECT"
 ok "worker through the relay:    $WORKER_CIRCUIT"
 ok "worker node id:              $WORKER_NODE_ID"
@@ -190,8 +206,6 @@ ok "worker node id:              $WORKER_NODE_ID"
 log "=== Scenario 0: the gateway cannot reach the worker directly ==="
 gateway_with "--relay --peer $WORKER_CIRCUIT" || fail "gateway did not start"
 
-WORKER_IP=$(printf '%s' "$WORKER_DIRECT" | sed -n 's|^/ip4/\([^/]*\)/tcp/\([0-9]*\)/.*|\1|p')
-WORKER_PORT=$(printf '%s' "$WORKER_DIRECT" | sed -n 's|^/ip4/\([^/]*\)/tcp/\([0-9]*\)/.*|\2|p')
 DIRECT_REACH=$(compose exec -T gateway node --input-type=commonjs -e "
   const net = require('net');
   const socket = net.connect($WORKER_PORT, '$WORKER_IP');
@@ -218,9 +232,15 @@ ok "client → gateway (mesh-b) → relay → worker (mesh-a): \"$S1_ANSWER\""
 
 S1_ISSUER=$(session_issuer "$WORKER_URL" "$S1_SESSION")
 S1_GATEWAY_ISSUER=$(session_issuer "$GATEWAY_URL" "$S1_SESSION")
+GATEWAY_NODE_ID=$(node_id_of "$GATEWAY_URL")
 [ "$S1_ISSUER" = "$WORKER_NODE_ID" ] || fail "the worker does not own the session (issuer=$S1_ISSUER)"
-[ "$S1_GATEWAY_ISSUER" = "none" ] || fail "the gateway kept a transcript it only forwarded"
-ok "the worker owns the session; the gateway holds no transcript"
+# Forwarding caches the worker-signed checkpoint for resume; it must not
+# re-issue. "none" would also be fine — what fails closed is gateway-as-issuer.
+[ "$S1_GATEWAY_ISSUER" = "$WORKER_NODE_ID" ] || [ "$S1_GATEWAY_ISSUER" = "none" ] \
+  || fail "the gateway re-issued the session (issuer=$S1_GATEWAY_ISSUER, gateway=$GATEWAY_NODE_ID)"
+[ "$S1_GATEWAY_ISSUER" != "$GATEWAY_NODE_ID" ] \
+  || fail "the gateway claims ownership of a session it only forwarded"
+ok "the worker owns the session; the gateway's cache (if any) is still worker-issued"
 
 # --- scenario 2: kademlia peer routing --------------------------------------
 

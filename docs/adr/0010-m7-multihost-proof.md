@@ -29,7 +29,7 @@ mesh-a 172.31.10.0/24            mesh-b 172.31.11.0/24
 Four scenarios, orchestrated by `scripts/prove-m7-multihost.sh`, asserted by `tests/e2e/m7-multihost-gate.test.ts` against the JSON report the script emits:
 
 0. **The split is real.** The gateway container opens a TCP connection to the worker's own address and it times out. Every claim below is void without this one, so it runs first and aborts the script if the networks turn out to be reachable.
-1. **Relay.** The gateway is given only `/dns4/relay/…/p2p-circuit/p2p/<worker>`, chats, and the worker's own checkpoint shows it owns the session while the gateway holds no transcript.
+1. **Relay.** The gateway is given only `/dns4/relay/…/p2p-circuit/p2p/<worker>`, chats, and the worker's own checkpoint shows it owns the session. The gateway may cache that worker-signed checkpoint for resume; it must not re-issue.
 2. **DHT.** The gateway is given a peer id and one bootstrap peer — no worker address — resolves it, and work lands on the worker.
 3. **Nostr.** The gateway starts with no peers at all, reads the in-compose relay, finds the worker, executes there, and still refuses that peer private work.
 4. **Negative.** The same DHT configuration with no bootstrap peer reaches nobody, and no session appears on the worker.
@@ -44,6 +44,7 @@ Building a topology where the direct path is genuinely impossible immediately br
 - **Mesh streams did not survive a relay.** A relayed connection is *limited* — the relay caps bytes and duration — and libp2p refuses to run a protocol over a limited connection unless the protocol opts in at both ends. The dial succeeded and the stream died, surfacing as `EXECUTOR_UNAVAILABLE` with no hint of a cause. The four mesh protocols now opt in.
 - **A node behind a relay announced an address nobody could reach.** `--nostr` published whatever the node bound. A node that reserved a relay slot did so precisely because its bound address is not somewhere a stranger can dial, so it now announces the relayed address when it holds one.
 - **One relay, two addresses.** A dual-homed relay advertises both, and the reservation the worker gets is only usable from one side. New `--libp2p-port <port>` and `--announce <multiaddr>` let the relay advertise a single name (`/dns4/relay/tcp/4001`) that resolves correctly from either network — which is also what a real relay with a DNS name looks like, and what a node behind a port mapping needs.
+- **DHT find answered with loopback.** `findPeer` returned the first advertised address, which for a node that binds `0.0.0.0` is usually `127.0.0.1`. That address is undialable from another host, and `--peer /p2p/<id>` dialed the peerstore's copy of it without resolving. Address picking now prefers circuit, then non-loopback; peer-id-only dials resolve through the DHT first; and a node behind a relay should `--announce` its circuit address so the record strangers receive is one they can use.
 
 ## Consequences
 
