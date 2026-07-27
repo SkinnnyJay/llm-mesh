@@ -112,6 +112,7 @@ describe("startNode TLS", () => {
       dataDir: await tempDataDir(),
       tlsCertPath,
       tlsKeyPath,
+      allowOpenRehydrate: true,
     });
 
     expect(node.baseUrl).toMatch(/^https:\/\//);

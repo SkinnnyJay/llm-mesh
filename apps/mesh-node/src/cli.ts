@@ -54,6 +54,11 @@ program
     "refuse to start unless --allowed-issuer is set",
     env.requireAllowedIssuers,
   )
+  .option(
+    "--allow-open-rehydrate",
+    "bind beyond loopback while accepting checkpoints from any signer (dangerous)",
+    false,
+  )
   .option("--insecure", "allow non-loopback cleartext bind (dev only)", false)
   .option("--tls-cert <path>", "path to TLS certificate file (PEM); enables HTTPS")
   .option("--tls-key <path>", "path to TLS private key file (PEM); must be paired with --tls-cert")
@@ -85,6 +90,7 @@ program
       allowedPeer: string[];
       allowedIssuer: string[];
       requireAllowedIssuers: boolean;
+      allowOpenRehydrate: boolean;
       insecure: boolean;
       tlsCert?: string;
       tlsKey?: string;
@@ -132,6 +138,7 @@ program
         allowedPeers: options.allowedPeer,
         allowedCheckpointIssuers: options.allowedIssuer,
         requireAllowedIssuers: options.requireAllowedIssuers,
+        allowOpenRehydrate: options.allowOpenRehydrate,
         mdns: options.mdns,
         ...(options.mdnsHost === undefined ? {} : { mdnsHost: options.mdnsHost }),
         mdnsPeers: options.mdnsPeers,

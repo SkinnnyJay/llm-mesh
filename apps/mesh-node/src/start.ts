@@ -115,6 +115,11 @@ export const StartNodeOptionsSchema = z
      * node beyond loopback should turn it on.
      */
     requireAllowedIssuers: z.boolean().default(false),
+    /**
+     * Keep taking session state from any signer while bound beyond loopback.
+     * The dangerous choice, so it has to be made out loud.
+     */
+    allowOpenRehydrate: z.boolean().default(false),
     /** Content-free operational log; defaults to a sink that discards output. */
     logger: z
       .custom<MeshLogger>((value) => typeof value === "object" && value !== null)
@@ -202,6 +207,7 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     allowedPeers,
     allowedCheckpointIssuers,
     requireAllowedIssuers,
+    allowOpenRehydrate,
     browsePeers,
     tlsCertPath,
     tlsKeyPath,
@@ -242,6 +248,15 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
   // TLS listener does not require --insecure for non-loopback; cleartext does.
   // libp2p links are Noise-encrypted and never need the gate.
   if (wantsHttp) assertBindAllowed(host, insecure, hasTls);
+
+  // On loopback an empty issuer list only exposes this machine to itself. Once
+  // the node is reachable, "any valid signature" means any stranger's session
+  // state, so the operator names the issuers or accepts the risk out loud.
+  if (!isLoopback(host) && allowedCheckpointIssuers.length === 0 && !allowOpenRehydrate) {
+    throw new Error(
+      "refusing to start beyond loopback with an open rehydrate door; pass --allowed-issuer <nodeId> (or MESH_ALLOWED_ISSUERS), or --allow-open-rehydrate to accept the risk",
+    );
+  }
   if (mdns && !wantsHttp) {
     throw new Error("--mdns advertises an http url; use --transport http or both");
   }

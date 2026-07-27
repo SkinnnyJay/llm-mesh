@@ -125,8 +125,59 @@ describe("startNode bind hardening", () => {
   });
 
   it("allows a non-loopback host when --insecure is set", async () => {
-    const node = await start({ host: "0.0.0.0", insecure: true, port: 0, dataDir: await tempDataDir() });
+    const node = await start({
+      host: "0.0.0.0",
+      insecure: true,
+      port: 0,
+      dataDir: await tempDataDir(),
+      allowOpenRehydrate: true,
+    });
     expect(node.baseUrl).toMatch(/^http:\/\//);
+  });
+});
+
+// Loopback keeps the frictionless first run; a node anyone can reach must say
+// whose session state it will take.
+describe("startNode non-loopback rehydrate gate", () => {
+  it("refuses a non-loopback bind while any signer may rehydrate", async () => {
+    await expect(
+      startNode({
+        host: "0.0.0.0",
+        insecure: true,
+        port: 0,
+        dataDir: await tempDataDir(),
+      }),
+    ).rejects.toThrow("open rehydrate door");
+  });
+
+  it("starts non-loopback once an issuer is named", async () => {
+    const node = await start({
+      host: "0.0.0.0",
+      insecure: true,
+      port: 0,
+      dataDir: await tempDataDir(),
+      allowedCheckpointIssuers: ["node_owned_peer"],
+    });
+
+    expect(node.baseUrl).toMatch(/^http:\/\//);
+  });
+
+  it("starts non-loopback with the explicit --allow-open-rehydrate opt-out", async () => {
+    const node = await start({
+      host: "0.0.0.0",
+      insecure: true,
+      port: 0,
+      dataDir: await tempDataDir(),
+      allowOpenRehydrate: true,
+    });
+
+    expect(node.baseUrl).toMatch(/^http:\/\//);
+  });
+
+  it("leaves a loopback bind alone", async () => {
+    const node = await start({ port: 0, dataDir: await tempDataDir() });
+
+    expect(node.baseUrl).toMatch(/^http:\/\/127\.0\.0\.1:/);
   });
 });
 
