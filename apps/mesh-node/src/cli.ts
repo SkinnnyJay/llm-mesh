@@ -1,8 +1,13 @@
 #!/usr/bin/env node
 import { Command } from "commander";
 import { createMdnsDiscovery } from "@mesh/discovery-mdns";
+import { createLogger, resolveLoggerOptions } from "@mesh/logging";
 import { runDoctor } from "./doctor.js";
+import { loadMeshEnv, nodeEnvDefaults } from "./env.js";
 import { startNode, type RunningNode } from "./start.js";
+
+loadMeshEnv();
+const env = nodeEnvDefaults();
 
 const program = new Command();
 
@@ -11,11 +16,11 @@ program.name("mesh-node").description("Run a local mesh node");
 program
   .command("start")
   .description("Start an HTTP mesh node with SQLite sessions")
-  .option("--host <host>", "bind address", "127.0.0.1")
-  .option("--port <port>", "bind port (0 picks a free port)", "8787")
-  .option("--data-dir <path>", "directory for node state", "./.mesh-data")
+  .option("--host <host>", "bind address", env.host)
+  .option("--port <port>", "bind port (0 picks a free port)", env.port)
+  .option("--data-dir <path>", "directory for node state", env.dataDir)
   .option("--executor <name>", "executor to run: fake or ollama", "fake")
-  .option("--ollama-url <url>", "base url of the Ollama daemon", "http://127.0.0.1:11434")
+  .option("--ollama-url <url>", "base url of the Ollama daemon", env.ollamaUrl)
   .option("--model <name>", "model name for the ollama executor")
   .option("--peer <url>", "owned peer node to forward work to (repeatable)", collectPeer, [])
   .option(
@@ -45,6 +50,13 @@ program
   .option("--mdns-host <ip>", "LAN interface IP to advertise via mDNS (default: listen host; 127.0.0.1 is loopback-only)")
   .option("--mdns-peers", "browse mDNS once after binding and add what it finds as owned peers", false)
   .option("--mdns-peers-timeout <ms>", "how long the post-bind mDNS browse listens", "1500")
+  .option(
+    "--log-dir <path>",
+    "append markdown logs to <path>/<log-name>.md (off unless set)",
+    env.logDir,
+  )
+  .option("--log-name <name>", "log file stem; one file per process", env.logName)
+  .option("--log-level <level>", "error, warn, info, or debug", env.logLevel)
   .action(
     async (options: {
       host: string;
@@ -67,8 +79,22 @@ program
       mdnsHost?: string;
       mdnsPeers: boolean;
       mdnsPeersTimeout: string;
+      logDir?: string;
+      logName?: string;
+      logLevel?: string;
     }) => {
+      const logger = createLogger(
+        resolveLoggerOptions(
+          {
+            logDir: options.logDir,
+            logName: options.logName,
+            logLevel: options.logLevel,
+          },
+          "mesh-node",
+        ),
+      );
       const node = await startNode({
+        logger,
         host: options.host,
         port: Number(options.port),
         insecure: options.insecure,

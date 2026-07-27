@@ -28,6 +28,30 @@ export function isLogLevel(value: unknown): value is LogLevel {
   return LOG_LEVELS.includes(value as LogLevel);
 }
 
+/** Raw `--log-*` / `MESH_LOG_*` values as a CLI hands them over. */
+export interface LoggerFlags {
+  logDir?: string | undefined;
+  logName?: string | undefined;
+  logLevel?: string | undefined;
+}
+
+/** Turns CLI/env strings into `createLogger` options, rejecting bad levels. */
+export function resolveLoggerOptions(
+  flags: LoggerFlags,
+  defaultName: string,
+): CreateLoggerOptions {
+  if (flags.logLevel !== undefined && !isLogLevel(flags.logLevel)) {
+    throw new Error(
+      `invalid log level ${JSON.stringify(flags.logLevel)}; expected one of ${LOG_LEVELS.join(", ")}`,
+    );
+  }
+  return {
+    level: flags.logLevel ?? "info",
+    name: flags.logName ?? defaultName,
+    ...(flags.logDir === undefined ? {} : { logDir: flags.logDir }),
+  };
+}
+
 /**
  * Defense in depth only. The primary control is never putting prompts, model
  * output, secrets, raw checkpoints, or private keys into a log object.

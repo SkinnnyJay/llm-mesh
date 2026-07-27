@@ -8,6 +8,7 @@ import {
   createLogger,
   createMemoryLogger,
   createSilentLogger,
+  resolveLoggerOptions,
 } from "../src/index.js";
 
 const tempDirs: string[] = [];
@@ -136,6 +137,30 @@ describe("createLogger", () => {
 
     const contents = readFileSync(path.join(logDir, "node-c.md"), "utf8");
     expect(contents).toContain("- message: line one line two");
+  });
+});
+
+describe("resolveLoggerOptions", () => {
+  it("defaults to info and the caller's process name with the sink off", () => {
+    expect(resolveLoggerOptions({}, "mesh-node")).toEqual({
+      level: "info",
+      name: "mesh-node",
+    });
+  });
+
+  it("carries through an explicit dir, name, and level", () => {
+    expect(
+      resolveLoggerOptions(
+        { logDir: ".logs", logName: "node-a", logLevel: "debug" },
+        "mesh-node",
+      ),
+    ).toEqual({ level: "debug", name: "node-a", logDir: ".logs" });
+  });
+
+  it("rejects an unknown level instead of silently downgrading", () => {
+    expect(() => resolveLoggerOptions({ logLevel: "verbose" }, "mesh-node")).toThrow(
+      /invalid log level/,
+    );
   });
 });
 
