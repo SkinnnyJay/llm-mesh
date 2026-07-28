@@ -149,11 +149,11 @@ No interface wrapper around Zod itself — Zod **is** the schema DSL. Swap cost 
 
 | Package | npm | Verdict |
 |---|---|---|
-| `p-limit` | 7.3.1 | **Adopt** — simple concurrency cap |
-| `p-queue` | 9.3.3 | **Adopt** — execution admission queue (priority, pause, timeout) |
-| `p-map` | 7.0.6 | **Adopt** — map peer lists with limit (never unbounded) |
-| `p-retry` | 8.0.0 | **Adopt** — dial/placement retries with budget |
-| `p-timeout` | 7.0.1 | **Adopt** — handshake / executor stall bounds |
+| `p-limit` | 7.3.1 | **Planned** — simple concurrency cap (not installed until first use) |
+| `p-queue` | 9.3.3 | **Planned** — execution admission queue (priority, pause, timeout) |
+| `p-map` | 7.0.6 | **Planned** — map peer lists with limit (never unbounded) |
+| `p-retry` | 8.0.0 | **Planned** — dial/placement retries with budget |
+| `p-timeout` | 7.0.1 | **Planned** — handshake / executor stall bounds |
 | `p-throttle` | 8.1.0 | **Evaluate** — only if rate-limit needs throttle vs queue |
 | `p-all` | 5.0.1 | **Defer** — prefer `p-map` + explicit limit |
 | `p-concurrency` | 2.0.2 (last touch ~2022) | **Reject** — decorator-oriented, stale; overlaps `p-limit` |
@@ -243,7 +243,7 @@ export interface MeshLogger {
 | Field | Value |
 |---|---|
 | Phase | **M1c** (CLI delight) |
-| Decision | **Adopt** in apps only |
+| Decision | **Planned** in apps only (not installed until first CLI color use) |
 | Package | `chalk@5.6.2` (ESM) |
 | Port | None in core — presentation helper in `apps/mesh-*` only |
 | Docs | https://github.com/chalk/chalk |
@@ -439,8 +439,8 @@ export interface SessionStore {
 | Field | Value |
 |---|---|
 | Phase | **M1** (harness-first) |
-| Decision | **Adopt** |
-| Packages | `vitest@4.1.10`, `fast-check@4.9.0`, `@fast-check/vitest@0.4.1` |
+| Decision | **Adopt** `vitest`; **Planned** `fast-check` / `@fast-check/vitest` until first property suite needs them |
+| Packages | `vitest@4.1.10` (installed); `fast-check@4.9.0`, `@fast-check/vitest@0.4.1` (planned) |
 | Port | Contract suite helpers in `@mesh/testing` (not a third-party port) |
 
 ### Role

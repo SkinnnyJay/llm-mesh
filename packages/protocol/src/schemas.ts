@@ -14,7 +14,7 @@ export const SequenceSchema = z.number().int().nonnegative();
 export const SignatureSchema = z.string().min(1).max(8192);
 
 export const MeshErrorCodeSchema = z.enum(
-  Object.values(MeshErrorCode) as [string, ...string[]],
+  Object.values(MeshErrorCode) as [MeshErrorCode, ...MeshErrorCode[]],
 );
 
 export const PublicMeshErrorSchema = z

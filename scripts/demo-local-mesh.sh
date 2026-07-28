@@ -21,6 +21,11 @@ NODE_CLI="$REPO_ROOT/apps/mesh-node/dist/cli.js"
 CLIENT_CLI="$REPO_ROOT/apps/mesh-client/dist/cli.js"
 LOG_DIR="${MESH_LOG_DIR:-$REPO_ROOT/.logs}"
 
+if [[ ! -f "$NODE_CLI" || ! -f "$CLIENT_CLI" ]]; then
+  echo "building mesh-node and mesh-client (dist missing)…" >&2
+  (cd "$REPO_ROOT" && npm run build -w mesh-node -w mesh-client)
+fi
+
 NODE_A_PORT=8787
 NODE_B_PORT=8788
 NODE_C_PORT=8789
