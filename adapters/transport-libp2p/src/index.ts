@@ -82,9 +82,27 @@ export const KAD_DHT_PROTOCOL = "/mesh/1/kad/1.0.0";
 /** How long a single bootstrap dial may take before the node gives up on it. */
 const BOOTSTRAP_DIAL_TIMEOUT_MS = 5_000;
 
+/**
+ * A relayed connection is "limited": the relay caps how many bytes may cross
+ * it and how long it may stay open (128 KiB / 2 min by default), and libp2p
+ * refuses to run a protocol over one unless that protocol opts in. Mesh
+ * protocols opt in, because a peer only reachable through a relay is exactly
+ * the peer this transport exists to reach — the caps are the relay operator's
+ * to set, and a stream that outgrows them is reset rather than silently
+ * truncated (ADR 0010).
+ */
+const OVER_RELAY = { runOnLimitedConnection: true } as const;
+
 export interface Libp2pPeerTransportOptions {
   /** Multiaddr to listen on. Defaults to an ephemeral loopback TCP port. */
   listenAddress?: string;
+  /**
+   * Addresses to advertise instead of the bound ones, for a node whose peers
+   * reach it somewhere other than where it binds — behind a port mapping, or
+   * at a name rather than an address. Replaces the announced set entirely, so
+   * an address here must include the port peers should dial.
+   */
+  announceAddresses?: readonly string[];
   /**
    * 32-byte Ed25519 seed, the same material `identity.json` holds. Per ADR
    * 0002 this makes the peer id a deterministic sibling of the node id.
@@ -105,6 +123,13 @@ export interface Libp2pPeerTransportOptions {
    * this node's bandwidth on someone else's traffic.
    */
   relayServer?: boolean;
+  /**
+   * Relays to reserve a slot on, so peers that cannot reach this node's
+   * direct address can still reach it at `<relay>/p2p-circuit/p2p/<self>`.
+   * Requires `relay`. A relay that refuses or is down costs this node the
+   * circuit address, not its startup.
+   */
+  relayPeers?: readonly string[];
   /**
    * Runs AutoNAT: asks peers to dial our observed addresses back, so the node
    * learns whether it is publicly reachable instead of assuming it is. Also
@@ -173,6 +198,12 @@ export interface Libp2pPeerTransport extends PeerTransport {
    * available when `dht: true` was passed to the factory.
    */
   findPeer?: (peerId: string, options?: { signal?: AbortSignal }) => Promise<string | null>;
+  /**
+   * Every address this node currently listens on, direct and relayed. `listen`
+   * returns only the first; a node with a relay reservation is reachable at an
+   * address that is not its direct one.
+   */
+  multiaddrs(): string[];
 }
 
 /** The libp2p host key derived from a mesh identity seed (ADR 0002). */
@@ -340,8 +371,9 @@ export function createLibp2pPeerTransport(
             }
           : {}),
       };
+      const announce = options.announceAddresses ?? [];
       node = await createLibp2p({
-        addresses: { listen },
+        addresses: { listen, ...(announce.length === 0 ? {} : { announce: [...announce] }) },
         transports:
           options.relay === true ? [tcp(), circuitRelayTransport()] : [tcp()],
         connectionEncrypters: [noise()],
@@ -361,10 +393,20 @@ export function createLibp2pPeerTransport(
       if (node !== null) {
         throw new Error("libp2p transport: listen() must be the first call");
       }
-      const libp2p = await ensureNode([listenAddress]);
+      // A `<relay>/p2p-circuit` listen address is what makes the transport
+      // reserve a slot; the relay flag alone only buys the ability to dial one.
+      const relayListen = (options.relayPeers ?? []).map(
+        (relay) => `${relay}/p2p-circuit`,
+      );
+      if (relayListen.length > 0 && options.relay !== true) {
+        throw new Error(
+          "mesh libp2p transport: relayPeers needs the circuit-relay transport; pass relay: true",
+        );
+      }
+      const libp2p = await ensureNode([listenAddress, ...relayListen]);
       await libp2p.handle(EXECUTE_PROTOCOL, (stream) => {
         void serveStream(stream, handler);
-      });
+      }, OVER_RELAY);
       await libp2p.handle(CAPABILITIES_PROTOCOL, (stream) => {
         void serveRequest(stream, async () => {
           if (options.getCapabilities === undefined) {
@@ -372,7 +414,7 @@ export function createLibp2pPeerTransport(
           }
           return { capabilities: await options.getCapabilities() };
         });
-      });
+      }, OVER_RELAY);
       await libp2p.handle(CHECKPOINT_GET_PROTOCOL, (stream) => {
         void serveRequest(stream, async (raw) => {
           const request = CheckpointGetRequestSchema.safeParse(raw);
@@ -396,7 +438,7 @@ export function createLibp2pPeerTransport(
             ? notFound("no checkpoint for session")
             : { checkpoint };
         });
-      });
+      }, OVER_RELAY);
       await libp2p.handle(CHECKPOINT_REHYDRATE_PROTOCOL, (stream) => {
         void serveRequest(stream, async (raw) => {
           if (options.rehydrateCheckpoint === undefined) {
@@ -412,7 +454,7 @@ export function createLibp2pPeerTransport(
           const result = await options.rehydrateCheckpoint(request.data.checkpoint);
           return result.ok ? { ok: true } : { error: result.error };
         });
-      });
+      }, OVER_RELAY);
 
       if (options.gossip === true && options.identity !== undefined) {
         const pubsub = getPubSub(libp2p);
@@ -461,7 +503,11 @@ export function createLibp2pPeerTransport(
 
       return {
         execute(envelope, executeOptions): AsyncIterable<ExecutionEvent> {
-          return streamExecute(connection.newStream(EXECUTE_PROTOCOL), envelope, executeOptions);
+          return streamExecute(
+            connection.newStream(EXECUTE_PROTOCOL, OVER_RELAY),
+            envelope,
+            executeOptions,
+          );
         },
         async close() {
           await connection.close();
@@ -472,7 +518,7 @@ export function createLibp2pPeerTransport(
     async request(address, protocol, payload) {
       const libp2p = await ensureNode([]);
       const connection = await libp2p.dial(multiaddr(address));
-      const stream = await connection.newStream(protocol);
+      const stream = await connection.newStream(protocol, OVER_RELAY);
       try {
         stream.send(encodeLine(payload));
         for await (const line of readLines(stream)) {
@@ -498,10 +544,16 @@ export function createLibp2pPeerTransport(
       const address = info?.multiaddrs.at(0);
       if (address === undefined) return null;
       // findPeer answers with transport addresses; dialing wants the peer id.
-      const hasPeerId = address
-        .getComponents()
-        .some((component) => component.name === "p2p");
-      return (hasPeerId ? address : address.encapsulate(`/p2p/${peerId}`)).toString();
+      // A relayed address already carries the *relay's* id, so the test is
+      // whether the address ends at the peer we asked about, not whether a
+      // `/p2p/` appears anywhere in it.
+      const last = address.getComponents().at(-1);
+      const addressed = last?.name === "p2p" && last.value === peerId;
+      return (addressed ? address : address.encapsulate(`/p2p/${peerId}`)).toString();
+    },
+
+    multiaddrs() {
+      return node === null ? [] : node.getMultiaddrs().map((address) => address.toString());
     },
 
     subscribeCapabilities(onRecord) {

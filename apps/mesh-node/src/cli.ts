@@ -38,8 +38,21 @@ program
     [],
   )
   .option("--transport <kind>", "listeners to bind: http, libp2p, or both", "http")
+  .option("--libp2p-port <port>", "tcp port for the libp2p listener (0 picks a free port)", "0")
+  .option(
+    "--announce <multiaddr>",
+    "address peers should dial instead of the bound one, e.g. behind a port mapping (repeatable; needs --libp2p-port)",
+    collectPeer,
+    [],
+  )
   .option("--relay", "dial peers through circuit-relay v2 relays (libp2p only)", false)
   .option("--relay-server", "relay other nodes' traffic through this one (libp2p only)", false)
+  .option(
+    "--relay-peer <multiaddr>",
+    "reserve a slot on this relay so peers can reach you through it (repeatable; needs --relay)",
+    collectPeer,
+    [],
+  )
   .option(
     "--autonat",
     "learn whether this node is publicly reachable by having peers dial it back (libp2p only)",
@@ -121,6 +134,7 @@ program
   )
   .option("--log-name <name>", "log file stem; one file per process", env.logName)
   .option("--log-level <level>", "error, warn, info, or debug", env.logLevel)
+<<<<<<< HEAD
   .action(async (options: Record<string, unknown>, command: Command) => {
       const loaded = await loadMeshNodeFileConfig(
         typeof options.config === "string" ? { configPath: options.config } : {},
@@ -137,6 +151,50 @@ program
           options,
         ),
       });
+=======
+  .action(
+    async (options: {
+      host: string;
+      port: string;
+      dataDir: string;
+      executor: string;
+      ollamaUrl: string;
+      model?: string;
+      peer: string[];
+      publicPeer: string[];
+      transport: string;
+      libp2pPort: string;
+      announce: string[];
+      relay: boolean;
+      relayServer: boolean;
+      relayPeer: string[];
+      autonat: boolean;
+      dcutr: boolean;
+      gossip: boolean;
+      dht: boolean;
+      bootstrap: string[];
+      allowedPeer: string[];
+      allowedIssuer: string[];
+      requireAllowedIssuers: boolean;
+      allowOpenRehydrate: boolean;
+      checkpointToken?: string;
+      allowOpenCheckpoints: boolean;
+      insecure: boolean;
+      tlsCert?: string;
+      tlsKey?: string;
+      mdns: boolean;
+      mdnsHost?: string;
+      mdnsPeers: boolean;
+      mdnsPeersTimeout: string;
+      nostrRelay: string[];
+      nostr: boolean;
+      nostrPeers: boolean;
+      nostrPeersTimeout: string;
+      logDir?: string;
+      logName?: string;
+      logLevel?: string;
+    }) => {
+>>>>>>> e81173e (feat(libp2p): be reachable through a relay, not merely able to dial one)
       const logger = createLogger(
         resolveLoggerOptions(
           {
@@ -149,6 +207,7 @@ program
       );
       const node = await startNode({
         logger,
+<<<<<<< HEAD
         host: merged.host,
         port: Number(merged.port),
         insecure: merged.insecure,
@@ -172,6 +231,41 @@ program
         requireAllowedIssuers: merged.requireAllowedIssuers,
         allowOpenRehydrate: merged.allowOpenRehydrate,
         ...(merged.checkpointToken === undefined
+=======
+        host: options.host,
+        port: Number(options.port),
+        insecure: options.insecure,
+        ...(options.tlsCert !== undefined ? { tlsCertPath: options.tlsCert } : {}),
+        ...(options.tlsKey !== undefined ? { tlsKeyPath: options.tlsKey } : {}),
+        dataDir: options.dataDir,
+        executor: options.executor as "fake" | "ollama",
+        ollamaUrl: options.ollamaUrl,
+        ...(options.model === undefined ? {} : { model: options.model }),
+        // Owned peers come first, so private work prefers them.
+        peers: [
+          ...options.peer.map((baseUrl) => ({ baseUrl, trustProfile: "owned" as const })),
+          ...options.publicPeer.map((baseUrl) => ({
+            baseUrl,
+            trustProfile: "public" as const,
+          })),
+        ],
+        transport: options.transport as "http" | "libp2p" | "both",
+        libp2pPort: Number(options.libp2pPort),
+        announceAddresses: options.announce,
+        relay: options.relay,
+        relayServer: options.relayServer,
+        relayPeers: options.relayPeer,
+        autoNat: options.autonat,
+        dcutr: options.dcutr,
+        gossip: options.gossip,
+        dht: options.dht,
+        bootstrapPeers: options.bootstrap,
+        allowedPeers: options.allowedPeer,
+        allowedCheckpointIssuers: options.allowedIssuer,
+        requireAllowedIssuers: options.requireAllowedIssuers,
+        allowOpenRehydrate: options.allowOpenRehydrate,
+        ...(options.checkpointToken === undefined
+>>>>>>> e81173e (feat(libp2p): be reachable through a relay, not merely able to dial one)
           ? {}
           : { checkpointToken: merged.checkpointToken }),
         allowOpenCheckpoints: merged.allowOpenCheckpoints,
@@ -185,8 +279,12 @@ program
         nostrPeersTimeoutMs: merged.nostrPeersTimeoutMs,
       });
       process.stdout.write(`listening ${node.baseUrl}\n`);
-      if (node.libp2pUrl !== undefined && node.libp2pUrl !== node.baseUrl) {
-        process.stdout.write(`listening ${node.libp2pUrl}\n`);
+      // Every libp2p address, so an operator who reserved a relay slot can see
+      // the relayed address peers should dial.
+      for (const address of node.libp2pUrls ?? []) {
+        if (address !== node.baseUrl) {
+          process.stdout.write(`listening ${address}\n`);
+        }
       }
       if (merged.mdns) {
         process.stdout.write(

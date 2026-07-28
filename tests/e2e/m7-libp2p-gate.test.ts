@@ -176,6 +176,62 @@ describe("M7 gate — libp2p end to end", () => {
     ).resolves.toBe("allowed through");
   });
 
+  /**
+   * The relay case an operator actually has: a worker whose direct address the
+   * gateway is never given. On loopback the direct address would have worked,
+   * so the proof is that the gateway is only ever told the relayed one — the
+   * split-network version is `tests/e2e/m7-multihost-gate.test.ts`.
+   */
+  it("P5: a worker reserves a relay slot, and work reaches it there", { timeout: 30_000 }, async () => {
+    const relay = await start({
+      port: 0,
+      dataDir: await tempDir("relay"),
+      transport: "libp2p",
+      relay: true,
+      relayServer: true,
+    });
+
+    const workerDir = await tempDir("relayed-worker");
+    const worker = await start({
+      port: 0,
+      dataDir: workerDir,
+      transport: "libp2p",
+      relay: true,
+      relayPeers: [relay.libp2pUrl!],
+    });
+    const relayed = worker.libp2pUrls!.find((address) => address.includes("/p2p-circuit"));
+    expect(relayed).toBeDefined();
+
+    const gateway = await start({
+      port: 0,
+      dataDir: await tempDir("relay-gateway"),
+      transport: "both",
+      relay: true,
+      peers: [{ baseUrl: relayed! }],
+    });
+
+    const sessionId = "e2e-m7-relayed";
+    await expect(
+      chat({ url: gateway.baseUrl, message: "hello through a relay", sessionId }),
+    ).resolves.toBe("hello through a relay");
+
+    // The relay carried the stream; it did not run it. The worker owns the
+    // session, and says so over its own checkpoint protocol.
+    await expect(
+      fetchCheckpointLibp2p(dialer(), worker.libp2pUrl!, sessionId),
+    ).resolves.toMatchObject({
+      sessionId,
+      issuerNodeId: worker.nodeId,
+      recentMessages: [
+        { role: "user", text: "hello through a relay" },
+        { role: "assistant", text: "hello through a relay" },
+      ],
+    });
+    await expect(
+      fetchCheckpointLibp2p(dialer(), relay.libp2pUrl!, sessionId),
+    ).resolves.toBeNull();
+  });
+
   it("P4: a --gossip node publishes a verifiable capability record", { timeout: 20_000 }, async () => {
     const node = await start({
       port: 0,
