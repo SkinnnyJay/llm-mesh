@@ -5,7 +5,16 @@ import { Command } from "commander";
 import { createLogger, resolveLoggerOptions, type MeshLogger } from "@mesh/logging";
 import { chat } from "./chat.js";
 import { chatWithFailover } from "./auto-failover.js";
-import { clientEnvDefaults, loadMeshEnv } from "./env.js";
+import { loadMeshEnv } from "./env.js";
+import {
+  CLIENT_BUILTINS,
+  loadMeshClientFileConfig,
+  mergeClientConfig,
+  peekConfigPath,
+  pickClientCliOverrides,
+  presentClientEnvOverrides,
+  type MergedClientConfig,
+} from "./file-config.js";
 import { fetchCheckpoint, rehydrate } from "./failover.js";
 import { PONG_RESPONSE, ping, pingDetailed } from "./ping.js";
 import { fetchNodeProfile, formatNodeProfile } from "./profile.js";
@@ -15,7 +24,32 @@ function collect(value: string, previous: string[]): string[] {
 }
 
 loadMeshEnv();
-const env = clientEnvDefaults();
+
+const configPath = peekConfigPath();
+const loadedFile = await loadMeshClientFileConfig(
+  configPath === undefined ? {} : { configPath },
+);
+const seeded: MergedClientConfig = mergeClientConfig({
+  builtIns: CLIENT_BUILTINS,
+  fromFile: loadedFile.value,
+  fromEnvPresent: presentClientEnvOverrides(process.env),
+  fromCli: {},
+});
+
+function resolveMerged(
+  command: Command,
+  options: Record<string, unknown>,
+): MergedClientConfig {
+  return mergeClientConfig({
+    builtIns: CLIENT_BUILTINS,
+    fromFile: loadedFile.value,
+    fromEnvPresent: presentClientEnvOverrides(process.env),
+    fromCli: pickClientCliOverrides(
+      (name) => command.getOptionValueSource(name),
+      options,
+    ),
+  });
+}
 
 interface LogFlags {
   logDir?: string;
@@ -32,153 +66,199 @@ function buildLogger(flags: LogFlags): MeshLogger {
   );
 }
 
+function withConfigOption(command: Command): Command {
+  // Absorbs `--config` after the subcommand; loading already happened via argv peek.
+  return command.option(
+    "--config <path>",
+    "YAML config file (default: ./mesh-client.yaml or .yml if present)",
+  );
+}
+
 function withLogOptions(command: Command): Command {
-  return command
+  return withConfigOption(command)
     .option(
       "--log-dir <path>",
       "append markdown logs to <path>/<log-name>.md (off unless set)",
-      env.logDir,
+      seeded.logDir,
     )
-    .option("--log-name <name>", "log file stem; one file per process", env.logName)
-    .option("--log-level <level>", "error, warn, info, or debug", env.logLevel);
+    .option("--log-name <name>", "log file stem; one file per process", seeded.logName)
+    .option("--log-level <level>", "error, warn, info, or debug", seeded.logLevel);
 }
 
 const program = new Command();
 
-program.name("mesh-client").description("Talk to a mesh node");
-
 program
-  .command("ping")
-  .description("Send a signed PING! and expect PONG!")
-  .requiredOption("--url <url>", "base url of the node, e.g. http://127.0.0.1:8787", env.url)
-  .option("--json", "print detailed result as JSON including rttMs and nodeId")
-  .action(async (options: { url: string; json?: boolean }) => {
-    if (options.json) {
-      const result = await pingDetailed(options.url);
+  .name("mesh-client")
+  .description("Talk to a mesh node")
+  .option("--config <path>", "YAML config file (default: ./mesh-client.yaml or .yml if present)")
+  .hook("preAction", () => {
+    if (loadedFile.path !== undefined) {
+      process.stderr.write(`using config ${loadedFile.path}\n`);
+    }
+  });
+
+withConfigOption(
+  program
+    .command("ping")
+    .description("Send a signed PING! and expect PONG!")
+    .requiredOption("--url <url>", "base url of the node, e.g. http://127.0.0.1:8787", seeded.url)
+    .option("--json", "print detailed result as JSON including rttMs and nodeId"),
+).action(async (options: Record<string, unknown>, command: Command) => {
+    const merged = resolveMerged(command, options);
+    if (merged.url === undefined) {
+      throw new Error("required option '--url <url>' not specified");
+    }
+    if (options.json === true) {
+      const result = await pingDetailed(merged.url);
       process.stdout.write(`${JSON.stringify(result)}\n`);
     } else {
-      const text = await ping(options.url);
+      const text = await ping(merged.url);
       if (text !== PONG_RESPONSE) {
         throw new Error(`expected ${PONG_RESPONSE} but received ${JSON.stringify(text)}`);
       }
       process.stdout.write(`${PONG_RESPONSE}\n`);
     }
-  });
+  },
+);
 
 withLogOptions(
   program
     .command("chat")
     .description("Send a signed prompt and print the streamed answer")
-    .requiredOption("--url <url>", "base url of the node, e.g. http://127.0.0.1:8787", env.url)
+    .requiredOption("--url <url>", "base url of the node, e.g. http://127.0.0.1:8787", seeded.url)
     .requiredOption("--message <text>", "prompt to send")
     .option("--session-id <id>", "session id to continue (generated and printed to stderr if omitted)")
     .option("--private", "mark the prompt private so it never reaches a public peer")
     .option("--fallback-url <url>", "fallback node URL (repeatable); enables auto-failover", collect, [])
-    .option("--state-dir <dir>", "directory for caching checkpoints; enables auto-failover")
+    .option("--state-dir <dir>", "directory for caching checkpoints; enables auto-failover", seeded.stateDir)
     .option(
       "--checkpoint-token <token>",
       "shared secret for nodes that guard their checkpoint export",
-      env.checkpointToken,
+      seeded.checkpointToken,
     ),
-).action(
-  async (
-    options: LogFlags & {
-      url: string;
-      message: string;
-      sessionId?: string;
-      private?: boolean;
-      fallbackUrl: string[];
-      stateDir?: string;
-      checkpointToken?: string;
-    },
-  ) => {
-    const sessionId = options.sessionId ?? `session_${randomUUID()}`;
-    if (options.sessionId === undefined) {
+).action(async (options: Record<string, unknown>, command: Command) => {
+    const merged = resolveMerged(command, options);
+    if (merged.url === undefined) {
+      throw new Error("required option '--url <url>' not specified");
+    }
+    const message = options.message;
+    if (typeof message !== "string") {
+      throw new Error("required option '--message <text>' not specified");
+    }
+    const sessionId =
+      typeof options.sessionId === "string"
+        ? options.sessionId
+        : `session_${randomUUID()}`;
+    if (typeof options.sessionId !== "string") {
       process.stderr.write(`sessionId=${sessionId}\n`);
     }
-    const logger = buildLogger(options);
-    const useFailover = options.fallbackUrl.length > 0 || options.stateDir !== undefined;
+    const logger = buildLogger(merged);
+    const useFailover =
+      merged.fallbackUrls.length > 0 || merged.stateDir !== undefined;
     const failoverOpts = {
-      urls: [options.url, ...options.fallbackUrl],
-      message: options.message,
+      urls: [merged.url, ...merged.fallbackUrls],
+      message,
       sessionId,
-      private: options.private ?? false,
-      ...(options.stateDir !== undefined ? { stateDir: options.stateDir } : {}),
-      ...(options.checkpointToken !== undefined
-        ? { checkpointToken: options.checkpointToken }
+      private: options.private === true,
+      ...(merged.stateDir !== undefined ? { stateDir: merged.stateDir } : {}),
+      ...(merged.checkpointToken !== undefined
+        ? { checkpointToken: merged.checkpointToken }
         : {}),
     };
     const answer = useFailover
       ? await chatWithFailover(failoverOpts, logger)
       : await chat(
           {
-            url: options.url,
-            message: options.message,
+            url: merged.url,
+            message,
             sessionId,
-            private: options.private ?? false,
+            private: options.private === true,
           },
           logger,
         );
     process.stdout.write(`${answer}\n`);
-  },
-);
+  });
 
-program
-  .command("profile")
-  .description("Fetch and verify a node's signed public profile")
-  .requiredOption("--url <url>", "base url of the node, e.g. http://127.0.0.1:8787", env.url)
-  .option("--json", "print the verified profile as JSON")
-  .action(async (options: { url: string; json?: boolean }) => {
-    const profile = await fetchNodeProfile(options.url);
+withConfigOption(
+  program
+    .command("profile")
+    .description("Fetch and verify a node's signed public profile")
+    .requiredOption("--url <url>", "base url of the node, e.g. http://127.0.0.1:8787", seeded.url)
+    .option("--json", "print the verified profile as JSON"),
+).action(async (options: Record<string, unknown>, command: Command) => {
+    const merged = resolveMerged(command, options);
+    if (merged.url === undefined) {
+      throw new Error("required option '--url <url>' not specified");
+    }
+    const profile = await fetchNodeProfile(merged.url);
     process.stdout.write(
-      options.json
+      options.json === true
         ? `${JSON.stringify(profile)}\n`
         : `${formatNodeProfile(profile)}\n`,
     );
-  });
+  },
+);
 
 const checkpointCmd = program.command("checkpoint").description("Inspect or migrate session checkpoints");
 
-checkpointCmd
-  .command("get")
-  .description("Fetch the signed checkpoint for a session and write it to a file or stdout")
-  .requiredOption("--url <url>", "base url of the node", env.url)
-  .requiredOption("--session-id <id>", "session id to export")
-  .option("--out <file>", "write JSON to this file (defaults to stdout)")
-  .option(
-    "--checkpoint-token <token>",
-    "shared secret for a node that guards its checkpoint export",
-    env.checkpointToken,
-  )
-  .action(async (options: { url: string; sessionId: string; out?: string; checkpointToken?: string }) => {
-    const checkpoint = await fetchCheckpoint(options.url, options.sessionId, {
-      ...(options.checkpointToken === undefined
+withConfigOption(
+  checkpointCmd
+    .command("get")
+    .description("Fetch the signed checkpoint for a session and write it to a file or stdout")
+    .requiredOption("--url <url>", "base url of the node", seeded.url)
+    .requiredOption("--session-id <id>", "session id to export")
+    .option("--out <file>", "write JSON to this file (defaults to stdout)")
+    .option(
+      "--checkpoint-token <token>",
+      "shared secret for a node that guards its checkpoint export",
+      seeded.checkpointToken,
+    ),
+).action(async (options: Record<string, unknown>, command: Command) => {
+    const merged = resolveMerged(command, options);
+    if (merged.url === undefined) {
+      throw new Error("required option '--url <url>' not specified");
+    }
+    if (typeof options.sessionId !== "string") {
+      throw new Error("required option '--session-id <id>' not specified");
+    }
+    const checkpoint = await fetchCheckpoint(merged.url, options.sessionId, {
+      ...(merged.checkpointToken === undefined
         ? {}
-        : { token: options.checkpointToken }),
+        : { token: merged.checkpointToken }),
     });
     if (checkpoint === null) {
-      throw new Error(`no checkpoint found for session ${options.sessionId} on ${options.url}`);
+      throw new Error(`no checkpoint found for session ${options.sessionId} on ${merged.url}`);
     }
     const json = JSON.stringify(checkpoint, null, 2);
-    if (options.out !== undefined) {
+    if (typeof options.out === "string") {
       await writeFile(options.out, json, "utf8");
       process.stderr.write(`checkpoint written to ${options.out}\n`);
     } else {
       process.stdout.write(`${json}\n`);
     }
-  });
+  },
+);
 
-checkpointCmd
-  .command("rehydrate")
-  .description("POST a checkpoint JSON file to a node so it can continue the session")
-  .requiredOption("--url <url>", "base url of the target node", env.url)
-  .requiredOption("--file <path>", "path to a checkpoint JSON file")
-  .action(async (options: { url: string; file: string }) => {
+withConfigOption(
+  checkpointCmd
+    .command("rehydrate")
+    .description("POST a checkpoint JSON file to a node so it can continue the session")
+    .requiredOption("--url <url>", "base url of the target node", seeded.url)
+    .requiredOption("--file <path>", "path to a checkpoint JSON file"),
+).action(async (options: Record<string, unknown>, command: Command) => {
+    const merged = resolveMerged(command, options);
+    if (merged.url === undefined) {
+      throw new Error("required option '--url <url>' not specified");
+    }
+    if (typeof options.file !== "string") {
+      throw new Error("required option '--file <path>' not specified");
+    }
     const raw = await readFile(options.file, "utf8");
     const checkpoint = JSON.parse(raw) as unknown;
-    await rehydrate(options.url, checkpoint as Parameters<typeof rehydrate>[1]);
-    process.stderr.write(`rehydrated session onto ${options.url}\n`);
-  });
+    await rehydrate(merged.url, checkpoint as Parameters<typeof rehydrate>[1]);
+    process.stderr.write(`rehydrated session onto ${merged.url}\n`);
+  },
+);
 
 withLogOptions(
   program
@@ -195,34 +275,33 @@ withLogOptions(
     .option(
       "--checkpoint-token <token>",
       "shared secret for a node that guards its checkpoint export",
-      env.checkpointToken,
+      seeded.checkpointToken,
     ),
-).action(
-  async (
-    options: LogFlags & {
-      to: string;
-      sessionId: string;
-      message: string;
-      private?: boolean;
-      from?: string;
-      checkpoint?: string;
-      checkpointToken?: string;
-    },
-  ) => {
+).action(async (options: Record<string, unknown>, command: Command) => {
+    const merged = resolveMerged(command, options);
     if (options.from === undefined && options.checkpoint === undefined) {
       throw new Error("either --from or --checkpoint is required");
     }
+    if (typeof options.to !== "string") {
+      throw new Error("required option '--to <url>' not specified");
+    }
+    if (typeof options.sessionId !== "string") {
+      throw new Error("required option '--session-id <id>' not specified");
+    }
+    if (typeof options.message !== "string") {
+      throw new Error("required option '--message <text>' not specified");
+    }
 
-    const logger = buildLogger(options);
+    const logger = buildLogger(merged);
     let checkpoint: Parameters<typeof rehydrate>[1];
-    if (options.checkpoint !== undefined) {
+    if (typeof options.checkpoint === "string") {
       const raw = await readFile(options.checkpoint, "utf8");
       checkpoint = JSON.parse(raw) as Parameters<typeof rehydrate>[1];
     } else {
-      const fetched = await fetchCheckpoint(options.from!, options.sessionId, {
-        ...(options.checkpointToken === undefined
+      const fetched = await fetchCheckpoint(options.from as string, options.sessionId, {
+        ...(merged.checkpointToken === undefined
           ? {}
-          : { token: options.checkpointToken }),
+          : { token: merged.checkpointToken }),
       });
       if (fetched === null) {
         throw new Error(
@@ -236,9 +315,9 @@ withLogOptions(
     logger.warn({
       event: "client.failover",
       sessionId: options.sessionId,
-      ...(options.from === undefined ? {} : { from: options.from }),
+      ...(typeof options.from === "string" ? { from: options.from } : {}),
       to: options.to,
-      source: options.checkpoint === undefined ? "peer" : "file",
+      source: typeof options.checkpoint === "string" ? "file" : "peer",
     });
     process.stderr.write(`rehydrated session ${options.sessionId} onto ${options.to}\n`);
 
@@ -247,13 +326,12 @@ withLogOptions(
         url: options.to,
         message: options.message,
         sessionId: options.sessionId,
-        private: options.private ?? false,
+        private: options.private === true,
       },
       logger,
     );
     process.stdout.write(`${answer}\n`);
-  },
-);
+  });
 
 try {
   await program.parseAsync(process.argv);

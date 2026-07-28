@@ -4,6 +4,13 @@ import { createMdnsDiscovery } from "@mesh/discovery-mdns";
 import { createLogger, resolveLoggerOptions } from "@mesh/logging";
 import { runDoctor } from "./doctor.js";
 import { loadMeshEnv, nodeEnvDefaults } from "./env.js";
+import {
+  NODE_BUILTINS,
+  loadMeshNodeFileConfig,
+  mergeNodeConfig,
+  pickNodeCliOverrides,
+  presentNodeEnvOverrides,
+} from "./file-config.js";
 import { startNode, type RunningNode } from "./start.js";
 
 loadMeshEnv();
@@ -16,6 +23,7 @@ program.name("mesh-node").description("Run a local mesh node");
 program
   .command("start")
   .description("Start an HTTP mesh node with SQLite sessions")
+  .option("--config <path>", "YAML config file (default: ./mesh-node.yaml or .yml if present)")
   .option("--host <host>", "bind address", env.host)
   .option("--port <port>", "bind port (0 picks a free port)", env.port)
   .option("--data-dir <path>", "directory for node state", env.dataDir)
@@ -56,19 +64,19 @@ program
     "--bootstrap <multiaddr>",
     "seed the DHT routing table from this peer (repeatable; defaults to the libp2p --peer addresses)",
     collectPeer,
-    env.bootstrapPeers,
+    [],
   )
   .option(
     "--allowed-peer <multiaddr-or-peerId>",
     "only dial/accept these libp2p peers (repeatable; libp2p only)",
     collectPeer,
-    env.allowedPeers,
+    [],
   )
   .option(
     "--allowed-issuer <nodeId>",
     "only accept checkpoints from these node ids (repeatable)",
     collectPeer,
-    env.allowedIssuers,
+    [],
   )
   .option(
     "--require-allowed-issuers",
@@ -101,7 +109,7 @@ program
     "--nostr-relay <url>",
     "nostr relay to announce on and read from (repeatable; no default set)",
     collectPeer,
-    env.nostrRelays,
+    [],
   )
   .option("--nostr", "publish a signed announcement to --nostr-relay after binding (optional; --peer still works without it)", false)
   .option("--nostr-peers", "read --nostr-relay once after binding and add verified announcements as public peers (never receive private work)", false)
@@ -113,117 +121,88 @@ program
   )
   .option("--log-name <name>", "log file stem; one file per process", env.logName)
   .option("--log-level <level>", "error, warn, info, or debug", env.logLevel)
-  .action(
-    async (options: {
-      host: string;
-      port: string;
-      dataDir: string;
-      executor: string;
-      ollamaUrl: string;
-      model?: string;
-      peer: string[];
-      publicPeer: string[];
-      transport: string;
-      relay: boolean;
-      relayServer: boolean;
-      autonat: boolean;
-      dcutr: boolean;
-      gossip: boolean;
-      dht: boolean;
-      bootstrap: string[];
-      allowedPeer: string[];
-      allowedIssuer: string[];
-      requireAllowedIssuers: boolean;
-      allowOpenRehydrate: boolean;
-      checkpointToken?: string;
-      allowOpenCheckpoints: boolean;
-      insecure: boolean;
-      tlsCert?: string;
-      tlsKey?: string;
-      mdns: boolean;
-      mdnsHost?: string;
-      mdnsPeers: boolean;
-      mdnsPeersTimeout: string;
-      nostrRelay: string[];
-      nostr: boolean;
-      nostrPeers: boolean;
-      nostrPeersTimeout: string;
-      logDir?: string;
-      logName?: string;
-      logLevel?: string;
-    }) => {
+  .action(async (options: Record<string, unknown>, command: Command) => {
+      const loaded = await loadMeshNodeFileConfig(
+        typeof options.config === "string" ? { configPath: options.config } : {},
+      );
+      if (loaded.path !== undefined) {
+        process.stdout.write(`using config ${loaded.path}\n`);
+      }
+      const merged = mergeNodeConfig({
+        builtIns: NODE_BUILTINS,
+        fromFile: loaded.value,
+        fromEnvPresent: presentNodeEnvOverrides(process.env),
+        fromCli: pickNodeCliOverrides(
+          (name) => command.getOptionValueSource(name),
+          options,
+        ),
+      });
       const logger = createLogger(
         resolveLoggerOptions(
           {
-            logDir: options.logDir,
-            logName: options.logName,
-            logLevel: options.logLevel,
+            logDir: merged.logDir,
+            logName: merged.logName,
+            logLevel: merged.logLevel,
           },
           "mesh-node",
         ),
       );
       const node = await startNode({
         logger,
-        host: options.host,
-        port: Number(options.port),
-        insecure: options.insecure,
-        ...(options.tlsCert !== undefined ? { tlsCertPath: options.tlsCert } : {}),
-        ...(options.tlsKey !== undefined ? { tlsKeyPath: options.tlsKey } : {}),
-        dataDir: options.dataDir,
-        executor: options.executor as "fake" | "ollama",
-        ollamaUrl: options.ollamaUrl,
-        ...(options.model === undefined ? {} : { model: options.model }),
-        // Owned peers come first, so private work prefers them.
-        peers: [
-          ...options.peer.map((baseUrl) => ({ baseUrl, trustProfile: "owned" as const })),
-          ...options.publicPeer.map((baseUrl) => ({
-            baseUrl,
-            trustProfile: "public" as const,
-          })),
-        ],
-        transport: options.transport as "http" | "libp2p" | "both",
-        relay: options.relay,
-        relayServer: options.relayServer,
-        autoNat: options.autonat,
-        dcutr: options.dcutr,
-        gossip: options.gossip,
-        dht: options.dht,
-        bootstrapPeers: options.bootstrap,
-        allowedPeers: options.allowedPeer,
-        allowedCheckpointIssuers: options.allowedIssuer,
-        requireAllowedIssuers: options.requireAllowedIssuers,
-        allowOpenRehydrate: options.allowOpenRehydrate,
-        ...(options.checkpointToken === undefined
+        host: merged.host,
+        port: Number(merged.port),
+        insecure: merged.insecure,
+        ...(merged.tlsCert !== undefined ? { tlsCertPath: merged.tlsCert } : {}),
+        ...(merged.tlsKey !== undefined ? { tlsKeyPath: merged.tlsKey } : {}),
+        dataDir: merged.dataDir,
+        executor: merged.executor,
+        ollamaUrl: merged.ollamaUrl,
+        model: merged.model,
+        peers: merged.peers,
+        transport: merged.transport,
+        relay: merged.relay,
+        relayServer: merged.relayServer,
+        autoNat: merged.autoNat,
+        dcutr: merged.dcutr,
+        gossip: merged.gossip,
+        dht: merged.dht,
+        bootstrapPeers: merged.bootstrapPeers,
+        allowedPeers: merged.allowedPeers,
+        allowedCheckpointIssuers: merged.allowedIssuers,
+        requireAllowedIssuers: merged.requireAllowedIssuers,
+        allowOpenRehydrate: merged.allowOpenRehydrate,
+        ...(merged.checkpointToken === undefined
           ? {}
-          : { checkpointToken: options.checkpointToken }),
-        allowOpenCheckpoints: options.allowOpenCheckpoints,
-        mdns: options.mdns,
-        ...(options.mdnsHost === undefined ? {} : { mdnsHost: options.mdnsHost }),
-        mdnsPeers: options.mdnsPeers,
-        mdnsPeersTimeoutMs: Number(options.mdnsPeersTimeout),
-        nostrRelays: options.nostrRelay,
-        nostr: options.nostr,
-        nostrPeers: options.nostrPeers,
-        nostrPeersTimeoutMs: Number(options.nostrPeersTimeout),
+          : { checkpointToken: merged.checkpointToken }),
+        allowOpenCheckpoints: merged.allowOpenCheckpoints,
+        mdns: merged.mdns,
+        ...(merged.mdnsHost === undefined ? {} : { mdnsHost: merged.mdnsHost }),
+        mdnsPeers: merged.mdnsPeers,
+        mdnsPeersTimeoutMs: merged.mdnsPeersTimeoutMs,
+        nostrRelays: merged.nostrRelays,
+        nostr: merged.nostr,
+        nostrPeers: merged.nostrPeers,
+        nostrPeersTimeoutMs: merged.nostrPeersTimeoutMs,
       });
       process.stdout.write(`listening ${node.baseUrl}\n`);
       if (node.libp2pUrl !== undefined && node.libp2pUrl !== node.baseUrl) {
         process.stdout.write(`listening ${node.libp2pUrl}\n`);
       }
-      if (options.mdns) {
-        process.stdout.write(`mDNS advertised on _mesh-node._tcp (${options.mdnsHost ?? options.host}:${new URL(node.baseUrl).port})\n`);
+      if (merged.mdns) {
+        process.stdout.write(
+          `mDNS advertised on _mesh-node._tcp (${merged.mdnsHost ?? merged.host}:${new URL(node.baseUrl).port})\n`,
+        );
       }
-      if (options.nostr) {
+      if (merged.nostr) {
         const accepted = node.nostrRelaysAccepted ?? [];
         process.stdout.write(
-          `nostr announced on ${accepted.length}/${options.nostrRelay.length} relay(s)${
+          `nostr announced on ${accepted.length}/${merged.nostrRelays.length} relay(s)${
             accepted.length > 0 ? `: ${accepted.join(", ")}` : " — no relay accepted it"
           }\n`,
         );
       }
       installShutdownHandlers(node);
-    },
-  );
+    });
 
 program
   .command("discover")
