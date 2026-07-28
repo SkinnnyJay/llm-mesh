@@ -4,6 +4,7 @@ import { createSoftwareAttestationProvider, issueNodeProfile } from "@mesh/attes
 import { asSessionId } from "@mesh/domain";
 import { createMdnsDiscovery } from "@mesh/discovery-mdns";
 import { createNostrDiscovery } from "@mesh/discovery-nostr";
+import { createCliAgentExecutor } from "@mesh/executor-cli-agent";
 import { createOllamaExecutor } from "@mesh/executor-ollama";
 import { loadOrCreateIdentity } from "@mesh/identity";
 import { createSilentLogger, type MeshLogger } from "@mesh/logging";
@@ -59,14 +60,14 @@ export const StartNodeOptionsSchema = z
   .object({
     host: z.string().min(1).default("127.0.0.1"),
     port: z.number().int().min(0).max(65535).default(8787),
-    insecure: z.boolean().default(false),
-    dataDir: z.string().min(1),
-    executor: z.enum(["fake", "ollama"]).default("fake"),
-    ollamaUrl: z.url().default("http://127.0.0.1:11434"),
-    // Defaults here are frozen at import time, which is before the CLI reads
-    // `.env`; MESH_* resolution belongs in `nodeEnvDefaults`.
-    model: z.string().min(1).default("llama3.2"),
-    peers: z.array(PeerOptionSchema).default([]),
+  insecure: z.boolean().default(false),
+  dataDir: z.string().min(1),
+  executor: z.enum(["fake", "ollama", "cli-agent"]).default("fake"),
+  ollamaUrl: z.url().default("http://127.0.0.1:11434"),
+  // Defaults here are frozen at import time, which is before the CLI reads
+  // `.env`; MESH_* resolution belongs in `nodeEnvDefaults`.
+  model: z.string().min(1).default("llama3.2"),
+  peers: z.array(PeerOptionSchema).default([]),
     /**
      * Which listeners to bind. `http` keeps the CLI-facing SSE server only,
      * `libp2p` binds a tcp+noise multiaddr only, `both` binds each.
@@ -90,6 +91,12 @@ export const StartNodeOptionsSchema = z
      * `relay`, because the reservation rides the circuit transport.
      */
     relayPeers: z.array(z.string().min(1)).default([]),
+    /** Max bytes per relayed connection when this node is a relay server. */
+    relayDataLimitBytes: z.number().int().positive().optional(),
+    /** Max duration (ms) per relayed connection when this node is a relay server. */
+    relayDurationLimitMs: z.number().int().positive().optional(),
+    /** Max concurrent relay reservations when this node is a relay server. */
+    relayMaxReservations: z.number().int().positive().optional(),
     /** Learn our own reachability by having peers dial us back (AutoNAT). */
     autoNat: z.boolean().default(false),
     /** Upgrade a relayed connection to a direct one by hole punching (DCUtR). */
@@ -150,22 +157,38 @@ export const StartNodeOptionsSchema = z
      * --transport libp2p or both. See ADR 0005.
      */
     allowedPeers: z.array(z.string().min(1)).default([]),
-    /**
-     * When non-empty, only these node ids may hand this node a checkpoint
-     * (defense-in-depth for rehydrate).
-     */
-    allowedCheckpointIssuers: z.array(z.string().min(1)).default([]),
-    /**
-     * Refuse to start with an open rehydrate door. Off by default so a first
-     * run and the local demo work without ceremony; deployments that expose a
-     * node beyond loopback should turn it on.
-     */
-    requireAllowedIssuers: z.boolean().default(false),
-    /**
-     * Keep taking session state from any signer while bound beyond loopback.
-     * The dangerous choice, so it has to be made out loud.
-     */
-    allowOpenRehydrate: z.boolean().default(false),
+  /**
+   * When non-empty, only these node ids may hand this node a checkpoint
+   * (defense-in-depth for rehydrate).
+   */
+  allowedCheckpointIssuers: z.array(z.string().min(1)).default([]),
+  /**
+   * Refuse to start with an open rehydrate door. Off by default so a first
+   * run and the local demo work without ceremony; deployments that expose a
+   * node beyond loopback should turn it on.
+   */
+  requireAllowedIssuers: z.boolean().default(false),
+  /**
+   * Keep taking session state from any signer while bound beyond loopback.
+   * The dangerous choice, so it has to be made out loud.
+   */
+  allowOpenRehydrate: z.boolean().default(false),
+  /**
+   * Escape hatch: allow non-local senders to use the cli-agent
+   * (tool-executing) executor. Must be set explicitly by the operator.
+   * The node also refuses to start on a non-loopback bind without this flag,
+   * so the default is safe for any bind address.
+   */
+  allowCliAgentPublic: z.boolean().default(false),
+  /** Binary to spawn for the cli-agent executor. Defaults to "acpx" on PATH. */
+  cliAgentBinary: z.string().min(1).default("acpx"),
+  /** Agent name to pass to the cli-agent binary, e.g. "claude" or "codex". */
+  cliAgentAgent: z.string().min(1).default("claude"),
+  /**
+   * Working directory for the cli-agent subprocess. Immovable from config.
+   * Defaults to `dataDir` so the agent's workspace stays beside node state.
+   */
+  cliAgentWorkspaceRoot: z.string().min(1).optional(),
     /**
      * Shared secret a caller must present to pull a session checkpoint off
      * this node, and the one this node presents to its peers.
@@ -289,6 +312,9 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     relay,
     relayServer,
     relayPeers,
+    relayDataLimitBytes,
+    relayDurationLimitMs,
+    relayMaxReservations,
     autoNat,
     dcutr,
     dht,
@@ -306,6 +332,10 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     allowedCheckpointIssuers,
     requireAllowedIssuers,
     allowOpenRehydrate,
+    allowCliAgentPublic,
+    cliAgentBinary,
+    cliAgentAgent,
+    cliAgentWorkspaceRoot,
     checkpointToken,
     allowOpenCheckpoints,
     browsePeers,
@@ -384,6 +414,16 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
   // libp2p links are Noise-encrypted and never need the gate.
   if (wantsHttp) assertBindAllowed(host, insecure, hasTls);
 
+  // D0: cli-agent executor has tool-executing capability (file I/O, shell).
+  // Refuse non-loopback binds unless the operator explicitly opts in with
+  // --allow-cli-agent-public. On loopback, only local processes can reach the
+  // node so the risk is bounded; beyond loopback the escape hatch is required.
+  if (executor === "cli-agent" && !isLoopback(host) && !allowCliAgentPublic) {
+    throw new Error(
+      "refusing cli-agent executor on non-loopback bind; pass --allow-cli-agent-public or bind to 127.0.0.1",
+    );
+  }
+
   // On loopback an empty issuer list only exposes this machine to itself. Once
   // the node is reachable, "any valid signature" means any stranger's session
   // state, so the operator names the issuers or accepts the risk out loud.
@@ -423,6 +463,7 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     nodeId,
     executors: [executor],
     trustProfile: "owned",
+    ...(executor === "cli-agent" ? { toolExecuting: true } : {}),
   });
 
   // Signed self-report served at GET /v1/attestation. It proves which node id
@@ -478,6 +519,7 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
       transport,
     }),
     getAttestation: () => attestation.issue(),
+    issueAttestation: (challenge) => attestation.issue({ challenge }),
     getProfile,
     exportCheckpoint,
     checkpointExport,
@@ -501,6 +543,9 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
         relay,
         relayServer,
         relayPeers: relayPeers.map(toMultiaddr),
+        ...(relayDataLimitBytes === undefined ? {} : { relayDataLimitBytes }),
+        ...(relayDurationLimitMs === undefined ? {} : { relayDurationLimitMs }),
+        ...(relayMaxReservations === undefined ? {} : { relayMaxReservations }),
         autoNat,
         dcutr,
         gossip,
@@ -520,12 +565,21 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     executor:
       executor === "ollama"
         ? createOllamaExecutor({ baseUrl: ollamaUrl, model })
+        : executor === "cli-agent"
+        ? createCliAgentExecutor({
+            binary: cliAgentBinary,
+            agent: cliAgentAgent,
+            workspaceRoot: cliAgentWorkspaceRoot ?? dataDir,
+          })
         : createFakeExecutor(),
     replayMemory: meshStore.replayMemory,
     sessionStore: meshStore.sessionStore,
     peers,
     ...(allowedCheckpointIssuers.length > 0
       ? { allowedCheckpointIssuers }
+      : {}),
+    ...(executor === "cli-agent"
+      ? { toolExecutingExecutor: true, allowCliAgentPublic }
       : {}),
     dial: (peerUrl) => {
       if (!isLibp2pAddress(peerUrl)) return httpTransport.dial(peerUrl);

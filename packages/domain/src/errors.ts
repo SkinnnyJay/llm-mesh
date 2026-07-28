@@ -10,6 +10,8 @@ export const MeshErrorCode = {
   Cancelled: "CANCELLED",
   Internal: "INTERNAL",
   Conflict: "CONFLICT",
+  /** Subprocess executor hit an output-size or wall-clock bound. */
+  ResourceExceeded: "RESOURCE_EXCEEDED",
 } as const;
 
 export type MeshErrorCode =

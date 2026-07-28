@@ -29,6 +29,8 @@ Ship the **interface** now with a **software** backend, and keep hardware kinds 
 - Hardware evidence, when it lands, reuses the schema, the canonical bytes, the doctor row, and the HTTP route. Only the factory and the verifier change.
 - `issuedAtMs` is carried but not enforced: no freshness window, no nonce, so evidence is replayable. A hardware backend needs a challenge–response handshake, which is a protocol change and belongs with that work.
 
+**Update 2026-07-28:** Challenge–response plumbing is now wired for software evidence (Phase B, `docs/superpowers/specs/2026-07-28-attestation-challenge-response-spec.md`): `issue({ challenge })` binds a nonce into the signature; `verify` enforces `expectedChallenge`, `maxAgeMs`, and a per-provider replay guard. Software evidence remains advisory — no admission hard-gate was added.
+
 ## Rejected alternatives
 
 - **A single `attested: boolean` on capabilities.** Collapses self-report and hardware proof into one flag — exactly the "claims ≠ facts" failure the invariants forbid.

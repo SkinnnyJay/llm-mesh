@@ -14,8 +14,13 @@ import {
   type SignedNodeProfile,
 } from "@mesh/protocol";
 import Fastify from "fastify";
+import { z } from "zod";
 
 const BODY_LIMIT_BYTES = 1_048_576;
+
+const AttestationChallengeBodySchema = z
+  .object({ challenge: z.string().min(1).max(256) })
+  .strict();
 
 /**
  * Optional node callbacks that back the checkpoint routes. Omitting one leaves
@@ -45,6 +50,12 @@ export async function startHttpServer(
     getCapabilities?: () => NodeCapabilities | Promise<NodeCapabilities>;
     getStats?: () => Record<string, unknown> | Promise<Record<string, unknown>>;
     getAttestation?: () => AttestationEvidence | Promise<AttestationEvidence>;
+    /**
+     * Called by POST /v1/attestation with the caller-supplied challenge.
+     * Issues evidence with the challenge bound into the signature.
+     * When omitted, POST /v1/attestation returns 404.
+     */
+    issueAttestation?: (challenge: string) => AttestationEvidence | Promise<AttestationEvidence>;
     getProfile?: () => SignedNodeProfile | Promise<SignedNodeProfile>;
     /** Guards the export route. Open when omitted. */
     checkpointExport?: CheckpointExportPolicy;
@@ -73,6 +84,24 @@ export async function startHttpServer(
   if (options.getAttestation !== undefined) {
     const getAttestation = options.getAttestation;
     app.get("/v1/attestation", async () => getAttestation());
+  }
+
+  if (options.issueAttestation !== undefined) {
+    const issueAttestation = options.issueAttestation;
+    app.post("/v1/attestation", async (request, reply) => {
+      const parsed = AttestationChallengeBodySchema.safeParse(request.body);
+      if (!parsed.success) {
+        await reply.code(400).send({
+          error: {
+            code: MeshErrorCode.SchemaInvalid,
+            message: "body must be { challenge: string (1–256 chars) }",
+          },
+        });
+        return;
+      }
+      const evidence = await issueAttestation(parsed.data.challenge);
+      await reply.code(200).send(evidence);
+    });
   }
 
   if (options.getProfile !== undefined) {

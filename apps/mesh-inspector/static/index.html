@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>mesh-inspector</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --ink: #1a1a1a;
+        --mute: #5a5a5a;
+        --line: #d0d0d0;
+        --bg: #f7f5f0;
+      }
+      body {
+        margin: 0;
+        font-family: "IBM Plex Sans", "Segoe UI", sans-serif;
+        background: var(--bg);
+        color: var(--ink);
+        padding: 2rem clamp(1rem, 4vw, 3rem);
+      }
+      h1 {
+        font-family: "IBM Plex Serif", Georgia, serif;
+        font-weight: 600;
+        letter-spacing: -0.02em;
+        margin: 0 0 0.25rem;
+      }
+      p.lede {
+        color: var(--mute);
+        margin: 0 0 1.5rem;
+        max-width: 40rem;
+      }
+      section {
+        border-top: 1px solid var(--line);
+        padding: 1rem 0;
+        max-width: 48rem;
+      }
+      h2 {
+        font-size: 0.85rem;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--mute);
+        margin: 0 0 0.5rem;
+      }
+      pre {
+        margin: 0;
+        white-space: pre-wrap;
+        word-break: break-word;
+        font-family: "IBM Plex Mono", ui-monospace, monospace;
+        font-size: 0.85rem;
+        line-height: 1.45;
+      }
+      .err {
+        color: #8b1e1e;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>mesh-inspector</h1>
+    <p class="lede">
+      Read-only view of public node surfaces. Prompts, model output, and checkpoints
+      are never fetched.
+    </p>
+    <section>
+      <h2>health</h2>
+      <pre id="health">loading…</pre>
+    </section>
+    <section>
+      <h2>stats</h2>
+      <pre id="stats">loading…</pre>
+    </section>
+    <section>
+      <h2>profile</h2>
+      <pre id="profile">loading…</pre>
+    </section>
+    <section>
+      <h2>attestation</h2>
+      <pre id="attestation">loading…</pre>
+    </section>
+    <script>
+      const PATHS = {
+        health: "/proxy/health",
+        stats: "/proxy/v1/stats",
+        profile: "/proxy/v1/profile",
+        attestation: "/proxy/v1/attestation",
+      };
+
+      async function load(id, path) {
+        const el = document.getElementById(id);
+        try {
+          const res = await fetch(path);
+          const text = await res.text();
+          el.textContent = res.ok ? text : `HTTP ${res.status}: ${text}`;
+          if (!res.ok) el.classList.add("err");
+        } catch (error) {
+          el.textContent = String(error);
+          el.classList.add("err");
+        }
+      }
+
+      for (const [id, path] of Object.entries(PATHS)) {
+        void load(id, path);
+      }
+      setInterval(() => {
+        for (const [id, path] of Object.entries(PATHS)) {
+          void load(id, path);
+        }
+      }, 5000);
+    </script>
+  </body>
+</html>

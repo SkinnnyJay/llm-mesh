@@ -143,6 +143,12 @@ interface ScenarioReport {
       privateWorkRefused: boolean;
     };
     dhtWithoutBootstrap: { chatRefused: boolean; sessionIssuerNodeId: string };
+    relayLimit: {
+      relayDataLimitBytes: number;
+      underLimitOk: boolean;
+      overLimitReset: boolean;
+      overLimitBytesDelivered: number;
+    };
   };
 }
 
@@ -222,6 +228,14 @@ describe.skipIf(!live || !dockerReachable())(
       expect(dhtWithoutBootstrap.chatRefused).toBe(true);
       // Nothing ran on the worker under that session id either.
       expect(dhtWithoutBootstrap.sessionIssuerNodeId).toBe("none");
+    });
+
+    it("M5: a tight relay hop budget resets an over-limit stream (does not truncate)", () => {
+      const { relayLimit } = report.scenarios;
+      expect(relayLimit.underLimitOk).toBe(true);
+      expect(relayLimit.overLimitReset).toBe(true);
+      expect(relayLimit.relayDataLimitBytes).toBe(4096);
+      expect(relayLimit.overLimitBytesDelivered).toBeLessThan(8000);
     });
   },
 );

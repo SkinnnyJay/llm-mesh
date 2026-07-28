@@ -10,6 +10,7 @@ import {
 } from "@mesh/domain";
 import type { IdentityProvider } from "@mesh/identity";
 import { createSilentLogger, type MeshLogger } from "@mesh/logging";
+import { getMeshTracer } from "@mesh/observability";
 import type { SessionRecord, SessionStore } from "@mesh/sessions";
 import {
   MESH_PROTOCOL,
@@ -60,6 +61,21 @@ export interface InProcessNodeOptions {
   ) => Promise<Result<void, PublicMeshError>>;
   /** When non-empty, only these node ids may hand this node a checkpoint. */
   allowedCheckpointIssuers?: readonly string[];
+  /**
+   * When true, the configured executor has tool-executing capability (file
+   * I/O, shell commands). Requests from senders other than the local node are
+   * denied with PolicyDeny unless `allowCliAgentPublic` is also set.
+   * Gate exists to enforce "policy before plaintext" for high-blast-radius
+   * executors (invariant 5).
+   */
+  toolExecutingExecutor?: boolean;
+  /**
+   * Escape hatch: allow non-local senders to use a tool-executing executor.
+   * Only meaningful when `toolExecutingExecutor` is true. Must be enabled
+   * deliberately by the operator via --allow-cli-agent-public; the CLI also
+   * refuses non-loopback binds without this flag so the default is safe.
+   */
+  allowCliAgentPublic?: boolean;
   /**
    * How many requests keep their event history for resume. That history holds
    * token text, so the cache is bounded FIFO instead of growing with traffic
@@ -209,6 +225,32 @@ async function* handleEnvelope(
     sender: admitted.value.sender,
     policyDigest: admitted.value.policyDigest,
   });
+
+  const admitSpan = getMeshTracer("mesh-node").startSpan("mesh.request.admit", {
+    requestId: admitted.value.requestId as string,
+    sessionId: admitted.value.sessionId as string,
+  });
+  admitSpan.end();
+
+  // D0 tool-executing gate: only the local node (or an explicit operator
+  // override) may use an executor that has file/shell access. Checked after
+  // signature verification so the sender is cryptographically confirmed.
+  if (options.toolExecutingExecutor && !options.allowCliAgentPublic) {
+    const localNodeId = await options.identity.getNodeId();
+    if (admitted.value.sender !== localNodeId) {
+      log.warn({
+        event: "request.denied",
+        requestId: envelope.requestId,
+        errorCode: MeshErrorCode.PolicyDeny,
+        message: "tool-executing executor requires owned caller",
+      });
+      yield failureEvent(
+        envelope.requestId,
+        publicError(MeshErrorCode.PolicyDeny, "tool-executing executor requires owned caller"),
+      );
+      return;
+    }
+  }
 
   if (isResumeWithCache(handleOptions.resumeFromSequence, admitted.value.requestId, historyByRequestId)) {
     const cachedEvents = historyByRequestId.get(admitted.value.requestId)!;
@@ -464,11 +506,17 @@ async function* forwardToEligiblePeers(
       trustProfile: peer.trustProfile ?? "owned",
     });
 
+    const forwardSpan = getMeshTracer("mesh-node").startSpan("mesh.peer.forward", {
+      requestId,
+      peer: peer.baseUrl,
+    });
+
     let streamSucceeded = false;
     try {
       yield* connection.execute(envelope, handleOptions);
       streamSucceeded = true;
     } catch {
+      forwardSpan.setError("EXECUTOR_UNAVAILABLE");
       log.warn({
         event: "peer.unavailable",
         requestId,
@@ -478,6 +526,7 @@ async function* forwardToEligiblePeers(
       });
       yield peerUnavailableEvent(requestId);
     } finally {
+      forwardSpan.end();
       await connection.close().catch(() => {});
     }
     if (streamSucceeded) {

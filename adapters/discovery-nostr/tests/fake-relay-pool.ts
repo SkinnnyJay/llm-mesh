@@ -18,6 +18,10 @@ export interface FakeRelayPool extends NostrRelayPool {
    * which is the trap this stand-in exists to reproduce.
    */
   readonly unreachable: Set<string>;
+  /** After this many accepted publishes on a url, further publishes refuse. */
+  rateLimit: number;
+  /** Urls that acknowledge publish but never store/forward. */
+  readonly silentDrop: Set<string>;
   /** Every event a relay accepted, in publish order. */
   readonly accepted: NostrEvent[];
   /** Events currently retrievable, after addressable replacement. */
@@ -38,7 +42,10 @@ export function createFakeRelayPool(): FakeRelayPool {
   const accepted: NostrEvent[] = [];
   const refusing = new Set<string>();
   const unreachable = new Set<string>();
+  const silentDrop = new Set<string>();
+  let rateLimit = Infinity;
   let destroyed = false;
+  let acceptedCount = 0;
 
   function addressOf(event: NostrEvent): string {
     const dTag = event.tags.find(([name]) => name === "d")?.[1] ?? "";
@@ -48,6 +55,13 @@ export function createFakeRelayPool(): FakeRelayPool {
   return {
     refusing,
     unreachable,
+    silentDrop,
+    get rateLimit() {
+      return rateLimit;
+    },
+    set rateLimit(value: number) {
+      rateLimit = value;
+    },
     accepted,
     get destroyed() {
       return destroyed;
@@ -64,6 +78,13 @@ export function createFakeRelayPool(): FakeRelayPool {
         if (unreachable.has(url)) return `connection failure: ${url} is unreachable`;
         if (refusing.has(url)) throw new Error(`relay ${url} refused: policy`);
         if (!verifyEvent(event)) throw new Error(`relay ${url} refused: bad signature`);
+        if (acceptedCount >= rateLimit) {
+          throw new Error(`relay ${url} refused: rate-limited`);
+        }
+        if (silentDrop.has(url)) {
+          return "ok";
+        }
+        acceptedCount += 1;
         stored.set(addressOf(event), event);
         accepted.push(event);
         for (const subscriber of subscribers) {

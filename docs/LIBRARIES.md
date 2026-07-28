@@ -36,7 +36,7 @@ Phases: **M1** (must) · **M1d–M3** (near) · **M5–M6** (trust/supply-chain)
 | 13 | [mDNS](#13-mdns) | M3 | done |
 | 14 | [Sigstore / SLSA](#14-sigstore--slsa) | M6 | done |
 | 15 | [YAML config](#15-yaml-config) | M1 | done |
-| 16 | [OpenTelemetry](#16-opentelemetry) | later | done |
+| 16 | [OpenTelemetry](#16-opentelemetry) | Phase C1 | done |
 | 17 | [JCS canonicalize](#17-jcs-canonicalize) | M1a | done |
 | 18 | [ACPX (CLI-agent executor)](#18-acpx-cli-agent-executor) | M5+ | done |
 
@@ -710,19 +710,35 @@ Human-facing node/client config. Parse YAML → unknown → Zod `.strict()` sche
 
 | Field | Value |
 |---|---|
-| Phase | **After M1** metrics baseline; expand later |
-| Decision | **Defer** heavy SDK; **adopt API later** `@opentelemetry/api@1.9.1` |
-| Port | Optional `Metrics` / trace hooks; Pino remains primary logs |
+| Phase | **Phase C1 (shipped 2026-07-28)** — unblocked via ADR 0011 + product override |
+| Decision | **Adopt** `@opentelemetry/api@1.9.1` (in `@mesh/observability`); **Planned/Adopt carefully** SDK (`@opentelemetry/sdk-trace-node@2.10.0`, `@opentelemetry/exporter-trace-otlp-http@0.221.0`) — app-edge only |
+| Port | `MeshTracer` in `packages/observability` — noop default, OTel-backed via global registry |
+| ADR | [ADR 0012](adr/0012-opentelemetry-tracing.md) |
+| Deferred spec | [2026-07-27-opentelemetry-deferred-spec.md](superpowers/specs/2026-07-27-opentelemetry-deferred-spec.md) — shipped; see header |
+
+### What shipped
+
+- `packages/observability` — `MeshTracer`/`MeshSpan` port, `noopTracer()`, `getMeshTracer(name)` backed by `@opentelemetry/api` global registry (noop until SDK registered)
+- Three spans: `mesh.client.request` (mesh-client), `mesh.request.admit`, `mesh.peer.forward` (node-core)
+- App-edge OTLP: `bootstrapOtel()` in both apps, active only when `MESH_OTEL_ENDPOINT` is set
+- Day-one privacy gate test: distinctive prompt substring never appears in exported spans
+- Attribute allowlist: only `mesh.request_id`, `mesh.session_id`, `mesh.peer` — no prompt, output, or payload fields
 
 ### Rules
 
-1. Content-free spans/metrics only.  
-2. Do not block M1 on OTel.  
-3. Prometheus exporter later if needed.  
+1. **Content-free spans only** — the `SafeSpanAttributes` allowlist in `@mesh/observability` is normative; no attribute outside it may be added without an ADR update.
+2. **No `@opentelemetry/sdk-*` in any package under `packages/`** — SDK is app-edge only.
+3. **Export failure must not fail requests** — `MeshSpan.end()` swallows all exporter errors.
+4. **Default off** — `getMeshTracer()` returns a noop tracer until an app registers an SDK provider.
+5. Pino remains the primary observability path; spans are supplemental cross-hop tracing only.
+6. Never auto-instrument HTTP bodies or use GenAI prompt conventions (e.g., `gen_ai.prompt`).
+7. Prometheus metrics: not shipped; evaluate later if needed.
 
 ### Section review (self)
 
-- Avoids observability sprawl before vertical slice works.  
+- ADR 0011 details the rejected alternatives (auto-instrument, required collector, pure-TS port).
+- Privacy gate test is part of the shipped test suite (`packages/observability/tests/tracer.test.ts`).
+- SDK packages added to apps match M7+ multi-hop debugging need; re-evaluate if SDK versions diverge from `@opentelemetry/api` compatibility matrix.  
 
 ---
 
@@ -751,29 +767,36 @@ Human-facing node/client config. Parse YAML → unknown → Zod `.strict()` sche
 
 | Field | Value |
 |---|---|
-| Phase | **M5+** (requires real `PolicyEngine`/trust profiles first) |
-| Decision | **Defer** — researched, not adopted; no milestone slot reserved |
-| Package | `acpx` (npm, OpenClaw, **alpha** — interfaces explicitly likely to change) |
-| Port | `Executor` — would be `adapters/executor-cli-agent`, not core |
+| Phase | **M5+ → shipped in D-batch (2026-07-28)** |
+| Decision | **Adopted** — subprocess+NDJSON adapter; `acpx` optional on PATH; fake binary in CI |
+| Package | `acpx` (npm, OpenClaw, **alpha** — wired by PATH; no lockfile pin yet; optional peerDep) |
+| Port | `Executor` — `adapters/executor-cli-agent` (`@mesh/executor-cli-agent`) |
 | Full research | [`docs/research/2026-07-27-acpx-cli-agent-executor.md`](research/2026-07-27-acpx-cli-agent-executor.md) |
+| ADR | [`docs/adr/0011-cli-agent-executor.md`](adr/0011-cli-agent-executor.md) |
 
-### Role in mesh (if ever adopted)
+### Role in mesh (shipped)
 
 Normalizes talking to local CLI coding agents (Claude Code, Codex CLI, Cursor CLI) behind one subprocess+NDJSON surface, as an `Executor` adapter alongside fake and Ollama — instead of one bespoke adapter per agent CLI or hand-rolled ACP (Agent Client Protocol) integration.
 
-### Why deferred, not adopted or rejected outright
+**Wire:** `mesh-node start --executor cli-agent --cli-agent-agent <name> [--cli-agent-binary <path>] [--cli-agent-workspace-root <dir>]`. Non-loopback requires `--allow-cli-agent-public`. Loopback is safe by default.
 
-- Categorically higher-risk than existing/planned executors: file read/write and shell execution, not chat-only inference. `docs/research/research-02.md` §13.2 already scoped this as "later, and trusted-only."
-- No `PolicyEngine`/trust profile exists yet (M5) to gate a tool-executing capability properly; a `localOnly` config boolean is a weaker control than an enforced trust profile.
-- `acpx` is alpha software from a small third-party maintainer with an explicit "CLI/runtime interfaces are likely to change" warning — locking a dependency and a Zod config schema against it now would be designing against a moving target with no scheduled build date.
-- No confirmed near-term user demand from the project's stated audience (personal owned LAN → small org).
+### Pin approach
 
-### Reject / avoid (even if revisited)
+`acpx` is not listed in any `package.json` `dependencies` — it is looked up on PATH at spawn time. This avoids locking an alpha dependency into the npm workspace. For CI, `tests/bin/fake-acpx.mjs` speaks the same NDJSON protocol. Live tests run behind `MESH_CLI_AGENT_LIVE=1`.
 
-- Do not expose this executor to anything beyond the node owner/loopback without an enforced trust profile (M5+), regardless of config defaults.
-- Do not treat it as failover-eligible for the M4 demo — a tool-executing agent's side effects are not replayable the way a chat token stream is; this was explicitly scoped out.
-- Do not build three bespoke per-agent adapters instead of one ACPX-normalized adapter if this is ever adopted — see full research doc for the alternatives considered.
+### Why deferred → now unblocked
+
+The three gate conditions in the T2 spec are now satisfied (see ADR 0011):
+1. `toolExecuting` capability flag + per-request `PolicyDeny` gate for non-owned senders (D0)
+2. Concrete operator use case confirmed
+3. Research spikes closed (NDJSON types, flag denylist, tree-kill strategy, version pin approach)
+
+### Reject / avoid (still applies)
+
+- Do not expose this executor to anything beyond the node owner/loopback without `--allow-cli-agent-public` + an enforced trust profile, regardless of config defaults.
+- Do not treat it as failover-eligible — tool-executing side effects are not replayable (spec §3, ADR 0011).
 - Do not give clients a raw flag string; any client-facing hint schema must be an explicit allowlisted field set, validated against node config before touching subprocess argv.
+- Do not add `acpx` to workspace `dependencies` until the API is stable; spawn by PATH instead.
 
 ### Section review (self)
 
@@ -793,7 +816,8 @@ Normalizes talking to local CLI coding agents (Claude Code, Codex CLI, Cursor CL
 | **M5+** | acpx (CLI-agent executor) — requires `PolicyEngine`/trust profiles first, no milestone slot reserved |
 | **M6** | sigstore verify + CI Cosign/SLSA |
 | **M7+** | libp2p stack + GossipSub; `nostr-tools@2.24.1` discovery (adapter only, off by default) |
-| **Never in core** | zustand, chalk, fastify types, nostr, libp2p |
+| **Phase C1 (shipped)** | `@opentelemetry/api` (in `@mesh/observability`); SDK app-edge only (mesh-node, mesh-client when `MESH_OTEL_ENDPOINT` set) |
+| **Never in core** | zustand, chalk, fastify types, nostr, libp2p, `@opentelemetry/sdk-*` |
 | **Reject** | `p-concurrency`, `p-schedule` (missing), dual ORM |
 
 ---

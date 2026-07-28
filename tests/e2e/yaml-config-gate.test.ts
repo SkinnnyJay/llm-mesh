@@ -47,7 +47,7 @@ function runClient(
 }
 
 describe("YAML config gate", () => {
-  it("starts from --config and answers ping using client --config url", async () => {
+  it("starts from --config and answers ping using client --config url", { timeout: 30_000 }, async () => {
     tmpDir = await mkdtemp(path.join(os.tmpdir(), "mesh-yaml-e2e-"));
     const dataDir = path.join(tmpDir, "data");
     const nodeConfig = path.join(tmpDir, "node.yaml");

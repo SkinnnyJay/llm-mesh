@@ -6,7 +6,7 @@ Local-first, zero-trust **decentralized AI compute mesh**: discover owned nodes,
 
 ## Status
 
-**Milestone 5 complete (POC) — private work stays off public nodes.** Peers carry a trust profile, prompts carry a sensitivity, and a gateway refuses to forward private work to a public peer instead of leaking it or silently running it locally. Milestone 4's north-star demo still runs: a client chats on node B, B is killed, and a fresh node A rehydrates B's signed portable checkpoint and continues the same session. The three-node shape is gated too: a client that only knows gateway **N1** keeps the same conversation after worker **N3** dies, because N1 installs N3's cached checkpoint on **N2** and routes the next turn there. `npm test` passes **558 tests** (10 skipped: live Ollama, live multicast, live Nostr, Docker multi-host) across protocol, identity, sessions, node-core, placement, trust, checkpoints, transport (HTTP/TLS/libp2p), discovery, attestation, profiles, CLI, and executor-ollama.
+**Milestone 5 complete (POC) — private work stays off public nodes.** Peers carry a trust profile, prompts carry a sensitivity, and a gateway refuses to forward private work to a public peer instead of leaking it or silently running it locally. Milestone 4's north-star demo still runs: a client chats on node B, B is killed, and a fresh node A rehydrates B's signed portable checkpoint and continues the same session. The three-node shape is gated too: a client that only knows gateway **N1** keeps the same conversation after worker **N3** dies, because N1 installs N3's cached checkpoint on **N2** and routes the next turn there. `npm test` passes **614 tests** (13 skipped: live Ollama, live multicast, live Nostr, Docker multi-host, NAT live) across protocol, identity, sessions, node-core, placement, trust, checkpoints, transport (HTTP/TLS/libp2p), discovery, attestation, profiles, CLI, observability, inspector, and executor-ollama/cli-agent.
 
 **M6a complete (supply-chain attestation).** `mesh-node doctor --require-manifest <path> --dist <file>` verifies Ed25519 release manifests against dist bytes at runtime. CI signs and verifies via `@mesh/attest` on every push, Cosign keyless on published releases, and `actions/attest-build-provenance` for best-effort SLSA provenance (CI-only; see ADR 0003).
 
@@ -59,11 +59,13 @@ Distributed tensor parallelism · blockchain / tokens · global consensus · tru
 ## Intended layout
 
 ```text
-apps/mesh-node          apps/mesh-client
+apps/mesh-node          apps/mesh-client          apps/mesh-inspector
 packages/               protocol · domain · identity · sessions
                         node-core · client-core · testing · attest · sdk
+                        logging · observability
 adapters/               transport-http · transport-libp2p · session-sqlite
-                        discovery-mdns · discovery-nostr · executor-ollama
+                        discovery-mdns · discovery-nostr
+                        executor-ollama · executor-cli-agent
 docs/                   goal, setup, research, ADRs, specs
 ```
 
@@ -80,7 +82,7 @@ Thin packages first. Extract only for a second impl, security boundary, or cycle
 ```bash
 npm install
 npm run build
-npm test              # 558 tests (10 skipped: live Ollama/mDNS/Nostr, Docker multi-host)
+npm test              # 614 tests (13 skipped: live Ollama/mDNS/Nostr, Docker multi-host, NAT)
 npm run verify        # clean → npm ci → build → typecheck → test → attest + CLI smoke
 npm run typecheck
 ```
@@ -509,12 +511,12 @@ Everything is opt-in. Without `MESH_MULTIHOST_LIVE=1` or with the daemon down, `
 
 | Gap | Where it stands |
 |---|---|
-| DHT at scale | Kademlia routing ships (above) and now routes across isolated Docker networks under the multi-host gate. Still three cooperating nodes: no churn or adversary testing, no Sybil/eclipse mitigations beyond the allowlist |
-| Proven NAT traversal | Circuit relay now carries real work across networks that cannot see each other, and `--relay-peer` makes a node reachable through one. AutoNAT and DCUtR remain loopback-only: Docker isolation is a routing table, so **that a node behind a home router becomes reachable is still untested** |
-| WAN / internet mesh | Everything gated here runs on loopback, a LAN, or one host's Docker networks. No public bootstrap peers and no default relay set (both by design), no run over real latency, loss, or middleboxes |
-| Nostr at scale or under hostility | The adapter ships (above) and is now gated over a real websocket against a relay with no policy at all. Real relay behaviour — rate limits, kind allowlists, write auth, silent drops, partial propagation — runs only under `MESH_NOSTR_LIVE=1` and is in no gate. No Sybil or spam defence beyond admission |
-| Relayed throughput | A circuit-relay link is capped by the relay (128 KiB / 2 min by default) and a long generation over one is reset. Untuned and unmeasured |
-| Backpressure tuning | libp2p defaults, unmeasured under load |
+| DHT at scale | Kademlia routing ships and routes across isolated Docker networks. Controlled allowlist-over-DHT poison resistance is gated in unit tests. Still three cooperating nodes: no public Sybil/eclipse mitigations beyond the allowlist |
+| Proven NAT traversal | Circuit relay carries work across Docker-isolated networks. AutoNAT/DCUtR remain loopback-registered; optional operator runbook at `scripts/prove-m7-nat.md` (`MESH_NAT_LIVE=1`). **Home-router NAT is still unproven** |
+| WAN / internet mesh | Everything gated here runs on loopback, a LAN, or one host's Docker networks. No public bootstrap peers and no default relay set (both by design) |
+| Nostr at scale or under hostility | Adapter ships; Docker multi-host + always-on N5–N7 controlled-mock hostility (rate-limit / silent-drop / dual-relay) gates fail-closed discovery. Real public relay moderation only under `MESH_NOSTR_LIVE=1` |
+| Relayed throughput | Operator-tunable hop limits (`--relay-data-limit-bytes` etc.); over-budget streams reset (unit + multi-host R5). Untuned under sustained WAN load |
+| Backpressure tuning | Execute path drains on `writableNeedsDrain`; inbound execute streams capped (`MAX_INBOUND_EXECUTE_STREAMS`). libp2p defaults otherwise |
 
 ## Roadmap (short)
 
@@ -527,7 +529,8 @@ Everything is opt-in. Without `MESH_MULTIHOST_LIVE=1` or with the daemon down, `
 | **M6a** ✓ | Supply-chain attestation — Ed25519 manifests, Cosign keyless, SLSA provenance, `doctor --dist` |
 | **M6b** ✓ | Signed software attestation over HTTP; hardware roots reserved (ADR 0004) |
 | **M6c** ✓ | Public node profiles — signed `GET /v1/profile`, verified by `mesh-client profile` |
-| **M7** ◐ | libp2p carries real work, failover, and a peer allowlist; AutoNAT + DCUtR wired but only loopback-tested; Kad-DHT routing ships with operator-supplied bootstrap; optional Nostr relay discovery ships with operator-supplied relays; WAN scale still open |
+| **M7** ◐ | libp2p work/failover/allowlist; relay hop limits + backpressure; Docker hostility N5–N7; NAT runbook opt-in; home NAT still unproven |
+| **2a / OTel / UI / T2** ✓ | Challenge–response attestation; content-free OTel; read-only inspector; gated cli-agent executor (product overrides of prior DEFER) |
 
 Audience ramp: **personal owned LAN → org allowlist → public later**.
 

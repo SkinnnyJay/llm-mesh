@@ -13,9 +13,9 @@
     }
   },
   "scripts": {
-    "prebuild": "npm run build --workspace @mesh/domain --workspace @mesh/identity --workspace @mesh/logging --workspace @mesh/protocol --workspace @mesh/node-core --workspace @mesh/testing --workspace @mesh/session-sqlite --workspace @mesh/transport-http --workspace @mesh/transport-libp2p --workspace @mesh/executor-ollama --workspace @mesh/discovery-mdns --workspace @mesh/discovery-nostr --workspace @mesh/attest",
+    "prebuild": "npm run build --workspace @mesh/domain --workspace @mesh/identity --workspace @mesh/logging --workspace @mesh/observability --workspace @mesh/protocol --workspace @mesh/node-core --workspace @mesh/testing --workspace @mesh/session-sqlite --workspace @mesh/transport-http --workspace @mesh/transport-libp2p --workspace @mesh/executor-ollama --workspace @mesh/executor-cli-agent --workspace @mesh/discovery-mdns --workspace @mesh/discovery-nostr --workspace @mesh/attest",
     "build": "tsc -p tsconfig.json",
-    "pretypecheck": "npm run build --workspace @mesh/domain --workspace @mesh/identity --workspace @mesh/logging --workspace @mesh/protocol --workspace @mesh/node-core --workspace @mesh/testing --workspace @mesh/session-sqlite --workspace @mesh/transport-http --workspace @mesh/transport-libp2p --workspace @mesh/executor-ollama --workspace @mesh/discovery-mdns --workspace @mesh/discovery-nostr --workspace @mesh/attest",
+    "pretypecheck": "npm run build --workspace @mesh/domain --workspace @mesh/identity --workspace @mesh/logging --workspace @mesh/observability --workspace @mesh/protocol --workspace @mesh/node-core --workspace @mesh/testing --workspace @mesh/session-sqlite --workspace @mesh/transport-http --workspace @mesh/transport-libp2p --workspace @mesh/executor-ollama --workspace @mesh/executor-cli-agent --workspace @mesh/discovery-mdns --workspace @mesh/discovery-nostr --workspace @mesh/attest",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run"
   },
@@ -24,6 +24,7 @@
     "@mesh/discovery-mdns": "0.0.0",
     "@mesh/discovery-nostr": "0.0.0",
     "@mesh/domain": "0.0.0",
+    "@mesh/executor-cli-agent": "0.0.0",
     "@mesh/executor-ollama": "0.0.0",
     "@mesh/identity": "0.0.0",
     "@mesh/logging": "0.0.0",
@@ -33,6 +34,8 @@
     "@mesh/testing": "0.0.0",
     "@mesh/transport-http": "0.0.0",
     "@mesh/transport-libp2p": "0.0.0",
+    "@opentelemetry/exporter-trace-otlp-http": "0.221.0",
+    "@opentelemetry/sdk-trace-node": "2.10.0",
     "commander": "15.0.0",
     "yaml": "2.9.0",
     "zod": "^4.4.3"

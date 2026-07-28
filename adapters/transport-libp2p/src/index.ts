@@ -93,6 +93,9 @@ const BOOTSTRAP_DIAL_TIMEOUT_MS = 5_000;
  */
 const OVER_RELAY = { runOnLimitedConnection: true } as const;
 
+/** Cap concurrent inbound execute streams so a flood cannot exhaust memory. */
+export const MAX_INBOUND_EXECUTE_STREAMS = 32;
+
 export interface Libp2pPeerTransportOptions {
   /** Multiaddr to listen on. Defaults to an ephemeral loopback TCP port. */
   listenAddress?: string;
@@ -131,6 +134,20 @@ export interface Libp2pPeerTransportOptions {
    * node still serves work.
    */
   relayPeers?: readonly string[];
+  /**
+   * When `relayServer` is on: max bytes a single relayed connection may
+   * transfer. Upstream default is 128 KiB (`1 << 17`).
+   */
+  relayDataLimitBytes?: number;
+  /**
+   * When `relayServer` is on: max duration (ms) a relayed connection may stay
+   * open. Upstream default is 2 minutes.
+   */
+  relayDurationLimitMs?: number;
+  /**
+   * When `relayServer` is on: max concurrent reservations. Upstream default is 15.
+   */
+  relayMaxReservations?: number;
   /**
    * Runs AutoNAT: asks peers to dial our observed addresses back, so the node
    * learns whether it is publicly reachable instead of assuming it is. Also
@@ -178,6 +195,11 @@ export interface Libp2pPeerTransportOptions {
   rehydrateCheckpoint?: (
     checkpoint: SessionCheckpoint,
   ) => Promise<Result<void, PublicMeshError>>;
+  /**
+   * Max concurrent inbound `/mesh/1/execute` streams per connection.
+   * Defaults to {@link MAX_INBOUND_EXECUTE_STREAMS}.
+   */
+  maxInboundExecuteStreams?: number;
 }
 
 export interface Libp2pPeerTransport extends PeerTransport {
@@ -386,7 +408,23 @@ export function createLibp2pPeerTransport(
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const services: Record<string, (components: any) => any> = {
         ...(needsIdentify ? { identify: identify() } : {}),
-        ...(options.relayServer === true ? { circuitRelay: circuitRelayServer() } : {}),
+        ...(options.relayServer === true
+          ? {
+              circuitRelay: circuitRelayServer({
+                reservations: {
+                  ...(options.relayDataLimitBytes !== undefined
+                    ? { defaultDataLimit: BigInt(options.relayDataLimitBytes) }
+                    : {}),
+                  ...(options.relayDurationLimitMs !== undefined
+                    ? { defaultDurationLimit: options.relayDurationLimitMs }
+                    : {}),
+                  ...(options.relayMaxReservations !== undefined
+                    ? { maxReservations: options.relayMaxReservations }
+                    : {}),
+                },
+              }),
+            }
+          : {}),
         ...(options.autoNat === true ? { autoNat: autoNAT() } : {}),
         ...(options.dcutr === true ? { dcutr: dcutr() } : {}),
         ...(options.dht === true
@@ -482,9 +520,16 @@ export function createLibp2pPeerTransport(
         if (relayListen.length === 0) throw error;
         libp2p = await ensureNode([listenAddress]);
       }
-      await libp2p.handle(EXECUTE_PROTOCOL, (stream) => {
-        void serveStream(stream, handler);
-      }, OVER_RELAY);
+      await libp2p.handle(
+        EXECUTE_PROTOCOL,
+        (stream) => {
+          void serveStream(stream, handler);
+        },
+        {
+          ...OVER_RELAY,
+          maxInboundStreams: options.maxInboundExecuteStreams ?? MAX_INBOUND_EXECUTE_STREAMS,
+        },
+      );
       await libp2p.handle(CAPABILITIES_PROTOCOL, (stream) => {
         void serveRequest(stream, async () => {
           if (options.getCapabilities === undefined) {
@@ -729,6 +774,9 @@ async function serveRequest(
       return;
     }
     stream.send(encodeLine(await respond(JSON.parse(first.value))));
+    if (stream.writableNeedsDrain) {
+      await stream.onDrain();
+    }
     await stream.close();
   } catch (cause) {
     stream.abort(cause instanceof Error ? cause : new Error(String(cause)));
@@ -799,6 +847,9 @@ async function* streamExecute(
           : { resumeFromSequence: options.resumeFromSequence }),
       }),
     );
+    if (stream.writableNeedsDrain) {
+      await stream.onDrain();
+    }
 
     for await (const line of readLines(stream)) {
       const frame = ExecuteResponseSchema.parse(JSON.parse(line));

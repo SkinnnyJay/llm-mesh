@@ -59,6 +59,8 @@ services:
       - --announce=/dns4/relay/tcp/4001
       - --relay
       - --relay-server
+      - --relay-data-limit-bytes
+      - ${MESH_RELAY_DATA_LIMIT_BYTES:-131072}
       - --dht
       - --allow-open-rehydrate
 

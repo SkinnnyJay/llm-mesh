@@ -61,6 +61,7 @@ logLevel: debug
     expect(() => parseMeshNodeYaml("allowOpenCheckpoints: true\n")).toThrow(
       /allowOpenCheckpoints/,
     );
+    expect(() => parseMeshNodeYaml("allowCliAgentPublic: true\n")).toThrow(/allowCliAgentPublic/);
   });
 
   it("rejects multi-document YAML", () => {

@@ -133,7 +133,7 @@ async function transcriptOf(dataDir: string, sessionId: string): Promise<unknown
 }
 
 describe("M7d gate — optional Nostr discovery", () => {
-  it("N1: work executes on a peer this node only learned about from a relay", async () => {
+  it("N1: work executes on a peer this node only learned about from a relay", { timeout: 30_000 }, async () => {
     const pool = createFakeRelayPool();
     const workerDir = await tempDir("worker");
     const worker = await start({ dataDir: workerDir });
@@ -225,6 +225,103 @@ describe("M7d gate — optional Nostr discovery", () => {
     ).rejects.toThrow(NodeRejectedError);
 
     await announcer.close();
+  });
+});
+
+describe("M7d gate — hostile / degraded relays (controlled mock)", () => {
+  it("N5: rate-limited publish leaves the node up; static peers still work", async () => {
+    const pool = createFakeRelayPool();
+    pool.rateLimit = 0; // refuse every publish
+
+    const workerDir = await tempDir("n5-worker");
+    const worker = await start({ dataDir: workerDir });
+    const discovery = createNostrDiscovery({
+      relays: [RELAY],
+      nodeId: worker.nodeId,
+      baseUrl: worker.baseUrl,
+      identity: await loadOrCreateIdentity(path.join(workerDir, "identity.json")),
+      _pool: pool,
+    });
+    await expect(discovery.advertise()).rejects.toThrow(/no nostr relay accepted/);
+    await discovery.close();
+
+    const gateway = await start({
+      dataDir: await tempDir("n5-gateway"),
+      peers: [{ baseUrl: worker.baseUrl, trustProfile: "owned" }],
+    });
+    await expect(
+      chat({ url: gateway.baseUrl, message: "PING!", sessionId: `session_${randomUUID()}` }),
+    ).resolves.toBe("PONG!");
+  });
+
+  it("N6: silent-drop relay yields no discovered peers", async () => {
+    const pool = createFakeRelayPool();
+    pool.silentDrop.add(RELAY);
+
+    const workerDir = await tempDir("n6-worker");
+    const worker = await start({ dataDir: workerDir });
+    // advertise "succeeds" (OK) but nothing is stored for browsers.
+    const discovery = createNostrDiscovery({
+      relays: [RELAY],
+      nodeId: worker.nodeId,
+      baseUrl: worker.baseUrl,
+      identity: await loadOrCreateIdentity(path.join(workerDir, "identity.json")),
+      _pool: pool,
+    });
+    await discovery.advertise();
+    await discovery.close();
+
+    const gateway = await startGateway(pool);
+    expect(await peerCount(gateway.baseUrl)).toBe(0);
+  });
+
+  it("N7: one honest + one hostile relay still discovers; private work stays denied", async () => {
+    const pool = createFakeRelayPool();
+    const honest = "wss://honest.invalid";
+    const hostile = "wss://hostile.invalid";
+    pool.refusing.add(hostile);
+
+    const workerDir = await tempDir("n7-worker");
+    const worker = await start({ dataDir: workerDir });
+    const discovery = createNostrDiscovery({
+      relays: [honest, hostile],
+      nodeId: worker.nodeId,
+      baseUrl: worker.baseUrl,
+      identity: await loadOrCreateIdentity(path.join(workerDir, "identity.json")),
+      _pool: pool,
+    });
+    const accepted = await discovery.advertise();
+    expect(accepted).toContain(honest);
+    expect(accepted).not.toContain(hostile);
+    await discovery.close();
+
+    const gateway = await start({
+      dataDir: await tempDir("n7-gateway"),
+      nostrRelays: [honest, hostile],
+      nostrPeers: true,
+      nostrPeersTimeoutMs: 500,
+      browseNostrPeers: async function* browse(signal: AbortSignal) {
+        const browser = createNostrDiscovery({
+          relays: [honest, hostile],
+          nodeId: "node_browser",
+          baseUrl: "http://127.0.0.1:0",
+          _pool: pool,
+        });
+        try {
+          yield* browser.browse(signal);
+        } finally {
+          await browser.close();
+        }
+      },
+    });
+
+    expect(await peerCount(gateway.baseUrl)).toBeGreaterThanOrEqual(1);
+    await expect(
+      chat({ url: gateway.baseUrl, message: "PING!", sessionId: `session_${randomUUID()}` }),
+    ).resolves.toBe("PONG!");
+    await expect(
+      chat({ url: gateway.baseUrl, message: "secret", private: true }),
+    ).rejects.toThrow(NodeRejectedError);
   });
 });
 

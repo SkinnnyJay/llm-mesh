@@ -11,6 +11,7 @@ const FORBIDDEN_FILE_KEYS = new Set([
   "insecure",
   "allowOpenRehydrate",
   "allowOpenCheckpoints",
+  "allowCliAgentPublic",
 ]);
 
 const PeerFileSchema = z
@@ -26,9 +27,13 @@ export const MeshNodeFileConfigSchema = z
     host: z.string().min(1).optional(),
     port: z.union([z.number().int().min(0).max(65535), z.string().min(1)]).optional(),
     dataDir: z.string().min(1).optional(),
-    executor: z.enum(["fake", "ollama"]).optional(),
-    ollamaUrl: z.string().min(1).optional(),
-    model: z.string().min(1).optional(),
+    executor: z.enum(["fake", "ollama", "cli-agent"]).optional(),
+  ollamaUrl: z.string().min(1).optional(),
+  model: z.string().min(1).optional(),
+  /** Agent name for the cli-agent executor, e.g. "claude" or "codex". */
+  cliAgentBinary: z.string().min(1).optional(),
+  cliAgentAgent: z.string().min(1).optional(),
+  cliAgentWorkspaceRoot: z.string().min(1).optional(),
     peers: z.array(PeerFileSchema).optional(),
     transport: z.enum(["http", "libp2p", "both"]).optional(),
     libp2pPort: z.union([z.number().int().min(0).max(65535), z.string().min(1)]).optional(),
@@ -36,6 +41,9 @@ export const MeshNodeFileConfigSchema = z
     relay: z.boolean().optional(),
     relayServer: z.boolean().optional(),
     relayPeers: z.array(z.string().min(1)).optional(),
+    relayDataLimitBytes: z.union([z.number().int().positive(), z.string().min(1)]).optional(),
+    relayDurationLimitMs: z.union([z.number().int().positive(), z.string().min(1)]).optional(),
+    relayMaxReservations: z.union([z.number().int().positive(), z.string().min(1)]).optional(),
     autoNat: z.boolean().optional(),
     dcutr: z.boolean().optional(),
     gossip: z.boolean().optional(),
@@ -72,9 +80,13 @@ export interface MergedNodeConfig {
   host: string;
   port: string;
   dataDir: string;
-  executor: "fake" | "ollama";
+  executor: "fake" | "ollama" | "cli-agent";
   ollamaUrl: string;
   model: string;
+  cliAgentBinary?: string;
+  cliAgentAgent?: string;
+  cliAgentWorkspaceRoot?: string;
+  allowCliAgentPublic: boolean;
   peers: NodePeerRef[];
   transport: "http" | "libp2p" | "both";
   libp2pPort: string;
@@ -82,6 +94,9 @@ export interface MergedNodeConfig {
   relay: boolean;
   relayServer: boolean;
   relayPeers: string[];
+  relayDataLimitBytes?: string;
+  relayDurationLimitMs?: string;
+  relayMaxReservations?: string;
   autoNat: boolean;
   dcutr: boolean;
   gossip: boolean;
@@ -118,6 +133,7 @@ export const NODE_BUILTINS: MergedNodeConfig = {
   executor: "fake",
   ollamaUrl: "http://127.0.0.1:11434",
   model: "llama3.2",
+  allowCliAgentPublic: false,
   peers: [],
   transport: "http",
   libp2pPort: "0",
@@ -183,6 +199,12 @@ export function presentNodeEnvOverrides(
   if (isPresent(env, "MESH_DHT") !== undefined) {
     out.dht = env.MESH_DHT === "1";
   }
+  const relayDataLimitBytes = isPresent(env, "MESH_RELAY_DATA_LIMIT_BYTES");
+  if (relayDataLimitBytes !== undefined) out.relayDataLimitBytes = relayDataLimitBytes;
+  const relayDurationLimitMs = isPresent(env, "MESH_RELAY_DURATION_LIMIT_MS");
+  if (relayDurationLimitMs !== undefined) out.relayDurationLimitMs = relayDurationLimitMs;
+  const relayMaxReservations = isPresent(env, "MESH_RELAY_MAX_RESERVATIONS");
+  if (relayMaxReservations !== undefined) out.relayMaxReservations = relayMaxReservations;
   const bootstrapPeers = isPresent(env, "MESH_BOOTSTRAP_PEERS");
   if (bootstrapPeers !== undefined) out.bootstrapPeers = splitList(bootstrapPeers);
   const nostrRelays = isPresent(env, "MESH_NOSTR_RELAYS");
@@ -247,8 +269,18 @@ function fileToOverlay(file: MeshNodeFileConfig): NodeConfigOverlay {
       (out as Record<string, unknown>)[key] = value;
     }
   };
+  // fileToOverlay assigns most keys, but skip number-ish fields we stringify below
   for (const key of Object.keys(file) as Array<keyof MeshNodeFileConfig>) {
-    if (key === "port" || key === "libp2pPort" || key === "peers") continue;
+    if (
+      key === "port" ||
+      key === "libp2pPort" ||
+      key === "peers" ||
+      key === "relayDataLimitBytes" ||
+      key === "relayDurationLimitMs" ||
+      key === "relayMaxReservations"
+    ) {
+      continue;
+    }
     assign(key);
   }
   if (file.port !== undefined) {
@@ -256,6 +288,15 @@ function fileToOverlay(file: MeshNodeFileConfig): NodeConfigOverlay {
   }
   if (file.libp2pPort !== undefined) {
     out.libp2pPort = String(file.libp2pPort);
+  }
+  if (file.relayDataLimitBytes !== undefined) {
+    out.relayDataLimitBytes = String(file.relayDataLimitBytes);
+  }
+  if (file.relayDurationLimitMs !== undefined) {
+    out.relayDurationLimitMs = String(file.relayDurationLimitMs);
+  }
+  if (file.relayMaxReservations !== undefined) {
+    out.relayMaxReservations = String(file.relayMaxReservations);
   }
   if (file.peers !== undefined) {
     out.peers = file.peers.map((peer) => ({
@@ -347,11 +388,24 @@ export function pickNodeCliOverrides(
   assign("executor", "executor");
   assign("ollamaUrl", "ollamaUrl");
   assign("model", "model");
+  assign("cliAgentBinary", "cliAgentBinary");
+  assign("cliAgentAgent", "cliAgentAgent");
+  assign("cliAgentWorkspaceRoot", "cliAgentWorkspaceRoot");
+  assign("allowCliAgentPublic", "allowCliAgentPublic");
   assign("transport", "transport");
   assign("relay", "relay");
   assign("relayServer", "relayServer");
   assign("announce", "announceAddresses");
   assign("relayPeer", "relayPeers");
+  if (getSource("relayDataLimitBytes") === "cli" && options.relayDataLimitBytes !== undefined) {
+    out.relayDataLimitBytes = String(options.relayDataLimitBytes);
+  }
+  if (getSource("relayDurationLimitMs") === "cli" && options.relayDurationLimitMs !== undefined) {
+    out.relayDurationLimitMs = String(options.relayDurationLimitMs);
+  }
+  if (getSource("relayMaxReservations") === "cli" && options.relayMaxReservations !== undefined) {
+    out.relayMaxReservations = String(options.relayMaxReservations);
+  }
   assign("autonat", "autoNat");
   if (getSource("libp2pPort") === "cli" && options.libp2pPort !== undefined) {
     out.libp2pPort = String(options.libp2pPort);
@@ -403,7 +457,12 @@ export function pickNodeCliOverrides(
   }
 
   if (out.port !== undefined) out.port = String(out.port);
-  if (out.executor !== undefined && out.executor !== "fake" && out.executor !== "ollama") {
+  if (
+    out.executor !== undefined &&
+    out.executor !== "fake" &&
+    out.executor !== "ollama" &&
+    out.executor !== "cli-agent"
+  ) {
     delete out.executor;
   }
   return out;

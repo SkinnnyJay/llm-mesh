@@ -18,12 +18,14 @@ import {
 import { fetchCheckpoint, rehydrate } from "./failover.js";
 import { PONG_RESPONSE, ping, pingDetailed } from "./ping.js";
 import { fetchNodeProfile, formatNodeProfile } from "./profile.js";
+import { bootstrapOtel } from "./otel.js";
 
 function collect(value: string, previous: string[]): string[] {
   return [...previous, value];
 }
 
 loadMeshEnv();
+bootstrapOtel();
 
 const configPath = peekConfigPath();
 const loadedFile = await loadMeshClientFileConfig(

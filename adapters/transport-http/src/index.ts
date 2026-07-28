@@ -24,6 +24,8 @@ export interface HttpPeerTransportOptions extends CheckpointHooks {
   getCapabilities?: () => NodeCapabilities | Promise<NodeCapabilities>;
   getStats?: () => Record<string, unknown> | Promise<Record<string, unknown>>;
   getAttestation?: () => AttestationEvidence | Promise<AttestationEvidence>;
+  /** Issues challenge-bound evidence for POST /v1/attestation. */
+  issueAttestation?: (challenge: string) => AttestationEvidence | Promise<AttestationEvidence>;
   getProfile?: () => SignedNodeProfile | Promise<SignedNodeProfile>;
   /** Guards GET /v1/sessions/:sessionId/checkpoint. Open when omitted. */
   checkpointExport?: CheckpointExportPolicy;
@@ -53,6 +55,9 @@ export function createHttpPeerTransport(
         ...(options.getStats !== undefined ? { getStats: options.getStats } : {}),
         ...(options.getAttestation !== undefined
           ? { getAttestation: options.getAttestation }
+          : {}),
+        ...(options.issueAttestation !== undefined
+          ? { issueAttestation: options.issueAttestation }
           : {}),
         ...(options.getProfile !== undefined
           ? { getProfile: options.getProfile }

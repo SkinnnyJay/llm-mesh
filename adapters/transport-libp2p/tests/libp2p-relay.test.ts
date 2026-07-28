@@ -31,7 +31,7 @@ const open: Array<{ close(): Promise<void> }> = [];
 
 afterEach(async () => {
   while (open.length > 0) {
-    await open.pop()!.close();
+    await open.pop()!.close().catch(() => {});
   }
 });
 
@@ -139,6 +139,86 @@ describe("circuit relay v2", () => {
 
     expect(events).toEqual([
       { requestId: "req_relay", sequence: 0, type: "token", text: "through the relay" },
+      { requestId: "req_relay", sequence: 1, type: "completed" },
+    ]);
+  });
+
+  it("resets an over-limit relayed stream instead of truncating the answer", { timeout: 30_000 }, async () => {
+    // Tiny data budget so a multi-chunk echo cannot finish under the hop cap.
+    const DATA_LIMIT = 2_048;
+    const relay = track(
+      createLibp2pPeerTransport({
+        relayServer: true,
+        relayDataLimitBytes: DATA_LIMIT,
+      }),
+    );
+    const { baseUrl: relayAddress } = await relay.listen(async function* () {});
+
+    const worker = track(
+      createLibp2pPeerTransport({ relay: true, relayPeers: [relayAddress] }),
+    );
+    const chunk = "x".repeat(1_024);
+    await worker.listen(async function* () {
+      for (let i = 0; i < 8; i++) {
+        yield { requestId: "req_relay", sequence: i, type: "token", text: chunk };
+      }
+      yield { requestId: "req_relay", sequence: 8, type: "completed" };
+    });
+    const relayed = worker
+      .multiaddrs()
+      .find((address) => address.includes("/p2p-circuit"))!;
+
+    const dialer = track(createLibp2pPeerTransport({ relay: true }));
+    const connection = await dialer.dial(relayed);
+
+    const events = [];
+    let failed = false;
+    try {
+      for await (const event of connection.execute(ENVELOPE)) events.push(event);
+    } catch {
+      failed = true;
+    }
+    await connection.close().catch(() => {});
+
+    const completed = events.some((event) => event.type === "completed");
+    expect(completed).toBe(false);
+    expect(failed || events.length < 8).toBe(true);
+    const bytes = events
+      .filter((event) => event.type === "token" && typeof event.text === "string")
+      .reduce((sum, event) => sum + (event.text as string).length, 0);
+    // Must not deliver the full 8 KiB payload under a 2 KiB hop budget.
+    expect(bytes).toBeLessThan(8 * 1_024);
+  });
+
+  it("allows a custom data limit that fits the payload", { timeout: 30_000 }, async () => {
+    const relay = track(
+      createLibp2pPeerTransport({
+        relayServer: true,
+        relayDataLimitBytes: 256 * 1024,
+      }),
+    );
+    const { baseUrl: relayAddress } = await relay.listen(async function* () {});
+
+    const worker = track(
+      createLibp2pPeerTransport({ relay: true, relayPeers: [relayAddress] }),
+    );
+    const text = "y".repeat(4_096);
+    await worker.listen(async function* () {
+      yield { requestId: "req_relay", sequence: 0, type: "token", text };
+      yield { requestId: "req_relay", sequence: 1, type: "completed" };
+    });
+    const relayed = worker
+      .multiaddrs()
+      .find((address) => address.includes("/p2p-circuit"))!;
+
+    const dialer = track(createLibp2pPeerTransport({ relay: true }));
+    const connection = await dialer.dial(relayed);
+    const events = [];
+    for await (const event of connection.execute(ENVELOPE)) events.push(event);
+    await connection.close().catch(() => {});
+
+    expect(events).toEqual([
+      { requestId: "req_relay", sequence: 0, type: "token", text },
       { requestId: "req_relay", sequence: 1, type: "completed" },
     ]);
   });

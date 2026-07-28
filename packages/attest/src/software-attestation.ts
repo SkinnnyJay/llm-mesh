@@ -25,6 +25,11 @@ export type SoftwareAttestationOptions = z.input<
   typeof SoftwareAttestationOptionsSchema
 >;
 
+/** Key format for replay tracking: `nodeId:challenge`. */
+function replayKey(nodeId: string, challenge: string): string {
+  return `${nodeId}:${challenge}`;
+}
+
 /**
  * Signs a self-report about the local runtime with the node's own Ed25519 key
  * (same JCS canonicalization as checkpoints and release manifests).
@@ -39,20 +44,33 @@ export function createSoftwareAttestationProvider(
 ): AttestationProvider {
   const { identity, claims } = SoftwareAttestationOptionsSchema.parse(options);
 
+  /**
+   * In-memory replay guard: maps `nodeId:challenge` → expiry timestamp (ms).
+   * Only populated when a `challenge` was bound into the evidence.
+   */
+  const seen = new Map<string, number>();
+
+  function purgeExpired(nowMs: number): void {
+    for (const [key, expiry] of seen) {
+      if (expiry <= nowMs) seen.delete(key);
+    }
+  }
+
   return {
-    async issue() {
-      const publicKey = await identity.getPublicKey();
+    async issue(issueOptions) {
+      const challenge = issueOptions?.challenge;
       const signable = SignableAttestationEvidenceSchema.parse({
         protocol: MESH_PROTOCOL,
         kind: "software",
         nodeId: await identity.getNodeId(),
-        publicKey: Buffer.from(publicKey).toString("hex"),
+        publicKey: Buffer.from(await identity.getPublicKey()).toString("hex"),
         issuedAtMs: Date.now(),
         claims: {
           platform: `${process.platform}-${process.arch}`,
           nodeVersion: process.version,
           ...claims,
         },
+        ...(challenge !== undefined ? { challenge } : {}),
       });
       const signature = await identity.sign(
         canonicalAttestationEvidenceBytes(signable),
@@ -61,24 +79,49 @@ export function createSoftwareAttestationProvider(
       return { ...signable, signature: Buffer.from(signature).toString("hex") };
     },
 
-    async verify(evidence) {
+    async verify(evidence, verifyOptions) {
       const parsed = AttestationEvidenceSchema.safeParse(evidence);
       if (!parsed.success || parsed.data.kind !== "software") {
         return false;
       }
 
-      const publicKey = Buffer.from(parsed.data.publicKey, "hex");
+      const data = parsed.data;
+
+      // Challenge check: if the caller expects one, the evidence must carry it
+      // and it must match exactly.
+      if (verifyOptions?.expectedChallenge !== undefined) {
+        if (data.challenge !== verifyOptions.expectedChallenge) return false;
+      }
+
+      // Freshness check: if maxAgeMs is provided the evidence must be recent.
+      if (verifyOptions?.maxAgeMs !== undefined) {
+        if (Date.now() - data.issuedAtMs > verifyOptions.maxAgeMs) return false;
+      }
+
+      // Replay guard: a (nodeId, challenge) pair may only be verified once.
+      // Advisory evidence issued without a challenge is not replay-tracked.
+      if (data.challenge !== undefined) {
+        const nowMs = Date.now();
+        purgeExpired(nowMs);
+        const key = replayKey(data.nodeId, data.challenge);
+        if (seen.has(key)) return false;
+        // Record with an expiry so the set does not grow unboundedly.
+        const ttl = verifyOptions?.maxAgeMs ?? 300_000;
+        seen.set(key, nowMs + ttl);
+      }
+
+      const publicKey = Buffer.from(data.publicKey, "hex");
       // The node id is a claim until it is re-derived from the key that signed.
-      if ((await deriveNodeIdFromPublicKey(publicKey)) !== parsed.data.nodeId) {
+      if ((await deriveNodeIdFromPublicKey(publicKey)) !== data.nodeId) {
         return false;
       }
 
       return identity.verify(
         publicKey,
         canonicalAttestationEvidenceBytes(
-          buildSignableAttestationEvidence(parsed.data),
+          buildSignableAttestationEvidence(data),
         ),
-        Buffer.from(parsed.data.signature, "hex"),
+        Buffer.from(data.signature, "hex"),
       );
     },
   };

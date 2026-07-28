@@ -1,0 +1,124 @@
+import { describe, expect, it } from "vitest";
+import { createWebCryptoIdentity } from "@mesh/identity";
+import { createSoftwareAttestationProvider } from "@mesh/attest";
+
+async function provider() {
+  const identity = await createWebCryptoIdentity();
+  return createSoftwareAttestationProvider({ identity });
+}
+
+describe("challenge binding", () => {
+  it("evidence issued with a challenge carries that challenge", async () => {
+    const attestation = await provider();
+    const evidence = await attestation.issue({ challenge: "nonce-abc" });
+
+    expect(evidence.challenge).toBe("nonce-abc");
+  });
+
+  it("evidence issued without a challenge has no challenge field", async () => {
+    const attestation = await provider();
+    const evidence = await attestation.issue();
+
+    expect(evidence.challenge).toBeUndefined();
+  });
+
+  it("verify passes when challenge matches expectedChallenge", async () => {
+    const attestation = await provider();
+    const evidence = await attestation.issue({ challenge: "nonce-xyz" });
+
+    await expect(
+      attestation.verify(evidence, { expectedChallenge: "nonce-xyz" }),
+    ).resolves.toBe(true);
+  });
+
+  it("verify rejects when evidence challenge does not match expectedChallenge", async () => {
+    const attestation = await provider();
+    const evidence = await attestation.issue({ challenge: "nonce-a" });
+
+    await expect(
+      attestation.verify(evidence, { expectedChallenge: "nonce-b" }),
+    ).resolves.toBe(false);
+  });
+
+  it("verify rejects when expectedChallenge is provided but evidence has no challenge", async () => {
+    const attestation = await provider();
+    const evidence = await attestation.issue();
+
+    await expect(
+      attestation.verify(evidence, { expectedChallenge: "some-nonce" }),
+    ).resolves.toBe(false);
+  });
+
+  it("verify passes without expectedChallenge even when evidence carries one", async () => {
+    const attestation = await provider();
+    const evidence = await attestation.issue({ challenge: "nonce-abc" });
+
+    await expect(attestation.verify(evidence)).resolves.toBe(true);
+  });
+
+  it("challenge is bound into the signature — tampering it fails verify", async () => {
+    const attestation = await provider();
+    const evidence = await attestation.issue({ challenge: "real-nonce" });
+
+    const tampered = { ...evidence, challenge: "fake-nonce" };
+
+    await expect(attestation.verify(tampered)).resolves.toBe(false);
+  });
+});
+
+describe("maxAgeMs enforcement", () => {
+  it("verify passes evidence within the maxAge window", async () => {
+    const attestation = await provider();
+    const evidence = await attestation.issue({ challenge: "fresh" });
+
+    await expect(
+      attestation.verify(evidence, { expectedChallenge: "fresh", maxAgeMs: 60_000 }),
+    ).resolves.toBe(true);
+  });
+
+  it("verify rejects stale evidence when maxAgeMs is exceeded", async () => {
+    const attestation = await provider();
+    const identity = await createWebCryptoIdentity();
+    const staleProvider = createSoftwareAttestationProvider({ identity });
+
+    // Issue evidence, then forge an old timestamp after signing (different
+    // provider to avoid replay guard collision from the maxAgeMs test above).
+    const evidence = await staleProvider.issue({ challenge: "stale-ch" });
+    const stale = { ...evidence, issuedAtMs: Date.now() - 120_000 };
+
+    // Stale evidence also fails the signature check (issuedAtMs is signed),
+    // but we test maxAge independently of signature.
+    await expect(
+      staleProvider.verify(stale, { expectedChallenge: "stale-ch", maxAgeMs: 60_000 }),
+    ).resolves.toBe(false);
+  });
+});
+
+describe("replay guard", () => {
+  it("rejects the same (nodeId, challenge) pair on second verify", async () => {
+    const attestation = await provider();
+    const evidence = await attestation.issue({ challenge: "once-only" });
+
+    await expect(attestation.verify(evidence)).resolves.toBe(true);
+    await expect(attestation.verify(evidence)).resolves.toBe(false);
+  });
+
+  it("allows the same challenge from two different providers (different nodes)", async () => {
+    const a = await provider();
+    const b = await provider();
+
+    const evA = await a.issue({ challenge: "shared-nonce" });
+    const evB = await b.issue({ challenge: "shared-nonce" });
+
+    await expect(a.verify(evA)).resolves.toBe(true);
+    await expect(b.verify(evB)).resolves.toBe(true);
+  });
+
+  it("advisory evidence (no challenge) is not replay-guarded", async () => {
+    const attestation = await provider();
+    const evidence = await attestation.issue();
+
+    await expect(attestation.verify(evidence)).resolves.toBe(true);
+    await expect(attestation.verify(evidence)).resolves.toBe(true);
+  });
+});

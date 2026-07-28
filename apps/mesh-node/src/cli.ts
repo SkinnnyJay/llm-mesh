@@ -12,8 +12,10 @@ import {
   presentNodeEnvOverrides,
 } from "./file-config.js";
 import { startNode, type RunningNode } from "./start.js";
+import { bootstrapOtel } from "./otel.js";
 
 loadMeshEnv();
+bootstrapOtel();
 const env = nodeEnvDefaults();
 
 const program = new Command();
@@ -27,9 +29,20 @@ program
   .option("--host <host>", "bind address", env.host)
   .option("--port <port>", "bind port (0 picks a free port)", env.port)
   .option("--data-dir <path>", "directory for node state", env.dataDir)
-  .option("--executor <name>", "executor to run: fake or ollama", "fake")
+  .option("--executor <name>", "executor to run: fake, ollama, or cli-agent", "fake")
   .option("--ollama-url <url>", "base url of the Ollama daemon", env.ollamaUrl)
   .option("--model <name>", "model name for the ollama executor", env.ollamaModel)
+  .option(
+    "--allow-cli-agent-public",
+    "allow non-local senders to use the cli-agent (tool-executing) executor (dangerous; also required for non-loopback binds)",
+    false,
+  )
+  .option("--cli-agent-binary <path>", "binary to spawn for the cli-agent executor (default: acpx)")
+  .option("--cli-agent-agent <name>", "agent name to pass to the cli-agent binary (default: claude)")
+  .option(
+    "--cli-agent-workspace-root <path>",
+    "immovable working directory for the cli-agent subprocess (default: --data-dir)",
+  )
   .option("--peer <url>", "owned peer node to forward work to (repeatable)", collectPeer, [])
   .option(
     "--public-peer <url>",
@@ -52,6 +65,18 @@ program
     "reserve a slot on this relay so peers can reach you through it (repeatable; needs --relay)",
     collectPeer,
     [],
+  )
+  .option(
+    "--relay-data-limit-bytes <n>",
+    "max bytes per relayed connection when --relay-server is on (default: libp2p 128 KiB)",
+  )
+  .option(
+    "--relay-duration-limit-ms <n>",
+    "max duration (ms) per relayed connection when --relay-server is on (default: libp2p 2 min)",
+  )
+  .option(
+    "--relay-max-reservations <n>",
+    "max concurrent relay reservations when --relay-server is on (default: libp2p 15)",
   )
   .option(
     "--autonat",
@@ -171,6 +196,10 @@ program
         executor: merged.executor,
         ollamaUrl: merged.ollamaUrl,
         model: merged.model,
+        allowCliAgentPublic: merged.allowCliAgentPublic,
+        ...(merged.cliAgentBinary !== undefined ? { cliAgentBinary: merged.cliAgentBinary } : {}),
+        ...(merged.cliAgentAgent !== undefined ? { cliAgentAgent: merged.cliAgentAgent } : {}),
+        ...(merged.cliAgentWorkspaceRoot !== undefined ? { cliAgentWorkspaceRoot: merged.cliAgentWorkspaceRoot } : {}),
         peers: merged.peers,
         transport: merged.transport,
         libp2pPort: Number(merged.libp2pPort),
@@ -178,6 +207,15 @@ program
         relay: merged.relay,
         relayServer: merged.relayServer,
         relayPeers: merged.relayPeers,
+        ...(merged.relayDataLimitBytes === undefined
+          ? {}
+          : { relayDataLimitBytes: Number(merged.relayDataLimitBytes) }),
+        ...(merged.relayDurationLimitMs === undefined
+          ? {}
+          : { relayDurationLimitMs: Number(merged.relayDurationLimitMs) }),
+        ...(merged.relayMaxReservations === undefined
+          ? {}
+          : { relayMaxReservations: Number(merged.relayMaxReservations) }),
         autoNat: merged.autoNat,
         dcutr: merged.dcutr,
         gossip: merged.gossip,
@@ -303,6 +341,20 @@ program
       process.stdout.write(`peers:       ${stats.peerCount}\n`);
       process.stdout.write(`transport:   ${stats.transport}\n`);
     }
+  });
+
+program
+  .command("inspector")
+  .description("Print how to open the read-only mesh-inspector against a node")
+  .requiredOption("--url <url>", "base url of the node, e.g. http://127.0.0.1:8787")
+  .option("--port <port>", "inspector listen port", "8799")
+  .action((options: { url: string; port: string }) => {
+    process.stdout.write(
+      `Run: npm run mesh-inspector -- --url ${options.url} --port ${options.port}\n`,
+    );
+    process.stdout.write(
+      `Then open http://127.0.0.1:${options.port}/ (proxies stats/profile/health/attestation only).\n`,
+    );
   });
 
 function collectPeer(value: string, previous: string[]): string[] {

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { asRequestId, asSessionId } from "@mesh/domain";
 import { createWebCryptoIdentity, type IdentityProvider } from "@mesh/identity";
 import { createSilentLogger, type MeshLogger } from "@mesh/logging";
+import { getMeshTracer } from "@mesh/observability";
 import {
   buildSignableEnvelope,
   canonicalBytes,
@@ -61,6 +62,11 @@ export async function chat(
     private: isPrivate,
   });
 
+  const requestSpan = getMeshTracer("mesh-client").startSpan("mesh.client.request", {
+    requestId: envelope.requestId as string,
+    sessionId: envelope.sessionId as string,
+  });
+
   await fetchCapabilities(baseUrl);
 
   const transport = createHttpPeerTransport();
@@ -72,6 +78,7 @@ export async function chat(
         tokens.push(event.text);
       }
       if (event.type === "failed") {
+        requestSpan.setError(event.error.code);
         log.error({
           event: "client.rejected",
           url: baseUrl,
@@ -84,6 +91,7 @@ export async function chat(
     }
     return tokens.join("");
   } finally {
+    requestSpan.end();
     await transport.close();
   }
 }

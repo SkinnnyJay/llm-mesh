@@ -14,6 +14,9 @@
  * and no opinion about who may publish; do not put it on a public address.
  *
  * Usage: node scripts/nostr-relay-mock.mjs [--host 127.0.0.1] [--port 7447]
+ *        [--rate-limit N]          refuse publishes after N accepted events
+ *        [--silent-drop]           accept OK but never store/forward
+ *        [--refuse-publish]        reject every EVENT with OK false
  */
 
 import { createHash } from "node:crypto";
@@ -99,11 +102,21 @@ function decodeFrame(buffer) {
 
 // --- relay ------------------------------------------------------------------
 
-export function startNostrRelayMock({ host = "127.0.0.1", port = 7447 } = {}) {
+export function startNostrRelayMock({
+  host = "127.0.0.1",
+  port = 7447,
+  /** After this many accepted publishes, further EVENTs get OK false (rate limit). */
+  rateLimit = Infinity,
+  /** Acknowledge EVENT with OK true but never store or forward. */
+  silentDrop = false,
+  /** Reject every publish with OK false. */
+  refusePublish = false,
+} = {}) {
   /** @type {Map<string, object>} newest event per address */
   const stored = new Map();
   /** @type {Set<{send(msg: unknown): void, subscriptions: Map<string, object[]>}>} */
   const clients = new Set();
+  let acceptedCount = 0;
 
   const server = createServer((_request, response) => {
     // NIP-11 asks over plain HTTP; anything else here is not a relay request.
@@ -175,6 +188,20 @@ export function startNostrRelayMock({ host = "127.0.0.1", port = 7447 } = {}) {
         client.send(["OK", event?.id ?? "", false, "invalid: bad signature"]);
         return;
       }
+      if (refusePublish) {
+        client.send(["OK", event.id, false, "blocked: refuse-publish"]);
+        return;
+      }
+      if (acceptedCount >= rateLimit) {
+        client.send(["OK", event.id, false, "rate-limited: too many events"]);
+        return;
+      }
+      if (silentDrop) {
+        // Looks successful to the publisher; readers never see it.
+        client.send(["OK", event.id, true, ""]);
+        return;
+      }
+      acceptedCount += 1;
       stored.set(addressOf(event), event);
       client.send(["OK", event.id, true, ""]);
       for (const other of clients) {
@@ -238,6 +265,12 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const relay = startNostrRelayMock({
     host: argOf("host", "127.0.0.1"),
     port: Number(argOf("port", "7447")),
+    rateLimit: (() => {
+      const raw = argOf("rate-limit", "");
+      return raw === "" ? Infinity : Number(raw);
+    })(),
+    silentDrop: process.argv.includes("--silent-drop"),
+    refusePublish: process.argv.includes("--refuse-publish"),
   });
   const url = await relay.listen();
   process.stdout.write(`nostr-relay-mock listening ${url}\n`);

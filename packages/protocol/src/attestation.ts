@@ -29,6 +29,11 @@ export const SignableAttestationEvidenceSchema = z
       .regex(/^[0-9a-f]{64}$/, "publicKey must be 64 lowercase hex chars"),
     issuedAtMs: TimestampMsSchema,
     claims: AttestationClaimsSchema,
+    /**
+     * Caller-supplied nonce bound into the signature for challenge–response.
+     * Absent on advisory evidence issued without a challenge (GET /v1/attestation).
+     */
+    challenge: z.string().min(1).max(256).optional(),
   })
   .strict();
 
@@ -50,8 +55,11 @@ export type AttestationEvidence = z.infer<typeof AttestationEvidenceSchema>;
  * evidence arrives off the wire; each backend re-parses before trusting it.
  */
 export interface AttestationProvider {
-  issue(): Promise<AttestationEvidence>;
-  verify(evidence: unknown): Promise<boolean>;
+  issue(options?: { challenge?: string }): Promise<AttestationEvidence>;
+  verify(
+    evidence: unknown,
+    options?: { expectedChallenge?: string; maxAgeMs?: number },
+  ): Promise<boolean>;
 }
 
 export function buildSignableAttestationEvidence(

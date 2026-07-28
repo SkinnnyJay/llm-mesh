@@ -1,6 +1,6 @@
 # Setup
 
-Prerequisites and repo bootstrap. **M5–M7 slice + YAML on `main`:** npm workspaces, apps, adapters, HTTP/TLS/libp2p transports, mDNS + Nostr discovery, SQLite sessions, Ollama executor, signed envelopes, portable checkpoints, trust-profile placement, software attestation, public profiles, and apps-owned YAML config are wired; `npm test` passes 558 tests (10 skipped: live Ollama, live multicast, live Nostr, Docker multi-host).
+Prerequisites and repo bootstrap. **M5–M7 slice + YAML + deferred overrides on `main`:** npm workspaces, apps, adapters, HTTP/TLS/libp2p transports, mDNS + Nostr discovery, SQLite sessions, Ollama + cli-agent executors, signed envelopes, portable checkpoints, trust-profile placement, software attestation (incl. challenge–response), public profiles, apps-owned YAML, content-free OTel, and a read-only inspector are wired; `npm test` passes 614 tests (13 skipped: live Ollama, live multicast, live Nostr, Docker multi-host, NAT live).
 
 ## Prerequisites
 
@@ -82,7 +82,7 @@ Do not invent a junk-drawer `utils` package.
 ```bash
 npm install
 npm run typecheck
-npm test              # 558 tests (10 skipped: live Ollama/mDNS/Nostr, Docker multi-host)
+npm test              # 614 tests (13 skipped: live Ollama/mDNS/Nostr, Docker multi-host, NAT)
 npm run verify        # clean-room: clean → ci → build → typecheck → test → CLI smoke
 npm run build
 
@@ -109,16 +109,16 @@ environment variables win over the file, and flags win over both.
 
 ## Current repo state
 
-**M5 complete; M6a/c + M7 slice + YAML shipped** — see the README roadmap for what is proven vs still open (home NAT, public DHT adversaries, hardware attestation).
+**M5 complete; M6a/c + M7 slice + YAML + deferred overrides shipped** — see the README roadmap for what is proven vs still open (home NAT, public DHT adversaries, hardware attestation).
 
-- **Apps:** `mesh-node` (`start`, `discover`, `doctor`, `stats`), `mesh-client` (`ping`, `chat`, `profile`, `checkpoint get|rehydrate`, `failover`)  
-- **Adapters:** `transport-http`, `transport-libp2p`, `session-sqlite`, `discovery-mdns`, `discovery-nostr`, `executor-ollama`  
-- **Packages:** `protocol`, `domain`, `identity`, `sessions`, `node-core`, `client-core`, `testing`, `logging`, `attest`, `sdk`  
+- **Apps:** `mesh-node` (`start`, `discover`, `doctor`, `stats`, `inspector`), `mesh-client` (`ping`, `chat`, `profile`, `checkpoint get|rehydrate`, `failover`), `mesh-inspector` (read-only UI proxy)  
+- **Adapters:** `transport-http`, `transport-libp2p`, `session-sqlite`, `discovery-mdns`, `discovery-nostr`, `executor-ollama`, `executor-cli-agent`  
+- **Packages:** `protocol`, `domain`, `identity`, `sessions`, `node-core`, `client-core`, `testing`, `logging`, `observability`, `attest`, `sdk`  
 - **Harness:** `@mesh/testing` fake executor + in-process transport + transport/executor contract suites; SQLite for app bootstrap  
-- **Tests:** `npm test` — 558 passing (10 skipped: live Ollama/mDNS/Nostr, Docker multi-host) (Vitest)  
-- **Root scripts:** `build`, `typecheck`, `test`, `test:unit`/`e2e`/`contract`/`integration`/`security`, `test:evals` (placeholder), `lint` (= typecheck), `verify`, `mesh-node`, `mesh-client`  
+- **Tests:** `npm test` — 614 passing (13 skipped: live Ollama/mDNS/Nostr, Docker multi-host, NAT) (Vitest)  
+- **Root scripts:** `build`, `typecheck`, `test`, `test:unit`/`e2e`/`contract`/`integration`/`security`, `test:evals` (placeholder), `lint` (= typecheck), `verify`, `mesh-node`, `mesh-client`, `mesh-inspector`  
 - **CI:** `.github/workflows/test.yml` + `attest.yml` + `release-attest.yml` — **auto-runs disabled** (2026-07-28) while GitHub Actions billing/spending limit blocks job starts; use `npm run verify` locally. Manual: Actions → workflow → Run workflow.  
-- **Next:** optional backlog (hardware attestation, challenge–response, ACPX executor, OTel, UI) — see `TODOS.md`  
+- **Next:** hardware attestation backends; home-router NAT proof (`MESH_NAT_LIVE`); see `TODOS.md`  
 - **Docs:** research (`docs/research/research-02.md`), goal (`docs/GOAL.md`), libraries (`docs/LIBRARIES.md`), agent guide (`CLAUDE.md`)
 
 ## Security defaults for setup

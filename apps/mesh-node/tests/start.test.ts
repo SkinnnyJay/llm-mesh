@@ -1047,3 +1047,64 @@ describe("startNode static peers", () => {
     ]);
   });
 });
+
+// ---------------------------------------------------------------------------
+// D0: cli-agent startup gate tests
+// ---------------------------------------------------------------------------
+
+describe("startNode — cli-agent D0 startup gate", () => {
+  it("refuses to start cli-agent executor on non-loopback bind without --allow-cli-agent-public", async () => {
+    await expect(
+      startNode({
+        host: "0.0.0.0",
+        port: 0,
+        insecure: true,
+        dataDir: await tempDataDir(),
+        executor: "cli-agent",
+      }),
+    ).rejects.toThrow(/refusing cli-agent executor on non-loopback/);
+  });
+
+  it("starts cli-agent executor on loopback without --allow-cli-agent-public", async () => {
+    const node = await start({
+      host: "127.0.0.1",
+      port: 0,
+      dataDir: await tempDataDir(),
+      executor: "cli-agent",
+      cliAgentBinary: process.execPath,
+      cliAgentAgent: "echo",
+    });
+    expect(node.baseUrl).toMatch(/^http:\/\/127\.0\.0\.1:/);
+  });
+
+  it("starts cli-agent executor on non-loopback when --allow-cli-agent-public is set", async () => {
+    const node = await start({
+      host: "0.0.0.0",
+      port: 0,
+      insecure: true,
+      dataDir: await tempDataDir(),
+      executor: "cli-agent",
+      cliAgentBinary: process.execPath,
+      cliAgentAgent: "echo",
+      allowCliAgentPublic: true,
+      allowOpenRehydrate: true,
+    });
+    expect(node.baseUrl).toMatch(/^http:\/\//);
+  });
+
+  it("advertises toolExecuting=true in capabilities when executor is cli-agent", async () => {
+    const node = await start({
+      host: "127.0.0.1",
+      port: 0,
+      dataDir: await tempDataDir(),
+      executor: "cli-agent",
+      cliAgentBinary: process.execPath,
+      cliAgentAgent: "echo",
+    });
+    const res = await fetch(`${node.baseUrl}/v1/capabilities`);
+    expect(res.ok).toBe(true);
+    const caps = await res.json() as Record<string, unknown>;
+    expect(caps["toolExecuting"]).toBe(true);
+    expect(caps["executors"]).toContain("cli-agent");
+  });
+});
