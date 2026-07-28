@@ -12,4 +12,5 @@ data/
 *.db-journal
 .turbo/
 .worktrees/
+tmp/
 *.tsbuildinfo

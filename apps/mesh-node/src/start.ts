@@ -72,10 +72,24 @@ export const StartNodeOptionsSchema = z
      * `libp2p` binds a tcp+noise multiaddr only, `both` binds each.
      */
     transport: z.enum(["http", "libp2p", "both"]).default("http"),
+    /** TCP port for the libp2p listener. 0 (the default) picks a free one. */
+    libp2pPort: z.number().int().min(0).max(65535).default(0),
+    /**
+     * Addresses to advertise to peers instead of the bound ones: what a node
+     * behind a port mapping, or one that peers reach by name, is dialable at.
+     * Must carry the port, so it goes with a fixed `libp2pPort`.
+     */
+    announceAddresses: z.array(z.string().min(1)).default([]),
     /** Dial peers through circuit-relay v2 relays when direct dials fail. */
     relay: z.boolean().default(false),
     /** Relay other nodes' traffic through this one (spends our bandwidth). */
     relayServer: z.boolean().default(false),
+    /**
+     * Relays to reserve a slot on, so peers who cannot reach this node's
+     * direct address reach it at `<relay>/p2p-circuit/p2p/<self>`. Needs
+     * `relay`, because the reservation rides the circuit transport.
+     */
+    relayPeers: z.array(z.string().min(1)).default([]),
     /** Learn our own reachability by having peers dial us back (AutoNAT). */
     autoNat: z.boolean().default(false),
     /** Upgrade a relayed connection to a direct one by hole punching (DCUtR). */
@@ -224,6 +238,11 @@ export interface RunningNode {
   readonly baseUrl: string;
   /** Dialable libp2p multiaddr, present when libp2p is bound. */
   readonly libp2pUrl?: string;
+  /**
+   * Every libp2p address this node listens on. A node holding a relay
+   * reservation is reachable at a relayed address that is not `libp2pUrl`.
+   */
+  readonly libp2pUrls?: readonly string[];
   /** Relays that accepted this node's announcement, present when --nostr is on. */
   readonly nostrRelaysAccepted?: readonly string[];
   readonly nodeId: string;
@@ -265,8 +284,11 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     model,
     peers,
     transport,
+    libp2pPort,
+    announceAddresses,
     relay,
     relayServer,
+    relayPeers,
     autoNat,
     dcutr,
     dht,
@@ -305,8 +327,13 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
   const wantsHttp = transport === "http" || transport === "both";
   const wantsLibp2p = transport === "libp2p" || transport === "both";
 
-  if ((relay || relayServer) && !wantsLibp2p) {
+  if ((relay || relayServer || relayPeers.length > 0) && !wantsLibp2p) {
     throw new Error("circuit relay is a libp2p feature; use --transport libp2p or both");
+  }
+  // Reserving a slot means listening on `<relay>/p2p-circuit`, which only the
+  // circuit transport can bind.
+  if (relayPeers.length > 0 && !relay) {
+    throw new Error("--relay-peer reserves a slot on a relay; pass --relay too");
   }
   if ((autoNat || dcutr) && !wantsLibp2p) {
     throw new Error(
@@ -327,6 +354,21 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
   }
   // Silently ignoring an allowlist is the dangerous direction, so an allowlist
   // without a libp2p listener is a startup error rather than a no-op.
+  if ((libp2pPort !== 0 || announceAddresses.length > 0) && !wantsLibp2p) {
+    throw new Error(
+      "--libp2p-port and --announce configure the libp2p listener; use --transport libp2p or both",
+    );
+  }
+  // A direct TCP announce that does not match the bind is an undialable lie.
+  // Circuit announces (`…/p2p-circuit`) are hop addresses, not bind ports.
+  const announceNeedsFixedPort = announceAddresses.some(
+    (address) => address.includes("/tcp/") && !address.includes("p2p-circuit"),
+  );
+  if (announceNeedsFixedPort && libp2pPort === 0) {
+    throw new Error(
+      "--announce with a /tcp/ address needs a fixed --libp2p-port; an ephemeral bind cannot match a published port",
+    );
+  }
   if (allowedPeers.length > 0 && !wantsLibp2p) {
     throw new Error(
       "--allowed-peer gates libp2p connections; use --transport libp2p or both",
@@ -450,11 +492,15 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
 
   const libp2pTransport: Libp2pPeerTransport | null = wantsLibp2p
     ? createLibp2pPeerTransport({
-        listenAddress: `/ip4/${isIpv4(host) ? host : "127.0.0.1"}/tcp/0`,
+        listenAddress: `/ip4/${isIpv4(host) ? host : "127.0.0.1"}/tcp/${libp2pPort}`,
+        ...(announceAddresses.length > 0
+          ? { announceAddresses: announceAddresses.map(toMultiaddr) }
+          : {}),
         identityPath,
         identity,
         relay,
         relayServer,
+        relayPeers: relayPeers.map(toMultiaddr),
         autoNat,
         dcutr,
         gossip,
@@ -554,10 +600,17 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
   let nostrDiscovery: ReturnType<typeof createNostrDiscovery> | null = null;
   let nostrRelaysAccepted: string[] = [];
   if (nostr) {
+    // A node only holds a relayed address because it asked for one with
+    // --relay-peer, and it asked because its direct address is not somewhere
+    // a stranger can dial. An announcement carrying the direct address would
+    // publish a location the readers of that relay cannot reach.
+    const relayed = (libp2pTransport?.multiaddrs() ?? []).find((address) =>
+      address.includes("/p2p-circuit"),
+    );
     nostrDiscovery = createNostrDiscovery({
       relays: nostrRelays,
       nodeId: nodeId as string,
-      baseUrl: resolvedBaseUrl,
+      baseUrl: relayed ?? resolvedBaseUrl,
       identity,
     });
     try {
@@ -598,7 +651,9 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
 
   return {
     baseUrl: resolvedBaseUrl,
-    ...(libp2pUrl === null ? {} : { libp2pUrl }),
+    ...(libp2pUrl === null
+      ? {}
+      : { libp2pUrl, libp2pUrls: libp2pTransport!.multiaddrs() }),
     ...(nostr ? { nostrRelaysAccepted } : {}),
     nodeId: nodeId as string,
     async stop() {

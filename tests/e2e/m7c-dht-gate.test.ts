@@ -130,6 +130,35 @@ describe("M7c gate — Kad-DHT peer routing", () => {
     ).resolves.toBe("hello over a routed peer");
   });
 
+  /**
+   * D1 resolves the address and then hands it to a gateway. Here the gateway
+   * is configured with the peer id itself — an identity, not a location — and
+   * has to do the resolving, which is how a node is configured when nobody
+   * knows where the worker will be.
+   */
+  it("D3: routes work to a peer configured by id alone", { timeout: 30_000 }, async () => {
+    const seed = await startDhtNode("id-seed");
+    const worker = await startDhtNode("id-worker", [seed.libp2pUrl!]);
+    const workerPeerId = peerIdOf(worker.libp2pUrl!);
+
+    const gateway = await start({
+      port: 0,
+      dataDir: await tempDir("id-gateway"),
+      transport: "both",
+      dht: true,
+      bootstrapPeers: [seed.libp2pUrl!],
+      peers: [{ baseUrl: `/p2p/${workerPeerId}` }],
+    });
+
+    await expect(
+      chat({
+        url: gateway.baseUrl,
+        message: "hello, whoever you are",
+        sessionId: "e2e-m7c-by-id",
+      }),
+    ).resolves.toBe("hello, whoever you are");
+  });
+
   it("D2: finds nothing with no bootstrap peer, however alive the worker is", { timeout: 30_000 }, async () => {
     const worker = await startDhtNode("lonely-worker");
     const alone = await seeker([]);

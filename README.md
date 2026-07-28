@@ -227,6 +227,8 @@ npm run mesh-client -- chat --url http://127.0.0.1:8787 --message "our api key" 
 | `mesh-node start --nostr --nostr-relay <wss://…>` | Publishes a signed announcement to relays you supply (repeatable, or `MESH_NOSTR_RELAYS`). Off by default; refuses to start without a relay, since there is no default relay set ([ADR 0009](docs/adr/0009-nostr-discovery.md)) |
 | `mesh-node start --nostr-peers --nostr-relay <wss://…>` | Reads those relays once after binding and adds verified announcements as **public** peers. An announcement whose node id does not re-derive from the key that signed it is dropped |
 | `mesh-node start --transport http\|libp2p\|both` | Adds a tcp+noise libp2p listener; `--relay` / `--relay-server` opt into circuit-relay v2 |
+| `mesh-node start --relay-peer <multiaddr>` | Reserves a slot on that relay so peers who cannot reach this node's own address reach it at `<relay>/p2p-circuit` (repeatable, needs `--relay`). The direct address stays; a relayed link is capped by the relay ([ADR 0010](docs/adr/0010-m7-multihost-proof.md)) |
+| `mesh-node start --libp2p-port <port> --announce <multiaddr>` | Pins the libp2p port and advertises a different address than the bound one — a DNS name, or the public side of a port mapping. libp2p only |
 | `mesh-node start --autonat --dcutr` | AutoNAT reachability probes and DCUtR hole punching (or `MESH_AUTONAT=1` / `MESH_DCUTR=1`). Off by default; libp2p only; loopback-tested only ([ADR 0007](docs/adr/0007-nat-traversal-autonat-dcutr.md)) |
 | `mesh-node start --dht [--bootstrap <multiaddr>]` | Kademlia peer routing: resolve a peer id you were never configured with (or `MESH_DHT=1` / `MESH_BOOTSTRAP_PEERS`). Off by default; libp2p only; needs at least one reachable bootstrap peer, which you supply ([ADR 0008](docs/adr/0008-kad-dht-peer-routing.md)) |
 | `mesh-node start --allowed-peer <multiaddr-or-peerId>` | Only these libp2p peers may be dialed or accepted (repeatable, or `MESH_ALLOWED_PEERS`). Empty means open, as before; setting it without a libp2p listener is a startup error |
@@ -429,6 +431,24 @@ The client never learns a multiaddr; the prompt crosses a tcp+noise stream. Add 
 
 **It is reachability, not authorization** ([ADR 0005](docs/adr/0005-libp2p-peer-allowlist.md)). Envelope signature, replay, expiry, and policy still decide every request; an allowlisted peer gets no shortcut through admission and is not thereby `owned`. Inbound gating happens after the Noise handshake — that is when the peer id is first known — so a denied peer still costs a TCP connection: this is not a DoS defence.
 
+### Reachable through a relay
+
+```bash
+# Relay — spends its bandwidth on other nodes' traffic, and is reached by name.
+mesh-node start --transport libp2p --relay --relay-server \
+  --libp2p-port 4001 --announce /dns4/relay.example/tcp/4001 --data-dir ./.mesh-relay
+
+# Worker — keeps its own address and adds one through the relay.
+mesh-node start --transport libp2p --relay \
+  --relay-peer /dns4/relay.example/tcp/4001/p2p/<relay-peer-id> --data-dir ./.mesh-w1
+# listening /ip4/…/tcp/<port>/p2p/<worker>                       ← direct
+# listening /dns4/relay.example/…/p2p-circuit/p2p/<worker>       ← through the relay
+```
+
+`--relay` lets a node **dial** relayed addresses. `--relay-peer <multiaddr>` (repeatable, requires `--relay`) is what makes it **reachable** at one: it reserves a slot on that relay and starts listening on `<relay>/p2p-circuit`, so a peer that cannot reach the node's own address can still reach it. The node keeps its direct address; the relayed one is additional, and every address it listens on is printed at startup. `--announce <multiaddr>` (with `--libp2p-port`) tells peers to dial somewhere other than where the node binds — a DNS name, or the public side of a port mapping.
+
+**A relayed link is capped.** Circuit-relay v2 defaults to 128 KiB and two minutes per connection, so a long generation over a relay is reset rather than truncated. Treat relaying as a way to be found, not a way to move bulk, and expect a relay you do not run to enforce its own limits. A relay carries bytes it cannot read — the link is Noise-encrypted end to end — but it does learn who is talking to whom, and the executing worker still sees the prompt in the clear (invariant 4).
+
 ### NAT traversal — AutoNAT + DCUtR (wired, unproven beyond loopback)
 
 ```bash
@@ -471,14 +491,28 @@ mesh-node start --port 8787 --data-dir ./.mesh-gw \
 
 **Announcing is publishing.** A node id and a reachable address land on a stranger's disk, publicly, for as long as they choose, and the derived relay pubkey links every announcement a node makes. Nothing else goes to a relay — no prompts, outputs, models, or capacity — and the default is off for exactly this reason. Sybil and spam are unaddressed: anyone can publish a well-signed announcement for a node they control, and admission is what keeps that cheap. See [ADR 0009](docs/adr/0009-nostr-discovery.md).
 
+### Multi-host proof (opt-in, needs Docker)
+
+```bash
+./scripts/prove-m7-multihost.sh          # build, run all four scenarios, tear down
+MESH_MULTIHOST_LIVE=1 npm test           # the same, asserted as a gate
+```
+
+Loopback gates prove the wiring but cannot fail the way these features exist to prevent: when the direct address always works, "reached through the relay" and "reached" are indistinguishable. [`docker/m7-multihost/compose.yml`](docker/m7-multihost/compose.yml) puts the worker and the gateway on **two Docker networks that cannot route to each other**, bridged only by a dual-homed relay, so the direct path is impossible by kernel rule rather than by agreement. The first thing the script does is open a TCP connection from the gateway to the worker and require it to fail; if the networks turn out to be reachable it aborts, because nothing after that would mean anything.
+
+Then, in that topology: the gateway chats over a circuit relay; over a peer id resolved through the DHT with no worker address configured; and with a worker it learned from a Nostr relay running inside the topology ([`scripts/nostr-relay-mock.mjs`](scripts/nostr-relay-mock.mjs) — no public relay, no public bootstrap peer). Each asserts the worker's own checkpoint shows it owns the session (the gateway may cache that worker-signed checkpoint for resume; it must not re-issue), and the relay-discovered peer is still refused private work. The negative runs in the same topology: the same DHT configuration with no bootstrap peer reaches nobody.
+
+Everything is opt-in. Without `MESH_MULTIHOST_LIVE=1` or with the daemon down, `npm test` skips it and the script says the daemon is the reason. **What this does not prove:** home-router NAT, symmetric-NAT hole punching, the public internet, DHT behaviour at scale or under adversaries, and real Nostr relay rate limits or moderation. Docker bridge isolation is a routing table, not a middlebox. See [ADR 0010](docs/adr/0010-m7-multihost-proof.md).
+
 ### Still open (not shipped, not faked)
 
 | Gap | Where it stands |
 |---|---|
-| DHT at scale | Kademlia routing ships (above) and is gated on loopback only. No multi-host run, no churn or adversary testing, no Sybil/eclipse mitigations beyond the allowlist |
-| Proven NAT traversal | AutoNAT, DCUtR, and circuit-relay v2 are wired and unit-tested on loopback (above). No multi-host gate, no public relay set — that a node behind a home router becomes reachable is untested, not demonstrated |
-| WAN / internet mesh | Everything gated here runs on loopback or a LAN. No public bootstrap peers (by design), no address advertisement beyond what libp2p observes locally |
-| Nostr at scale or under hostility | The adapter ships (above), gated against an in-memory relay. Real relay behaviour — rate limits, kind allowlists, write auth, silent drops, partial propagation — runs only under `MESH_NOSTR_LIVE=1` and is in no gate. No Sybil or spam defence beyond admission |
+| DHT at scale | Kademlia routing ships (above) and now routes across isolated Docker networks under the multi-host gate. Still three cooperating nodes: no churn or adversary testing, no Sybil/eclipse mitigations beyond the allowlist |
+| Proven NAT traversal | Circuit relay now carries real work across networks that cannot see each other, and `--relay-peer` makes a node reachable through one. AutoNAT and DCUtR remain loopback-only: Docker isolation is a routing table, so **that a node behind a home router becomes reachable is still untested** |
+| WAN / internet mesh | Everything gated here runs on loopback, a LAN, or one host's Docker networks. No public bootstrap peers and no default relay set (both by design), no run over real latency, loss, or middleboxes |
+| Nostr at scale or under hostility | The adapter ships (above) and is now gated over a real websocket against a relay with no policy at all. Real relay behaviour — rate limits, kind allowlists, write auth, silent drops, partial propagation — runs only under `MESH_NOSTR_LIVE=1` and is in no gate. No Sybil or spam defence beyond admission |
+| Relayed throughput | A circuit-relay link is capped by the relay (128 KiB / 2 min by default) and a long generation over one is reset. Untuned and unmeasured |
 | Backpressure tuning | libp2p defaults, unmeasured under load |
 
 ## Roadmap (short)

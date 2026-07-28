@@ -38,8 +38,21 @@ program
     [],
   )
   .option("--transport <kind>", "listeners to bind: http, libp2p, or both", "http")
+  .option("--libp2p-port <port>", "tcp port for the libp2p listener (0 picks a free port)", "0")
+  .option(
+    "--announce <multiaddr>",
+    "address peers should dial instead of the bound one, e.g. behind a port mapping (repeatable; needs --libp2p-port)",
+    collectPeer,
+    [],
+  )
   .option("--relay", "dial peers through circuit-relay v2 relays (libp2p only)", false)
   .option("--relay-server", "relay other nodes' traffic through this one (libp2p only)", false)
+  .option(
+    "--relay-peer <multiaddr>",
+    "reserve a slot on this relay so peers can reach you through it (repeatable; needs --relay)",
+    collectPeer,
+    [],
+  )
   .option(
     "--autonat",
     "learn whether this node is publicly reachable by having peers dial it back (libp2p only)",
@@ -160,8 +173,11 @@ program
         model: merged.model,
         peers: merged.peers,
         transport: merged.transport,
+        libp2pPort: Number(merged.libp2pPort),
+        announceAddresses: merged.announceAddresses,
         relay: merged.relay,
         relayServer: merged.relayServer,
+        relayPeers: merged.relayPeers,
         autoNat: merged.autoNat,
         dcutr: merged.dcutr,
         gossip: merged.gossip,
@@ -185,8 +201,12 @@ program
         nostrPeersTimeoutMs: merged.nostrPeersTimeoutMs,
       });
       process.stdout.write(`listening ${node.baseUrl}\n`);
-      if (node.libp2pUrl !== undefined && node.libp2pUrl !== node.baseUrl) {
-        process.stdout.write(`listening ${node.libp2pUrl}\n`);
+      // Every libp2p address, so an operator who reserved a relay slot can see
+      // the relayed address peers should dial.
+      for (const address of node.libp2pUrls ?? []) {
+        if (address !== node.baseUrl) {
+          process.stdout.write(`listening ${address}\n`);
+        }
       }
       if (merged.mdns) {
         process.stdout.write(
