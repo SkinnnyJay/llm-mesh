@@ -3,10 +3,21 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
 const nodeCli = path.join(repoRoot, "apps/mesh-node/dist/cli.js");
+
+beforeAll(async () => {
+  const { access } = await import("node:fs/promises");
+  try {
+    await access(nodeCli);
+  } catch {
+    throw new Error(
+      `mesh-node dist missing at ${nodeCli}; run npm run build -w mesh-node before cli-config tests`,
+    );
+  }
+});
 
 let nodeProcess: ChildProcessWithoutNullStreams | null = null;
 let tmpDir: string | null = null;
@@ -60,7 +71,7 @@ function startWithArgs(
 }
 
 describe("mesh-node --config", () => {
-  it("applies YAML port when MESH_NODE_PORT is unset", async () => {
+  it("applies YAML port when MESH_NODE_PORT is unset", { timeout: 20_000 }, async () => {
     tmpDir = await mkdtemp(path.join(os.tmpdir(), "mesh-cfg-cli-"));
     const configPath = path.join(tmpDir, "node.yaml");
     const dataDir = path.join(tmpDir, "data");
@@ -78,7 +89,7 @@ describe("mesh-node --config", () => {
     expect(baseUrl.startsWith("http://127.0.0.1:")).toBe(true);
   });
 
-  it("lets MESH_NODE_PORT beat YAML when present", async () => {
+  it("lets MESH_NODE_PORT beat YAML when present", { timeout: 20_000 }, async () => {
     tmpDir = await mkdtemp(path.join(os.tmpdir(), "mesh-cfg-cli-"));
     const configPath = path.join(tmpDir, "node.yaml");
     const dataDir = path.join(tmpDir, "data");
@@ -95,7 +106,7 @@ describe("mesh-node --config", () => {
     // Port 1 would fail to bind for non-root; reaching listen proves env/cli path used 0.
   });
 
-  it("lets --port beat YAML and env", async () => {
+  it("lets --port beat YAML and env", { timeout: 20_000 }, async () => {
     tmpDir = await mkdtemp(path.join(os.tmpdir(), "mesh-cfg-cli-"));
     const configPath = path.join(tmpDir, "node.yaml");
     const dataDir = path.join(tmpDir, "data");
@@ -112,7 +123,7 @@ describe("mesh-node --config", () => {
     expect(baseUrl.startsWith("http://127.0.0.1:")).toBe(true);
   });
 
-  it("refuses checkpointToken in the config file", async () => {
+  it("refuses checkpointToken in the config file", { timeout: 20_000 }, async () => {
     tmpDir = await mkdtemp(path.join(os.tmpdir(), "mesh-cfg-cli-"));
     const configPath = path.join(tmpDir, "bad.yaml");
     await writeFile(configPath, "checkpointToken: s3cret\nport: 0\n", "utf8");

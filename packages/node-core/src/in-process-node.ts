@@ -67,6 +67,12 @@ export interface InProcessNodeOptions {
    */
   maxCachedRequests?: number;
   /**
+   * How many sessions keep checkpoint / preference / consumed-id maps. Session
+   * ids are content-free, but unbounded maps still grow for the life of the
+   * process. Defaults to 1024 (FIFO).
+   */
+  maxCachedSessions?: number;
+  /**
    * Content-free operational log. Defaults to a sink that discards everything,
    * so nothing is written unless the host process opts in.
    */
@@ -74,6 +80,7 @@ export interface InProcessNodeOptions {
 }
 
 const DEFAULT_MAX_CACHED_REQUESTS = 256;
+const DEFAULT_MAX_CACHED_SESSIONS = 1024;
 
 export interface HandleOptions {
   resumeFromSequence?: number;
@@ -109,6 +116,7 @@ export function createInProcessNode(
   const preferredPeerBySessionId = new Map<string, string>();
   /** Sessions whose transcript must never be pushed to a public peer. */
   const ownedHandOverBySessionId = new Map<string, true>();
+  const maxCachedSessions = options.maxCachedSessions ?? DEFAULT_MAX_CACHED_SESSIONS;
 
   return {
     handle(envelope, handleOptions = {}) {
@@ -121,6 +129,7 @@ export function createInProcessNode(
         consumedBySessionId,
         preferredPeerBySessionId,
         ownedHandOverBySessionId,
+        maxCachedSessions,
       );
     },
     exportCheckpoint(sessionId) {
@@ -133,6 +142,7 @@ export function createInProcessNode(
         checkpointsBySessionId,
         consumedBySessionId,
         ownedHandOverBySessionId,
+        maxCachedSessions,
       );
     },
   };
@@ -150,6 +160,13 @@ function isResumeWithCache(
   return resumeFromSequence !== undefined && historyByRequestId.has(requestId);
 }
 
+function trimFifoMap<V>(map: Map<string, V>, maxSize: number): void {
+  for (const oldest of map.keys()) {
+    if (map.size <= maxSize) break;
+    map.delete(oldest);
+  }
+}
+
 async function* handleEnvelope(
   envelope: Envelope,
   handleOptions: HandleOptions,
@@ -159,6 +176,7 @@ async function* handleEnvelope(
   consumedBySessionId: Map<string, ConsumedMessage[]>,
   preferredPeerBySessionId: Map<string, string>,
   ownedHandOverBySessionId: Map<string, true>,
+  maxCachedSessions: number,
 ): AsyncIterable<ExecutionEvent> {
   const skipReplay = isResumeWithCache(
     handleOptions.resumeFromSequence,
@@ -208,6 +226,7 @@ async function* handleEnvelope(
     admitted.value.expiresAtMs,
   );
   rememberConsumed(consumedBySessionId, admitted.value);
+  trimFifoMap(consumedBySessionId, maxCachedSessions);
 
   const peers = options.peers ?? [];
   const policy = admitted.value.payload.policy;
@@ -216,6 +235,7 @@ async function* handleEnvelope(
   const sessionId = admitted.value.sessionId as string;
   if (effectivePolicy.sensitivity === "private") {
     ownedHandOverBySessionId.set(sessionId, true);
+    trimFifoMap(ownedHandOverBySessionId, maxCachedSessions);
   }
 
   if (!policy.localOnly) {
@@ -241,6 +261,7 @@ async function* handleEnvelope(
         preferredPeerBySessionId,
         checkpointsBySessionId,
         ownedHandOverBySessionId,
+        maxCachedSessions,
         hadPublicLeftovers,
       });
       return;
@@ -330,6 +351,7 @@ async function* handleEnvelope(
     options,
     checkpointsBySessionId,
     consumedBySessionId,
+    maxCachedSessions,
   );
 }
 
@@ -374,6 +396,7 @@ interface ForwardContext {
   preferredPeerBySessionId: Map<string, string>;
   checkpointsBySessionId: Map<string, SessionCheckpoint>;
   ownedHandOverBySessionId: Map<string, true>;
+  maxCachedSessions: number;
   hadPublicLeftovers: boolean;
 }
 
@@ -459,6 +482,7 @@ async function* forwardToEligiblePeers(
     }
     if (streamSucceeded) {
       context.preferredPeerBySessionId.set(sessionId, peer.baseUrl);
+      trimFifoMap(context.preferredPeerBySessionId, context.maxCachedSessions);
       await cachePeerCheckpoint(peer.baseUrl, context);
     }
     return;
@@ -558,8 +582,10 @@ async function cachePeerCheckpoint(
   if (!(await verifyCheckpoint(context.node.identity, checkpoint))) return;
 
   context.checkpointsBySessionId.set(context.sessionId, checkpoint);
+  trimFifoMap(context.checkpointsBySessionId, context.maxCachedSessions);
   if (transcriptContainsSecretLike(checkpoint.recentMessages)) {
     context.ownedHandOverBySessionId.set(context.sessionId, true);
+    trimFifoMap(context.ownedHandOverBySessionId, context.maxCachedSessions);
   }
   loggerFor(context.node).info({
     event: "checkpoint.cached",
@@ -625,6 +651,7 @@ async function issueCheckpoint(
   options: InProcessNodeOptions,
   checkpointsBySessionId: Map<string, SessionCheckpoint>,
   consumedBySessionId: Map<string, ConsumedMessage[]>,
+  maxCachedSessions: number,
 ): Promise<ExecutionEvent> {
   // Expired ids are rejected by admission anyway, so dropping them keeps the
   // travelling replay memory bounded for long-lived sessions.
@@ -645,6 +672,7 @@ async function issueCheckpoint(
     issuerPublicKey: bytesToHex(await options.identity.getPublicKey()),
   });
   checkpointsBySessionId.set(record.sessionId, checkpoint);
+  trimFifoMap(checkpointsBySessionId, maxCachedSessions);
 
   return {
     requestId,
@@ -663,6 +691,7 @@ async function rehydrateCheckpoint(
   checkpointsBySessionId: Map<string, SessionCheckpoint>,
   consumedBySessionId: Map<string, ConsumedMessage[]>,
   ownedHandOverBySessionId: Map<string, true>,
+  maxCachedSessions: number,
 ): Promise<Result<void, PublicMeshError>> {
   const parsed = SessionCheckpointSchema.safeParse(candidate);
   if (!parsed.success) {
@@ -722,10 +751,13 @@ async function rehydrateCheckpoint(
     );
   }
   consumedBySessionId.set(sessionId, [...checkpoint.consumedMessages]);
+  trimFifoMap(consumedBySessionId, maxCachedSessions);
 
   checkpointsBySessionId.set(sessionId, checkpoint);
+  trimFifoMap(checkpointsBySessionId, maxCachedSessions);
   if (transcriptContainsSecretLike(checkpoint.recentMessages)) {
     ownedHandOverBySessionId.set(sessionId, true);
+    trimFifoMap(ownedHandOverBySessionId, maxCachedSessions);
   }
   loggerFor(options).info({
     event: "checkpoint.rehydrated",

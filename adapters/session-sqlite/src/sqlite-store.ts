@@ -132,7 +132,8 @@ function buildReplayMemory(sqlite: BetterSqlite3.Database): SqliteReplayMemory {
       message_id   TEXT NOT NULL,
       expires_at_ms INTEGER NOT NULL,
       PRIMARY KEY (sender, message_id)
-    )
+    );
+    CREATE INDEX IF NOT EXISTS idx_replay_expires ON replay_keys(expires_at_ms);
   `);
 
   const stmtHas = sqlite.prepare<[string, string, number], { found: number }>(
