@@ -565,14 +565,28 @@ describe("startNode transport selection", () => {
       port: 0,
       dataDir: await tempDataDir(),
       transport: "libp2p",
-      libp2pPort: 45091,
-      announceAddresses: ["/dns4/localhost/tcp/45091"],
+      libp2pPort: 0,
+      // Circuit-shaped announce: not a bind port, so ephemeral libp2p is fine.
+      announceAddresses: ["/dns4/localhost/tcp/9/p2p/12D3KooWEyoppNCUx8Yx66oV9fJnriXwCcXwDDUA2kj6vnc6iDEg/p2p-circuit"],
     });
 
-    // What peers are told is the name, not the interface it happens to bind.
     expect(node.libp2pUrls).toEqual([
-      expect.stringMatching(/^\/dns4\/localhost\/tcp\/45091\/p2p\/12D3Koo\w+$/),
+      expect.stringMatching(
+        /^\/dns4\/localhost\/tcp\/9\/p2p\/12D3KooWEyoppNCUx8Yx66oV9fJnriXwCcXwDDUA2kj6vnc6iDEg\/p2p-circuit\/p2p\/12D3Koo\w+$/,
+      ),
     ]);
+  });
+
+  it("refuses a direct TCP announce without a fixed libp2p port", async () => {
+    await expect(
+      startNode({
+        port: 0,
+        dataDir: await tempDataDir(),
+        transport: "libp2p",
+        libp2pPort: 0,
+        announceAddresses: ["/dns4/localhost/tcp/4001"],
+      }),
+    ).rejects.toThrow("--announce with a /tcp/ address needs a fixed --libp2p-port");
   });
 
   it("refuses nat traversal flags without a libp2p listener", async () => {

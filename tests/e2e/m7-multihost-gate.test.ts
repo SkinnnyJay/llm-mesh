@@ -123,6 +123,8 @@ interface ScenarioReport {
     workerDirectAddress: string;
     workerRelayedAddress: string;
     relayAddress: string;
+    relayCanDialWorkerDirectly: boolean;
+    gatewayDirectDial: string;
     gatewayCanDialWorkerDirectly: boolean;
   };
   scenarios: {
@@ -179,10 +181,12 @@ describe.skipIf(!live || !dockerReachable())(
 
     it("M0: the gateway cannot dial the worker directly", () => {
       const { topology } = report;
+      // Measured verdicts from the script — not literals. Positive control
+      // first: the dual-homed relay must reach the pinned worker port.
+      expect(topology.relayCanDialWorkerDirectly).toBe(true);
+      expect(topology.gatewayDirectDial).toBe("UNREACHABLE");
       expect(topology.gatewayCanDialWorkerDirectly).toBe(false);
-      // The worker's direct address is on a network the gateway is not on.
-      expect(topology.workerDirectAddress).toMatch(/^\/ip4\/172\.31\.10\./);
-      // And the address that does work goes through the relay, by name.
+      expect(topology.workerDirectAddress).toMatch(/^\/ip4\/172\.31\.10\.10\/tcp\/4101\/p2p\//);
       expect(topology.workerRelayedAddress).toMatch(
         /^\/dns4\/relay\/tcp\/4001\/p2p\/.+\/p2p-circuit\/p2p\/.+$/,
       );

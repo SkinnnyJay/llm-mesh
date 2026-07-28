@@ -148,4 +148,18 @@ describe("circuit relay v2", () => {
 
     await expect(transport.listen(async function* () {})).rejects.toThrow(/relay: true/);
   });
+
+  it("keeps its direct listener when the relay peer is down", { timeout: 20_000 }, async () => {
+    const deadRelay =
+      "/ip4/127.0.0.1/tcp/1/p2p/12D3KooWEyoppNCUx8Yx66oV9fJnriXwCcXwDDUA2kj6vnc6iDEg";
+    const worker = track(
+      createLibp2pPeerTransport({ relay: true, relayPeers: [deadRelay] }),
+    );
+    const { baseUrl } = await worker.listen(async function* () {});
+
+    expect(baseUrl).toMatch(/^\/ip4\/127\.0\.0\.1\/tcp\/\d+\/p2p\//);
+    expect(worker.multiaddrs().some((address) => address.includes("/p2p-circuit"))).toBe(
+      false,
+    );
+  });
 });

@@ -127,7 +127,8 @@ export interface Libp2pPeerTransportOptions {
    * Relays to reserve a slot on, so peers that cannot reach this node's
    * direct address can still reach it at `<relay>/p2p-circuit/p2p/<self>`.
    * Requires `relay`. A relay that refuses or is down costs this node the
-   * circuit address, not its startup.
+   * circuit address only: listen falls back to the direct address so the
+   * node still serves work.
    */
   relayPeers?: readonly string[];
   /**
@@ -275,12 +276,12 @@ function isPeerIdOnlyAddress(address: Multiaddr): boolean {
 }
 
 /**
- * Pick an address a stranger can actually dial. Circuit first (the peer
- * reserved a relay because its direct path is not enough), then any
- * non-loopback, then whatever is left. Loopback is last because it is the
- * address every node binds and almost never the one another host can use —
- * returning it first is how a DHT "find" can look successful and still be
- * undialable across a network boundary (ADR 0010).
+ * Rank addresses a stranger might dial. Direct non-loopback first (a node
+ * that reserved a relay still keeps its LAN/public address — see
+ * `relayPeers`), then circuit, then loopback last. Loopback first is how a
+ * DHT "find" looked successful and still failed across a host boundary
+ * (ADR 0010); circuit-before-direct would burn the relay on every dial even
+ * when a routable address exists.
  */
 export function pickDialAddress(
   addresses: readonly Multiaddr[],
@@ -289,12 +290,14 @@ export function pickDialAddress(
   if (addresses.length === 0) return null;
   const withPeer = addresses.map((address) => {
     const last = address.getComponents().at(-1);
-    const addressed = last?.name === "p2p" && last.value === peerId;
-    return addressed ? address : address.encapsulate(`/p2p/${peerId}`);
+    if (last?.name === "p2p" && last.value === peerId) return address;
+    // Already ends at a different peer id — do not stack another /p2p/.
+    if (last?.name === "p2p") return address;
+    return address.encapsulate(`/p2p/${peerId}`);
   });
   return (
+    withPeer.find((address) => !isLoopbackAddress(address) && !isCircuitAddress(address)) ??
     withPeer.find(isCircuitAddress) ??
-    withPeer.find((address) => !isLoopbackAddress(address)) ??
     withPeer[0] ??
     null
   );
@@ -430,6 +433,28 @@ export function createLibp2pPeerTransport(
     return node;
   }
 
+  async function resolveDialTarget(baseUrl: string): Promise<Multiaddr> {
+    const libp2p = await ensureNode([]);
+    const address = multiaddr(baseUrl);
+    if (!isPeerIdOnlyAddress(address)) return address;
+    if (options.dht !== true) {
+      throw new Error(
+        `libp2p transport: cannot dial peer-id-only address ${baseUrl} without dht`,
+      );
+    }
+    const peerId = address.getComponents()[0]!.value!;
+    const info = await libp2p.peerRouting
+      .findPeer(peerIdFromString(peerId), {
+        signal: AbortSignal.timeout(BOOTSTRAP_DIAL_TIMEOUT_MS),
+      })
+      .catch(() => null);
+    const resolved = pickDialAddress(info?.multiaddrs ?? [], peerId);
+    if (resolved === null) {
+      throw new Error(`libp2p transport: dht could not resolve ${baseUrl}`);
+    }
+    return resolved;
+  }
+
   return {
     async listen(handler) {
       if (node !== null) {
@@ -445,7 +470,18 @@ export function createLibp2pPeerTransport(
           "mesh libp2p transport: relayPeers needs the circuit-relay transport; pass relay: true",
         );
       }
-      const libp2p = await ensureNode([listenAddress, ...relayListen]);
+      // Circuit listen needs a live relay. If reservation fails, keep the
+      // direct listener — losing local service because a hop is down would
+      // make an optional reachability aid into a hard dependency.
+      let libp2p: Libp2p;
+      try {
+        libp2p = await ensureNode(
+          relayListen.length > 0 ? [listenAddress, ...relayListen] : [listenAddress],
+        );
+      } catch (error) {
+        if (relayListen.length === 0) throw error;
+        libp2p = await ensureNode([listenAddress]);
+      }
       await libp2p.handle(EXECUTE_PROTOCOL, (stream) => {
         void serveStream(stream, handler);
       }, OVER_RELAY);
@@ -540,32 +576,7 @@ export function createLibp2pPeerTransport(
 
     async dial(baseUrl) {
       const libp2p = await ensureNode([]);
-      let address = multiaddr(baseUrl);
-      // `--peer /p2p/<id>` is a DHT claim, not a dial target. Resolve it to a
-      // concrete address first; otherwise libp2p reaches into the peerstore and
-      // often dials the peer's loopback listen address, which never works off
-      // the host that bound it.
-      if (isPeerIdOnlyAddress(address)) {
-        if (options.dht !== true) {
-          throw new Error(
-            `libp2p transport: cannot dial peer-id-only address ${baseUrl} without dht`,
-          );
-        }
-        const peerId = address.getComponents()[0]!.value!;
-        const resolved = await (async () => {
-          const info = await libp2p.peerRouting
-            .findPeer(peerIdFromString(peerId), {
-              signal: AbortSignal.timeout(BOOTSTRAP_DIAL_TIMEOUT_MS),
-            })
-            .catch(() => null);
-          return pickDialAddress(info?.multiaddrs ?? [], peerId);
-        })();
-        if (resolved === null) {
-          throw new Error(`libp2p transport: dht could not resolve ${baseUrl}`);
-        }
-        address = resolved;
-      }
-      const connection = await libp2p.dial(address);
+      const connection = await libp2p.dial(await resolveDialTarget(baseUrl));
 
       return {
         execute(envelope, executeOptions): AsyncIterable<ExecutionEvent> {
@@ -583,7 +594,7 @@ export function createLibp2pPeerTransport(
 
     async request(address, protocol, payload) {
       const libp2p = await ensureNode([]);
-      const connection = await libp2p.dial(multiaddr(address));
+      const connection = await libp2p.dial(await resolveDialTarget(address));
       const stream = await connection.newStream(protocol, OVER_RELAY);
       try {
         stream.send(encodeLine(payload));

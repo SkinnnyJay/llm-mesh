@@ -359,6 +359,16 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
       "--libp2p-port and --announce configure the libp2p listener; use --transport libp2p or both",
     );
   }
+  // A direct TCP announce that does not match the bind is an undialable lie.
+  // Circuit announces (`…/p2p-circuit`) are hop addresses, not bind ports.
+  const announceNeedsFixedPort = announceAddresses.some(
+    (address) => address.includes("/tcp/") && !address.includes("p2p-circuit"),
+  );
+  if (announceNeedsFixedPort && libp2pPort === 0) {
+    throw new Error(
+      "--announce with a /tcp/ address needs a fixed --libp2p-port; an ephemeral bind cannot match a published port",
+    );
+  }
   if (allowedPeers.length > 0 && !wantsLibp2p) {
     throw new Error(
       "--allowed-peer gates libp2p connections; use --transport libp2p or both",

@@ -177,48 +177,54 @@ ok "relay announces $RELAY_ADDR"
 log "Starting the worker on mesh-a (announces on the in-compose nostr relay)…"
 compose up -d worker >/dev/null
 # With --announce the worker only *logs* the circuit address (what strangers
-# should dial). The direct TCP bind still exists on mesh-a; scenario 0 needs it.
+# should dial). The direct TCP bind is pinned at 4101 on mesh-a for scenario 0.
 WORKER_CIRCUIT=$(wait_for_log worker 'listening \(/dns4/relay/.*p2p-circuit/p2p/.*\)$') \
-  || { compose logs --no-log-prefix worker | tail -30 >&2; fail "worker never reserved a relay slot"; }
+  || { compose logs --no-log-prefix worker | tail -30 >&2; fail "worker never announced a circuit address"; }
 WORKER_PEER_ID="${WORKER_CIRCUIT##*/p2p/}"
 wait_for_http "$WORKER_URL" "worker" || fail "worker http listener never came up"
 WORKER_NODE_ID=$(node_id_of "$WORKER_URL")
 WORKER_IP="172.31.10.10"
-WORKER_PORT=$(compose exec -T worker node --input-type=commonjs -e '
-  const fs = require("fs");
-  const ports = fs.readFileSync("/proc/net/tcp", "utf8").trim().split("\n").slice(1)
-    .map((line) => line.trim().split(/\s+/))
-    .filter((cols) => cols[3] === "0A")
-    .map((cols) => parseInt(cols[1].split(":")[1], 16))
-    .filter((port) => port !== 8787);
-  if (ports.length === 0) process.exit(1);
-  process.stdout.write(String(ports[0]));
-') || fail "could not find the worker's libp2p listen port inside the container"
+WORKER_PORT="4101"
 WORKER_DIRECT="/ip4/${WORKER_IP}/tcp/${WORKER_PORT}/p2p/${WORKER_PEER_ID}"
 ok "worker direct (mesh-a only): $WORKER_DIRECT"
 ok "worker through the relay:    $WORKER_CIRCUIT"
 ok "worker node id:              $WORKER_NODE_ID"
 
+tcp_reach() {
+  local from="$1" host="$2" port="$3"
+  compose exec -T "$from" node --input-type=commonjs -e "
+    const net = require('net');
+    const socket = net.connect($port, '$host');
+    socket.setTimeout(5000);
+    const say = (verdict) => { console.log(verdict); process.exit(0); };
+    socket.on('connect', () => say('REACHABLE'));
+    socket.on('error', () => say('UNREACHABLE'));
+    socket.on('timeout', () => say('UNREACHABLE'));
+  " 2>/dev/null | tr -d '\r\n'
+}
+
 # --- scenario 0: the topology is really split -------------------------------
 # Every claim below rests on this: if the gateway could dial the worker, none
-# of the discovery paths would prove anything.
+# of the discovery paths would prove anything. Positive control first: the
+# dual-homed relay sits on mesh-a and must reach the pinned worker port, or
+# UNREACHABLE from the gateway is just a wrong port.
 
 log "=== Scenario 0: the gateway cannot reach the worker directly ==="
+RELAY_REACH=$(tcp_reach relay "$WORKER_IP" "$WORKER_PORT")
+[ "$RELAY_REACH" = "REACHABLE" ] \
+  || fail "relay cannot dial $WORKER_IP:$WORKER_PORT (got $RELAY_REACH) — positive control failed; the port or topology is wrong"
+ok "relay → $WORKER_IP:$WORKER_PORT is REACHABLE (positive control)"
+
 gateway_with "--relay --peer $WORKER_CIRCUIT" || fail "gateway did not start"
 
-DIRECT_REACH=$(compose exec -T gateway node --input-type=commonjs -e "
-  const net = require('net');
-  const socket = net.connect($WORKER_PORT, '$WORKER_IP');
-  socket.setTimeout(5000);
-  const say = (verdict) => { console.log(verdict); process.exit(0); };
-  socket.on('connect', () => say('REACHABLE'));
-  socket.on('error', () => say('UNREACHABLE'));
-  socket.on('timeout', () => say('UNREACHABLE'));
-" 2>/dev/null | tr -d '\r\n')
-
-if [ "$DIRECT_REACH" != "UNREACHABLE" ]; then
+DIRECT_REACH=$(tcp_reach gateway "$WORKER_IP" "$WORKER_PORT")
+GATEWAY_CAN_DIAL_WORKER_DIRECTLY=false
+if [ "$DIRECT_REACH" = "REACHABLE" ]; then
+  GATEWAY_CAN_DIAL_WORKER_DIRECTLY=true
   fail "the gateway CAN dial $WORKER_IP:$WORKER_PORT — the networks are not isolated, so nothing below is a multi-host proof"
 fi
+[ "$DIRECT_REACH" = "UNREACHABLE" ] \
+  || fail "gateway dial verdict was '$DIRECT_REACH', expected UNREACHABLE"
 ok "gateway → $WORKER_IP:$WORKER_PORT is $DIRECT_REACH (docker drops cross-network traffic)"
 
 # --- scenario 1: circuit relay ----------------------------------------------
@@ -309,7 +315,9 @@ cat >"$REPORT" <<JSON
     "workerDirectAddress": $(json_string "$WORKER_DIRECT"),
     "workerRelayedAddress": $(json_string "$WORKER_CIRCUIT"),
     "relayAddress": $(json_string "$RELAY_ADDR"),
-    "gatewayCanDialWorkerDirectly": false
+    "relayCanDialWorkerDirectly": $( [ "$RELAY_REACH" = "REACHABLE" ] && echo true || echo false ),
+    "gatewayDirectDial": $(json_string "$DIRECT_REACH"),
+    "gatewayCanDialWorkerDirectly": $GATEWAY_CAN_DIAL_WORKER_DIRECTLY
   },
   "scenarios": {
     "relay": {

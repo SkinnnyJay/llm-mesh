@@ -97,9 +97,10 @@ services:
     networks:
       mesh-a:
         ipv4_address: 172.31.10.10
-    # Host-side inspection only (session ownership). No container reaches it.
+    # Host-side inspection only (session ownership). Bound to loopback so a
+    # proof run with --insecure does not expose the worker on the LAN.
     ports:
-      - "${MESH_WORKER_HOST_PORT:-18790}:8787"
+      - "127.0.0.1:${MESH_WORKER_HOST_PORT:-18790}:8787"
     environment:
       MESH_CHECKPOINT_TOKEN: ${MESH_CHECKPOINT_TOKEN:-m7-multihost-token}
     command:
@@ -109,6 +110,7 @@ services:
       - --transport=both
       - --host=0.0.0.0
       - --port=8787
+      - --libp2p-port=4101
       - --insecure
       - --allow-open-rehydrate
       - --relay
@@ -133,7 +135,7 @@ services:
       mesh-b:
         ipv4_address: 172.31.11.10
     ports:
-      - "${MESH_GATEWAY_HOST_PORT:-18787}:8787"
+      - "127.0.0.1:${MESH_GATEWAY_HOST_PORT:-18787}:8787"
     environment:
       MESH_CHECKPOINT_TOKEN: ${MESH_CHECKPOINT_TOKEN:-m7-multihost-token}
     entrypoint:
