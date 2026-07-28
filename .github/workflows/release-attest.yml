@@ -10,10 +10,12 @@ name: release-attest
 #   - release-attest.yml runs only on published releases and covers the
 #     supply-chain / operator-facing artifact with Cosign keyless.
 # See docs/adr/0003-release-attestation.md for the full two-layer design.
+#
+# DISABLED 2026-07-28 — GitHub Actions billing / spending limit prevents
+# jobs from starting. Local Layer-1 gate: npm run verify.
+# Re-enable the release trigger below when billing is healthy.
 
 on:
-  release:
-    types: [published]
   workflow_dispatch:
 
 permissions:

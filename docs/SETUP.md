@@ -117,8 +117,8 @@ environment variables win over the file, and flags win over both.
 - **Harness:** `@mesh/testing` fake executor + in-process transport + transport/executor contract suites; SQLite for app bootstrap  
 - **Tests:** `npm test` — 558 passing (10 skipped: live Ollama/mDNS/Nostr, Docker multi-host) (Vitest)  
 - **Root scripts:** `build`, `typecheck`, `test`, `test:unit`/`e2e`/`contract`/`integration`/`security`, `test:evals` (placeholder), `lint` (= typecheck), `verify`, `mesh-node`, `mesh-client`  
-- **CI:** `.github/workflows/test.yml` + `attest.yml` (jobs need a healthy GitHub Actions billing plan to start)  
-- **Next:** operator billing for CI; optional backlog (hardware attestation, challenge–response, ACPX executor, OTel, UI) — see `TODOS.md`  
+- **CI:** `.github/workflows/test.yml` + `attest.yml` + `release-attest.yml` — **auto-runs disabled** (2026-07-28) while GitHub Actions billing/spending limit blocks job starts; use `npm run verify` locally. Manual: Actions → workflow → Run workflow.  
+- **Next:** optional backlog (hardware attestation, challenge–response, ACPX executor, OTel, UI) — see `TODOS.md`  
 - **Docs:** research (`docs/research/research-02.md`), goal (`docs/GOAL.md`), libraries (`docs/LIBRARIES.md`), agent guide (`CLAUDE.md`)
 
 ## Security defaults for setup

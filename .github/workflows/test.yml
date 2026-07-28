@@ -2,10 +2,14 @@ name: test
 
 # Unit/integration signal independent of the attest job, so billing or
 # Cosign/SLSA issues cannot hide ordinary test failures.
+#
+# DISABLED 2026-07-28 — GitHub Actions billing / spending limit prevents
+# jobs from starting (red X before any step runs). Local gate is enough:
+#   npm run verify
+# Re-enable the push/pull_request triggers below when billing is healthy.
 
 on:
-  push:
-  pull_request:
+  workflow_dispatch:
 
 jobs:
   test:
