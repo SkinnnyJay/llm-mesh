@@ -209,21 +209,27 @@ Threat classes that matter early: Sybil, eclipse, capability fraud, prompt theft
 ## Commands
 
 ```bash
+npm run clean              # wipe dist/ + *.tsbuildinfo (required after deleting dist alone)
+npm ci
+npm run build
 npm run typecheck
-npm run test:unit          # 59 tests (M1b green)
-npm run mesh-node -- start --port 8787
-npm run mesh-client -- ping --url http://127.0.0.1:8787
+npm test                   # full vitest suite (packages + adapters + apps + e2e)
+npm run verify             # clean → ci → build → typecheck → test → attest smoke
 
-# M1c+
-npm run lint
+npm run test:unit          # vitest excluding tests/e2e/**
+npm run test:e2e           # milestone gates under tests/e2e/
 npm run test:contract
 npm run test:integration
-npm run test:e2e
 npm run test:security
-npm run test:evals
-npm run mesh-node -- doctor
-npm run mesh-client -- chat
-# orchestration helpers land in M1c
+npm run test:evals         # placeholder until an eval suite exists
+npm run lint               # currently typecheck (no separate ESLint config)
+
+npm run mesh-node -- start --port 8787
+npm run mesh-client -- ping --url http://127.0.0.1:8787
+npm run mesh-node -- doctor --data-dir ./.mesh-data
+
+./scripts/demo-local-mesh.sh           # M3+M4+N3 north-star demo (no Docker)
+./scripts/prove-m7-multihost.sh        # Docker multi-network proof (needs healthy Docker)
 ```
 
 ---

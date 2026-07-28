@@ -63,6 +63,11 @@ fi
 if ! docker compose version >/dev/null 2>&1; then
   fail "docker compose v2 is not available (\`docker compose version\` failed)."
 fi
+# A corrupted Docker Desktop store surfaces as I/O errors on image list/build
+# while `docker info` still succeeds. Fail early with a repair hint.
+if ! docker images >/dev/null 2>&1; then
+  fail "Docker can talk to the daemon but cannot list images (often a Desktop disk/I/O fault). Restart Docker Desktop or reset its data, then retry. Host tests do not need Docker."
+fi
 
 if [ ! -f "$CLIENT_CLI" ] || [ ! -f "$NODE_CLI" ]; then
   log "Building the host CLIs (the client runs outside the topology)…"
