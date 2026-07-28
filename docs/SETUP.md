@@ -1,6 +1,6 @@
 # Setup
 
-Prerequisites and repo bootstrap. **M5 complete:** npm workspaces, apps, adapters, HTTP/TLS/libp2p transports, mDNS discovery, SQLite sessions, Ollama executor, signed envelopes, portable checkpoints, and trust-profile placement are wired; `npm test` passes 364 tests (2 skipped: live Ollama, live multicast).
+Prerequisites and repo bootstrap. **M5–M7 slice + YAML on `main`:** npm workspaces, apps, adapters, HTTP/TLS/libp2p transports, mDNS + Nostr discovery, SQLite sessions, Ollama executor, signed envelopes, portable checkpoints, trust-profile placement, software attestation, public profiles, and apps-owned YAML config are wired; `npm test` passes 558 tests (10 skipped: live Ollama, live multicast, live Nostr, Docker multi-host).
 
 ## Prerequisites
 
@@ -82,7 +82,8 @@ Do not invent a junk-drawer `utils` package.
 ```bash
 npm install
 npm run typecheck
-npm test              # 364 tests (2 skipped: live Ollama, live multicast)
+npm test              # 558 tests (10 skipped: live Ollama/mDNS/Nostr, Docker multi-host)
+npm run verify        # clean-room: clean → ci → build → typecheck → test → CLI smoke
 npm run build
 
 # the whole story in one command: two-node route, kill-node failover,
@@ -108,16 +109,16 @@ environment variables win over the file, and flags win over both.
 
 ## Current repo state
 
-**M5 complete** — private work stays off public nodes, per the [M5 plan](superpowers/plans/2026-07-26-m5-trust-policy.md). M1a–M1d, M3, and M4 are closed; see the README roadmap.
+**M5 complete; M6a/c + M7 slice + YAML shipped** — see the README roadmap for what is proven vs still open (home NAT, public DHT adversaries, hardware attestation).
 
-- **Apps:** `mesh-node` (`start`, `discover`, `doctor`, `stats`), `mesh-client` (`ping`, `chat`, `checkpoint get|rehydrate`, `failover`)  
+- **Apps:** `mesh-node` (`start`, `discover`, `doctor`, `stats`), `mesh-client` (`ping`, `chat`, `profile`, `checkpoint get|rehydrate`, `failover`)  
 - **Adapters:** `transport-http`, `transport-libp2p`, `session-sqlite`, `discovery-mdns`, `discovery-nostr`, `executor-ollama`  
 - **Packages:** `protocol`, `domain`, `identity`, `sessions`, `node-core`, `client-core`, `testing`, `logging`, `attest`, `sdk`  
 - **Harness:** `@mesh/testing` fake executor + in-process transport + transport/executor contract suites; SQLite for app bootstrap  
-- **Tests:** `npm test` — 364 passing (2 skipped: live Ollama, live multicast) (Vitest)  
-- **Root scripts:** `build`, `typecheck`, `test`, `test:unit`, `mesh-node`, `mesh-client`  
-- **CI:** `.github/workflows/attest.yml` builds, tests, and round-trips a signed release manifest on every push and PR  
-- **Next:** M6 — hardware attestation, production P2P, public profiles  
+- **Tests:** `npm test` — 558 passing (10 skipped: live Ollama/mDNS/Nostr, Docker multi-host) (Vitest)  
+- **Root scripts:** `build`, `typecheck`, `test`, `test:unit`/`e2e`/`contract`/`integration`/`security`, `test:evals` (placeholder), `lint` (= typecheck), `verify`, `mesh-node`, `mesh-client`  
+- **CI:** `.github/workflows/test.yml` + `attest.yml` (jobs need a healthy GitHub Actions billing plan to start)  
+- **Next:** operator billing for CI; optional backlog (hardware attestation, challenge–response, ACPX executor, OTel, UI) — see `TODOS.md`  
 - **Docs:** research (`docs/research/research-02.md`), goal (`docs/GOAL.md`), libraries (`docs/LIBRARIES.md`), agent guide (`CLAUDE.md`)
 
 ## Security defaults for setup
