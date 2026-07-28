@@ -20,9 +20,10 @@ NODE_CLI="$REPO_ROOT/apps/mesh-node/dist/cli.js"
 CLIENT_CLI="$REPO_ROOT/apps/mesh-client/dist/cli.js"
 LOG_DIR="${MESH_LOG_DIR:-$REPO_ROOT/.logs}"
 
-GATEWAY_PORT=8787
-W2_HTTP_PORT=8792
-W3_HTTP_PORT=8793
+# High ports avoid collisions with Docker Desktop leftovers on :8787.
+GATEWAY_PORT="${MESH_DEMO_GATEWAY_PORT:-18887}"
+W2_HTTP_PORT="${MESH_DEMO_W2_PORT:-18892}"
+W3_HTTP_PORT="${MESH_DEMO_W3_PORT:-18893}"
 GATEWAY_DIR=/tmp/mesh-libp2p-gateway
 W1_DIR=/tmp/mesh-libp2p-w1
 W2_DIR=/tmp/mesh-libp2p-w2
@@ -36,6 +37,25 @@ W3_PID=""
 log() { printf '\n\033[1;34m%s\033[0m\n' "$*"; }
 ok()  { printf '\033[1;32m✓ %s\033[0m\n' "$*"; }
 err() { printf '\033[1;31m✗ %s\033[0m\n' "$*" >&2; }
+
+port_busy() {
+  local port="$1"
+  if command -v lsof >/dev/null 2>&1; then
+    lsof -nP -iTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1
+  else
+    return 1
+  fi
+}
+
+require_free_ports() {
+  local port
+  for port in "$@"; do
+    if port_busy "$port"; then
+      err "port $port is already in use — free it or set MESH_DEMO_*_PORT overrides"
+      exit 1
+    fi
+  done
+}
 
 cleanup() {
   log "Cleaning up…"
@@ -92,6 +112,7 @@ ok "Markdown logs will be written to $LOG_DIR"
 # ---------------------------------------------------------------------------
 
 log "=== Phase 1: gateway reaches a libp2p-only worker ==="
+require_free_ports "$GATEWAY_PORT" "$W2_HTTP_PORT" "$W3_HTTP_PORT"
 
 rm -rf "$W1_DIR" "$GATEWAY_DIR"
 mkdir -p "$W1_DIR" "$GATEWAY_DIR"
@@ -119,12 +140,19 @@ wait_for_http "$GATEWAY_PORT" "gateway"
 ok "Gateway dials only $W1_PEER_ID over libp2p; every other peer is refused"
 
 log "Chatting through the gateway (worker 1 executes over libp2p)…"
-ANSWER=$("$NODE_BIN" "$CLIENT_CLI" chat \
+CHAT_ERR="$(mktemp)"
+if ! ANSWER=$("$NODE_BIN" "$CLIENT_CLI" chat \
   --url "http://127.0.0.1:$GATEWAY_PORT" \
   --message "hello over libp2p" \
   --session-id "demo-libp2p-1" \
   --log-dir "$LOG_DIR" --log-name client-phase1 \
-  2>/dev/null)
+  2>"$CHAT_ERR"); then
+  err "chat failed:"
+  cat "$CHAT_ERR" >&2 || true
+  rm -f "$CHAT_ERR"
+  exit 1
+fi
+rm -f "$CHAT_ERR"
 echo "  Answer: $ANSWER"
 ok "Prompt crossed a tcp+noise stream, not HTTP"
 

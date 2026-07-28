@@ -57,6 +57,16 @@ log() { printf '\n\033[1;34m%s\033[0m\n' "$*"; }
 ok()  { printf '\033[1;32m✓ %s\033[0m\n' "$*"; }
 err() { printf '\033[1;31m✗ %s\033[0m\n' "$*" >&2; }
 
+require_free_ports() {
+  local port
+  for port in "$@"; do
+    if command -v lsof >/dev/null 2>&1 && lsof -nP -iTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1; then
+      err "port $port is already in use — free it before running this demo"
+      exit 1
+    fi
+  done
+}
+
 cleanup() {
   log "Cleaning up…"
   [ -n "$NODE_A_PID" ] && kill "$NODE_A_PID" 2>/dev/null && wait "$NODE_A_PID" 2>/dev/null || true
@@ -107,6 +117,9 @@ ok "Markdown logs will be written to $LOG_DIR"
 # ---------------------------------------------------------------------------
 
 log "=== Phase 1: two-node route (M3) ==="
+require_free_ports \
+  "$NODE_A_PORT" "$NODE_B_PORT" "$NODE_C_PORT" \
+  "$NODE_N1_PORT" "$NODE_N2_PORT" "$NODE_N3_PORT"
 log "Worker B on :$NODE_B_PORT  ·  Gateway A on :$NODE_A_PORT (--peer B)"
 
 rm -rf "$NODE_B_DIR" "$NODE_A_DIR"
