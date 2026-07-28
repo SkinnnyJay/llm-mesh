@@ -1,0 +1,20 @@
+# Example mesh-node config. Copy to ./mesh-node.yaml or pass --config <path>.
+# Precedence: explicit CLI flags > present MESH_* env > this file > built-ins.
+# Secrets (checkpointToken) and unsafe doors (insecure, allowOpen*) are NOT allowed here.
+
+host: 127.0.0.1
+port: 8787
+dataDir: ./.mesh-data
+executor: fake
+
+# peers:
+#   - baseUrl: http://127.0.0.1:8790
+#     trustProfile: owned
+#   - baseUrl: http://127.0.0.1:8791
+#     trustProfile: public
+
+# transport: http
+# dht: false
+# logDir: .logs
+# logName: mesh-node
+# logLevel: info

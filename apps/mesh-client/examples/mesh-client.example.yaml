@@ -1,0 +1,11 @@
+# Example mesh-client config. Copy to ./mesh-client.yaml or pass --config <path>.
+# Precedence: explicit CLI flags > present MESH_* env > this file > built-ins.
+# checkpointToken is NOT allowed here — use MESH_CHECKPOINT_TOKEN or --checkpoint-token.
+
+url: http://127.0.0.1:8787
+# fallbackUrls:
+#   - http://127.0.0.1:8790
+# stateDir: ./.mesh-client-state
+# logDir: .logs
+# logName: mesh-client
+# logLevel: info

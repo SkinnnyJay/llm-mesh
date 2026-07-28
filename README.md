@@ -244,9 +244,22 @@ npm run mesh-client -- chat --url http://127.0.0.1:8787 --message "our api key" 
 | `mesh-client --checkpoint-token <token>` | Presented by `chat`, `checkpoint get`, and `failover --from` to a node that guards its export. Also `MESH_CHECKPOINT_TOKEN` |
 | `mesh-client failover --private` | Keeps the continued turn private, so migrating a session cannot quietly downgrade its sensitivity |
 
+### YAML config (optional)
+
+Durable operator settings can live in `./mesh-node.yaml` / `./mesh-client.yaml` (or `.yml`), or a path passed as `--config`. Examples: [`apps/mesh-node/examples/mesh-node.example.yaml`](apps/mesh-node/examples/mesh-node.example.yaml), [`apps/mesh-client/examples/mesh-client.example.yaml`](apps/mesh-client/examples/mesh-client.example.yaml).
+
+Precedence (highest wins):
+
+1. Explicit CLI flags (argv-sourced only — Commander defaults do not count)
+2. `MESH_*` keys **actually present** in the environment (after cwd `.env` load)
+3. YAML config file
+4. Built-in defaults
+
+`checkpointToken` and unsafe doors (`insecure`, `allowOpenRehydrate`, `allowOpenCheckpoints`) are **not** file-configurable — use env and/or argv. Files are never required; static `--peer` still works alone.
+
 ### Environment defaults
 
-Both CLIs read `.env` from the working directory at startup. Copy [`.env.example`](.env.example) and edit it; real environment variables win over the file, and CLI flags win over both.
+Both CLIs read `.env` from the working directory at startup. Copy [`.env.example`](.env.example) and edit it; real environment variables win over the file when present, and explicit CLI flags win over both.
 
 | Variable | Used by | Default |
 |---|---|---|
