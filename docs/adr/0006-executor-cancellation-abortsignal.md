@@ -66,7 +66,7 @@ Adapter obligations:
 - `Executor` stays a 3-method port (`inspect`, `execute`, `health`) instead of 4 — simpler contract suite, one less thing every adapter must implement correctly.
 - `node-core` owns all cancellation bookkeeping (the `requestId → AbortController` map) in one place, instead of every adapter reinventing an execution-id registry.
 - Adapters that don't need out-of-band cancellation (anything driven entirely by the same call stack, e.g. the fake executor) need zero extra code beyond honoring the signal they already receive.
-- This resolves the blocking question for any future subprocess-backed `Executor` adapter (e.g. a CLI-agent executor, if ever built per `docs/research/2026-07-27-acpx-cli-agent-executor.md`) without needing a process registry keyed by execution id — it only needs to react to its own `AbortSignal` and handle process-tree cleanup, which is required regardless of cancellation source (timeout, abort, or crash).
+- This resolves the blocking question for subprocess-backed `Executor` adapters (including the shipped CLI-agent executor in ADR 0011) without needing a process registry keyed by execution id — the adapter reacts to its own `AbortSignal` and handles process-tree cleanup.
 - `ExecutionContext` is now the single place additional per-call cancellation-adjacent fields (e.g. a deadline) would go, keeping `Executor` method signatures stable as those needs grow.
 
 ## Rejected alternatives

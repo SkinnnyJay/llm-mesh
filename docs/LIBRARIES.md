@@ -30,7 +30,7 @@ Phases: **M1** (must) · **M1d–M3** (near) · **M5–M6** (trust/supply-chain)
 | 7 | [Noble crypto](#7-noble-crypto--web-crypto) | M1 | done |
 | 8 | [SQLite + Kysely](#8-sqlite--kysely) | M1b | done |
 | 9 | [Vitest + fast-check](#9-vitest--fast-check) | M1 | done |
-| 10 | [Zustand](#10-zustand) | App-UI | done |
+| 10 | [Zustand](#10-zustand) | App-UI | deferred |
 | 11 | [Nostr discovery](#11-nostr-discovery) | M7+ | done |
 | 12 | [libp2p + GossipSub](#12-libp2p--gossipsub) | M7 | done |
 | 13 | [mDNS](#13-mdns) | M3 | done |
@@ -710,7 +710,7 @@ Human-facing node/client config. Parse YAML → unknown → Zod `.strict()` sche
 
 | Field | Value |
 |---|---|
-| Phase | **Phase C1 (shipped 2026-07-28)** — unblocked via ADR 0011 + product override |
+| Phase | **Phase C1 (shipped 2026-07-28)** — unblocked via ADR 0012 + product override |
 | Decision | **Adopt** `@opentelemetry/api@1.9.1` (in `@mesh/observability`); **Planned/Adopt carefully** SDK (`@opentelemetry/sdk-trace-node@2.10.0`, `@opentelemetry/exporter-trace-otlp-http@0.221.0`) — app-edge only |
 | Port | `MeshTracer` in `packages/observability` — noop default, OTel-backed via global registry |
 | ADR | [ADR 0012](adr/0012-opentelemetry-tracing.md) |
@@ -736,8 +736,8 @@ Human-facing node/client config. Parse YAML → unknown → Zod `.strict()` sche
 
 ### Section review (self)
 
-- ADR 0011 details the rejected alternatives (auto-instrument, required collector, pure-TS port).
-- Privacy gate test is part of the shipped test suite (`packages/observability/tests/tracer.test.ts`).
+- ADR 0012 details the rejected alternatives (auto-instrument, required collector, pure-TS port).
+- Privacy gate test exercises the runtime allowlist filter (`packages/observability/tests/tracer.test.ts`).
 - SDK packages added to apps match M7+ multi-hop debugging need; re-evaluate if SDK versions diverge from `@opentelemetry/api` compatibility matrix.  
 
 ---
@@ -818,8 +818,8 @@ The three gate conditions in the T2 spec are now satisfied (see ADR 0011):
 | **M1a** | zod, canonicalize (JCS), pino, noble/WebCrypto, vitest, fast-check, p-limit/p-queue/…, yaml (if config), memory sessions |
 | **M1b+** | fastify, `@fastify/sse`, commander, chalk (apps), better-sqlite3, kysely |
 | **M1 (band)** | zod, pino, fastify, `@fastify/sse`, commander, noble curves/hashes, yaml, vitest, fast-check, p-limit, p-queue, p-map, p-retry, p-timeout, chalk (apps), better-sqlite3, kysely, canonicalize |
-| **M3** | mDNS discovery adapter (candidate TBD after spike) |
-| **M5+** | acpx (CLI-agent executor) — requires `PolicyEngine`/trust profiles first, no milestone slot reserved |
+| **M3** | mDNS discovery adapter |
+| **M5+ / shipped optional** | acpx via `adapters/executor-cli-agent` (PATH lookup; owned-caller / `--allow-cli-agent-public`; not a `PolicyEngine`) |
 | **M6** | sigstore verify + CI Cosign/SLSA |
 | **M7+** | libp2p stack + GossipSub; `nostr-tools@2.24.1` discovery (adapter only, off by default) |
 | **Phase C1 (shipped)** | `@opentelemetry/api` (in `@mesh/observability`); SDK app-edge only (mesh-node, mesh-client when `MESH_OTEL_ENDPOINT` set) |

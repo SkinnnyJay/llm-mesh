@@ -386,16 +386,27 @@ program
 
 program
   .command("inspector")
-  .description("Print how to open the read-only mesh-inspector against a node")
+  .description("Start the read-only mesh-inspector against a node")
   .requiredOption("--url <url>", "base url of the node, e.g. http://127.0.0.1:8787")
   .option("--port <port>", "inspector listen port", "8799")
-  .action((options: { url: string; port: string }) => {
-    process.stdout.write(
-      `Run: npm run mesh-inspector -- --url ${options.url} --port ${options.port}\n`,
+  .action(async (options: { url: string; port: string }) => {
+    const { spawn } = await import("node:child_process");
+    const { fileURLToPath } = await import("node:url");
+    const path = await import("node:path");
+    const inspectorCli = path.resolve(
+      path.dirname(fileURLToPath(import.meta.url)),
+      "../../mesh-inspector/dist/cli.js",
     );
-    process.stdout.write(
-      `Then open http://127.0.0.1:${options.port}/ (proxies stats/profile/health/attestation only).\n`,
+    const child = spawn(
+      process.execPath,
+      [inspectorCli, "--url", options.url, "--port", options.port],
+      { stdio: "inherit" },
     );
+    const code: number = await new Promise((resolve) => {
+      child.once("exit", (exitCode) => resolve(exitCode ?? 1));
+      child.once("error", () => resolve(1));
+    });
+    if (code !== 0) process.exitCode = code;
   });
 
 function collectPeer(value: string, previous: string[]): string[] {

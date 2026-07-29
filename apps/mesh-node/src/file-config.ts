@@ -30,8 +30,9 @@ export const MeshNodeFileConfigSchema = z
     executor: z.enum(["fake", "ollama", "cli-agent"]).optional(),
     ollamaUrl: z.string().min(1).optional(),
     model: z.string().min(1).optional(),
-    /** Agent name for the cli-agent executor: claude, codex, or cursor. */
+    /** Absolute path or name of the cli-agent binary (default: acpx). */
     cliAgentBinary: z.string().min(1).optional(),
+    /** Agent name for the cli-agent executor: claude, codex, or cursor. */
     cliAgentAgent: z.string().min(1).optional(),
     cliAgentWorkspaceRoot: z.string().min(1).optional(),
     cliAgentAllowedEnv: z.array(z.string().min(1)).optional(),

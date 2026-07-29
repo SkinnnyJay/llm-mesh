@@ -32,29 +32,14 @@ function makeExecutor(agent: "claude" | "codex" | "cursor" = "claude") {
 // ---------------------------------------------------------------------------
 
 describe("createCliAgentExecutor — security floors", () => {
-  it("rejects --agent in the configured agent name", () => {
-    expect(() =>
-      createCliAgentExecutor({ agent: "--agent", workspaceRoot: "/tmp" }),
-    ).toThrow(/denied flag/);
-  });
-
-  it("rejects --mcp-config in the configured agent name", () => {
-    expect(() =>
-      createCliAgentExecutor({ agent: "--mcp-config", workspaceRoot: "/tmp" }),
-    ).toThrow(/denied flag/);
-  });
-
-  it("rejects --cwd in the configured agent name", () => {
-    expect(() =>
-      createCliAgentExecutor({ agent: "--cwd", workspaceRoot: "/tmp" }),
-    ).toThrow(/denied flag/);
-  });
-
-  it("rejects --approve-all in the configured agent name", () => {
-    expect(() =>
-      createCliAgentExecutor({ agent: "--approve-all", workspaceRoot: "/tmp" }),
-    ).toThrow(/denied flag/);
-  });
+  it.each(["--agent", "--mcp-config", "--cwd", "--approve-all"] as const)(
+    "rejects agent names that look like flags (%s)",
+    (name) => {
+      expect(() =>
+        createCliAgentExecutor({ agent: name, workspaceRoot: "/tmp" }),
+      ).toThrow(/denied flag prefix/);
+    },
+  );
 
   it("rejects unknown agent names", () => {
     expect(() =>

@@ -9,15 +9,15 @@
 
 ## Context
 
-The mesh `Executor` port is a pure streaming interface. Until now the only non-fake executor was Ollama (stateless HTTP chat). An operator asked to run a local coding agent (Claude Code / Codex / Cursor via `acpx`) as an executor. The T2 deferred spec listed three pre-conditions; this ADR records that all three are now satisfied:
+The mesh `Executor` port is a pure streaming interface. Until now the only non-fake executor was Ollama (stateless HTTP chat). An operator asked to run a local coding agent (Claude Code / Codex / Cursor via `acpx`) as an executor. The T2 deferred spec listed three pre-conditions; this ADR records what we actually satisfied vs what we still do not claim:
 
-1. **Capability-tier / trust-profile gate** — D0 (this batch) adds `toolExecuting: boolean` to `NodeCapabilities` and a per-request `PolicyDeny` for non-local senders when `toolExecutingExecutor: true`. The startup gate refuses non-loopback binds unless the operator sets `--allow-cli-agent-public`.
+1. **Owned-caller / bind gate (shipped; not a general `PolicyEngine`)** — D0 adds `toolExecuting: boolean` to `NodeCapabilities` and a per-request `PolicyDeny` when `toolExecutingExecutor: true` and `sender !== localNodeId` unless `--allow-cli-agent-public`. Startup refuses non-loopback binds without that flag. This is identity equality + an escape hatch, not trust-profile placement.
 
 2. **Concrete operator use case** — a node-operator use case exists (personal owned LAN, single-node).
 
-3. **Open spikes closed:**
-   - NDJSON type enum: `text` / `done` / `error` (documented below)
-   - CLI flag reference: see security floors
+3. **Open spikes closed enough to ship:**
+   - Live ACPX JSON-RPC mapping (`agent_message_chunk` / `stopReason`) plus mesh-simplified fake NDJSON for CI
+   - Hardcoded argv floors (`--deny-all`, no `--approve-all`)
    - Version pin: `acpx` optional, looked up by PATH; tests use a fake binary
    - Process-tree kill: `process.kill(-pid, 'SIGKILL')` with `detached: true`
 

@@ -3,13 +3,6 @@ import { MeshErrorCode, publicError } from "@mesh/domain";
 import type { ExecutionEvent, Executor, ExecutorRequest } from "@mesh/node-core";
 
 /**
- * Flags that must never appear anywhere in the constructed argv.
- * These allow an attacker to redirect the agent, change config, or
- * approve arbitrary actions without the operator's knowledge.
- */
-const DENIED_FLAGS = ["--agent", "--mcp-config", "--cwd", "--approve-all"] as const;
-
-/**
  * Minimum env var allowlist: enough for the process to find its binary and
  * write temp files. Operators may extend via `allowedEnv`.
  */
@@ -35,62 +28,26 @@ const MAX_REASON_LENGTH = 200;
 export const DEFAULT_CLI_AGENT_TIMEOUT_SECONDS = 120;
 
 export interface CliAgentExecutorOptions {
-  /**
-   * Binary to spawn. Must be on PATH or an absolute path. Defaults to "acpx".
-   * Behind MESH_CLI_AGENT_LIVE=1 guard in integration tests; fake binary used
-   * in unit/contract tests.
-   */
+  /** Binary to spawn (PATH name or absolute path). Defaults to `"acpx"`. */
   binary?: string;
-  /**
-   * Agent name forwarded to the binary: `claude`, `codex`, or `cursor`
-   * (`cursor-agent` is normalized to `cursor`). One instance = one agent.
-   */
+  /** Agent: `claude` | `codex` | `cursor` (`cursor-agent` → `cursor`). */
   agent: string;
-  /**
-   * Immovable working directory for the spawned subprocess. Set at
-   * construction time; request data never influences it.
-   */
+  /** Immovable cwd; request data never influences it. */
   workspaceRoot: string;
-  /**
-   * Extra environment variable names to forward from the host process.
-   * Combined with the built-in base allowlist and per-agent auth defaults.
-   */
+  /** Extra env names to forward (plus base + per-agent auth defaults). */
   allowedEnv?: readonly string[];
-  /**
-   * When true, skip the per-agent default auth env keys (only BASE + allowedEnv).
-   * Useful for the fake binary in tests.
-   */
+  /** Skip per-agent auth defaults (tests / fake binary). */
   omitDefaultAgentEnv?: boolean;
-  /**
-   * ACPX global `--timeout` in seconds. Bounds how long the agent may run
-   * before ACPX aborts; mesh AbortSignal remains the primary cancel path.
-   * Set `0` to omit the flag (operator relies on AbortSignal / process kill only).
-   */
+  /** ACPX `--timeout` seconds; `0` omits the flag. AbortSignal still cancels. */
   timeoutSeconds?: number;
 }
 
 /**
- * Creates an {@link Executor} that runs a coding agent via ACPX (or a compatible
- * fake binary).
+ * Executor that spawns ACPX (or a compatible fake) and maps stdout to mesh events.
  *
- * ACPX 0.5+ argv (global flags before the agent command):
- * ```
- * spawn(binary, ["--format", "json", "--deny-all", "--json-strict", agent, "exec", "-f", "-"], …)
- * ```
- * Prompt is written to stdin (`-f -`). Stdout is NDJSON — either:
- *   - mesh-simplified: `{type:"text"|"done"|"error", …}` (fake binary / bridges)
- *   - ACP JSON-RPC (current `acpx --format json`): `session/update` chunks + `stopReason`
- *
- * Security floors (enforced unconditionally):
- * 1. argv is an array — never a shell string.
- * 2. env is an allowlist subset of the host environment.
- * 3. cwd is `workspaceRoot`, set at construction time.
- * 4. Denied flags ({@link DENIED_FLAGS}) must not appear in the argv.
- * 5. AbortSignal kills the entire process group (orphan prevention).
- * 6. Default permissions are `--deny-all` (non-interactive; no `--approve-all`).
- *
- * Failover is explicitly **not supported**: tool-executing side-effects are
- * not replayable. Any failover attempt must be handled above this layer.
+ * Argv (ACPX 0.5+): `--format json --deny-all --json-strict [--timeout N] <agent> exec -f -`
+ * with the prompt on stdin. Parses mesh-simplified NDJSON and ACP JSON-RPC chunks.
+ * Failover is unsupported (tool side-effects are not replayable).
  */
 export function createCliAgentExecutor(options: CliAgentExecutorOptions): Executor {
   const binary = options.binary ?? "acpx";
@@ -111,6 +68,7 @@ export function createCliAgentExecutor(options: CliAgentExecutorOptions): Execut
   }
 
   // Global flags first — acpx 0.5+ rejects `--format` on the `exec` subcommand.
+  // Agent is the only operator-chosen token; normalizeCliAgentName rejects `--*`.
   const argv = [
     "--format",
     "json",
@@ -122,7 +80,6 @@ export function createCliAgentExecutor(options: CliAgentExecutorOptions): Execut
     "-f",
     "-",
   ];
-  assertNoDeniedFlags(argv);
 
   return {
     async *execute(request: ExecutorRequest): AsyncIterable<ExecutionEvent> {
@@ -339,16 +296,6 @@ function parseLine(
 function asRecord(value: unknown): Record<string, unknown> | null {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
   return value as Record<string, unknown>;
-}
-
-function assertNoDeniedFlags(argv: readonly string[]): void {
-  for (const arg of argv) {
-    for (const denied of DENIED_FLAGS) {
-      if (arg === denied || arg.startsWith(`${denied}=`)) {
-        throw new Error(`cli-agent executor: argv contains denied flag "${denied}"`);
-      }
-    }
-  }
 }
 
 function buildEnv(allowedKeys: Set<string>): NodeJS.ProcessEnv {

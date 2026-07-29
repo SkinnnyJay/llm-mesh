@@ -143,7 +143,7 @@ Loop: smallest failing behavioral test → smallest implementation → refactor 
 
 ### Interfaces first
 
-Extension points are interfaces (Executor, DiscoveryProvider, PeerTransport, IdentityProvider, PolicyEngine, PlacementStrategy, TrustEngine, AttestationProvider, SessionStore). Each gets a **contract test suite** that every adapter must pass.
+Extension points that exist today are interfaces with real adapters (Executor, DiscoveryProvider, PeerTransport, IdentityProvider, AttestationProvider, SessionStore). Placement today is a local library helper (`TrustProfile` owned/public), not a `PolicyEngine` / `TrustEngine` port — do not invent those names in new code until an ADR defines them. Contract test suites exist for **Executor** and **PeerTransport**; other ports use focused unit/integration tests until interchangeability needs a shared suite.
 
 ### Package discipline
 
@@ -169,7 +169,9 @@ Extension points are interfaces (Executor, DiscoveryProvider, PeerTransport, Ide
 | 5 | Trust + policy | Private code stays off public nodes |
 | 6+ | Attestation, P2P, public profiles | Per design spec |
 
-Harness before two-node. Do not skip to marketplace, libp2p, or public mesh.
+Harness before two-node. Do not skip to marketplace or a required public mesh service.
+
+**Shipped later / optional (not “skip ahead” forbidden):** libp2p + GossipSub, Nostr discovery, cli-agent executor, OTel, and the read-only inspector exist as **off-by-default adapters/apps**. Extending them is fine; inventing marketplaces, tokens, or a `PolicyEngine` that does not exist yet is not.
 
 ---
 

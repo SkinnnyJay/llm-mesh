@@ -73,12 +73,7 @@ describe("getMeshTracer — no SDK", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Privacy gate — the normative test
-//
-// A distinctive prompt substring MUST NEVER appear in any exported span,
-// regardless of which span boundary is exercised. This proves the attribute
-// allowlist in SafeSpanAttributes is the only surface through which data flows
-// into the tracing backend.
+// Privacy gate — runtime allowlist filter
 // ---------------------------------------------------------------------------
 
 /** Serialise only the observable parts of a span (name + attributes). */
@@ -95,59 +90,30 @@ describe("privacy gate", () => {
     setupInMemoryProvider();
   });
 
-  it("mesh.client.request span never contains the prompt substring", () => {
-    const tracer = getMeshTracer("mesh-client-privacy-test");
+  it("strips unknown attribute keys (including prompt-shaped fields) at runtime", () => {
+    const tracer = getMeshTracer("mesh-privacy-filter-test");
 
-    const span = tracer.startSpan("mesh.client.request", {
-      requestId: "req_priv_1",
-      sessionId: "session_priv_1",
-      // NOTE: there is intentionally no attribute for prompt, message, or payload
-    });
-    span.end();
-
-    const spans = exporter.getFinishedSpans();
-    expect(spans).toHaveLength(1);
-    expect(spansToSafeJson(spans)).not.toContain(DISTINCTIVE_PROMPT);
-  });
-
-  it("mesh.request.admit span never contains the prompt substring", () => {
-    const tracer = getMeshTracer("mesh-node-admit-privacy-test");
-
-    const span = tracer.startSpan("mesh.request.admit", {
-      requestId: "req_priv_2",
-      sessionId: "session_priv_2",
-    });
-    span.end();
+    // Simulate a buggy caller smuggling prompt text past TypeScript.
+    tracer
+      .startSpan("mesh.client.request", {
+        requestId: "req_priv_1",
+        sessionId: "session_priv_1",
+        peer: "http://peer.local:8787",
+        prompt: DISTINCTIVE_PROMPT,
+        message: DISTINCTIVE_PROMPT,
+        payload: DISTINCTIVE_PROMPT,
+      } as unknown as import("../src/index.js").SafeSpanAttributes)
+      .end();
 
     const spans = exporter.getFinishedSpans();
     expect(spans).toHaveLength(1);
-    expect(spansToSafeJson(spans)).not.toContain(DISTINCTIVE_PROMPT);
-  });
-
-  it("mesh.peer.forward span never contains the prompt substring", () => {
-    const tracer = getMeshTracer("mesh-node-forward-privacy-test");
-
-    const span = tracer.startSpan("mesh.peer.forward", {
-      requestId: "req_priv_3",
-      peer: "http://peer.local:8787",
-    });
-    span.end();
-
-    const spans = exporter.getFinishedSpans();
-    expect(spans).toHaveLength(1);
-    expect(spansToSafeJson(spans)).not.toContain(DISTINCTIVE_PROMPT);
-  });
-
-  it("all three span names in a single flow never expose prompt text", () => {
-    const tracer = getMeshTracer("mesh-full-flow-privacy-test");
-
-    tracer.startSpan("mesh.client.request", { requestId: "req_flow", sessionId: "s_flow" }).end();
-    tracer.startSpan("mesh.request.admit", { requestId: "req_flow", sessionId: "s_flow" }).end();
-    tracer.startSpan("mesh.peer.forward", { requestId: "req_flow", peer: "http://node-b:8787" }).end();
-
-    const spans = exporter.getFinishedSpans();
-    expect(spans).toHaveLength(3);
-    expect(spansToSafeJson(spans)).not.toContain(DISTINCTIVE_PROMPT);
+    const json = spansToSafeJson(spans);
+    expect(json).not.toContain(DISTINCTIVE_PROMPT);
+    expect(Object.keys(spans[0]!.attributes).sort()).toEqual([
+      "mesh.peer",
+      "mesh.request_id",
+      "mesh.session_id",
+    ]);
   });
 });
 
