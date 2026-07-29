@@ -4,7 +4,7 @@ import { MeshErrorCode, asRequestId } from "@mesh/domain";
 import type { ExecutionEvent } from "@mesh/node-core";
 import { describeExecutorContract } from "@mesh/testing/executor-contract";
 import { describe, expect, it } from "vitest";
-import { createCliAgentExecutor } from "../src/index.js";
+import { createCliAgentExecutor, normalizeCliAgentName } from "../src/index.js";
 
 const FAKE_ACPX = resolve(
   fileURLToPath(import.meta.url),
@@ -17,11 +17,12 @@ async function collect(events: AsyncIterable<ExecutionEvent>): Promise<Execution
   return out;
 }
 
-function makeExecutor(prompt?: string) {
+function makeExecutor(agent: "claude" | "codex" | "cursor" = "claude") {
   return createCliAgentExecutor({
-    binary: process.execPath,   // node
-    agent: FAKE_ACPX,            // node <fake-acpx.mjs> exec --format json
+    binary: FAKE_ACPX,
+    agent,
     workspaceRoot: "/tmp",
+    omitDefaultAgentEnv: true,
   });
 }
 
@@ -54,12 +55,74 @@ describe("createCliAgentExecutor — security floors", () => {
     ).toThrow(/denied flag/);
   });
 
+  it("rejects unknown agent names", () => {
+    expect(() =>
+      createCliAgentExecutor({ agent: "gemini", workspaceRoot: "/tmp" }),
+    ).toThrow(/unknown agent/);
+  });
+
+  it("normalizes cursor-agent → cursor", () => {
+    expect(normalizeCliAgentName("cursor-agent")).toBe("cursor");
+  });
+
   it("streams accepted → tokens → completed using fake binary", async () => {
     const executor = makeExecutor();
     const requestId = asRequestId("security_happy");
     const events = await collect(executor.execute({ requestId, prompt: "hello world" }));
     expect(events.at(0)).toMatchObject({ type: "accepted", sequence: 0 });
     expect(events.filter((e) => e.type === "token").length).toBeGreaterThan(0);
+    expect(events.at(-1)).toMatchObject({ type: "completed" });
+  });
+
+  it.each(["claude", "codex", "cursor"] as const)(
+    "accepts agent %s via fake acpx",
+    async (agent) => {
+      const executor = makeExecutor(agent);
+      const requestId = asRequestId(`agent_${agent}`);
+      const events = await collect(executor.execute({ requestId, prompt: "hi" }));
+      expect(events.at(-1)).toMatchObject({ type: "completed" });
+    },
+  );
+
+  it("parses ACP JSON-RPC agent_message_chunk from a fake that emits acpx wire", async () => {
+    // Inline fake: speak current acpx --format json (ACP JSON-RPC).
+    const { writeFile, chmod } = await import("node:fs/promises");
+    const { mkdtemp } = await import("node:fs/promises");
+    const os = await import("node:os");
+    const path = await import("node:path");
+    const dir = await mkdtemp(path.join(os.tmpdir(), "mesh-acp-rpc-"));
+    const bin = path.join(dir, "fake-acp-rpc.mjs");
+    await writeFile(
+      bin,
+      `#!/usr/bin/env node
+import { createInterface } from "node:readline";
+const rl = createInterface({ input: process.stdin });
+rl.once("close", () => {
+  process.stdout.write(JSON.stringify({
+    jsonrpc: "2.0", method: "session/update",
+    params: { update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "OK" } } },
+  }) + "\\n");
+  process.stdout.write(JSON.stringify({
+    jsonrpc: "2.0", id: 2, result: { stopReason: "end_turn" },
+  }) + "\\n");
+});
+rl.resume();
+`,
+      "utf8",
+    );
+    await chmod(bin, 0o755);
+
+    const executor = createCliAgentExecutor({
+      binary: bin,
+      agent: "claude",
+      workspaceRoot: "/tmp",
+      omitDefaultAgentEnv: true,
+    });
+    const requestId = asRequestId("acp_rpc");
+    const events = await collect(executor.execute({ requestId, prompt: "x" }));
+    expect(events.filter((e) => e.type === "token").map((e) => e.type === "token" ? e.text : "")).toEqual([
+      "OK",
+    ]);
     expect(events.at(-1)).toMatchObject({ type: "completed" });
   });
 
@@ -143,9 +206,10 @@ describeExecutorContract(
   "createCliAgentExecutor (fake acpx)",
   () =>
     createCliAgentExecutor({
-      binary: process.execPath,
-      agent: FAKE_ACPX,
+      binary: FAKE_ACPX,
+      agent: "claude",
       workspaceRoot: "/tmp",
+      omitDefaultAgentEnv: true,
     }),
   { prompt: "one two three" },
 );
@@ -155,16 +219,21 @@ describeExecutorContract(
 // ---------------------------------------------------------------------------
 
 const LIVE = process.env["MESH_CLI_AGENT_LIVE"] === "1";
+const LIVE_AGENT = (process.env["MESH_CLI_AGENT_NAME"] ?? "claude") as
+  | "claude"
+  | "codex"
+  | "cursor";
 
 describe.skipIf(!LIVE)("createCliAgentExecutor — live acpx", () => {
-  it("executes a simple prompt against a real agent", async () => {
+  it(`executes a simple prompt against live agent ${LIVE_AGENT}`, async () => {
     const executor = createCliAgentExecutor({
-      agent: "claude",
+      agent: LIVE_AGENT,
       workspaceRoot: process.cwd(),
     });
     const requestId = asRequestId("live_simple");
     const events = await collect(executor.execute({ requestId, prompt: "Say OK" }));
     expect(events.at(0)).toMatchObject({ type: "accepted" });
+    expect(events.filter((e) => e.type === "token").length).toBeGreaterThan(0);
     expect(events.at(-1)).toMatchObject({ type: "completed" });
-  }, 60_000);
+  }, 90_000);
 });

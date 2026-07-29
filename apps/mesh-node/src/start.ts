@@ -4,7 +4,10 @@ import { createSoftwareAttestationProvider, issueNodeProfile } from "@mesh/attes
 import { asSessionId } from "@mesh/domain";
 import { createMdnsDiscovery } from "@mesh/discovery-mdns";
 import { createNostrDiscovery } from "@mesh/discovery-nostr";
-import { createCliAgentExecutor } from "@mesh/executor-cli-agent";
+import {
+  createCliAgentExecutor,
+  normalizeCliAgentName,
+} from "@mesh/executor-cli-agent";
 import { createOllamaExecutor } from "@mesh/executor-ollama";
 import { loadOrCreateIdentity } from "@mesh/identity";
 import { createSilentLogger, type MeshLogger } from "@mesh/logging";
@@ -182,33 +185,41 @@ export const StartNodeOptionsSchema = z
   allowCliAgentPublic: z.boolean().default(false),
   /** Binary to spawn for the cli-agent executor. Defaults to "acpx" on PATH. */
   cliAgentBinary: z.string().min(1).default("acpx"),
-  /** Agent name to pass to the cli-agent binary, e.g. "claude" or "codex". */
+  /**
+   * Agent name for ACPX: `claude`, `codex`, or `cursor`
+   * (`cursor-agent` is accepted as an alias for `cursor`).
+   */
   cliAgentAgent: z.string().min(1).default("claude"),
   /**
    * Working directory for the cli-agent subprocess. Immovable from config.
    * Defaults to `dataDir` so the agent's workspace stays beside node state.
    */
   cliAgentWorkspaceRoot: z.string().min(1).optional(),
-    /**
-     * Shared secret a caller must present to pull a session checkpoint off
-     * this node, and the one this node presents to its peers.
-     */
-    checkpointToken: z.string().min(1).optional(),
-    /**
-     * Serve checkpoints to anyone while bound beyond loopback. The dev escape
-     * hatch for a token-less LAN demo.
-     */
-    allowOpenCheckpoints: z.boolean().default(false),
-    /** Content-free operational log; defaults to a sink that discards output. */
-    logger: z
-      .custom<MeshLogger>((value) => typeof value === "object" && value !== null)
-      .optional(),
-    /** Test seam: replaces the real multicast browse. */
-    browsePeers: z
-      .custom<BrowsePeers>((value) => typeof value === "function")
-      .optional(),
-    /** Test seam: replaces the real relay read. */
-    browseNostrPeers: z
+  /**
+   * Extra env var names to forward into the cli-agent subprocess
+   * (in addition to PATH/HOME/TMP* and per-agent auth defaults).
+   */
+  cliAgentAllowedEnv: z.array(z.string().min(1)).default([]),
+  /**
+   * Shared secret a caller must present to pull a session checkpoint off
+   * this node, and the one this node presents to its peers.
+   */
+  checkpointToken: z.string().min(1).optional(),
+  /**
+   * Serve checkpoints to anyone while bound beyond loopback. The dev escape
+   * hatch for a token-less LAN demo.
+   */
+  allowOpenCheckpoints: z.boolean().default(false),
+  /** Content-free operational log; defaults to a sink that discards output. */
+  logger: z
+    .custom<MeshLogger>((value) => typeof value === "object" && value !== null)
+    .optional(),
+  /** Test seam: replaces the real multicast browse. */
+  browsePeers: z
+    .custom<BrowsePeers>((value) => typeof value === "function")
+    .optional(),
+  /** Test seam: replaces the real relay read. */
+  browseNostrPeers: z
       .custom<BrowsePeers>((value) => typeof value === "function")
       .optional(),
   })
@@ -336,6 +347,7 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     cliAgentBinary,
     cliAgentAgent,
     cliAgentWorkspaceRoot,
+    cliAgentAllowedEnv,
     checkpointToken,
     allowOpenCheckpoints,
     browsePeers,
@@ -568,8 +580,11 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
         : executor === "cli-agent"
         ? createCliAgentExecutor({
             binary: cliAgentBinary,
-            agent: cliAgentAgent,
+            agent: normalizeCliAgentName(cliAgentAgent),
             workspaceRoot: cliAgentWorkspaceRoot ?? dataDir,
+            ...(cliAgentAllowedEnv.length > 0
+              ? { allowedEnv: cliAgentAllowedEnv }
+              : {}),
           })
         : createFakeExecutor(),
     replayMemory: meshStore.replayMemory,

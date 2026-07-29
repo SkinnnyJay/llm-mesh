@@ -77,12 +77,10 @@ describe("maxAgeMs enforcement", () => {
   });
 
   it("verify rejects stale evidence when maxAgeMs is exceeded", async () => {
-    const attestation = await provider();
     const identity = await createWebCryptoIdentity();
     const staleProvider = createSoftwareAttestationProvider({ identity });
 
-    // Issue evidence, then forge an old timestamp after signing (different
-    // provider to avoid replay guard collision from the maxAgeMs test above).
+    // Issue evidence, then forge an old timestamp after signing.
     const evidence = await staleProvider.issue({ challenge: "stale-ch" });
     const stale = { ...evidence, issuedAtMs: Date.now() - 120_000 };
 

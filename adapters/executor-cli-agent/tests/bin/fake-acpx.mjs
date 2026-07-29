@@ -2,9 +2,12 @@
 /**
  * Fake ACPX binary for executor-cli-agent tests.
  *
- * Reads the prompt from stdin, then emits one NDJSON "text" line per
- * whitespace-delimited word (with a small delay so the abort test can fire),
- * followed by a "done" line.
+ * Accepts the same argv shape as acpx 0.5+:
+ *   fake-acpx [--format json] [--deny-all] [--json-strict] <agent> exec [-f -]
+ *
+ * Reads the prompt from stdin, then emits one mesh-simplified NDJSON
+ * "text" line per whitespace-delimited word (with a small delay so the
+ * abort test can fire), followed by a "done" line.
  *
  * Special prompts:
  *   "__error__"  → emits a single error line instead of text/done
@@ -12,6 +15,20 @@
  */
 
 import { createInterface } from "node:readline";
+
+const args = process.argv.slice(2);
+const execIdx = args.indexOf("exec");
+const agent = execIdx > 0 ? args[execIdx - 1] : undefined;
+if (!agent || !["claude", "codex", "cursor"].includes(agent)) {
+  process.stderr.write(
+    `fake-acpx: expected agent claude|codex|cursor before exec, got ${JSON.stringify(agent)}\n`,
+  );
+  process.exit(2);
+}
+if (execIdx < 0) {
+  process.stderr.write("fake-acpx: missing exec subcommand\n");
+  process.exit(2);
+}
 
 const rl = createInterface({ input: process.stdin });
 const lines = [];

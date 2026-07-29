@@ -29,10 +29,18 @@ Implement `adapters/executor-cli-agent` (`@mesh/executor-cli-agent`) as a thin s
 
 ### Subprocess interface
 
+ACPX 0.5+ places global flags **before** the agent command. Mesh spawns:
+
 ```
-spawn(binary, [agent, "exec", "--format", "json"], {
+spawn(binary, [
+  "--format", "json",
+  "--deny-all",          // non-interactive; --approve-all remains denylisted
+  "--json-strict",
+  agent,                 // claude | codex | cursor
+  "exec", "-f", "-",     // prompt on stdin
+], {
   cwd: workspaceRoot,   // immovable
-  env: allowlist,       // PATH, HOME, TMPDIR + operator extras
+  env: allowlist,       // PATH, HOME, TMPDIR + per-agent auth defaults + operator extras
   stdio: ["pipe","pipe","pipe"],
   detached: true,       // own process group for tree-kill
 })
@@ -40,24 +48,32 @@ spawn(binary, [agent, "exec", "--format", "json"], {
 
 Prompt is written to stdin; subprocess closes stdin signals end of input.
 
+Supported `--cli-agent-agent` values: `claude`, `codex`, `cursor` (alias `cursor-agent` → `cursor`). Unknown agents fail at node startup.
+
 ### NDJSON wire protocol (stdout)
 
-| Line type | Shape | Action |
+The adapter accepts **two** shapes on stdout (line-delimited JSON):
+
+| Source | Shape | Action |
 |---|---|---|
-| text | `{"type":"text","text":"..."}` | yield token event |
-| done | `{"type":"done"}` | yield completed, stop |
-| error | `{"type":"error","message":"..."}` | yield EXECUTOR_UNAVAILABLE, stop |
+| Mesh-simplified (fake / bridges) | `{"type":"text","text":"..."}` | yield token |
+| Mesh-simplified | `{"type":"done"}` | yield completed |
+| Mesh-simplified | `{"type":"error","message":"..."}` | yield EXECUTOR_UNAVAILABLE |
+| Current `acpx --format json` | ACP `session/update` + `agent_message_chunk` | yield token from `content.text` |
+| Current `acpx --format json` | JSON-RPC result with `stopReason` | yield completed |
+| Current `acpx --format json` | JSON-RPC `error` | yield EXECUTOR_UNAVAILABLE |
 | other | any other line | skip silently |
 
-Non-zero exit without a `done`/`error` line → `INTERNAL` error.
+Non-zero exit without a terminal event → `INTERNAL` error.
 
 ### Security floors (hardcoded, not configurable)
 
 1. **argv array only** — `spawn(binary, args)`, never `exec(shellString)`
-2. **env allowlist** — only `PATH`, `HOME`, `TMPDIR`, `TMP`, `TEMP` + operator-specified extras
+2. **env allowlist** — only `PATH`, `HOME`, `TMPDIR`, `TMP`, `TEMP` + per-agent auth defaults (`ANTHROPIC_*` / `OPENAI_*` / `CURSOR_API_KEY`) + operator-specified extras
 3. **cwd immovable** — set at construction time from `workspaceRoot`; request data never touches it
 4. **argv denylist** — construction throws if any argv element is `--agent`, `--mcp-config`, `--cwd`, or `--approve-all`
 5. **process-tree kill** — `process.kill(-child.pid, 'SIGKILL')` on `AbortSignal` abort (`detached: true` ensures child has its own pgid)
+6. **default permissions** — `--deny-all` (tools denied in non-interactive mesh runs; never `--approve-all`)
 
 ### Failover: explicitly not supported
 

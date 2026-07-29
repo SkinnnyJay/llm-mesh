@@ -38,10 +38,19 @@ program
     false,
   )
   .option("--cli-agent-binary <path>", "binary to spawn for the cli-agent executor (default: acpx)")
-  .option("--cli-agent-agent <name>", "agent name to pass to the cli-agent binary (default: claude)")
+  .option(
+    "--cli-agent-agent <name>",
+    "ACPX agent: claude, codex, or cursor (alias: cursor-agent; default: claude)",
+  )
   .option(
     "--cli-agent-workspace-root <path>",
     "immovable working directory for the cli-agent subprocess (default: --data-dir)",
+  )
+  .option(
+    "--cli-agent-allowed-env <name>",
+    "extra env var name to forward to the cli-agent subprocess (repeatable; auth defaults are per-agent)",
+    (value: string, previous: string[]) => [...previous, value],
+    [] as string[],
   )
   .option("--peer <url>", "owned peer node to forward work to (repeatable)", collectPeer, [])
   .option(
@@ -200,6 +209,9 @@ program
         ...(merged.cliAgentBinary !== undefined ? { cliAgentBinary: merged.cliAgentBinary } : {}),
         ...(merged.cliAgentAgent !== undefined ? { cliAgentAgent: merged.cliAgentAgent } : {}),
         ...(merged.cliAgentWorkspaceRoot !== undefined ? { cliAgentWorkspaceRoot: merged.cliAgentWorkspaceRoot } : {}),
+        ...(merged.cliAgentAllowedEnv !== undefined && merged.cliAgentAllowedEnv.length > 0
+          ? { cliAgentAllowedEnv: merged.cliAgentAllowedEnv }
+          : {}),
         peers: merged.peers,
         transport: merged.transport,
         libp2pPort: Number(merged.libp2pPort),

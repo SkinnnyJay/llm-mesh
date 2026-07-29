@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createMdnsDiscovery } from '../src/mdns-discovery.js';
 import type { DiscoveredPeer } from '../src/mdns-discovery.js';
 
@@ -7,7 +7,6 @@ import type { DiscoveredPeer } from '../src/mdns-discovery.js';
 // ---------------------------------------------------------------------------
 
 function makeServiceMock() {
-  const stopCb: Array<(() => void) | undefined> = [];
   return {
     stop: vi.fn((cb?: () => void) => {
       if (cb) cb();
@@ -28,7 +27,7 @@ function makeBonjourMock() {
 
   const bonjour = {
     publish: vi.fn().mockReturnValue(service),
-    find: vi.fn((opts: unknown, cb?: FindCallback) => {
+    find: vi.fn((_opts: unknown, cb?: FindCallback) => {
       if (cb) findCallback = cb;
       return browserMock;
     }),

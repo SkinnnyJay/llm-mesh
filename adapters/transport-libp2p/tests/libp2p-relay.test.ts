@@ -184,8 +184,8 @@ describe("circuit relay v2", () => {
     expect(completed).toBe(false);
     expect(failed || events.length < 8).toBe(true);
     const bytes = events
-      .filter((event) => event.type === "token" && typeof event.text === "string")
-      .reduce((sum, event) => sum + (event.text as string).length, 0);
+      .filter((event): event is Extract<typeof event, { type: "token" }> => event.type === "token")
+      .reduce((sum, event) => sum + event.text.length, 0);
     // Must not deliver the full 8 KiB payload under a 2 KiB hop budget.
     expect(bytes).toBeLessThan(8 * 1_024);
   });

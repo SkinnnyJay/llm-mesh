@@ -3,6 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { createSoftwareAttestationProvider } from "@mesh/attest";
 import { MeshErrorCode, asRequestId, asSessionId } from "@mesh/domain";
 import { createWebCryptoIdentity, type IdentityProvider } from "@mesh/identity";
@@ -1066,26 +1067,34 @@ describe("startNode — cli-agent D0 startup gate", () => {
   });
 
   it("starts cli-agent executor on loopback without --allow-cli-agent-public", async () => {
+    const fakeAcpx = path.resolve(
+      path.dirname(fileURLToPath(import.meta.url)),
+      "../../../adapters/executor-cli-agent/tests/bin/fake-acpx.mjs",
+    );
     const node = await start({
       host: "127.0.0.1",
       port: 0,
       dataDir: await tempDataDir(),
       executor: "cli-agent",
-      cliAgentBinary: process.execPath,
-      cliAgentAgent: "echo",
+      cliAgentBinary: fakeAcpx,
+      cliAgentAgent: "claude",
     });
     expect(node.baseUrl).toMatch(/^http:\/\/127\.0\.0\.1:/);
   });
 
   it("starts cli-agent executor on non-loopback when --allow-cli-agent-public is set", async () => {
+    const fakeAcpx = path.resolve(
+      path.dirname(fileURLToPath(import.meta.url)),
+      "../../../adapters/executor-cli-agent/tests/bin/fake-acpx.mjs",
+    );
     const node = await start({
       host: "0.0.0.0",
       port: 0,
       insecure: true,
       dataDir: await tempDataDir(),
       executor: "cli-agent",
-      cliAgentBinary: process.execPath,
-      cliAgentAgent: "echo",
+      cliAgentBinary: fakeAcpx,
+      cliAgentAgent: "claude",
       allowCliAgentPublic: true,
       allowOpenRehydrate: true,
     });
@@ -1093,13 +1102,17 @@ describe("startNode — cli-agent D0 startup gate", () => {
   });
 
   it("advertises toolExecuting=true in capabilities when executor is cli-agent", async () => {
+    const fakeAcpx = path.resolve(
+      path.dirname(fileURLToPath(import.meta.url)),
+      "../../../adapters/executor-cli-agent/tests/bin/fake-acpx.mjs",
+    );
     const node = await start({
       host: "127.0.0.1",
       port: 0,
       dataDir: await tempDataDir(),
       executor: "cli-agent",
-      cliAgentBinary: process.execPath,
-      cliAgentAgent: "echo",
+      cliAgentBinary: fakeAcpx,
+      cliAgentAgent: "claude",
     });
     const res = await fetch(`${node.baseUrl}/v1/capabilities`);
     expect(res.ok).toBe(true);

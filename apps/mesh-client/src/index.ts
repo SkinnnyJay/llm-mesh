@@ -1,4 +1,4 @@
-export { chat } from "./chat.js";
+export { chat, NodeRejectedError } from "./chat.js";
 export type { ChatOptions } from "./chat.js";
 export { chatWithFailover } from "./auto-failover.js";
 export type { ChatWithFailoverOptions } from "./auto-failover.js";

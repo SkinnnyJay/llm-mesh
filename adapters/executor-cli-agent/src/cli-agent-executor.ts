@@ -15,6 +15,20 @@ const DENIED_FLAGS = ["--agent", "--mcp-config", "--cwd", "--approve-all"] as co
  */
 const BASE_ALLOWED_ENV = ["PATH", "HOME", "TMPDIR", "TMP", "TEMP"] as const;
 
+/**
+ * Agents that ACPX (and this adapter) support for the mesh POC.
+ * `cursor-agent` is accepted as an alias for `cursor`.
+ */
+export const CLI_AGENT_NAMES = ["claude", "codex", "cursor"] as const;
+export type CliAgentName = (typeof CLI_AGENT_NAMES)[number];
+
+/** Default auth-related env keys forwarded per agent (in addition to BASE_ALLOWED_ENV). */
+export const CLI_AGENT_DEFAULT_ENV: Record<CliAgentName, readonly string[]> = {
+  claude: ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_API_KEY"],
+  codex: ["OPENAI_API_KEY", "OPENAI_BASE_URL"],
+  cursor: ["CURSOR_API_KEY"],
+};
+
 const MAX_REASON_LENGTH = 200;
 
 export interface CliAgentExecutorOptions {
@@ -25,8 +39,8 @@ export interface CliAgentExecutorOptions {
    */
   binary?: string;
   /**
-   * Agent name forwarded to the binary, e.g. "claude" or "codex".
-   * One instance = one agent. Must not begin with "--".
+   * Agent name forwarded to the binary: `claude`, `codex`, or `cursor`
+   * (`cursor-agent` is normalized to `cursor`). One instance = one agent.
    */
   agent: string;
   /**
@@ -36,20 +50,27 @@ export interface CliAgentExecutorOptions {
   workspaceRoot: string;
   /**
    * Extra environment variable names to forward from the host process.
-   * Combined with the built-in base allowlist.
+   * Combined with the built-in base allowlist and per-agent auth defaults.
    */
   allowedEnv?: readonly string[];
+  /**
+   * When true, skip the per-agent default auth env keys (only BASE + allowedEnv).
+   * Useful for the fake binary in tests.
+   */
+  omitDefaultAgentEnv?: boolean;
 }
 
 /**
- * Creates an {@link Executor} that runs a coding agent via a subprocess.
+ * Creates an {@link Executor} that runs a coding agent via ACPX (or a compatible
+ * fake binary).
  *
- * Protocol: the binary is spawned with `[agent, "exec", "--format", "json"]`.
- * The prompt is written to stdin. Stdout carries NDJSON:
- *   - `{"type":"text","text":"..."}` — a content token
- *   - `{"type":"done"}` — stream complete
- *   - `{"type":"error","message":"..."}` — executor-level error
- * Non-zero exit without a `done` or `error` line is treated as INTERNAL.
+ * ACPX 0.5+ argv (global flags before the agent command):
+ * ```
+ * spawn(binary, ["--format", "json", "--deny-all", "--json-strict", agent, "exec", "-f", "-"], …)
+ * ```
+ * Prompt is written to stdin (`-f -`). Stdout is NDJSON — either:
+ *   - mesh-simplified: `{type:"text"|"done"|"error", …}` (fake binary / bridges)
+ *   - ACP JSON-RPC (current `acpx --format json`): `session/update` chunks + `stopReason`
  *
  * Security floors (enforced unconditionally):
  * 1. argv is an array — never a shell string.
@@ -57,22 +78,33 @@ export interface CliAgentExecutorOptions {
  * 3. cwd is `workspaceRoot`, set at construction time.
  * 4. Denied flags ({@link DENIED_FLAGS}) must not appear in the argv.
  * 5. AbortSignal kills the entire process group (orphan prevention).
+ * 6. Default permissions are `--deny-all` (non-interactive; no `--approve-all`).
  *
  * Failover is explicitly **not supported**: tool-executing side-effects are
  * not replayable. Any failover attempt must be handled above this layer.
  */
 export function createCliAgentExecutor(options: CliAgentExecutorOptions): Executor {
   const binary = options.binary ?? "acpx";
-  const { agent, workspaceRoot } = options;
+  const agent = normalizeCliAgentName(options.agent);
+  const { workspaceRoot } = options;
 
   const allowedEnvKeys = new Set([
     ...BASE_ALLOWED_ENV,
+    ...(options.omitDefaultAgentEnv ? [] : CLI_AGENT_DEFAULT_ENV[agent]),
     ...(options.allowedEnv ?? []),
   ]);
 
-  // Build the fixed argv and validate it at construction time so bad config
-  // is caught before any request arrives.
-  const argv = [agent, "exec", "--format", "json"];
+  // Global flags first — acpx 0.5+ rejects `--format` on the `exec` subcommand.
+  const argv = [
+    "--format",
+    "json",
+    "--deny-all",
+    "--json-strict",
+    agent,
+    "exec",
+    "-f",
+    "-",
+  ];
   assertNoDeniedFlags(argv);
 
   return {
@@ -186,6 +218,21 @@ export function createCliAgentExecutor(options: CliAgentExecutorOptions): Execut
   };
 }
 
+/** Normalize and validate a CLI agent name. Throws on unknown agents. */
+export function normalizeCliAgentName(raw: string): CliAgentName {
+  const trimmed = raw.trim();
+  if (trimmed.startsWith("--")) {
+    throw new Error(`cli-agent executor: argv contains denied flag prefix in agent "${trimmed}"`);
+  }
+  const alias = trimmed === "cursor-agent" ? "cursor" : trimmed;
+  if ((CLI_AGENT_NAMES as readonly string[]).includes(alias)) {
+    return alias as CliAgentName;
+  }
+  throw new Error(
+    `cli-agent executor: unknown agent "${raw}" (expected ${CLI_AGENT_NAMES.join(", ")}, or cursor-agent)`,
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
@@ -194,6 +241,11 @@ interface NdjsonLine {
   type?: unknown;
   text?: unknown;
   message?: unknown;
+  method?: unknown;
+  params?: unknown;
+  result?: unknown;
+  error?: unknown;
+  jsonrpc?: unknown;
 }
 
 function parseLine(
@@ -210,6 +262,7 @@ function parseLine(
     return null;
   }
 
+  // Mesh-simplified protocol (fake binary / bridges).
   if (parsed.type === "text" && typeof parsed.text === "string" && parsed.text.length > 0) {
     return { requestId, sequence, type: "token", text: parsed.text };
   }
@@ -226,7 +279,49 @@ function parseLine(
       error: publicError(MeshErrorCode.ExecutorUnavailable, message),
     };
   }
+
+  // Current acpx --format json: ACP JSON-RPC session traffic.
+  if (parsed.method === "session/update") {
+    const params = asRecord(parsed.params);
+    const update = asRecord(params?.["update"]);
+    if (update?.["sessionUpdate"] === "agent_message_chunk") {
+      const content = asRecord(update["content"]);
+      const text = content?.["text"];
+      if (typeof text === "string" && text.length > 0) {
+        return { requestId, sequence, type: "token", text };
+      }
+    }
+    return null;
+  }
+
+  if (parsed.result !== undefined) {
+    const result = asRecord(parsed.result);
+    if (typeof result?.["stopReason"] === "string") {
+      return { requestId, sequence, type: "completed" };
+    }
+    return null;
+  }
+
+  if (parsed.error !== undefined) {
+    const err = asRecord(parsed.error);
+    const message =
+      typeof err?.["message"] === "string"
+        ? truncate(err["message"])
+        : "cli-agent reported an error";
+    return {
+      requestId,
+      sequence,
+      type: "failed",
+      error: publicError(MeshErrorCode.ExecutorUnavailable, message),
+    };
+  }
+
   return null;
+}
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
+  return value as Record<string, unknown>;
 }
 
 function assertNoDeniedFlags(argv: readonly string[]): void {

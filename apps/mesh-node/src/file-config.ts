@@ -28,12 +28,13 @@ export const MeshNodeFileConfigSchema = z
     port: z.union([z.number().int().min(0).max(65535), z.string().min(1)]).optional(),
     dataDir: z.string().min(1).optional(),
     executor: z.enum(["fake", "ollama", "cli-agent"]).optional(),
-  ollamaUrl: z.string().min(1).optional(),
-  model: z.string().min(1).optional(),
-  /** Agent name for the cli-agent executor, e.g. "claude" or "codex". */
-  cliAgentBinary: z.string().min(1).optional(),
-  cliAgentAgent: z.string().min(1).optional(),
-  cliAgentWorkspaceRoot: z.string().min(1).optional(),
+    ollamaUrl: z.string().min(1).optional(),
+    model: z.string().min(1).optional(),
+    /** Agent name for the cli-agent executor: claude, codex, or cursor. */
+    cliAgentBinary: z.string().min(1).optional(),
+    cliAgentAgent: z.string().min(1).optional(),
+    cliAgentWorkspaceRoot: z.string().min(1).optional(),
+    cliAgentAllowedEnv: z.array(z.string().min(1)).optional(),
     peers: z.array(PeerFileSchema).optional(),
     transport: z.enum(["http", "libp2p", "both"]).optional(),
     libp2pPort: z.union([z.number().int().min(0).max(65535), z.string().min(1)]).optional(),
@@ -86,6 +87,7 @@ export interface MergedNodeConfig {
   cliAgentBinary?: string;
   cliAgentAgent?: string;
   cliAgentWorkspaceRoot?: string;
+  cliAgentAllowedEnv?: string[];
   allowCliAgentPublic: boolean;
   peers: NodePeerRef[];
   transport: "http" | "libp2p" | "both";
@@ -391,6 +393,7 @@ export function pickNodeCliOverrides(
   assign("cliAgentBinary", "cliAgentBinary");
   assign("cliAgentAgent", "cliAgentAgent");
   assign("cliAgentWorkspaceRoot", "cliAgentWorkspaceRoot");
+  assign("cliAgentAllowedEnv", "cliAgentAllowedEnv");
   assign("allowCliAgentPublic", "allowCliAgentPublic");
   assign("transport", "transport");
   assign("relay", "relay");

@@ -778,7 +778,11 @@ Human-facing node/client config. Parse YAML → unknown → Zod `.strict()` sche
 
 Normalizes talking to local CLI coding agents (Claude Code, Codex CLI, Cursor CLI) behind one subprocess+NDJSON surface, as an `Executor` adapter alongside fake and Ollama — instead of one bespoke adapter per agent CLI or hand-rolled ACP (Agent Client Protocol) integration.
 
-**Wire:** `mesh-node start --executor cli-agent --cli-agent-agent <name> [--cli-agent-binary <path>] [--cli-agent-workspace-root <dir>]`. Non-loopback requires `--allow-cli-agent-public`. Loopback is safe by default.
+**Wire:** `mesh-node start --executor cli-agent --cli-agent-agent <claude|codex|cursor> [--cli-agent-binary <path>] [--cli-agent-workspace-root <dir>] [--cli-agent-allowed-env KEY]`. Non-loopback requires `--allow-cli-agent-public`. Loopback is safe by default.
+
+ACPX 0.5+ argv (global flags first): `acpx --format json --deny-all --json-strict <agent> exec -f -` with the prompt on stdin. The adapter parses both mesh-simplified NDJSON (`text`/`done`/`error`) and current ACPX JSON-RPC (`agent_message_chunk` / `stopReason`).
+
+Per-agent auth env defaults: Claude → `ANTHROPIC_*`; Codex → `OPENAI_*`; Cursor → `CURSOR_API_KEY`. Optional related harness: [`@simpill/acp-llm-cli`](https://github.com/SkinnnyJay/acp-llm-cli) (not a mesh dependency; provider research / future in-process option).
 
 ### Pin approach
 
