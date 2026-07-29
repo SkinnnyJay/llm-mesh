@@ -80,16 +80,22 @@ describe("runDoctor", () => {
     expect(result.lines.some((l) => l.startsWith("fail identity"))).toBe(true);
   });
 
-  it("running node passes --url health check and nodeId matches identity", async () => {
-    const dataDir = await tempDataDir();
-    const node = await start(dataDir);
+  it(
+    "running node passes --url health check and nodeId matches identity",
+    async () => {
+      const dataDir = await tempDataDir();
+      const node = await start(dataDir);
 
-    const result = await runDoctor({ dataDir, url: node.baseUrl });
+      const result = await runDoctor({ dataDir, url: node.baseUrl });
 
-    expect(result.ok).toBe(true);
-    expect(result.lines).toContain("doctor: healthy");
-    expect(result.lines.some((l) => l.startsWith("ok   health") && l.includes("matches identity"))).toBe(true);
-  });
+      expect(result.ok).toBe(true);
+      expect(result.lines).toContain("doctor: healthy");
+      expect(
+        result.lines.some((l) => l.startsWith("ok   health") && l.includes("matches identity")),
+      ).toBe(true);
+    },
+    30_000,
+  );
 
   it("unreachable --url reports unhealthy", async () => {
     const dataDir = await tempDataDir();

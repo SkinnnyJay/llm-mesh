@@ -17,6 +17,10 @@ import {
 } from "./file-config.js";
 import { fetchCheckpoint, rehydrate } from "./failover.js";
 import { PONG_RESPONSE, ping, pingDetailed } from "./ping.js";
+import {
+  fetchAndVerifyAttestation,
+  formatAttestation,
+} from "./attest.js";
 import { fetchNodeProfile, formatNodeProfile } from "./profile.js";
 import { bootstrapOtel } from "./otel.js";
 
@@ -197,6 +201,50 @@ withConfigOption(
       options.json === true
         ? `${JSON.stringify(profile)}\n`
         : `${formatNodeProfile(profile)}\n`,
+    );
+  },
+);
+
+withConfigOption(
+  program
+    .command("attest")
+    .description(
+      "Challenge–response (or advisory) attestation fetch + local verify; claims stay self-declared",
+    )
+    .requiredOption("--url <url>", "base url of the node, e.g. http://127.0.0.1:8787", seeded.url)
+    .option("--json", "print the verified evidence as JSON")
+    .option("--challenge <string>", "nonce to bind (default: random 32 hex chars)")
+    .option("--max-age-ms <n>", "reject evidence older than N ms", "60000")
+    .option("--expect-node-id <id>", "require evidence.nodeId to match")
+    .option(
+      "--advisory",
+      "use GET /v1/attestation without a challenge (clock freshness only)",
+      false,
+    ),
+).action(async (options: Record<string, unknown>, command: Command) => {
+    const merged = resolveMerged(command, options);
+    if (merged.url === undefined) {
+      throw new Error("required option '--url <url>' not specified");
+    }
+    const maxAgeRaw = options.maxAgeMs;
+    const maxAgeMs = typeof maxAgeRaw === "string" ? Number(maxAgeRaw) : 60_000;
+    if (!Number.isFinite(maxAgeMs) || maxAgeMs <= 0) {
+      throw new Error("option '--max-age-ms <n>' must be a positive number");
+    }
+    const evidence = await fetchAndVerifyAttestation(merged.url, {
+      maxAgeMs,
+      advisory: options.advisory === true,
+      ...(typeof options.challenge === "string"
+        ? { challenge: options.challenge }
+        : {}),
+      ...(typeof options.expectNodeId === "string"
+        ? { expectedNodeId: options.expectNodeId }
+        : {}),
+    });
+    process.stdout.write(
+      options.json === true
+        ? `${JSON.stringify(evidence)}\n`
+        : `${formatAttestation(evidence)}\n`,
     );
   },
 );

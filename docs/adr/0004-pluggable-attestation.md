@@ -27,7 +27,7 @@ Ship the **interface** now with a **software** backend, and keep hardware kinds 
 - A peer can fetch signed evidence today and pin the node id it verifies against. That is authentication of the speaker plus tamper-evidence on the claims — nothing more.
 - Software evidence is **not** admitted as a policy input. Nothing in placement, trust, or admission reads it yet; wiring it in would be a decision about which claims are worth acting on, and that decision waits for a backend whose claims are worth acting on.
 - Hardware evidence, when it lands, reuses the schema, the canonical bytes, the doctor row, and the HTTP route. Only the factory and the verifier change.
-- `issuedAtMs` is carried on the wire. **Update 2026-07-28:** software `verify` *can* enforce `maxAgeMs`, `expectedChallenge`, and a per-provider replay guard when a caller opts in (`docs/superpowers/specs/2026-07-28-attestation-challenge-response-spec.md`). Advisory `GET /v1/attestation` still issues unchallenged evidence. Nothing in admission or mesh-client consumes `verify(…, { expectedChallenge })` yet — so freshness/challenge are available API, not an enforced placement fact.
+- `issuedAtMs` is carried on the wire. **Update 2026-07-28:** software `verify` *can* enforce `maxAgeMs`, `expectedChallenge`, and a per-provider replay guard when a caller opts in (`docs/superpowers/specs/2026-07-28-attestation-challenge-response-spec.md`). Advisory `GET /v1/attestation` still issues unchallenged evidence. **Update 2026-07-29:** `mesh-client attest` is the first consumer of `verify(…, { expectedChallenge, maxAgeMs })`. Admission / placement still do not read attestation — freshness/challenge are operator-facing, not an enforced placement fact.
 
 ## Rejected alternatives
 
