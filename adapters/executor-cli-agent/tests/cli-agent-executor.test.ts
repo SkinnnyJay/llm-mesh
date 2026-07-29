@@ -23,6 +23,7 @@ function makeExecutor(agent: "claude" | "codex" | "cursor" = "claude") {
     agent,
     workspaceRoot: "/tmp",
     omitDefaultAgentEnv: true,
+    timeoutSeconds: 0,
   });
 }
 
@@ -117,6 +118,7 @@ rl.resume();
       agent: "claude",
       workspaceRoot: "/tmp",
       omitDefaultAgentEnv: true,
+      timeoutSeconds: 0,
     });
     const requestId = asRequestId("acp_rpc");
     const events = await collect(executor.execute({ requestId, prompt: "x" }));
@@ -210,30 +212,79 @@ describeExecutorContract(
       agent: "claude",
       workspaceRoot: "/tmp",
       omitDefaultAgentEnv: true,
+      timeoutSeconds: 0,
     }),
   { prompt: "one two three" },
 );
 
 // ---------------------------------------------------------------------------
-// Live path (only when MESH_CLI_AGENT_LIVE=1 and acpx is on PATH)
+ // Live path (only when MESH_CLI_AGENT_LIVE=1 and acpx is on PATH)
+// Agents: all of claude/codex/cursor unless MESH_CLI_AGENT_NAME filters to one.
 // ---------------------------------------------------------------------------
 
 const LIVE = process.env["MESH_CLI_AGENT_LIVE"] === "1";
-const LIVE_AGENT = (process.env["MESH_CLI_AGENT_NAME"] ?? "claude") as
-  | "claude"
-  | "codex"
-  | "cursor";
+const LIVE_FILTER = process.env["MESH_CLI_AGENT_NAME"];
+const LIVE_AGENTS = (
+  LIVE_FILTER
+    ? [LIVE_FILTER]
+    :(["claude", "codex", "cursor"] as const)
+) as readonly ("claude" | "codex" | "cursor")[];
 
-describe.skipIf(!LIVE)("createCliAgentExecutor — live acpx", () => {
-  it(`executes a simple prompt against live agent ${LIVE_AGENT}`, async () => {
-    const executor = createCliAgentExecutor({
-      agent: LIVE_AGENT,
-      workspaceRoot: process.cwd(),
-    });
-    const requestId = asRequestId("live_simple");
-    const events = await collect(executor.execute({ requestId, prompt: "Say OK" }));
-    expect(events.at(0)).toMatchObject({ type: "accepted" });
-    expect(events.filter((e) => e.type === "token").length).toBeGreaterThan(0);
-    expect(events.at(-1)).toMatchObject({ type: "completed" });
-  }, 90_000);
+describe.skipIf(!LIVE)("createCliAgentExecutor — live acpx matrix", () => {
+  it.each(LIVE_AGENTS)(
+    "executes a simple prompt against live agent %s",
+    async (agent) => {
+      const executor = createCliAgentExecutor({
+        agent,
+        workspaceRoot: process.cwd(),
+        timeoutSeconds: agent === "cursor" ? 180 : 120,
+      });
+      const requestId = asRequestId(`live_${agent}`);
+      const events = await collect(
+        executor.execute({
+          requestId,
+          prompt: "Reply with exactly the three characters: OK.",
+        }),
+      );
+      expect(events.at(0)).toMatchObject({ type: "accepted" });
+      const text = events
+        .filter((e): e is Extract<typeof e, { type: "token" }> => e.type === "token")
+        .map((e) => e.text)
+        .join("");
+      expect(text).toMatch(/OK/);
+      expect(events.at(-1)).toMatchObject({ type: "completed" });
+    },
+    180_000,
+  );
+
+  it.each(LIVE_AGENTS)(
+    "cancels mid-stream against live agent %s",
+    async (agent) => {
+      const executor = createCliAgentExecutor({
+        agent,
+        workspaceRoot: process.cwd(),
+        timeoutSeconds: 60,
+      });
+      const controller = new AbortController();
+      const hard = setTimeout(() => controller.abort(), 4_000);
+      const events: ExecutionEvent[] = [];
+      try {
+        for await (const ev of executor.execute({
+          requestId: asRequestId(`live_cancel_${agent}`),
+          prompt: "Write a long essay about distributed systems with at least 800 words.",
+          signal: controller.signal,
+        })) {
+          events.push(ev);
+          if (ev.type === "token") controller.abort();
+        }
+      } finally {
+        clearTimeout(hard);
+      }
+      expect(events.at(-1)).toMatchObject({
+        type: "failed",
+        error: { code: MeshErrorCode.Cancelled },
+      });
+    },
+    60_000,
+  );
 });

@@ -35,6 +35,7 @@ export const MeshNodeFileConfigSchema = z
     cliAgentAgent: z.string().min(1).optional(),
     cliAgentWorkspaceRoot: z.string().min(1).optional(),
     cliAgentAllowedEnv: z.array(z.string().min(1)).optional(),
+    cliAgentTimeoutSeconds: z.union([z.number().int().min(0), z.string().min(1)]).optional(),
     peers: z.array(PeerFileSchema).optional(),
     transport: z.enum(["http", "libp2p", "both"]).optional(),
     libp2pPort: z.union([z.number().int().min(0).max(65535), z.string().min(1)]).optional(),
@@ -88,6 +89,7 @@ export interface MergedNodeConfig {
   cliAgentAgent?: string;
   cliAgentWorkspaceRoot?: string;
   cliAgentAllowedEnv?: string[];
+  cliAgentTimeoutSeconds?: string;
   allowCliAgentPublic: boolean;
   peers: NodePeerRef[];
   transport: "http" | "libp2p" | "both";
@@ -279,7 +281,8 @@ function fileToOverlay(file: MeshNodeFileConfig): NodeConfigOverlay {
       key === "peers" ||
       key === "relayDataLimitBytes" ||
       key === "relayDurationLimitMs" ||
-      key === "relayMaxReservations"
+      key === "relayMaxReservations" ||
+      key === "cliAgentTimeoutSeconds"
     ) {
       continue;
     }
@@ -290,6 +293,9 @@ function fileToOverlay(file: MeshNodeFileConfig): NodeConfigOverlay {
   }
   if (file.libp2pPort !== undefined) {
     out.libp2pPort = String(file.libp2pPort);
+  }
+  if (file.cliAgentTimeoutSeconds !== undefined) {
+    out.cliAgentTimeoutSeconds = String(file.cliAgentTimeoutSeconds);
   }
   if (file.relayDataLimitBytes !== undefined) {
     out.relayDataLimitBytes = String(file.relayDataLimitBytes);
@@ -394,6 +400,9 @@ export function pickNodeCliOverrides(
   assign("cliAgentAgent", "cliAgentAgent");
   assign("cliAgentWorkspaceRoot", "cliAgentWorkspaceRoot");
   assign("cliAgentAllowedEnv", "cliAgentAllowedEnv");
+  if (getSource("cliAgentTimeoutSeconds") === "cli" && options.cliAgentTimeoutSeconds !== undefined) {
+    out.cliAgentTimeoutSeconds = String(options.cliAgentTimeoutSeconds);
+  }
   assign("allowCliAgentPublic", "allowCliAgentPublic");
   assign("transport", "transport");
   assign("relay", "relay");

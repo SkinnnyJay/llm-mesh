@@ -36,6 +36,7 @@ spawn(binary, [
   "--format", "json",
   "--deny-all",          // non-interactive; --approve-all remains denylisted
   "--json-strict",
+  "--timeout", "120",    // default; overridable via --cli-agent-timeout-seconds
   agent,                 // claude | codex | cursor
   "exec", "-f", "-",     // prompt on stdin
 ], {
@@ -86,6 +87,8 @@ Tool-executing side-effects are not replayable. The cli-agent executor does not 
 At the in-process-node level, `toolExecutingExecutor: true` + `allowCliAgentPublic: false` → any request whose `sender` is not the local node's id is rejected with `PolicyDeny("tool-executing executor requires owned caller")`.
 
 At `startNode`, `executor: "cli-agent"` on a non-loopback bind without `allowCliAgentPublic: true` → startup error. This prevents accidental exposure.
+
+**Operator note:** `mesh-client` always has a different identity than the node, so chat against a cli-agent node requires `--allow-cli-agent-public` even on loopback. The loopback bind restriction only covers accidental LAN exposure of the bind address.
 
 ---
 

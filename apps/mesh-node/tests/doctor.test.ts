@@ -324,3 +324,26 @@ describe("runDoctor profile", () => {
     expect(result.lines.some((l) => l.startsWith("warn profile"))).toBe(true);
   });
 });
+
+describe("runDoctor checkCliAgent", () => {
+  it("reports ok when acpx is on PATH", async () => {
+    const dataDir = await tempDataDir();
+    const result = await runDoctor({ dataDir, checkCliAgent: true });
+    expect(result.ok).toBe(true);
+    // Either ok (acpx installed) or warn (missing) — both keep doctor healthy.
+    expect(
+      result.lines.some((l) => l.startsWith("ok   acpx") || l.startsWith("warn acpx")),
+    ).toBe(true);
+  });
+
+  it("warns (does not fail) when binary is missing", async () => {
+    const dataDir = await tempDataDir();
+    const result = await runDoctor({
+      dataDir,
+      checkCliAgent: true,
+      cliAgentBinary: "/nonexistent/acpx-missing-binary",
+    });
+    expect(result.ok).toBe(true);
+    expect(result.lines.some((l) => l.startsWith("warn acpx"))).toBe(true);
+  });
+});

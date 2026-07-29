@@ -31,6 +31,9 @@ export const CLI_AGENT_DEFAULT_ENV: Record<CliAgentName, readonly string[]> = {
 
 const MAX_REASON_LENGTH = 200;
 
+/** Default ACPX `--timeout` (seconds). Cursor cold-starts can exceed 60s. */
+export const DEFAULT_CLI_AGENT_TIMEOUT_SECONDS = 120;
+
 export interface CliAgentExecutorOptions {
   /**
    * Binary to spawn. Must be on PATH or an absolute path. Defaults to "acpx".
@@ -58,6 +61,12 @@ export interface CliAgentExecutorOptions {
    * Useful for the fake binary in tests.
    */
   omitDefaultAgentEnv?: boolean;
+  /**
+   * ACPX global `--timeout` in seconds. Bounds how long the agent may run
+   * before ACPX aborts; mesh AbortSignal remains the primary cancel path.
+   * Set `0` to omit the flag (operator relies on AbortSignal / process kill only).
+   */
+  timeoutSeconds?: number;
 }
 
 /**
@@ -94,12 +103,20 @@ export function createCliAgentExecutor(options: CliAgentExecutorOptions): Execut
     ...(options.allowedEnv ?? []),
   ]);
 
+  const timeoutSeconds = options.timeoutSeconds ?? DEFAULT_CLI_AGENT_TIMEOUT_SECONDS;
+  if (!Number.isInteger(timeoutSeconds) || timeoutSeconds < 0) {
+    throw new Error(
+      `cli-agent executor: timeoutSeconds must be a non-negative integer, got ${timeoutSeconds}`,
+    );
+  }
+
   // Global flags first — acpx 0.5+ rejects `--format` on the `exec` subcommand.
   const argv = [
     "--format",
     "json",
     "--deny-all",
     "--json-strict",
+    ...(timeoutSeconds > 0 ? (["--timeout", String(timeoutSeconds)] as const) : []),
     agent,
     "exec",
     "-f",

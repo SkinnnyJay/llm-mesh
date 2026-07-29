@@ -34,7 +34,7 @@ program
   .option("--model <name>", "model name for the ollama executor", env.ollamaModel)
   .option(
     "--allow-cli-agent-public",
-    "allow non-local senders to use the cli-agent (tool-executing) executor (dangerous; also required for non-loopback binds)",
+    "allow requests whose sender is not this node's identity to use cli-agent (required for mesh-client; also required for non-loopback binds)",
     false,
   )
   .option("--cli-agent-binary <path>", "binary to spawn for the cli-agent executor (default: acpx)")
@@ -51,6 +51,10 @@ program
     "extra env var name to forward to the cli-agent subprocess (repeatable; auth defaults are per-agent)",
     (value: string, previous: string[]) => [...previous, value],
     [] as string[],
+  )
+  .option(
+    "--cli-agent-timeout-seconds <n>",
+    "ACPX --timeout seconds (default: 120; 0 omits the flag)",
   )
   .option("--peer <url>", "owned peer node to forward work to (repeatable)", collectPeer, [])
   .option(
@@ -212,6 +216,9 @@ program
         ...(merged.cliAgentAllowedEnv !== undefined && merged.cliAgentAllowedEnv.length > 0
           ? { cliAgentAllowedEnv: merged.cliAgentAllowedEnv }
           : {}),
+        ...(merged.cliAgentTimeoutSeconds !== undefined
+          ? { cliAgentTimeoutSeconds: Number(merged.cliAgentTimeoutSeconds) }
+          : {}),
         peers: merged.peers,
         transport: merged.transport,
         libp2pPort: Number(merged.libp2pPort),
@@ -313,13 +320,35 @@ program
     env.allowedIssuers,
   )
   .option("--require-attestation", "fail unless this node can issue and verify software attestation evidence", false)
-  .action(async (options: { dataDir: string; url?: string; requireManifest?: string; dist?: string; allowedIssuer: string[]; requireAttestation: boolean }) => {
+  .option("--check-cli-agent", "probe PATH for the cli-agent binary (acpx by default)", false)
+  .option("--cli-agent-binary <path>", "binary probed by --check-cli-agent (default: acpx)")
+  .action(async (options: {
+    dataDir: string;
+    url?: string;
+    requireManifest?: string;
+    dist?: string;
+    allowedIssuer: string[];
+    requireAttestation: boolean;
+    checkCliAgent: boolean;
+    cliAgentBinary?: string;
+  }) => {
     if (options.dist !== undefined && options.requireManifest === undefined) {
       process.stderr.write("mesh-node doctor: --dist requires --require-manifest\n");
       process.exitCode = 1;
       return;
     }
-    const result = await runDoctor({ dataDir: options.dataDir, url: options.url, requireManifest: options.requireManifest, dist: options.dist, allowedIssuers: options.allowedIssuer, requireAttestation: options.requireAttestation });
+    const result = await runDoctor({
+      dataDir: options.dataDir,
+      url: options.url,
+      requireManifest: options.requireManifest,
+      dist: options.dist,
+      allowedIssuers: options.allowedIssuer,
+      requireAttestation: options.requireAttestation,
+      checkCliAgent: options.checkCliAgent,
+      ...(options.cliAgentBinary !== undefined
+        ? { cliAgentBinary: options.cliAgentBinary }
+        : {}),
+    });
     for (const line of result.lines) {
       process.stdout.write(`${line}\n`);
     }

@@ -21,6 +21,10 @@ export const DoctorOptionsSchema = z
     allowedIssuers: z.array(z.string().min(1)).default([]),
     /** Turn a missing or unverifiable attestation from a warning into a failure. */
     requireAttestation: z.boolean().default(false),
+    /** When true, probe PATH for the cli-agent binary (default acpx) and report warn/ok. */
+    checkCliAgent: z.boolean().default(false),
+    /** Binary used for the optional cli-agent PATH probe. */
+    cliAgentBinary: z.string().min(1).optional(),
   })
   .strict();
 
@@ -37,8 +41,16 @@ function row(status: "ok" | "warn" | "fail", check: string, detail?: string): st
 }
 
 export async function runDoctor(options: DoctorOptions): Promise<DoctorResult> {
-  const { dataDir, url, requireManifest, dist, allowedIssuers, requireAttestation } =
-    DoctorOptionsSchema.parse(options);
+  const {
+    dataDir,
+    url,
+    requireManifest,
+    dist,
+    allowedIssuers,
+    requireAttestation,
+    checkCliAgent,
+    cliAgentBinary,
+  } = DoctorOptionsSchema.parse(options);
   const lines: string[] = [];
   let failed = false;
 
@@ -209,6 +221,26 @@ export async function runDoctor(options: DoctorOptions): Promise<DoctorResult> {
     } else {
       lines.push(row("fail", "profile", verified.error.message));
       failed = true;
+    }
+  }
+
+  // 9. optional ACPX / cli-agent PATH probe (warn-only — binary is optional)
+  if (checkCliAgent) {
+    const { spawnSync } = await import("node:child_process");
+    const binary = cliAgentBinary ?? "acpx";
+    const probe = spawnSync(binary, ["--version"], {
+      encoding: "utf8",
+      timeout: 5_000,
+      env: { PATH: process.env.PATH, HOME: process.env.HOME },
+    });
+    if (probe.error || probe.status !== 0) {
+      const detail =
+        probe.error?.message ??
+        `exit ${probe.status}${probe.stderr ? `: ${String(probe.stderr).trim().slice(0, 120)}` : ""}`;
+      lines.push(row("warn", "acpx", `${binary} not usable (${detail})`));
+    } else {
+      const version = String(probe.stdout ?? "").trim().split(/\s+/).pop() ?? "ok";
+      lines.push(row("ok", "acpx", `${binary} ${version}`));
     }
   }
 

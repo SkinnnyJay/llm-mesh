@@ -201,6 +201,11 @@ export const StartNodeOptionsSchema = z
    */
   cliAgentAllowedEnv: z.array(z.string().min(1)).default([]),
   /**
+   * ACPX `--timeout` seconds for the cli-agent subprocess (0 = omit flag).
+   * Default 120 — Cursor cold starts often exceed 60s.
+   */
+  cliAgentTimeoutSeconds: z.number().int().min(0).default(120),
+  /**
    * Shared secret a caller must present to pull a session checkpoint off
    * this node, and the one this node presents to its peers.
    */
@@ -348,6 +353,7 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     cliAgentAgent,
     cliAgentWorkspaceRoot,
     cliAgentAllowedEnv,
+    cliAgentTimeoutSeconds,
     checkpointToken,
     allowOpenCheckpoints,
     browsePeers,
@@ -582,6 +588,7 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
             binary: cliAgentBinary,
             agent: normalizeCliAgentName(cliAgentAgent),
             workspaceRoot: cliAgentWorkspaceRoot ?? dataDir,
+            timeoutSeconds: cliAgentTimeoutSeconds,
             ...(cliAgentAllowedEnv.length > 0
               ? { allowedEnv: cliAgentAllowedEnv }
               : {}),

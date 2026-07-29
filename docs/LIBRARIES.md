@@ -778,9 +778,11 @@ Human-facing node/client config. Parse YAML → unknown → Zod `.strict()` sche
 
 Normalizes talking to local CLI coding agents (Claude Code, Codex CLI, Cursor CLI) behind one subprocess+NDJSON surface, as an `Executor` adapter alongside fake and Ollama — instead of one bespoke adapter per agent CLI or hand-rolled ACP (Agent Client Protocol) integration.
 
-**Wire:** `mesh-node start --executor cli-agent --cli-agent-agent <claude|codex|cursor> [--cli-agent-binary <path>] [--cli-agent-workspace-root <dir>] [--cli-agent-allowed-env KEY]`. Non-loopback requires `--allow-cli-agent-public`. Loopback is safe by default.
+**Wire:** `mesh-node start --executor cli-agent --cli-agent-agent <claude|codex|cursor> [--cli-agent-binary <path>] [--cli-agent-workspace-root <dir>] [--cli-agent-allowed-env KEY] [--cli-agent-timeout-seconds N]`. Live matrix: `MESH_CLI_AGENT_LIVE=1` (optional `MESH_CLI_AGENT_NAME=`). Doctor: `mesh-node doctor --data-dir … --check-cli-agent`.
 
-ACPX 0.5+ argv (global flags first): `acpx --format json --deny-all --json-strict <agent> exec -f -` with the prompt on stdin. The adapter parses both mesh-simplified NDJSON (`text`/`done`/`error`) and current ACPX JSON-RPC (`agent_message_chunk` / `stopReason`).
+**mesh-client footgun:** the D0 owned-caller gate compares `sender` to the **node's** identity. `mesh-client` signs with its own identity, so even on loopback you need `--allow-cli-agent-public` for client→node chat. Non-loopback binds still refuse to start without that flag.
+
+ACPX 0.5+ argv (global flags first): `acpx --format json --deny-all --json-strict [--timeout N] <agent> exec -f -` with the prompt on stdin. The adapter parses both mesh-simplified NDJSON (`text`/`done`/`error`) and current ACPX JSON-RPC (`agent_message_chunk` / `stopReason`).
 
 Per-agent auth env defaults: Claude → `ANTHROPIC_*`; Codex → `OPENAI_*`; Cursor → `CURSOR_API_KEY`. Optional related harness: [`@simpill/acp-llm-cli`](https://github.com/SkinnnyJay/acp-llm-cli) (not a mesh dependency; provider research / future in-process option).
 
