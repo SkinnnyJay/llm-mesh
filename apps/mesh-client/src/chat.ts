@@ -42,11 +42,18 @@ export type ChatOptions = z.input<typeof ChatOptionsSchema>;
 export class NodeRejectedError extends Error {
   /** The `MeshErrorCode` the node put on the wire. */
   readonly code: string;
+  /** Optional public reason from the node (never contains prompts). */
+  readonly reason: string | undefined;
 
-  constructor(code: string) {
-    super(`node rejected the request: ${code}`);
+  constructor(code: string, reason?: string) {
+    const detail =
+      reason !== undefined && reason.length > 0 && reason !== code
+        ? `${code}: ${reason}`
+        : code;
+    super(`node rejected the request: ${detail}`);
     this.name = "NodeRejectedError";
     this.code = code;
+    this.reason = reason;
   }
 }
 
@@ -109,7 +116,7 @@ export async function chat(
           requestId: envelope.requestId as string,
           errorCode: event.error.code,
         });
-        throw new NodeRejectedError(event.error.code);
+        throw new NodeRejectedError(event.error.code, event.error.message);
       }
     }
     return tokens.join("");

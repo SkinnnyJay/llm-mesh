@@ -333,23 +333,31 @@ describe("runDoctor profile", () => {
 
 describe("runDoctor checkCliAgent", () => {
   it("reports ok when acpx is on PATH", async () => {
+    const { spawnSync } = await import("node:child_process");
+    const probe = spawnSync("acpx", ["--version"], {
+      encoding: "utf8",
+      timeout: 5_000,
+      env: { PATH: process.env.PATH, HOME: process.env.HOME },
+    });
+    if (probe.error || probe.status !== 0) {
+      // CI may not install acpx; the missing-binary case below still gates the flag.
+      return;
+    }
     const dataDir = await tempDataDir();
     const result = await runDoctor({ dataDir, checkCliAgent: true });
     expect(result.ok).toBe(true);
-    // Either ok (acpx installed) or warn (missing) — both keep doctor healthy.
-    expect(
-      result.lines.some((l) => l.startsWith("ok   acpx") || l.startsWith("warn acpx")),
-    ).toBe(true);
+    expect(result.lines.some((l) => l.startsWith("ok   acpx"))).toBe(true);
   });
 
-  it("warns (does not fail) when binary is missing", async () => {
+  it("fails when --check-cli-agent binary is missing", async () => {
     const dataDir = await tempDataDir();
     const result = await runDoctor({
       dataDir,
       checkCliAgent: true,
       cliAgentBinary: "/nonexistent/acpx-missing-binary",
     });
-    expect(result.ok).toBe(true);
-    expect(result.lines.some((l) => l.startsWith("warn acpx"))).toBe(true);
+    expect(result.ok).toBe(false);
+    expect(result.lines.some((l) => l.startsWith("fail acpx"))).toBe(true);
+    expect(result.lines).toContain("doctor: unhealthy");
   });
 });

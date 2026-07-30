@@ -8,7 +8,8 @@
   "workspaces": [
     "apps/*",
     "packages/*",
-    "adapters/*"
+    "adapters/*",
+    "devtools/*"
   ],
   "directories": {
     "doc": "docs"
@@ -19,17 +20,19 @@
     "build:topo": "npm run build --workspace @mesh/domain && npm run build --workspace @mesh/protocol && npm run build --workspace @mesh/identity && npm run build --workspace @mesh/logging && npm run build --workspace @mesh/observability && npm run build --workspace @mesh/sessions && npm run build --workspace @mesh/node-core && npm run build --workspace @mesh/client-core && npm run build --workspace @mesh/testing && npm run build --workspace @mesh/attest && npm run build --workspace @mesh/session-sqlite && npm run build --workspace @mesh/transport-http && npm run build --workspace @mesh/transport-libp2p && npm run build --workspace @mesh/executor-ollama && npm run build --workspace @mesh/executor-cli-agent && npm run build --workspace @mesh/discovery-mdns && npm run build --workspace @mesh/discovery-nostr && npm run build --workspace mesh-node && npm run build --workspace mesh-client && npm run build --workspace mesh-inspector && npm run build --workspace @mesh/sdk",
     "typecheck": "npm run build && npm run typecheck --workspaces --if-present",
     "test": "vitest run",
-    "test:unit": "vitest run --exclude 'tests/e2e/**'",
+    "test:unit": "vitest run --project default",
     "test:contract": "vitest run packages/testing/tests adapters/*/tests/*contract*",
     "test:integration": "vitest run apps/*/tests packages/*/tests adapters/*/tests",
-    "test:e2e": "vitest run tests/e2e",
+    "test:e2e": "vitest run --project e2e",
     "test:security": "vitest run packages/protocol/tests/secret-pattern.test.ts packages/identity/tests packages/attest/tests apps/mesh-node/tests/start-tls.test.ts",
-    "test:evals": "node -e \"console.log('no eval suite yet — see docs/superpowers/backlog/optional-features.md'); process.exit(0)\"",
+    "test:evals": "vitest run --project evals",
     "lint": "npm run typecheck",
     "verify": "bash scripts/verify-fresh.sh",
     "mesh-node": "npm run build --workspace mesh-node --if-present && node apps/mesh-node/dist/cli.js",
     "mesh-client": "npm run build --workspace mesh-client --if-present && node apps/mesh-client/dist/cli.js",
-    "mesh-inspector": "npm run build --workspace mesh-inspector --if-present && node apps/mesh-inspector/dist/cli.js"
+    "mesh-inspector": "npm run build --workspace mesh-inspector --if-present && node apps/mesh-inspector/dist/cli.js",
+    "lab:build": "npm run build --workspace mesh-lab",
+    "lab": "npm run lab:build && MESH_LAB=1 npm run start --workspace mesh-lab"
   },
   "engines": {
     "node": ">=20.19.3"

@@ -320,7 +320,11 @@ program
     env.allowedIssuers,
   )
   .option("--require-attestation", "fail unless this node can issue and verify software attestation evidence", false)
-  .option("--check-cli-agent", "probe PATH for the cli-agent binary (acpx by default)", false)
+  .option(
+    "--check-cli-agent",
+    "require the cli-agent binary on PATH (acpx by default); fails doctor if missing",
+    false,
+  )
   .option("--cli-agent-binary <path>", "binary probed by --check-cli-agent (default: acpx)")
   .action(async (options: {
     dataDir: string;

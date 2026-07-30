@@ -36,6 +36,7 @@ spawn(binary, [
   "--format", "json",
   "--deny-all",          // non-interactive; --approve-all remains denylisted
   "--json-strict",
+  "--auth-policy", "fail", // missing/expired OAuth → "Authentication required" (no hang)
   "--timeout", "120",    // default; overridable via --cli-agent-timeout-seconds
   agent,                 // claude | codex | cursor
   "exec", "-f", "-",     // prompt on stdin
