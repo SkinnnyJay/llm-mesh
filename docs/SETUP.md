@@ -111,12 +111,12 @@ environment variables win over the file, and flags win over both.
 
 **M5 complete; M6a/c + M7 slice + YAML + deferred overrides shipped** — see the README roadmap for what is proven vs still open (home NAT, public DHT adversaries, hardware attestation).
 
-- **Apps:** `mesh-node` (`start`, `discover`, `doctor`, `stats`, `inspector`), `mesh-client` (`ping`, `chat`, `profile`, `checkpoint get|rehydrate`, `failover`), `mesh-inspector` (read-only UI proxy)  
+- **Apps:** `mesh-node` (`start`, `discover`, `doctor`, `stats`, `inspector`), `mesh-client` (`ping`, `chat`, `profile`, `checkpoint get|rehydrate`, `failover`), `mesh-inspector` (read-only UI proxy), `devtools/mesh-lab` (opt-in interactive ring; `MESH_LAB=1`; not in default `build:topo`)  
 - **Adapters:** `transport-http`, `transport-libp2p`, `session-sqlite`, `discovery-mdns`, `discovery-nostr`, `executor-ollama`, `executor-cli-agent`  
 - **Packages:** `protocol`, `domain`, `identity`, `sessions`, `node-core`, `client-core`, `testing`, `logging`, `observability`, `attest`, `sdk`  
 - **Harness:** `@mesh/testing` fake executor + in-process transport + transport/executor contract suites; SQLite for app bootstrap  
-- **Tests:** `npm test` — 614 passing (13 skipped: live Ollama/mDNS/Nostr, Docker multi-host, NAT) (Vitest)  
-- **Root scripts:** `build`, `typecheck`, `test`, `test:unit`/`e2e`/`contract`/`integration`/`security`, `test:evals` (placeholder), `lint` (= typecheck), `verify`, `mesh-node`, `mesh-client`, `mesh-inspector`  
+- **Tests:** Vitest projects `default` (unit/integration), `e2e`, `evals` — `npm test` runs all; `npm run test:unit` is `--project default` only  
+- **Root scripts:** `build`, `typecheck`, `test`, `test:unit`/`e2e`/`contract`/`integration`/`security`, `test:evals`, `lint` (= typecheck), `verify`, `mesh-node`, `mesh-client`, `mesh-inspector`, `lab` / `lab:build`  
 - **CI:** `.github/workflows/test.yml` + `attest.yml` + `release-attest.yml` — **auto-runs disabled** (2026-07-28) while GitHub Actions billing/spending limit blocks job starts; use `npm run verify` locally. Manual: Actions → workflow → Run workflow.  
 - **Next:** hardware attestation backends; home-router NAT proof (`MESH_NAT_LIVE`); see `TODOS.md`  
 - **Docs:** research (`docs/research/research-02.md`), goal (`docs/GOAL.md`), libraries (`docs/LIBRARIES.md`), agent guide (`CLAUDE.md`)

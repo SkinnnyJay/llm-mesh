@@ -6,7 +6,7 @@ Local-first, zero-trust **decentralized AI compute mesh**: discover owned nodes,
 
 ## Status
 
-**Milestone 5 complete (POC) — private work stays off public nodes.** Peers carry a trust profile, prompts carry a sensitivity, and a gateway refuses to forward private work to a public peer instead of leaking it or silently running it locally. Milestone 4's north-star demo still runs: a client chats on node B, B is killed, and a fresh node A rehydrates B's signed portable checkpoint and continues the same session. The three-node shape is gated too: a client that only knows gateway **N1** keeps the same conversation after worker **N3** dies, because N1 installs N3's cached checkpoint on **N2** and routes the next turn there. `npm test` passes **614 tests** (13 skipped: live Ollama, live multicast, live Nostr, Docker multi-host, NAT live) across protocol, identity, sessions, node-core, placement, trust, checkpoints, transport (HTTP/TLS/libp2p), discovery, attestation, profiles, CLI, observability, inspector, and executor-ollama/cli-agent.
+**Milestone 5 complete (POC) — private work stays off public nodes.** Peers carry a trust profile, prompts carry a sensitivity, and a gateway refuses to forward private work to a public peer instead of leaking it or silently running it locally. Milestone 4's north-star demo still runs: a client chats on node B, B is killed, and a fresh node A rehydrates B's signed portable checkpoint and continues the same session. The three-node shape is gated too: a client that only knows gateway **N1** keeps the same conversation after worker **N3** dies, because N1 installs N3's cached checkpoint on **N2** and routes the next turn there. `npm test` passes **649 tests** (22 skipped: live Ollama, live multicast, live Nostr, Docker multi-host, NAT live, and env-gated live cli-agent) across protocol, identity, sessions, node-core, placement, trust, checkpoints, transport (HTTP/TLS/libp2p), discovery, attestation, profiles, CLI, observability, inspector, mesh-lab, executor-ollama/cli-agent, and resilience evals.
 
 **M6a complete (supply-chain attestation).** `mesh-node doctor --require-manifest <path> --dist <file>` verifies Ed25519 release manifests against dist bytes at runtime. CI signs and verifies via `@mesh/attest` on every push, Cosign keyless on published releases, and `actions/attest-build-provenance` for best-effort SLSA provenance (CI-only; see ADR 0003).
 
@@ -38,7 +38,7 @@ Local-first, zero-trust **decentralized AI compute mesh**: discover owned nodes,
 | `mesh-client` | Client CLI — chat, sessions, inspect |
 | `@mesh/sdk` | Thin client library — chat, ping, failover (no CLI) |
 | Shared packages | Protocol, domain, identity, sessions, node-core, client-core, testing |
-| Pluggable ports | Executor, transport, discovery, identity, session store, policy |
+| Pluggable ports | Executor, transport, discovery, identity, session store, attestation |
 
 **First path:** fake executor → signed stream → SQLite → Ollama → two-node LAN → kill-and-failover.  
 **HTTP/SSE is a middle stop** to prove the protocol; later transport is libp2p/P2P. Goal stays decentralized (no required central service).
@@ -60,6 +60,7 @@ Distributed tensor parallelism · blockchain / tokens · global consensus · tru
 
 ```text
 apps/mesh-node          apps/mesh-client          apps/mesh-inspector
+devtools/mesh-lab       # opt-in Mesh Lab (MESH_LAB=1; not in default build)
 packages/               protocol · domain · identity · sessions
                         node-core · client-core · testing · attest · sdk
                         logging · observability
@@ -82,7 +83,7 @@ Thin packages first. Extract only for a second impl, security boundary, or cycle
 ```bash
 npm install
 npm run build
-npm test              # 614 tests (13 skipped: live Ollama/mDNS/Nostr, Docker multi-host, NAT)
+npm test              # 649 tests (22 skipped: live Ollama/mDNS/Nostr/cli-agent, Docker multi-host, NAT)
 npm run verify        # clean → npm ci → build → typecheck → test → attest + CLI smoke
 npm run typecheck
 ```
@@ -112,6 +113,27 @@ The same story over libp2p instead of HTTP — including a worker with no HTTP l
 ```bash
 ./scripts/demo-libp2p-mesh.sh
 ```
+
+### Chaos / evals (timed kill + revive)
+
+Timed scenarios **C1–C7** (happy path, kill N3→N2 hand-over, revive N3, both workers dead, kill gateway, client `--fallback-url`, private deny vs public peer):
+
+```bash
+./scripts/chaos-local-mesh.sh          # fake executor; writes .logs/chaos/report.md
+npm run test:evals                     # same scenarios as a Vitest project
+```
+
+Optional live Claude (requires `acpx` on PATH + **`claude auth login`** — `claude auth status` must show `loggedIn: true`):
+
+```bash
+claude auth login                      # if not logged in
+MESH_CHAOS_EXECUTOR=cli-agent MESH_CLI_AGENT_NAME=claude ./scripts/chaos-local-mesh.sh
+MESH_CLI_AGENT_LIVE=1 MESH_CLI_AGENT_NAME=claude npm run test:evals
+```
+
+The cli-agent executor uses `acpx --auth-policy fail` so a missing/expired OAuth session returns `EXECUTOR_UNAVAILABLE: Authentication required (run: claude auth login)` instead of hanging until timeout.
+
+Tunables: `MESH_CHAOS_KILL_DELAY_MS` (default 500), `MESH_CHAOS_REVIVE_DELAY_MS` (default 1000). Cli-agent transcript hand-over is measured; tool-state failover remains unsupported (ADR 0011).
 
 ## Manual terminal steps
 

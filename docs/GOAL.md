@@ -29,7 +29,7 @@ That demo proves: protocol separation, node identity, discovery, decentralized p
 - Universal reputation score or global billing  
 - Production-grade KV-cache migration  
 - Required Nostr / libp2p / hosted registry  
-- Graphical dashboard  
+- Production graphical dashboard (read-only `mesh-inspector` and ENV-gated `devtools/mesh-lab` exist; neither is a required central UI)  
 
 ## Architectural invariant
 

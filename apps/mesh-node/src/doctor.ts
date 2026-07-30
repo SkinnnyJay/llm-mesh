@@ -224,7 +224,7 @@ export async function runDoctor(options: DoctorOptions): Promise<DoctorResult> {
     }
   }
 
-  // 9. optional ACPX / cli-agent PATH probe (warn-only — binary is optional)
+  // 9. optional ACPX / cli-agent PATH probe — fail when explicitly requested
   if (checkCliAgent) {
     const { spawnSync } = await import("node:child_process");
     const binary = cliAgentBinary ?? "acpx";
@@ -237,7 +237,8 @@ export async function runDoctor(options: DoctorOptions): Promise<DoctorResult> {
       const detail =
         probe.error?.message ??
         `exit ${probe.status}${probe.stderr ? `: ${String(probe.stderr).trim().slice(0, 120)}` : ""}`;
-      lines.push(row("warn", "acpx", `${binary} not usable (${detail})`));
+      lines.push(row("fail", "acpx", `${binary} not usable (${detail})`));
+      failed = true;
     } else {
       const version = String(probe.stdout ?? "").trim().split(/\s+/).pop() ?? "ok";
       lines.push(row("ok", "acpx", `${binary} ${version}`));

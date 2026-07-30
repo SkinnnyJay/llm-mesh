@@ -30,7 +30,7 @@ Phases: **M1** (must) · **M1d–M3** (near) · **M5–M6** (trust/supply-chain)
 | 7 | [Noble crypto](#7-noble-crypto--web-crypto) | M1 | done |
 | 8 | [SQLite + Kysely](#8-sqlite--kysely) | M1b | done |
 | 9 | [Vitest + fast-check](#9-vitest--fast-check) | M1 | done |
-| 10 | [Zustand](#10-zustand) | App-UI | deferred |
+| 10 | [Zustand](#10-zustand) | App-UI | done (lab only) |
 | 11 | [Nostr discovery](#11-nostr-discovery) | M7+ | done |
 | 12 | [libp2p + GossipSub](#12-libp2p--gossipsub) | M7 | done |
 | 13 | [mDNS](#13-mdns) | M3 | done |
@@ -445,7 +445,7 @@ export interface SessionStore {
 
 ### Role
 
-Unit, contract, integration, property tests. Projects: `unit`, `contract`, `integration`, `e2e`, `security`, `evals`.
+Unit, contract, integration, property tests. Vitest projects: `default` (packages/apps/adapters + non-e2e `tests/`), `e2e`, `evals`. npm script filters (`test:contract`, `test:security`, …) further slice by path.
 
 ### Rules
 
@@ -465,9 +465,9 @@ Unit, contract, integration, property tests. Projects: `unit`, `contract`, `inte
 
 | Field | Value |
 |---|---|
-| Phase | **App-UI only** (inspector / demo-chat — not scheduled before M4) |
-| Decision | **Defer** — **do not** add to core, node-core, or client-core |
-| Package | `zustand@5.0.14` (when a React UI exists) |
+| Phase | **App-UI only** (`devtools/mesh-lab`) |
+| Decision | **Adopted for Mesh Lab only** — **do not** add to core, node-core, or client-core |
+| Package | `zustand@5.0.14` in `devtools/mesh-lab` |
 | Port | N/A for mesh protocol |
 
 ### Findings
@@ -477,8 +477,12 @@ Zustand is a **React** (and vanilla store) UI state library. Mesh session/journa
 ### Rules
 
 1. Forbidden in protocol/identity/sessions/node-core.  
-2. Allowed later in a React inspector for ephemeral UI (selected peer, panel open).  
-3. Never treat Zustand as source of truth for sessions or trust.  
+2. Allowed in `devtools/mesh-lab` for ephemeral UI (selected peer, packet overlays). See [ADR 0013](adr/0013-mesh-lab-app-ui.md).  
+3. Never treat Zustand as source of truth for sessions or trust.
+
+### Related App-UI stack (lab only)
+
+Also scoped to `devtools/mesh-lab` (not in default `build:topo`): React 19, Vite, Tailwind v4, shadcn/ui (Radix), `@xyflow/react`. Runtime gated by `MESH_LAB=1`.
 
 ### Section review (self)
 
@@ -778,7 +782,7 @@ Human-facing node/client config. Parse YAML → unknown → Zod `.strict()` sche
 
 Normalizes talking to local CLI coding agents (Claude Code, Codex CLI, Cursor CLI) behind one subprocess+NDJSON surface, as an `Executor` adapter alongside fake and Ollama — instead of one bespoke adapter per agent CLI or hand-rolled ACP (Agent Client Protocol) integration.
 
-**Wire:** `mesh-node start --executor cli-agent --cli-agent-agent <claude|codex|cursor> [--cli-agent-binary <path>] [--cli-agent-workspace-root <dir>] [--cli-agent-allowed-env KEY] [--cli-agent-timeout-seconds N]`. Live matrix: `MESH_CLI_AGENT_LIVE=1` (optional `MESH_CLI_AGENT_NAME=`). Doctor: `mesh-node doctor --data-dir … --check-cli-agent`.
+**Wire:** `mesh-node start --executor cli-agent --cli-agent-agent <claude|codex|cursor> [--cli-agent-binary <path>] [--cli-agent-workspace-root <dir>] [--cli-agent-allowed-env KEY] [--cli-agent-timeout-seconds N]`. ACPX argv includes `--auth-policy fail` so missing Claude OAuth fails fast (`Authentication required`) instead of hanging until timeout. Live matrix: `MESH_CLI_AGENT_LIVE=1` (optional `MESH_CLI_AGENT_NAME=`). Doctor: `mesh-node doctor --data-dir … --check-cli-agent`.
 
 **mesh-client footgun:** the D0 owned-caller gate compares `sender` to the **node's** identity. `mesh-client` signs with its own identity, so even on loopback you need `--allow-cli-agent-public` for client→node chat. Non-loopback binds still refuse to start without that flag.
 
