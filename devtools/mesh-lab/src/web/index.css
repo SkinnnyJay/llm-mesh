@@ -1,0 +1,27 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: dark;
+  --font-display: "IBM Plex Serif", "Source Serif 4", Georgia, serif;
+  --font-sans: "IBM Plex Sans", "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  font-family: var(--font-sans);
+  background: #020617;
+  color: #e2e8f0;
+}
+
+.react-flow__controls-button {
+  background: #0f172a !important;
+  border-bottom-color: #334155 !important;
+  fill: #e2e8f0 !important;
+}

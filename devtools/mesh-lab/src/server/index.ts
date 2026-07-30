@@ -1,0 +1,229 @@
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import Fastify from "fastify";
+import { z } from "zod";
+import { LabEventBus } from "./events.js";
+import { LabSupervisor } from "./supervisor.js";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+const WEB_DIST = path.join(ROOT, "dist/web");
+
+const CreateNodeBody = z
+  .object({
+    label: z.string().min(1).optional(),
+    trustProfile: z.enum(["owned", "public"]).optional(),
+    executor: z.enum(["fake", "ollama"]).optional(),
+    peerIds: z.array(z.string().min(1)).optional(),
+  })
+  .strict();
+
+const CreateClientBody = z
+  .object({
+    gatewayId: z.string().min(1).optional(),
+    label: z.string().min(1).optional(),
+  })
+  .strict();
+
+const ChatBody = z
+  .object({
+    message: z.string().min(1),
+  })
+  .strict();
+
+export type LabServerOptions = {
+  host: string;
+  port: number;
+  seedDemo?: boolean;
+};
+
+export async function startLabServer(options: LabServerOptions) {
+  const bus = new LabEventBus();
+  const supervisor = new LabSupervisor(bus);
+  const app = Fastify({ logger: false });
+
+  app.get("/api/health", async () => ({ ok: true, lab: true }));
+
+  app.get("/api/topology", async () => supervisor.topology());
+
+  app.get("/api/events/recent", async () => ({ events: bus.getRecent() }));
+
+  app.get("/api/events", (request, reply) => {
+    reply.hijack();
+    reply.raw.writeHead(200, {
+      "content-type": "text/event-stream",
+      "cache-control": "no-cache",
+      connection: "keep-alive",
+    });
+    reply.raw.write(`data: ${JSON.stringify({ kind: "hello", at: Date.now() })}\n\n`);
+
+    for (const event of bus.getRecent()) {
+      reply.raw.write(`data: ${JSON.stringify(event)}\n\n`);
+    }
+
+    const unsubscribe = bus.onEvent((event) => {
+      reply.raw.write(`data: ${JSON.stringify(event)}\n\n`);
+    });
+
+    request.raw.on("close", () => {
+      unsubscribe();
+    });
+  });
+
+  app.get<{ Params: { id: string } }>("/api/actors/:id", async (request, reply) => {
+    const actor = await supervisor.refreshActor(request.params.id);
+    if (!actor) {
+      reply.code(404);
+      return { error: "not_found" };
+    }
+    const recent = bus
+      .getRecent()
+      .filter((e) => {
+        if (e.kind === "actor.up" || e.kind === "actor.down") {
+          return e.actorId === actor.id;
+        }
+        if (e.kind === "wire") {
+          return e.from === actor.id || e.to === actor.id;
+        }
+        return false;
+      })
+      .slice(-40);
+    return { actor, recent, topology: supervisor.topology() };
+  });
+
+  app.post("/api/nodes", async (request, reply) => {
+    const body = CreateNodeBody.parse(request.body ?? {});
+    const actor = await supervisor.createNode({
+      ...(body.label !== undefined ? { label: body.label } : {}),
+      ...(body.trustProfile !== undefined
+        ? { trustProfile: body.trustProfile }
+        : {}),
+      ...(body.executor !== undefined ? { executor: body.executor } : {}),
+      ...(body.peerIds !== undefined ? { peerIds: body.peerIds } : {}),
+    });
+    reply.code(201);
+    return { actor, topology: supervisor.topology() };
+  });
+
+  app.delete<{ Params: { id: string } }>("/api/nodes/:id", async (request) => {
+    await supervisor.stopNode(request.params.id);
+    return { ok: true, topology: supervisor.topology() };
+  });
+
+  app.post<{ Params: { id: string } }>("/api/nodes/:id/restart", async (request) => {
+    const actor = await supervisor.restartNode(request.params.id);
+    return { actor, topology: supervisor.topology() };
+  });
+
+  app.post("/api/clients", async (request, reply) => {
+    const body = CreateClientBody.parse(request.body ?? {});
+    const actor = supervisor.createClient({
+      ...(body.gatewayId !== undefined ? { gatewayId: body.gatewayId } : {}),
+      ...(body.label !== undefined ? { label: body.label } : {}),
+    });
+    reply.code(201);
+    return { actor, topology: supervisor.topology() };
+  });
+
+  app.delete<{ Params: { id: string } }>("/api/clients/:id", async (request) => {
+    supervisor.stopClient(request.params.id);
+    return { ok: true, topology: supervisor.topology() };
+  });
+
+  app.post<{ Params: { id: string } }>(
+    "/api/clients/:id/chat",
+    async (request, reply) => {
+      const body = ChatBody.parse(request.body ?? {});
+      try {
+        const result = await supervisor.chat(request.params.id, body.message);
+        return { ...result, topology: supervisor.topology() };
+      } catch (error) {
+        reply.code(400);
+        return {
+          error: error instanceof Error ? error.message : String(error),
+        };
+      }
+    },
+  );
+
+  app.setNotFoundHandler(async (request, reply) => {
+    if (request.url.startsWith("/api/")) {
+      reply.code(404);
+      return { error: "not_found" };
+    }
+    const urlPath = request.url.split("?")[0] ?? "/";
+    const relative =
+      urlPath === "/" || urlPath === ""
+        ? "index.html"
+        : urlPath.replace(/^\//, "");
+    if (relative.includes("..")) {
+      reply.code(400);
+      return "bad path";
+    }
+    try {
+      const filePath = path.join(WEB_DIST, relative);
+      const content = await readFile(filePath);
+      const type = relative.endsWith(".js")
+        ? "text/javascript"
+        : relative.endsWith(".css")
+          ? "text/css"
+          : relative.endsWith(".svg")
+            ? "image/svg+xml"
+            : relative.endsWith(".html") || relative === "index.html"
+              ? "text/html"
+              : "application/octet-stream";
+      reply.type(type);
+      return content;
+    } catch {
+      try {
+        const fallback = await readFile(path.join(WEB_DIST, "index.html"));
+        reply.type("text/html");
+        return fallback;
+      } catch {
+        reply.code(503);
+        return "mesh-lab web UI not built — run: npm run lab:build";
+      }
+    }
+  });
+
+  if (options.seedDemo !== false) {
+    await supervisor.seedDemo();
+  }
+
+  await app.listen({ host: options.host, port: options.port });
+
+  return {
+    host: options.host,
+    port: options.port,
+    bus,
+    supervisor,
+    async stop() {
+      await supervisor.shutdown();
+      await app.close();
+    },
+  };
+}
+
+export function assertLabEnv(): void {
+  if (process.env["MESH_LAB"] !== "1") {
+    throw new Error(
+      "mesh-lab refuses to start without MESH_LAB=1 (local insecure debug only)",
+    );
+  }
+}
+
+export function resolveLabBind(): { host: string; port: number } {
+  const host = process.env["MESH_LAB_HOST"] ?? "127.0.0.1";
+  const port = Number(process.env["MESH_LAB_PORT"] ?? "8800");
+  const allowRemote = process.env["MESH_LAB_ALLOW_REMOTE"] === "1";
+  const loopback = host === "127.0.0.1" || host === "localhost" || host === "::1";
+  if (!loopback && !allowRemote) {
+    throw new Error(
+      `refusing non-loopback bind ${host} without MESH_LAB_ALLOW_REMOTE=1`,
+    );
+  }
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error(`invalid MESH_LAB_PORT: ${process.env["MESH_LAB_PORT"]}`);
+  }
+  return { host, port };
+}

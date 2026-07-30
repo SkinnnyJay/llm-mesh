@@ -1,0 +1,73 @@
+# Mesh Lab
+
+**Local insecure debug visualizer.** Not part of production mesh builds.
+
+Interactive concentric ring (clients → nodes → inference) with live wire hops,
+ShadCN chrome, and a supervisor that can spin nodes/clients up and down and send
+chat. Requires an explicit env gate.
+
+## Security
+
+| Rule | Detail |
+|---|---|
+| Opt-in | Refuses to start unless `MESH_LAB=1` |
+| Bind | Default `127.0.0.1` only; non-loopback needs `MESH_LAB_ALLOW_REMOTE=1` |
+| Content | Message **previews** may appear in the UI/SSE — never enable on shared hosts |
+| Isolation | Lives under `devtools/`; excluded from default `npm run build` / `verify` |
+
+This is **not** a mesh control plane. Production `mesh-node` gains no admin routes.
+
+## Run
+
+```bash
+# from repo root
+npm run lab
+# opens http://127.0.0.1:8800
+```
+
+Or:
+
+```bash
+npm run lab:build
+MESH_LAB=1 npm run start --workspace mesh-lab -- start
+```
+
+Env:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `MESH_LAB` | unset | Must be `1` to start |
+| `MESH_LAB_HOST` | `127.0.0.1` | Bind host |
+| `MESH_LAB_PORT` | `8800` | Bind port |
+| `MESH_LAB_ALLOW_REMOTE` | unset | Allow non-loopback bind when `1` |
+
+## API (loopback)
+
+- `GET /api/topology`
+- `GET /api/events` (SSE)
+- `GET /api/actors/:id` — live-refreshed **full metadata** for node/client/inference
+- `POST /api/nodes` · `DELETE /api/nodes/:id` · `POST /api/nodes/:id/restart`
+- `POST /api/clients` · `DELETE /api/clients/:id`
+- `POST /api/clients/:id/chat` `{ "message": "…" }`
+
+### Actor metadata
+
+**Node** detail includes identity (`nodeId`, `publicKey`), bind (`baseUrl`,
+`dataDir`, libp2p addrs), runtime (`startedAtMs`, `uptimeMs`, `transport`,
+`sessionCount`, `peerCount`), policy claims (`trustProfile`, `executors`,
+`protocol`), peers, signed profile verification, and attestation presence.
+
+**Client** detail includes gateway binding (`gatewayId`, `gatewayNodeId`,
+`gatewayBaseUrl`), session (`sessionId`, `turnCount`, `messageCount`), traffic
+(`lastRequestId`, `lastLatencyMs`, `lastStage`), and lab-only prompt/reply
+previews.
+
+## Stack
+
+- Supervisor: Fastify + `mesh-node` / `mesh-client` (in-process spawn)
+- UI: Vite + React + Tailwind v4 + shadcn/ui + `@xyflow/react` + Zustand (UI-only)
+
+## Remove / exclude
+
+Delete `devtools/mesh-lab` and drop `"devtools/*"` from root workspaces if you
+do not want the lab at all. Default `build:topo` never builds this package.

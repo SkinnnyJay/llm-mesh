@@ -1,0 +1,13 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "outDir": "dist",
+    "rootDir": "src",
+    "composite": false,
+    "declaration": false,
+    "declarationMap": false,
+    "lib": ["ES2022"]
+  },
+  "include": ["src/cli.ts", "src/server/**/*.ts", "src/shared/**/*.ts"],
+  "exclude": ["src/web/**"]
+}
