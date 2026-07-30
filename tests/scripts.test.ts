@@ -20,3 +20,15 @@ describe("scripts/cosign-verify-blob.sh", () => {
     expect(() => accessSync(script, constants.X_OK)).not.toThrow();
   });
 });
+
+describe("scripts/chaos-local-mesh.sh", () => {
+  const script = resolve(root, "scripts/chaos-local-mesh.sh");
+
+  it("exists", () => {
+    expect(() => accessSync(script, constants.F_OK)).not.toThrow();
+  });
+
+  it("is executable", () => {
+    expect(() => accessSync(script, constants.X_OK)).not.toThrow();
+  });
+});
