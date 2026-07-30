@@ -8,7 +8,7 @@ import {
   createCliAgentExecutor,
   normalizeCliAgentName,
 } from "@mesh/executor-cli-agent";
-import { createOllamaExecutor } from "@mesh/executor-ollama";
+import { createOllamaExecutor, probeOllamaModelDigest } from "@mesh/executor-ollama";
 import { loadOrCreateIdentity } from "@mesh/identity";
 import { createSilentLogger, type MeshLogger } from "@mesh/logging";
 import { createInProcessNode, type InProcessNode } from "@mesh/node-core";
@@ -486,9 +486,21 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
 
   // Signed self-report served at GET /v1/attestation. It proves which node id
   // is speaking, not what that node actually runs (ADR 0004).
+  const ollamaModelDigest =
+    executor === "ollama"
+      ? await probeOllamaModelDigest({ baseUrl: ollamaUrl, model })
+      : undefined;
   const attestation = createSoftwareAttestationProvider({
     identity,
-    claims: { executor, transport },
+    claims: {
+      executor,
+      transport,
+      ...(ollamaModelDigest !== undefined
+        ? { model: model, modelDigest: ollamaModelDigest }
+        : executor === "ollama"
+          ? { model }
+          : {}),
+    },
   });
 
   // Signed public profile served at GET /v1/profile: what this node says it

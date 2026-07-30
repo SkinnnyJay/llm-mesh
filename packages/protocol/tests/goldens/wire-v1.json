@@ -1,0 +1,58 @@
+{
+  "seedHex": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "nodeId": "node_448f04ffcba874db93d9fd02520daa58",
+  "publicKey": "e734ea6c2b6257de72355e472aa05a4c487e6b463c029ed306df2f01b5636b58",
+  "policyDigest": "59eeaa6fc1b114b936e5459e3f5529fc2ce44051db5d984392e743cdb9744ff7",
+  "envelopeCanonical": "{\"expiresAtMs\":1700000060000,\"issuedAtMs\":1700000000000,\"messageId\":\"msg_golden_1\",\"nonce\":\"nonce_golden_1\",\"payload\":{\"prompt\":\"golden-prompt\"},\"payloadType\":\"execute\",\"policyDigest\":\"59eeaa6fc1b114b936e5459e3f5529fc2ce44051db5d984392e743cdb9744ff7\",\"protocol\":\"mesh/1\",\"requestId\":\"request_golden_1\",\"sender\":\"node_448f04ffcba874db93d9fd02520daa58\",\"senderPublicKey\":\"e734ea6c2b6257de72355e472aa05a4c487e6b463c029ed306df2f01b5636b58\",\"sessionId\":\"session_golden_1\"}",
+  "envelope": {
+    "protocol": "mesh/1",
+    "messageId": "msg_golden_1",
+    "sender": "node_448f04ffcba874db93d9fd02520daa58",
+    "senderPublicKey": "e734ea6c2b6257de72355e472aa05a4c487e6b463c029ed306df2f01b5636b58",
+    "payloadType": "execute",
+    "issuedAtMs": 1700000000000,
+    "expiresAtMs": 1700000060000,
+    "nonce": "nonce_golden_1",
+    "sessionId": "session_golden_1",
+    "requestId": "request_golden_1",
+    "policyDigest": "59eeaa6fc1b114b936e5459e3f5529fc2ce44051db5d984392e743cdb9744ff7",
+    "payload": { "prompt": "golden-prompt" },
+    "signature": "8c8290ae855f8942c194f4f4b1d603bc96d8dd16d1a55397cbbdad93ce7f16a99483594e3ff356d06ec65dbce0231e09e68ecbd0679628ee9ce15b362038840b"
+  },
+  "checkpointCanonical": "{\"consumedMessages\":[{\"expiresAtMs\":1700000060000,\"messageId\":\"msg_golden_1\",\"sender\":\"node_448f04ffcba874db93d9fd02520daa58\"}],\"issuerNodeId\":\"node_448f04ffcba874db93d9fd02520daa58\",\"issuerPublicKey\":\"e734ea6c2b6257de72355e472aa05a4c487e6b463c029ed306df2f01b5636b58\",\"policyDigest\":\"59eeaa6fc1b114b936e5459e3f5529fc2ce44051db5d984392e743cdb9744ff7\",\"protocol\":\"mesh/1\",\"recentMessages\":[{\"role\":\"user\",\"text\":\"golden-prompt\"},{\"role\":\"assistant\",\"text\":\"golden-reply\"}],\"sessionId\":\"session_golden_1\",\"updatedAtMs\":1700000001000,\"version\":1}",
+  "checkpoint": {
+    "protocol": "mesh/1",
+    "sessionId": "session_golden_1",
+    "version": 1,
+    "policyDigest": "59eeaa6fc1b114b936e5459e3f5529fc2ce44051db5d984392e743cdb9744ff7",
+    "recentMessages": [
+      { "role": "user", "text": "golden-prompt" },
+      { "role": "assistant", "text": "golden-reply" }
+    ],
+    "consumedMessages": [
+      {
+        "sender": "node_448f04ffcba874db93d9fd02520daa58",
+        "messageId": "msg_golden_1",
+        "expiresAtMs": 1700000060000
+      }
+    ],
+    "updatedAtMs": 1700000001000,
+    "issuerNodeId": "node_448f04ffcba874db93d9fd02520daa58",
+    "issuerPublicKey": "e734ea6c2b6257de72355e472aa05a4c487e6b463c029ed306df2f01b5636b58",
+    "signature": "120b95ed6e01fd0b4b73072038a8f1ee1983b15b4898ed83a6f58d6644b3a3b48c248a19720cf40dba1bf4307a69719ad6f6150f104928509a7b4eda66643406"
+  },
+  "attestationCanonical": "{\"challenge\":\"golden-challenge-1\",\"claims\":{\"nodeVersion\":\"v0.0.0-golden\",\"platform\":\"golden-platform\"},\"issuedAtMs\":1700000000000,\"kind\":\"software\",\"nodeId\":\"node_448f04ffcba874db93d9fd02520daa58\",\"protocol\":\"mesh/1\",\"publicKey\":\"e734ea6c2b6257de72355e472aa05a4c487e6b463c029ed306df2f01b5636b58\"}",
+  "attestation": {
+    "protocol": "mesh/1",
+    "kind": "software",
+    "nodeId": "node_448f04ffcba874db93d9fd02520daa58",
+    "publicKey": "e734ea6c2b6257de72355e472aa05a4c487e6b463c029ed306df2f01b5636b58",
+    "issuedAtMs": 1700000000000,
+    "claims": {
+      "platform": "golden-platform",
+      "nodeVersion": "v0.0.0-golden"
+    },
+    "challenge": "golden-challenge-1",
+    "signature": "4206af7dbd5d12000981fd5e5930ca385a7460521fdaacd18312418298436aafc8d7f6907cbec10d615609fc1477b2c8c5402a24dd72076266149eadda171a08"
+  }
+}
