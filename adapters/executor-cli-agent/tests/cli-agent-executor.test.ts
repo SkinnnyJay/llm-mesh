@@ -4,7 +4,7 @@ import { MeshErrorCode, asRequestId } from "@mesh/domain";
 import type { ExecutionEvent } from "@mesh/node-core";
 import { describeExecutorContract } from "@mesh/testing/executor-contract";
 import { describe, expect, it } from "vitest";
-import { createCliAgentExecutor, normalizeCliAgentName } from "../src/index.js";
+import { createCliAgentExecutor, buildCliAgentArgv, normalizeCliAgentName } from "../src/index.js";
 
 const FAKE_ACPX = resolve(
   fileURLToPath(import.meta.url),
@@ -49,6 +49,64 @@ describe("createCliAgentExecutor — security floors", () => {
 
   it("normalizes cursor-agent → cursor", () => {
     expect(normalizeCliAgentName("cursor-agent")).toBe("cursor");
+  });
+
+  it("buildCliAgentArgv includes --auth-policy fail before the agent", () => {
+    const argv = buildCliAgentArgv("claude", 120);
+    expect(argv).toEqual([
+      "--format",
+      "json",
+      "--deny-all",
+      "--json-strict",
+      "--auth-policy",
+      "fail",
+      "--timeout",
+      "120",
+      "claude",
+      "exec",
+      "-f",
+      "-",
+    ]);
+  });
+
+  it("maps ACP Authentication required to EXECUTOR_UNAVAILABLE with login hint", async () => {
+    const { writeFile, chmod, mkdtemp } = await import("node:fs/promises");
+    const os = await import("node:os");
+    const path = await import("node:path");
+    const dir = await mkdtemp(path.join(os.tmpdir(), "mesh-acp-auth-"));
+    const bin = path.join(dir, "fake-acp-auth.mjs");
+    await writeFile(
+      bin,
+      `#!/usr/bin/env node
+import { createInterface } from "node:readline";
+const rl = createInterface({ input: process.stdin });
+rl.once("close", () => {
+  process.stdout.write(JSON.stringify({
+    jsonrpc: "2.0", id: 2, error: { code: -32000, message: "Authentication required" },
+  }) + "\\n");
+});
+rl.resume();
+`,
+      "utf8",
+    );
+    await chmod(bin, 0o755);
+
+    const executor = createCliAgentExecutor({
+      binary: bin,
+      agent: "claude",
+      workspaceRoot: "/tmp",
+      omitDefaultAgentEnv: true,
+      timeoutSeconds: 0,
+    });
+    const requestId = asRequestId("acp_auth");
+    const events = await collect(executor.execute({ requestId, prompt: "x" }));
+    const last = events.at(-1);
+    expect(last).toMatchObject({ type: "failed" });
+    if (last?.type === "failed") {
+      expect(last.error.code).toBe(MeshErrorCode.ExecutorUnavailable);
+      expect(last.error.message).toMatch(/Authentication required/);
+      expect(last.error.message).toMatch(/claude auth login/);
+    }
   });
 
   it("streams accepted → tokens → completed using fake binary", async () => {

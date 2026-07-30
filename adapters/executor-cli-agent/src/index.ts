@@ -1,5 +1,6 @@
 export {
   createCliAgentExecutor,
+  buildCliAgentArgv,
   normalizeCliAgentName,
   CLI_AGENT_NAMES,
   CLI_AGENT_DEFAULT_ENV,

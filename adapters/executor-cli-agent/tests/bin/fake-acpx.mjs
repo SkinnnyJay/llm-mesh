@@ -3,7 +3,7 @@
  * Fake ACPX binary for executor-cli-agent tests.
  *
  * Accepts the same argv shape as acpx 0.5+:
- *   fake-acpx [--format json] [--deny-all] [--json-strict] <agent> exec [-f -]
+ *   fake-acpx [--format json] [--deny-all] [--json-strict] [--auth-policy fail] <agent> exec [-f -]
  *
  * Reads the prompt from stdin, then emits one mesh-simplified NDJSON
  * "text" line per whitespace-delimited word (with a small delay so the

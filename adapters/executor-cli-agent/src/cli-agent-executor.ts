@@ -43,9 +43,30 @@ export interface CliAgentExecutorOptions {
 }
 
 /**
+ * Build ACPX 0.5+ global argv (flags before the agent command).
+ * `--auth-policy fail` makes missing/expired Claude OAuth fail fast with
+ * "Authentication required" instead of hanging until `--timeout`.
+ */
+export function buildCliAgentArgv(agent: CliAgentName, timeoutSeconds: number): string[] {
+  return [
+    "--format",
+    "json",
+    "--deny-all",
+    "--json-strict",
+    "--auth-policy",
+    "fail",
+    ...(timeoutSeconds > 0 ? (["--timeout", String(timeoutSeconds)] as const) : []),
+    agent,
+    "exec",
+    "-f",
+    "-",
+  ];
+}
+
+/**
  * Executor that spawns ACPX (or a compatible fake) and maps stdout to mesh events.
  *
- * Argv (ACPX 0.5+): `--format json --deny-all --json-strict [--timeout N] <agent> exec -f -`
+ * Argv (ACPX 0.5+): `--format json --deny-all --json-strict --auth-policy fail [--timeout N] <agent> exec -f -`
  * with the prompt on stdin. Parses mesh-simplified NDJSON and ACP JSON-RPC chunks.
  * Failover is unsupported (tool side-effects are not replayable).
  */
@@ -69,18 +90,7 @@ export function createCliAgentExecutor(options: CliAgentExecutorOptions): Execut
 
   // Global flags first — acpx 0.5+ rejects `--format` on the `exec` subcommand.
   // Agent is the only operator-chosen token; normalizeCliAgentName rejects `--*`.
-  const argv = [
-    "--format",
-    "json",
-    "--deny-all",
-    "--json-strict",
-    ...(timeoutSeconds > 0 ? (["--timeout", String(timeoutSeconds)] as const) : []),
-    agent,
-    "exec",
-    "-f",
-    "-",
-  ];
-
+  const argv = buildCliAgentArgv(agent, timeoutSeconds);
   return {
     async *execute(request: ExecutorRequest): AsyncIterable<ExecutionEvent> {
       const signal = request.signal;
@@ -278,19 +288,24 @@ function parseLine(
 
   if (parsed.error !== undefined) {
     const err = asRecord(parsed.error);
-    const message =
-      typeof err?.["message"] === "string"
-        ? truncate(err["message"])
-        : "cli-agent reported an error";
+    const raw =
+      typeof err?.["message"] === "string" ? err["message"] : "cli-agent reported an error";
     return {
       requestId,
       sequence,
       type: "failed",
-      error: publicError(MeshErrorCode.ExecutorUnavailable, message),
+      error: publicError(MeshErrorCode.ExecutorUnavailable, truncate(enrichAuthHint(raw))),
     };
   }
 
   return null;
+}
+
+/** Point operators at `claude auth login` when ACPX reports auth failure. */
+function enrichAuthHint(message: string): string {
+  if (!/auth/i.test(message)) return message;
+  if (/claude auth login/i.test(message)) return message;
+  return `${message} (run: claude auth login)`;
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
