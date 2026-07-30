@@ -16,6 +16,9 @@ export interface ChatWithFailoverOptions {
   stateDir?: string;
   /** Shared secret for nodes that guard their checkpoint export. */
   checkpointToken?: string;
+  /** Opt-in challenge–response before each URL's chat(). */
+  requireAttestation?: boolean;
+  expectedNodeId?: string;
 }
 
 /**
@@ -44,8 +47,14 @@ export async function chatWithFailover(
 ): Promise<string> {
   const { urls, message, sessionId, stateDir } = options;
   const isPrivate = options.private ?? false;
+  const requireAttestation = options.requireAttestation ?? false;
+  const expectedNodeId = options.expectedNodeId;
   const auth =
     options.checkpointToken === undefined ? {} : { token: options.checkpointToken };
+  const attestOpts = {
+    requireAttestation,
+    ...(expectedNodeId !== undefined ? { expectedNodeId } : {}),
+  };
 
   if (urls.length === 0) {
     throw new Error("chatWithFailover: at least one URL is required");
@@ -58,7 +67,7 @@ export async function chatWithFailover(
   // --- Happy path: try primary ---
   try {
     const answer = await chat(
-      { url: primaryUrl, message, sessionId, private: isPrivate },
+      { url: primaryUrl, message, sessionId, private: isPrivate, ...attestOpts },
       logger,
     );
     // Best-effort checkpoint save after a successful turn.
@@ -103,7 +112,7 @@ export async function chatWithFailover(
         checkpointVersion: checkpoint.version,
       });
       const answer = await chat(
-        { url, message, sessionId, private: isPrivate },
+        { url, message, sessionId, private: isPrivate, ...attestOpts },
         logger,
       );
       // Best-effort checkpoint save after successful failover turn.

@@ -14,6 +14,8 @@ export const MeshClientFileConfigSchema = z
     logDir: z.string().min(1).optional(),
     logName: z.string().min(1).optional(),
     logLevel: z.enum(["error", "warn", "info", "debug"]).optional(),
+    requireAttestation: z.boolean().optional(),
+    expectNodeId: z.string().min(1).optional(),
   })
   .strict();
 
@@ -27,12 +29,15 @@ export interface MergedClientConfig {
   logDir?: string;
   logName?: string;
   logLevel?: string;
+  requireAttestation: boolean;
+  expectNodeId?: string;
 }
 
 export type ClientConfigOverlay = Partial<MergedClientConfig>;
 
 export const CLIENT_BUILTINS: MergedClientConfig = {
   fallbackUrls: [],
+  requireAttestation: false,
 };
 
 function isPresent(env: NodeJS.ProcessEnv, key: string): string | undefined {
@@ -54,6 +59,12 @@ export function presentClientEnvOverrides(
   if (logName !== undefined) out.logName = logName;
   const logLevel = isPresent(env, "MESH_LOG_LEVEL");
   if (logLevel !== undefined) out.logLevel = logLevel;
+  const requireAttestation = isPresent(env, "MESH_REQUIRE_ATTESTATION");
+  if (requireAttestation !== undefined) {
+    out.requireAttestation = requireAttestation === "1";
+  }
+  const expectNodeId = isPresent(env, "MESH_EXPECT_NODE_ID");
+  if (expectNodeId !== undefined) out.expectNodeId = expectNodeId;
   return out;
 }
 
@@ -136,6 +147,11 @@ export function mergeClientConfig(layers: {
       layers.fromCli.fallbackUrls ??
       layers.fromFile.fallbackUrls ??
       layers.builtIns.fallbackUrls,
+    requireAttestation:
+      layers.fromCli.requireAttestation ??
+      layers.fromEnvPresent.requireAttestation ??
+      layers.fromFile.requireAttestation ??
+      layers.builtIns.requireAttestation,
   };
   if (merged.url !== undefined) out.url = merged.url;
   if (merged.stateDir !== undefined) out.stateDir = merged.stateDir;
@@ -143,6 +159,7 @@ export function mergeClientConfig(layers: {
   if (merged.logDir !== undefined) out.logDir = merged.logDir;
   if (merged.logName !== undefined) out.logName = merged.logName;
   if (merged.logLevel !== undefined) out.logLevel = merged.logLevel;
+  if (merged.expectNodeId !== undefined) out.expectNodeId = merged.expectNodeId;
   return out;
 }
 
@@ -171,6 +188,12 @@ export function pickClientCliOverrides(
   }
   if (getSource("fallbackUrl") === "cli" && Array.isArray(options.fallbackUrl)) {
     out.fallbackUrls = options.fallbackUrl as string[];
+  }
+  if (getSource("requireAttestation") === "cli") {
+    out.requireAttestation = options.requireAttestation === true;
+  }
+  if (getSource("expectNodeId") === "cli" && typeof options.expectNodeId === "string") {
+    out.expectNodeId = options.expectNodeId;
   }
   return out;
 }

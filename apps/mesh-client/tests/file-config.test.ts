@@ -82,6 +82,16 @@ describe("mergeClientConfig", () => {
     });
     expect(merged.url).toBe("http://cli");
   });
+
+  it("lets present MESH_REQUIRE_ATTESTATION=1 beat YAML requireAttestation: false", () => {
+    const merged = mergeClientConfig({
+      builtIns: CLIENT_BUILTINS,
+      fromFile: { requireAttestation: false },
+      fromEnvPresent: presentClientEnvOverrides({ MESH_REQUIRE_ATTESTATION: "1" }),
+      fromCli: {},
+    });
+    expect(merged.requireAttestation).toBe(true);
+  });
 });
 
 describe("loadMeshClientFileConfig", () => {

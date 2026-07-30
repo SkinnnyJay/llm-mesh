@@ -13,6 +13,7 @@ import {
 } from "@mesh/protocol";
 import { createHttpPeerTransport, fetchCapabilities } from "@mesh/transport-http";
 import { z } from "zod";
+import { fetchAndVerifyAttestation } from "./attest.js";
 
 const EXPIRES_IN_MS = 60_000;
 
@@ -22,6 +23,13 @@ const ChatOptionsSchema = z
     message: z.string().min(1),
     sessionId: z.string().min(1).optional(),
     private: z.boolean().default(false),
+    /**
+     * When true, POST challenge–response attestation and verify before any
+     * prompt bytes leave this process. Off by default; software claims stay advisory.
+     */
+    requireAttestation: z.boolean().default(false),
+    /** Optional pin checked after crypto verify. */
+    expectedNodeId: z.string().min(1).optional(),
   })
   .strict();
 
@@ -47,9 +55,24 @@ export async function chat(
   options: ChatOptions,
   logger: MeshLogger = createSilentLogger(),
 ): Promise<string> {
-  const { url, message, sessionId, private: isPrivate } =
-    ChatOptionsSchema.parse(options);
+  const {
+    url,
+    message,
+    sessionId,
+    private: isPrivate,
+    requireAttestation,
+    expectedNodeId,
+  } = ChatOptionsSchema.parse(options);
   const baseUrl = url.replace(/\/+$/, "");
+
+  // Policy before plaintext: when opted in, prove speaker+freshness before
+  // signing or dialing. Does not feed admission on the node.
+  if (requireAttestation) {
+    await fetchAndVerifyAttestation(baseUrl, {
+      ...(expectedNodeId !== undefined ? { expectedNodeId } : {}),
+    });
+  }
+
   const identity = await createWebCryptoIdentity();
   const envelope = await signChatEnvelope(identity, message, sessionId, isPrivate);
 

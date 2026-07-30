@@ -41,6 +41,103 @@ describe("chat", () => {
     expect(answer).toContain("world");
   });
 
+  it(
+    "opt-in requireAttestation verifies challenge–response then chats",
+    async () => {
+      const node = await startFakeNode();
+
+      const answer = await chat({
+        url: node.baseUrl,
+        message: "hello attested",
+        requireAttestation: true,
+        expectedNodeId: node.nodeId,
+      });
+
+      expect(answer).toContain("hello");
+    },
+    30_000,
+  );
+
+  it(
+    "requireAttestation refuses a wrong nodeId pin before execute",
+    async () => {
+      const node = await startFakeNode();
+
+      await expect(
+        chat({
+          url: node.baseUrl,
+          message: "should not run",
+          requireAttestation: true,
+          expectedNodeId: "node_not_this_peer",
+        }),
+      ).rejects.toThrow(/nodeId/);
+    },
+    30_000,
+  );
+
+  it("default off: chat still works when /v1/attestation is unavailable", async () => {
+    const caps = JSON.stringify({
+      protocol: "mesh/1",
+      nodeId: "node_stub",
+      executors: ["fake"],
+      trustProfile: "owned",
+    });
+    let executeHits = 0;
+    const server = createServer((req, res) => {
+      if (req.url === "/v1/capabilities") {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(caps);
+        return;
+      }
+      if (req.url === "/v1/attestation") {
+        res.writeHead(404).end();
+        return;
+      }
+      if (req.method === "POST" && req.url === "/v1/execute") {
+        const chunks: Buffer[] = [];
+        req.on("data", (c: Buffer) => chunks.push(c));
+        req.on("end", () => {
+          executeHits += 1;
+          const envelope = JSON.parse(Buffer.concat(chunks).toString("utf8")) as {
+            requestId: string;
+          };
+          res.writeHead(200, { "content-type": "text/event-stream" });
+          res.write(
+            `data: ${JSON.stringify({
+              type: "token",
+              requestId: envelope.requestId,
+              sequence: 1,
+              text: "ok",
+            })}\n\n`,
+          );
+          res.write(
+            `data: ${JSON.stringify({
+              type: "completed",
+              requestId: envelope.requestId,
+              sequence: 2,
+            })}\n\n`,
+          );
+          res.end();
+        });
+        return;
+      }
+      res.writeHead(404).end();
+    });
+    const port = await new Promise<number>((resolve) =>
+      server.listen(0, "127.0.0.1", () =>
+        resolve((server.address() as { port: number }).port),
+      ),
+    );
+    try {
+      await expect(
+        chat({ url: `http://127.0.0.1:${port}`, message: "hello" }),
+      ).resolves.toBe("ok");
+      expect(executeHits).toBe(1);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
   it("refuses to let a private prompt reach a public peer", async () => {
     const node = await startFakeNode([
       { baseUrl: "http://public.example:8790", trustProfile: "public" },

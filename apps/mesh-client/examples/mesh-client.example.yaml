@@ -9,3 +9,6 @@ url: http://127.0.0.1:8787
 # logDir: .logs
 # logName: mesh-client
 # logLevel: info
+# Opt-in: challenge–response before chat (software claims stay advisory).
+# requireAttestation: true
+# expectNodeId: node_abcdef...

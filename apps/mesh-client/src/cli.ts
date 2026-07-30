@@ -141,6 +141,16 @@ withLogOptions(
       "--checkpoint-token <token>",
       "shared secret for nodes that guard their checkpoint export",
       seeded.checkpointToken,
+    )
+    .option(
+      "--require-attestation",
+      "challenge–response attest before sending the prompt (off by default)",
+      seeded.requireAttestation,
+    )
+    .option(
+      "--expect-node-id <id>",
+      "with --require-attestation, require evidence.nodeId to match",
+      seeded.expectNodeId,
     ),
 ).action(async (options: Record<string, unknown>, command: Command) => {
     const merged = resolveMerged(command, options);
@@ -161,11 +171,18 @@ withLogOptions(
     const logger = buildLogger(merged);
     const useFailover =
       merged.fallbackUrls.length > 0 || merged.stateDir !== undefined;
+    const attestOpts = {
+      requireAttestation: merged.requireAttestation,
+      ...(merged.expectNodeId !== undefined
+        ? { expectedNodeId: merged.expectNodeId }
+        : {}),
+    };
     const failoverOpts = {
       urls: [merged.url, ...merged.fallbackUrls],
       message,
       sessionId,
       private: options.private === true,
+      ...attestOpts,
       ...(merged.stateDir !== undefined ? { stateDir: merged.stateDir } : {}),
       ...(merged.checkpointToken !== undefined
         ? { checkpointToken: merged.checkpointToken }
@@ -179,6 +196,7 @@ withLogOptions(
             message,
             sessionId,
             private: options.private === true,
+            ...attestOpts,
           },
           logger,
         );
@@ -326,6 +344,16 @@ withLogOptions(
       "--checkpoint-token <token>",
       "shared secret for a node that guards its checkpoint export",
       seeded.checkpointToken,
+    )
+    .option(
+      "--require-attestation",
+      "challenge–response attest before the continued turn (off by default)",
+      seeded.requireAttestation,
+    )
+    .option(
+      "--expect-node-id <id>",
+      "with --require-attestation, require evidence.nodeId to match",
+      seeded.expectNodeId,
     ),
 ).action(async (options: Record<string, unknown>, command: Command) => {
     const merged = resolveMerged(command, options);
@@ -377,6 +405,10 @@ withLogOptions(
         message: options.message,
         sessionId: options.sessionId,
         private: options.private === true,
+        requireAttestation: merged.requireAttestation,
+        ...(merged.expectNodeId !== undefined
+          ? { expectedNodeId: merged.expectNodeId }
+          : {}),
       },
       logger,
     );
