@@ -32,3 +32,20 @@ describe("scripts/chaos-local-mesh.sh", () => {
     expect(() => accessSync(script, constants.X_OK)).not.toThrow();
   });
 });
+
+describe("scripts/lib/local-mesh.sh", () => {
+  const script = resolve(root, "scripts/lib/local-mesh.sh");
+
+  it("exists", () => {
+    expect(() => accessSync(script, constants.F_OK)).not.toThrow();
+  });
+});
+
+describe("scripts/build.sh", () => {
+  const script = resolve(root, "scripts/build.sh");
+
+  it("exists and is executable", () => {
+    expect(() => accessSync(script, constants.F_OK)).not.toThrow();
+    expect(() => accessSync(script, constants.X_OK)).not.toThrow();
+  });
+});

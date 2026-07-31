@@ -16,15 +16,9 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-NODE_BIN="${NODE_BIN:-node}"
-NODE_CLI="$REPO_ROOT/apps/mesh-node/dist/cli.js"
-CLIENT_CLI="$REPO_ROOT/apps/mesh-client/dist/cli.js"
+# shellcheck source=lib/local-mesh.sh
+source "$REPO_ROOT/scripts/lib/local-mesh.sh"
 LOG_DIR="${MESH_LOG_DIR:-$REPO_ROOT/.logs}"
-
-if [[ ! -f "$NODE_CLI" || ! -f "$CLIENT_CLI" ]]; then
-  echo "building mesh-node and mesh-client (dist missing)…" >&2
-  (cd "$REPO_ROOT" && npm run build -w mesh-node -w mesh-client)
-fi
 
 NODE_A_PORT=8787
 NODE_B_PORT=8788
@@ -49,63 +43,25 @@ NODE_N1_PID=""
 NODE_N2_PID=""
 NODE_N3_PID=""
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
-log() { printf '\n\033[1;34m%s\033[0m\n' "$*"; }
-ok()  { printf '\033[1;32m✓ %s\033[0m\n' "$*"; }
-err() { printf '\033[1;31m✗ %s\033[0m\n' "$*" >&2; }
-
-require_free_ports() {
-  local port
-  for port in "$@"; do
-    if command -v lsof >/dev/null 2>&1 && lsof -nP -iTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1; then
-      err "port $port is already in use — free it before running this demo"
-      exit 1
-    fi
-  done
-}
-
 cleanup() {
   log "Cleaning up…"
-  [ -n "$NODE_A_PID" ] && kill "$NODE_A_PID" 2>/dev/null && wait "$NODE_A_PID" 2>/dev/null || true
-  [ -n "$NODE_B_PID" ] && kill "$NODE_B_PID" 2>/dev/null && wait "$NODE_B_PID" 2>/dev/null || true
-  [ -n "$NODE_C_PID" ] && kill "$NODE_C_PID" 2>/dev/null && wait "$NODE_C_PID" 2>/dev/null || true
-  [ -n "$NODE_N1_PID" ] && kill "$NODE_N1_PID" 2>/dev/null && wait "$NODE_N1_PID" 2>/dev/null || true
-  [ -n "$NODE_N2_PID" ] && kill "$NODE_N2_PID" 2>/dev/null && wait "$NODE_N2_PID" 2>/dev/null || true
-  [ -n "$NODE_N3_PID" ] && kill "$NODE_N3_PID" 2>/dev/null && wait "$NODE_N3_PID" 2>/dev/null || true
+  kill_pid NODE_A_PID
+  kill_pid NODE_B_PID
+  kill_pid NODE_C_PID
+  kill_pid NODE_N1_PID
+  kill_pid NODE_N2_PID
+  kill_pid NODE_N3_PID
   rm -f "$CHECKPOINT_FILE"
   ok "All nodes stopped."
 }
 trap cleanup EXIT INT TERM
-
-wait_for_node() {
-  local pid="$1" port="$2" label="$3"
-  printf "  waiting for %s (pid %s) on :%s" "$label" "$pid" "$port"
-  local i
-  for i in $(seq 1 30); do
-    if curl -sf "http://127.0.0.1:${port}/health" >/dev/null 2>&1; then
-      printf ' ready\n'
-      return 0
-    fi
-    printf '.'
-    sleep 0.5
-  done
-  printf '\n'
-  err "Timed out waiting for $label"
-  return 1
-}
 
 # ---------------------------------------------------------------------------
 # Build check
 # ---------------------------------------------------------------------------
 
 log "Checking build…"
-if [ ! -f "$NODE_CLI" ] || [ ! -f "$CLIENT_CLI" ]; then
-  log "Dist not found — building…"
-  (cd "$REPO_ROOT" && npm run build)
-fi
+ensure_mesh_cli_built
 ok "Build OK"
 
 rm -rf "$LOG_DIR"
