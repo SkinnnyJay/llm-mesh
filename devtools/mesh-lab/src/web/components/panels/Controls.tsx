@@ -1,7 +1,22 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import {
   Sheet,
@@ -11,6 +26,12 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { Textarea } from "@/components/ui/input";
 import { useLabStore } from "@/lib/store";
 import type { LabActor, LabEvent, Topology } from "@/lib/types";
@@ -244,8 +265,11 @@ function InferenceMetadata({ actor }: { actor: LabActor }) {
 
 export function Toolbar() {
   const setTopology = useLabStore((s) => s.setTopology);
+  const topology = useLabStore((s) => s.topology);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [executor, setExecutor] = useState<"fake" | "ollama">("fake");
+  const nodes = topology.actors.filter((a) => a.role === "node");
 
   const run = async (fn: () => Promise<void>) => {
     setBusy(true);
@@ -260,48 +284,99 @@ export function Toolbar() {
   };
 
   return (
-    <div className="flex flex-wrap items-center gap-2 border-b border-slate-800 bg-slate-950/80 px-4 py-3">
-      <div className="mr-4">
-        <div className="font-[family-name:var(--font-display)] text-lg tracking-tight text-slate-50">
-          Mesh Lab
+    <TooltipProvider delayDuration={200}>
+      <div className="flex flex-wrap items-center gap-2 border-b border-slate-800 bg-slate-950/80 px-4 py-3">
+        <div className="mr-4">
+          <div className="font-[family-name:var(--font-display)] text-lg tracking-tight text-slate-50">
+            Mesh Lab
+          </div>
+          <div className="text-xs text-amber-400/90">
+            MESH_LAB=1 · insecure local debug
+          </div>
         </div>
-        <div className="text-xs text-amber-400/90">
-          MESH_LAB=1 · insecure local debug
-        </div>
+
+        <Select
+          value={executor}
+          onValueChange={(v) => setExecutor(v as "fake" | "ollama")}
+        >
+          <SelectTrigger className="w-[7.5rem]" aria-label="Executor">
+            <SelectValue placeholder="Executor" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="fake">fake</SelectItem>
+            <SelectItem value="ollama">ollama</SelectItem>
+          </SelectContent>
+        </Select>
+
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              size="sm"
+              disabled={busy}
+              onClick={() =>
+                void run(async () => {
+                  const data = await api<{ topology: Topology }>("/api/nodes", {
+                    method: "POST",
+                    body: JSON.stringify({ label: "Node", executor }),
+                  });
+                  setTopology(data.topology);
+                })
+              }
+            >
+              Spin up node
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>Start a new mesh-node ({executor})</TooltipContent>
+        </Tooltip>
+
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button size="sm" variant="secondary" disabled={busy}>
+              Spin up client
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start">
+            <DropdownMenuLabel>Attach to gateway</DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              disabled={nodes.length === 0}
+              onSelect={() =>
+                void run(async () => {
+                  const data = await api<{ topology: Topology }>("/api/clients", {
+                    method: "POST",
+                    body: "{}",
+                  });
+                  setTopology(data.topology);
+                })
+              }
+            >
+              Default (first node)
+            </DropdownMenuItem>
+            {nodes.map((node) => (
+              <DropdownMenuItem
+                key={node.id}
+                onSelect={() =>
+                  void run(async () => {
+                    const data = await api<{ topology: Topology }>(
+                      "/api/clients",
+                      {
+                        method: "POST",
+                        body: JSON.stringify({ gatewayId: node.id }),
+                      },
+                    );
+                    setTopology(data.topology);
+                  })
+                }
+              >
+                {node.label}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+
+        {error ? <span className="text-xs text-rose-400">{error}</span> : null}
       </div>
-      <Button
-        size="sm"
-        disabled={busy}
-        onClick={() =>
-          void run(async () => {
-            const data = await api<{ topology: Topology }>("/api/nodes", {
-              method: "POST",
-              body: JSON.stringify({ label: "Node" }),
-            });
-            setTopology(data.topology);
-          })
-        }
-      >
-        Spin up node
-      </Button>
-      <Button
-        size="sm"
-        variant="secondary"
-        disabled={busy}
-        onClick={() =>
-          void run(async () => {
-            const data = await api<{ topology: Topology }>("/api/clients", {
-              method: "POST",
-              body: "{}",
-            });
-            setTopology(data.topology);
-          })
-        }
-      >
-        Spin up client
-      </Button>
-      {error ? <span className="text-xs text-rose-400">{error}</span> : null}
-    </div>
+    </TooltipProvider>
   );
 }
 

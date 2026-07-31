@@ -40,6 +40,7 @@ Env:
 | `MESH_LAB_HOST` | `127.0.0.1` | Bind host |
 | `MESH_LAB_PORT` | `8800` | Bind port |
 | `MESH_LAB_ALLOW_REMOTE` | unset | Allow non-loopback bind when `1` |
+| `MESH_LAB_BUILD` | unset | When `1`, `npm run build` also runs `lab:build` |
 
 ## API (loopback)
 
