@@ -82,9 +82,9 @@ Do not invent a junk-drawer `utils` package.
 ```bash
 npm install
 npm run typecheck
-npm test              # 614 tests (13 skipped: live Ollama/mDNS/Nostr, Docker multi-host, NAT)
+npm test              # 649 tests (22 skipped: live Ollama/mDNS/Nostr/cli-agent, Docker multi-host, NAT)
 npm run verify        # clean-room: clean → ci → build → typecheck → test → CLI smoke
-npm run build
+npm run build         # topo via scripts/build.sh; MESH_LAB_BUILD=1 also runs lab:build
 
 # the whole story in one command: two-node route, kill-node failover,
 # three-node gateway hand-over, and the markdown audit logs

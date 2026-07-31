@@ -82,7 +82,7 @@ Thin packages first. Extract only for a second impl, security boundary, or cycle
 
 ```bash
 npm install
-npm run build
+npm run build         # topo packages (scripts/build.sh); MESH_LAB_BUILD=1 also builds mesh-lab
 npm test              # 649 tests (22 skipped: live Ollama/mDNS/Nostr/cli-agent, Docker multi-host, NAT)
 npm run verify        # clean → npm ci → build → typecheck → test → attest + CLI smoke
 npm run typecheck

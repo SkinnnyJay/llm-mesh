@@ -28,7 +28,7 @@ build and risk a remote admin surface on every node.
 3. Gate runtime with `MESH_LAB=1`; default bind `127.0.0.1`; refuse non-loopback
    without `MESH_LAB_ALLOW_REMOTE=1`.
 4. Keep lab **out of** default `build:topo` / `verify`. Opt-in via `npm run lab`
-   / `npm run lab:build`.
+   / `npm run lab:build`, or `MESH_LAB_BUILD=1 npm run build` (see `scripts/build.sh`).
 5. Do **not** add admin/debug routes to production `mesh-node` HTTP for v1;
    the supervisor wraps `startNode` / `chat` and emits `LabEvent`s itself.
 6. Production `mesh-inspector` remains content-free (invariant 9). Lab may show
