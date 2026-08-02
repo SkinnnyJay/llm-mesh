@@ -29,6 +29,8 @@ export const MESH_NOSTR_D_TAG = "mesh/1/node";
  * derives the same Nostr pubkey without a second key file to manage.
  */
 const NOSTR_KEY_DOMAIN = "mesh/1/nostr-discovery-key/v1";
+const MAX_BUFFERED_DISCOVERED_PEERS = 256;
+const MAX_SEEN_EVENT_IDS = 4_096;
 
 const RelayUrlSchema = z
   .string()
@@ -207,7 +209,9 @@ export function createNostrDiscovery(options: NostrDiscoveryOptions): NostrDisco
             const waiter = waiters.shift();
             if (waiter !== undefined) {
               waiter({ value: peer, done: false });
-            } else {
+            } else if (queue.length < MAX_BUFFERED_DISCOVERED_PEERS) {
+              // Browsing is supplemental discovery. A stalled consumer must
+              // not let an untrusted relay allocate unbounded process memory.
               queue.push(peer);
             }
           }
@@ -236,6 +240,10 @@ export function createNostrDiscovery(options: NostrDiscoveryOptions): NostrDisco
               // The same announcement arrives once per relay that has it.
               if (seenEventIds.has(event.id)) return;
               seenEventIds.add(event.id);
+              if (seenEventIds.size > MAX_SEEN_EVENT_IDS) {
+                const oldest = seenEventIds.values().next().value;
+                if (oldest !== undefined) seenEventIds.delete(oldest);
+              }
               void decodeAndVerifyNodeAnnouncement(event.content, {
                 requireSigned,
               }).then((result) => {

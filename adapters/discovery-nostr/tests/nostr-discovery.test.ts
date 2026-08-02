@@ -387,6 +387,53 @@ describe("browse()", () => {
 
     await discovery.close();
   });
+
+  it("bounds buffered relay events when a consumer is temporarily idle", async () => {
+    const pool = createFakeRelayPool();
+    const browser = await nodeDiscovery(pool, 34, "http://10.0.0.34:8787", {
+      requireSigned: false,
+    });
+    const iterator = browser.discovery.browse()[Symbol.asyncIterator]();
+    const secret = generateSecretKey();
+    const nowMs = Date.now();
+
+    await Promise.all(
+      Array.from({ length: 300 }, (_, index) =>
+        pool.publish(
+          [RELAY_A],
+          finalizeEvent(
+            {
+              kind: MESH_NOSTR_KIND,
+              created_at: Math.floor(nowMs / 1000),
+              tags: [["d", MESH_NOSTR_D_TAG]],
+              content: JSON.stringify({
+                protocol: "mesh/1",
+                nodeId: `node_buffered_${index}`,
+                baseUrl: `http://10.0.1.${index}:8787`,
+                trustProfile: "public",
+                issuedAtMs: nowMs,
+                expiresAtMs: nowMs + 600_000,
+              }),
+            },
+            secret,
+          ),
+        ),
+      ),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    const retained = await Promise.all(Array.from({ length: 256 }, () => iterator.next()));
+    expect(retained).toHaveLength(256);
+    await expect(
+      Promise.race([
+        iterator.next(),
+        new Promise<"quiet">((resolve) => setTimeout(() => resolve("quiet"), 50)),
+      ]),
+    ).resolves.toBe("quiet");
+
+    await iterator.return?.();
+    await browser.discovery.close();
+  });
 });
 
 describe("close()", () => {
