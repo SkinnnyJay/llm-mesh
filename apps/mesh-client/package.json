@@ -37,7 +37,7 @@
     }
   },
   "scripts": {
-    "prebuild": "npm run build --workspace @mesh/domain --workspace @mesh/identity --workspace @mesh/protocol --workspace @mesh/logging --workspace @mesh/attest --workspace @mesh/observability --workspace @mesh/transport-http",
+    "prebuild": "test \"${MESH_TOPO_BUILD:-}\" = 1 || npm run build --workspace @mesh/domain --workspace @mesh/identity --workspace @mesh/protocol --workspace @mesh/logging --workspace @mesh/attest --workspace @mesh/observability --workspace @mesh/transport-http",
     "build": "tsc -p tsconfig.json",
     "pretypecheck": "npm run build --workspace @mesh/domain --workspace @mesh/identity --workspace @mesh/protocol --workspace @mesh/logging --workspace @mesh/attest --workspace @mesh/observability --workspace @mesh/transport-http",
     "typecheck": "tsc -p tsconfig.json --noEmit",

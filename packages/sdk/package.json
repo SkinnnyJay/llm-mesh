@@ -10,7 +10,7 @@
     }
   },
   "scripts": {
-    "prebuild": "npm run build --workspace mesh-client",
+    "prebuild": "test \"${MESH_TOPO_BUILD:-}\" = 1 || npm run build --workspace mesh-client",
     "build": "tsc -p tsconfig.json",
     "pretypecheck": "npm run build --workspace mesh-client",
     "typecheck": "tsc -p tsconfig.json --noEmit",
