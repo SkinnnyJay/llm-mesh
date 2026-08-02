@@ -12,6 +12,7 @@
  * Special prompts:
  *   "__error__"  → emits a single error line instead of text/done
  *   "__hang__"   → writes one token then hangs forever (tests tree-kill)
+ *   "__oversized_line__" → writes an unterminated stdout line (tests memory cap)
  */
 
 import { createInterface } from "node:readline";
@@ -48,6 +49,11 @@ rl.once("close", async () => {
     // Emit one token and then hang indefinitely to test orphan kill.
     process.stdout.write(JSON.stringify({ type: "text", text: "token " }) + "\n");
     // Keep process alive — the test's AbortSignal should kill us.
+    return;
+  }
+
+  if (prompt === "__oversized_line__") {
+    process.stdout.write("x".repeat(300 * 1024));
     return;
   }
 

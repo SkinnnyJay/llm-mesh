@@ -184,6 +184,18 @@ rl.resume();
     expect(JSON.stringify(events)).not.toContain("__error__");
   });
 
+  it("rejects an unterminated stdout line that exceeds the memory budget", async () => {
+    const executor = makeExecutor();
+    const events = await collect(
+      executor.execute({ requestId: asRequestId("security_oversized_stdout"), prompt: "__oversized_line__" }),
+    );
+
+    expect(events.at(-1)).toMatchObject({
+      type: "failed",
+      error: { code: MeshErrorCode.ResourceExceeded },
+    });
+  });
+
   it("yields cancelled when aborted before spawn", async () => {
     const executor = makeExecutor();
     const controller = new AbortController();

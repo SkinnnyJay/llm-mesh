@@ -23,6 +23,7 @@ export const CLI_AGENT_DEFAULT_ENV: Record<CliAgentName, readonly string[]> = {
 };
 
 const MAX_REASON_LENGTH = 200;
+const MAX_STDOUT_BUFFER_BYTES = 256 * 1024;
 
 /** Default ACPX `--timeout` (seconds). Cursor cold-starts can exceed 60s. */
 export const DEFAULT_CLI_AGENT_TIMEOUT_SECONDS = 120;
@@ -144,6 +145,13 @@ export function createCliAgentExecutor(options: CliAgentExecutorOptions): Execut
             }
 
             buffer += (chunk as Buffer).toString("utf8");
+            if (Buffer.byteLength(buffer, "utf8") > MAX_STDOUT_BUFFER_BYTES) {
+              yield failure(
+                MeshErrorCode.ResourceExceeded,
+                "cli-agent stdout line exceeded byte budget",
+              );
+              return;
+            }
             const lines = buffer.split("\n");
             buffer = lines.pop() ?? "";
 
