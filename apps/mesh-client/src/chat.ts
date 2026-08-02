@@ -10,6 +10,7 @@ import {
   effectiveDataPolicy,
   type DataPolicy,
   type Envelope,
+  type ExecutionEvent,
 } from "@mesh/protocol";
 import { createHttpPeerTransport, fetchCapabilities } from "@mesh/transport-http";
 import { z } from "zod";
@@ -34,6 +35,14 @@ const ChatOptionsSchema = z
   .strict();
 
 export type ChatOptions = z.input<typeof ChatOptionsSchema>;
+
+/**
+ * Consumer of the canonical execution event stream. The promise is awaited so
+ * interactive renderers can apply backpressure instead of buffering output.
+ */
+export interface ChatExecutionOptions {
+  onEvent?: (event: ExecutionEvent) => void | Promise<void>;
+}
 
 /**
  * The node admitted the request far enough to answer with a mesh error code.
@@ -61,6 +70,7 @@ export class NodeRejectedError extends Error {
 export async function chat(
   options: ChatOptions,
   logger: MeshLogger = createSilentLogger(),
+  execution: ChatExecutionOptions = {},
 ): Promise<string> {
   const {
     url,
@@ -104,6 +114,7 @@ export async function chat(
     const connection = await transport.dial(baseUrl);
     const tokens: string[] = [];
     for await (const event of connection.execute(envelope)) {
+      await execution.onEvent?.(event);
       if (event.type === "token") {
         tokens.push(event.text);
       }

@@ -72,6 +72,26 @@ function buildLogger(flags: LogFlags): MeshLogger {
   );
 }
 
+function writeStdout(text: string): Promise<void> {
+  if (process.stdout.write(text)) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const onDrain = (): void => {
+      cleanup();
+      resolve();
+    };
+    const onError = (error: Error): void => {
+      cleanup();
+      reject(error);
+    };
+    const cleanup = (): void => {
+      process.stdout.off("drain", onDrain);
+      process.stdout.off("error", onError);
+    };
+    process.stdout.once("drain", onDrain);
+    process.stdout.once("error", onError);
+  });
+}
+
 function withConfigOption(command: Command): Command {
   // Absorbs `--config` after the subcommand; loading already happened via argv peek.
   return command.option(
@@ -188,19 +208,29 @@ withLogOptions(
         ? { checkpointToken: merged.checkpointToken }
         : {}),
     };
-    const answer = useFailover
-      ? await chatWithFailover(failoverOpts, logger)
-      : await chat(
-          {
-            url: merged.url,
-            message,
-            sessionId,
-            private: options.private === true,
-            ...attestOpts,
-          },
-          logger,
-        );
-    process.stdout.write(`${answer}\n`);
+    if (useFailover) {
+      // A retry can restart a request from its checkpoint. Buffer its answer
+      // until an attempt succeeds so users never see duplicated partial text.
+      const answer = await chatWithFailover(failoverOpts, logger);
+      await writeStdout(`${answer}\n`);
+      return;
+    }
+    await chat(
+      {
+        url: merged.url,
+        message,
+        sessionId,
+        private: options.private === true,
+        ...attestOpts,
+      },
+      logger,
+      {
+        onEvent: async (event) => {
+          if (event.type === "token") await writeStdout(event.text);
+        },
+      },
+    );
+    await writeStdout("\n");
   });
 
 withConfigOption(

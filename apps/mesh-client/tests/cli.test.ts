@@ -1,4 +1,5 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { createServer, type Server } from "node:http";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -11,6 +12,7 @@ const clientCli = path.join(repoRoot, "apps/mesh-client/dist/cli.js");
 
 let nodeProcess: ChildProcessWithoutNullStreams | null = null;
 let dataDir: string | null = null;
+let streamingServer: Server | null = null;
 
 afterEach(async () => {
   if (nodeProcess !== null) {
@@ -22,6 +24,10 @@ afterEach(async () => {
   if (dataDir !== null) {
     await rm(dataDir, { recursive: true, force: true });
     dataDir = null;
+  }
+  if (streamingServer !== null) {
+    await new Promise<void>((resolve) => streamingServer?.close(() => resolve()));
+    streamingServer = null;
   }
 });
 
@@ -105,6 +111,99 @@ describe("mesh-client ping CLI", () => {
 });
 
 describe("mesh-client chat CLI", () => {
+  it("writes each token before the SSE response completes", async () => {
+    let releaseCompletion: (() => void) | undefined;
+    const completionReleased = new Promise<void>((resolve) => {
+      releaseCompletion = resolve;
+    });
+    let markFirstTokenSent: (() => void) | undefined;
+    const firstTokenSent = new Promise<void>((resolve) => {
+      markFirstTokenSent = resolve;
+    });
+    streamingServer = createServer((request, response) => {
+      if (request.url === "/v1/capabilities") {
+        response.writeHead(200, { "content-type": "application/json" });
+        response.end(
+          JSON.stringify({
+            protocol: "mesh/1",
+            nodeId: "node_streaming_test",
+            executors: ["fake"],
+            trustProfile: "owned",
+          }),
+        );
+        return;
+      }
+      if (request.method === "POST" && request.url === "/v1/execute") {
+        const chunks: Buffer[] = [];
+        request.on("data", (chunk: Buffer) => chunks.push(chunk));
+        request.on("end", async () => {
+          const requestId = (JSON.parse(Buffer.concat(chunks).toString("utf8")) as {
+            requestId: string;
+          }).requestId;
+          response.writeHead(200, { "content-type": "text/event-stream" });
+          response.flushHeaders();
+          response.write(
+            `data: ${JSON.stringify({ type: "token", requestId, sequence: 1, text: "first-" })}\n\n`,
+          );
+          markFirstTokenSent?.();
+          await completionReleased;
+          response.write(
+            `data: ${JSON.stringify({ type: "token", requestId, sequence: 2, text: "second" })}\n\n`,
+          );
+          response.end(
+            `data: ${JSON.stringify({ type: "completed", requestId, sequence: 3 })}\n\n`,
+          );
+        });
+        return;
+      }
+      response.writeHead(404).end();
+    });
+    const baseUrl = await new Promise<string>((resolve) =>
+      streamingServer?.listen(0, "127.0.0.1", () => {
+        const address = streamingServer?.address() as { port: number };
+        resolve(`http://127.0.0.1:${address.port}`);
+      }),
+    );
+
+    const child = spawn(process.execPath, [
+      clientCli,
+      "chat",
+      "--url",
+      baseUrl,
+      "--message",
+      "stream now",
+    ]);
+    let stdout = "";
+    const firstTokenWritten = new Promise<void>((resolve) => {
+      child.stdout.on("data", (chunk: Buffer) => {
+        stdout += chunk.toString();
+        if (stdout.includes("first-")) resolve();
+      });
+    });
+    const exited = new Promise<number | null>((resolve) => child.once("exit", resolve));
+
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await firstTokenSent;
+      await expect(
+        Promise.race([
+          firstTokenWritten,
+          new Promise<never>((_, reject) => {
+            timeout = setTimeout(
+              () => reject(new Error("first token was buffered until stream completion")),
+              1_000,
+            );
+          }),
+        ]),
+      ).resolves.toBeUndefined();
+    } finally {
+      if (timeout !== undefined) clearTimeout(timeout);
+      releaseCompletion?.();
+    }
+    await expect(exited).resolves.toBe(0);
+    expect(stdout).toContain("first-second");
+  }, 20_000);
+
   it("prints the streamed answer and exits 0", async () => {
     const baseUrl = await startNodeCli();
 
