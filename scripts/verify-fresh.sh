@@ -26,8 +26,8 @@ npm ci
 log "build"
 npm run build
 
-log "typecheck (workspaces)"
-npm run typecheck --workspaces --if-present
+log "typecheck"
+npm run typecheck
 
 log "full test suite"
 npm test
