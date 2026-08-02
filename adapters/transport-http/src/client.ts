@@ -18,6 +18,10 @@ import {
   type SessionCheckpoint,
 } from "@mesh/protocol";
 
+const DEFAULT_EXECUTION_TIMEOUT_MS = 120_000;
+const MAX_SSE_BUFFER_BYTES = 256 * 1024;
+const MAX_SSE_RESPONSE_BYTES = 1_024 * 1024;
+
 export async function fetchCapabilities(baseUrl: string): Promise<NodeCapabilities> {
   const response = await fetch(`${baseUrl}/v1/capabilities`);
   if (!response.ok) {
@@ -91,12 +95,24 @@ export async function rehydrateCheckpointHttp(
   );
 }
 
-export function createHttpPeerConnection(baseUrl: string): PeerConnection {
+export function createHttpPeerConnection(
+  baseUrl: string,
+  executionTimeoutMs = DEFAULT_EXECUTION_TIMEOUT_MS,
+): PeerConnection {
+  if (!Number.isInteger(executionTimeoutMs) || executionTimeoutMs < 1) {
+    throw new TypeError("executionTimeoutMs must be a positive integer");
+  }
   const connection = new AbortController();
 
   return {
     execute(envelope, options) {
-      return streamExecute(baseUrl, envelope, connection.signal, options);
+      return streamExecute(
+        baseUrl,
+        envelope,
+        connection.signal,
+        executionTimeoutMs,
+        options,
+      );
     },
     async close() {
       connection.abort();
@@ -108,12 +124,15 @@ async function* streamExecute(
   baseUrl: string,
   envelope: Envelope,
   connectionSignal: AbortSignal,
+  executionTimeoutMs: number,
   options?: { resumeFromSequence?: number; signal?: AbortSignal },
 ): AsyncIterable<ExecutionEvent> {
-  const signal =
-    options?.signal === undefined
-      ? connectionSignal
-      : AbortSignal.any([connectionSignal, options.signal]);
+  const timeoutSignal = AbortSignal.timeout(executionTimeoutMs);
+  const signal = AbortSignal.any([
+    connectionSignal,
+    timeoutSignal,
+    ...(options?.signal === undefined ? [] : [options.signal]),
+  ]);
 
   const headers: Record<string, string> = {
     "content-type": "application/json",
@@ -146,6 +165,7 @@ async function* readSseEvents(
   const reader = body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
+  let responseBytes = 0;
 
   try {
     for (;;) {
@@ -153,7 +173,14 @@ async function* readSseEvents(
       if (chunk.done) {
         break;
       }
+      responseBytes += chunk.value.byteLength;
+      if (responseBytes > MAX_SSE_RESPONSE_BYTES) {
+        throw new Error("mesh http transport: SSE response exceeds peer byte budget");
+      }
       buffer += decoder.decode(chunk.value, { stream: true }).replace(/\r\n/g, "\n");
+      if (new TextEncoder().encode(buffer).byteLength > MAX_SSE_BUFFER_BYTES) {
+        throw new Error("mesh http transport: SSE frame exceeds peer buffer budget");
+      }
 
       let boundary = buffer.indexOf("\n\n");
       while (boundary !== -1) {

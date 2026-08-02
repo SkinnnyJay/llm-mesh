@@ -1,4 +1,5 @@
 import { MeshErrorCode, asSessionId } from "@mesh/domain";
+import { stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
@@ -24,6 +25,17 @@ describe("createSqliteSessionStore", () => {
     stores.push(store);
     return store;
   }
+
+  it.skipIf(process.platform === "win32")(
+    "creates the transcript database with owner-only permissions",
+    async () => {
+      const dbPath = tempDbPath();
+      const store = createSqliteSessionStore(dbPath);
+      stores.push(store);
+
+      expect((await stat(dbPath)).mode & 0o777).toBe(0o600);
+    },
+  );
 
   it("round-trips a stored session record", async () => {
     const store = makeStore();

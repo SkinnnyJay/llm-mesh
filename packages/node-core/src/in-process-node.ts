@@ -14,6 +14,7 @@ import { getMeshTracer } from "@mesh/observability";
 import type { SessionRecord, SessionStore } from "@mesh/sessions";
 import {
   MESH_PROTOCOL,
+  SignableCheckpointSchema,
   SessionCheckpointSchema,
   buildSignableCheckpoint,
   computeCheckpointDigest,
@@ -97,6 +98,11 @@ export interface InProcessNodeOptions {
 
 const DEFAULT_MAX_CACHED_REQUESTS = 256;
 const DEFAULT_MAX_CACHED_SESSIONS = 1024;
+const MAX_SESSION_HISTORY_MESSAGES = 64;
+const MAX_SESSION_HISTORY_BYTES = 256 * 1024;
+const MAX_CONSUMED_MESSAGES_PER_SESSION = 64;
+const MAX_EXECUTION_OUTPUT_BYTES = 128 * 1024;
+const MAX_EXECUTION_EVENTS = 8_192;
 
 export interface HandleOptions {
   resumeFromSequence?: number;
@@ -266,8 +272,13 @@ async function* handleEnvelope(
     admitted.value.sender,
     admitted.value.messageId,
     admitted.value.expiresAtMs,
+    options.clock?.() ?? Date.now(),
   );
-  rememberConsumed(consumedBySessionId, admitted.value);
+  rememberConsumed(
+    consumedBySessionId,
+    admitted.value,
+    options.clock?.() ?? Date.now(),
+  );
   trimFifoMap(consumedBySessionId, maxCachedSessions);
 
   const peers = options.peers ?? [];
@@ -337,14 +348,39 @@ async function* handleEnvelope(
 
   const events: ExecutionEvent[] = [];
   const assistantTokens: string[] = [];
+  const outputController = new AbortController();
+  const executionSignal =
+    handleOptions.signal === undefined
+      ? outputController.signal
+      : AbortSignal.any([handleOptions.signal, outputController.signal]);
+  let outputBytes = 0;
   for await (const event of options.executor.execute({
     requestId: admitted.value.requestId as RequestId,
     prompt: admitted.value.payload.prompt,
     ...(history.length === 0 ? {} : { history }),
-    ...(handleOptions.signal === undefined
-      ? {}
-      : { signal: handleOptions.signal }),
+    signal: executionSignal,
   })) {
+    if (events.length >= MAX_EXECUTION_EVENTS) {
+      outputController.abort();
+      yield failureEvent(
+        admitted.value.requestId,
+        publicError(MeshErrorCode.ResourceExceeded, "executor response exceeded event budget"),
+        (events.at(-1)?.sequence ?? -1) + 1,
+      );
+      return;
+    }
+    if (event.type === "token") {
+      outputBytes += new TextEncoder().encode(event.text).byteLength;
+      if (outputBytes > MAX_EXECUTION_OUTPUT_BYTES) {
+        outputController.abort();
+        yield failureEvent(
+          admitted.value.requestId,
+          publicError(MeshErrorCode.ResourceExceeded, "executor response exceeded byte budget"),
+          (events.at(-1)?.sequence ?? -1) + 1,
+        );
+        return;
+      }
+    }
     events.push(event);
     if (event.type === "token") {
       assistantTokens.push(event.text);
@@ -418,13 +454,19 @@ function rememberHistory(
 function rememberConsumed(
   consumedBySessionId: Map<string, ConsumedMessage[]>,
   envelope: Envelope,
+  now: number,
 ): void {
-  const consumed = consumedBySessionId.get(envelope.sessionId) ?? [];
+  const consumed = (consumedBySessionId.get(envelope.sessionId) ?? []).filter(
+    (entry) => entry.expiresAtMs >= now,
+  );
   consumed.push({
     sender: envelope.sender,
     messageId: envelope.messageId,
     expiresAtMs: envelope.expiresAtMs,
   });
+  while (consumed.length > MAX_CONSUMED_MESSAGES_PER_SESSION) {
+    consumed.shift();
+  }
   consumedBySessionId.set(envelope.sessionId, consumed);
 }
 
@@ -681,16 +723,37 @@ async function persistSession(
     sessionId,
     version: (current?.version ?? 0) + 1,
     policyDigest: sessionPolicyDigest(current, policyDigest, turnIsPrivate),
-    recentMessages: [
+    recentMessages: trimRecentMessages([
       ...(current?.recentMessages ?? []),
       { role: "user" as const, text: prompt },
       { role: "assistant" as const, text: assistantText },
-    ],
+    ]),
     updatedAtMs: options.clock?.() ?? Date.now(),
   } satisfies SessionRecord;
   const saved = await options.sessionStore.put(record, current?.version ?? 0);
 
   return saved.ok ? ok(record) : saved;
+}
+
+function trimRecentMessages(
+  messages: readonly { role: "user" | "assistant"; text: string }[],
+): { role: "user" | "assistant"; text: string }[] {
+  const retained = [...messages];
+  let byteLength = retained.reduce(
+    (total, message) => total + new TextEncoder().encode(message.text).byteLength,
+    0,
+  );
+
+  while (
+    retained.length > MAX_SESSION_HISTORY_MESSAGES ||
+    byteLength > MAX_SESSION_HISTORY_BYTES
+  ) {
+    const removed = retained.shift();
+    if (removed === undefined) break;
+    byteLength -= new TextEncoder().encode(removed.text).byteLength;
+  }
+
+  return retained;
 }
 
 async function issueCheckpoint(
@@ -709,7 +772,7 @@ async function issueCheckpoint(
     consumedBySessionId.get(record.sessionId) ?? []
   ).filter((consumed) => consumed.expiresAtMs >= now);
 
-  const checkpoint = await signCheckpoint(options.identity, {
+  let checkpointInput = {
     protocol: MESH_PROTOCOL,
     sessionId: record.sessionId,
     version: record.version,
@@ -719,7 +782,22 @@ async function issueCheckpoint(
     updatedAtMs: record.updatedAtMs,
     issuerNodeId: await options.identity.getNodeId(),
     issuerPublicKey: bytesToHex(await options.identity.getPublicKey()),
-  });
+  };
+
+  while (
+    !SignableCheckpointSchema.safeParse(checkpointInput).success &&
+    checkpointInput.consumedMessages.length > 0
+  ) {
+    checkpointInput = {
+      ...checkpointInput,
+      consumedMessages: checkpointInput.consumedMessages.slice(1),
+    };
+  }
+
+  const checkpoint = await signCheckpoint(
+    options.identity,
+    SignableCheckpointSchema.parse(checkpointInput),
+  );
   checkpointsBySessionId.set(record.sessionId, checkpoint);
   trimFifoMap(checkpointsBySessionId, maxCachedSessions);
 
@@ -797,6 +875,7 @@ async function rehydrateCheckpoint(
       consumed.sender,
       consumed.messageId,
       consumed.expiresAtMs,
+      options.clock?.() ?? Date.now(),
     );
   }
   consumedBySessionId.set(sessionId, [...checkpoint.consumedMessages]);
@@ -820,10 +899,11 @@ async function rehydrateCheckpoint(
 function failureEvent(
   requestId: string,
   error: PublicMeshError,
+  sequence = 0,
 ): ExecutionEvent {
   return {
     requestId,
-    sequence: 0,
+    sequence,
     type: "failed",
     error,
   };

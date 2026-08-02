@@ -17,6 +17,8 @@ import Fastify from "fastify";
 import { z } from "zod";
 
 const BODY_LIMIT_BYTES = 1_048_576;
+const DEFAULT_MAX_CONCURRENT_EXECUTIONS = 32;
+const DEFAULT_EXECUTION_TIMEOUT_MS = 120_000;
 
 const AttestationChallengeBodySchema = z
   .object({ challenge: z.string().min(1).max(256) })
@@ -59,6 +61,10 @@ export async function startHttpServer(
     getProfile?: () => SignedNodeProfile | Promise<SignedNodeProfile>;
     /** Guards the export route. Open when omitted. */
     checkpointExport?: CheckpointExportPolicy;
+    /** Maximum simultaneous `/v1/execute` handlers. Defaults to 32. */
+    maxConcurrentExecutions?: number;
+    /** Wall-clock budget for one `/v1/execute` handler. Defaults to two minutes. */
+    executionTimeoutMs?: number;
     https?: { cert: Buffer | string; key: Buffer | string };
   },
 ): Promise<HttpServer> {
@@ -67,6 +73,16 @@ export async function startHttpServer(
     ...(options.https !== undefined ? { https: options.https } : {}),
   });
   await app.register(fastifySSE);
+  const maxConcurrentExecutions =
+    options.maxConcurrentExecutions ?? DEFAULT_MAX_CONCURRENT_EXECUTIONS;
+  const executionTimeoutMs = options.executionTimeoutMs ?? DEFAULT_EXECUTION_TIMEOUT_MS;
+  if (!Number.isInteger(maxConcurrentExecutions) || maxConcurrentExecutions < 1) {
+    throw new TypeError("maxConcurrentExecutions must be a positive integer");
+  }
+  if (!Number.isInteger(executionTimeoutMs) || executionTimeoutMs < 1) {
+    throw new TypeError("executionTimeoutMs must be a positive integer");
+  }
+  let activeExecutions = 0;
 
   const nodeId = options.nodeId ?? "unknown";
   app.get("/health", async () => ({ ok: true, nodeId }));
@@ -184,20 +200,38 @@ export async function startHttpServer(
         return;
       }
 
+      if (activeExecutions >= maxConcurrentExecutions) {
+        await reply.code(503).send({
+          error: {
+            code: MeshErrorCode.ResourceExceeded,
+            message: "node execution capacity is exhausted",
+          },
+        });
+        return;
+      }
+
       // Response "close" fires on normal completion and on premature client
       // disconnect; the handler is already done in the former case.
       const controller = new AbortController();
-      reply.raw.on("close", () => controller.abort());
+      const abortOnClose = () => controller.abort();
+      reply.raw.on("close", abortOnClose);
+      const timer = setTimeout(() => controller.abort(), executionTimeoutMs);
       const resumeFromSequence = parseSequence(reply.sse.lastEventId);
-
-      await reply.sse.send(
-        toSseMessages(
-          handler(envelope.data, {
-            signal: controller.signal,
-            ...(resumeFromSequence === undefined ? {} : { resumeFromSequence }),
-          }),
-        ),
-      );
+      activeExecutions += 1;
+      try {
+        await reply.sse.send(
+          toSseMessages(
+            handler(envelope.data, {
+              signal: controller.signal,
+              ...(resumeFromSequence === undefined ? {} : { resumeFromSequence }),
+            }),
+          ),
+        );
+      } finally {
+        activeExecutions -= 1;
+        clearTimeout(timer);
+        reply.raw.off("close", abortOnClose);
+      }
     },
   );
 

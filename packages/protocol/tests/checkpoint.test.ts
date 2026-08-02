@@ -83,6 +83,18 @@ describe("SessionCheckpointSchema", () => {
       }),
     ).toThrow();
   });
+
+  it("rejects a checkpoint whose valid fields exceed the portable wire budget", () => {
+    const oversized = {
+      ...checkpoint,
+      recentMessages: Array.from({ length: 9 }, () => ({
+        role: "assistant" as const,
+        text: "x".repeat(65_536),
+      })),
+    };
+
+    expect(SessionCheckpointSchema.safeParse(oversized).success).toBe(false);
+  });
 });
 
 describe("buildSignableCheckpoint", () => {

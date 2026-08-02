@@ -200,6 +200,46 @@ describe("createInProcessNode", () => {
     expect(executions).toBe(1);
   });
 
+  it("stops an executor that exceeds the total response byte budget", async () => {
+    const nodeIdentity = await createIdentityFromSeed(
+      Uint8Array.from({ length: 32 }, (_, index) => index + 101),
+    );
+    const executor: Executor = {
+      async *execute(request) {
+        yield { requestId: request.requestId, sequence: 0, type: "accepted" };
+        for (let sequence = 1; sequence <= 3; sequence += 1) {
+          yield {
+            requestId: request.requestId,
+            sequence,
+            type: "token",
+            text: "x".repeat(65_536),
+          };
+        }
+        yield { requestId: request.requestId, sequence: 4, type: "completed" };
+      },
+    };
+    const node = createInProcessNode({
+      identity: nodeIdentity,
+      executor,
+      replayMemory: createMemoryReplayMemory(),
+      sessionStore: createMemorySessionStore(),
+      clock: () => 1_000,
+    });
+
+    const events = await collect(node.handle(await createSignedEnvelope("bounded output")));
+
+    expect(events.at(-1)).toEqual({
+      requestId: "request_1",
+      sequence: 3,
+      type: "failed",
+      error: {
+        code: MeshErrorCode.ResourceExceeded,
+        message: "executor response exceeded byte budget",
+      },
+    });
+    expect(node.exportCheckpoint(asSessionId("session_1"))).toBeNull();
+  });
+
   it("rejects replay without calling signature verify on second attempt", async () => {
     const baseIdentity = await createIdentityFromSeed(
       Uint8Array.from({ length: 32 }, (_, index) => index + 101),

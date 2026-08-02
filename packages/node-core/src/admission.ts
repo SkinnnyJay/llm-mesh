@@ -76,6 +76,7 @@ export async function admitEnvelope(
     const replayed = await options.replayMemory.has(
       envelope.sender,
       envelope.messageId,
+      now,
     );
     if (replayed) {
       return err(publicError(MeshErrorCode.Replay, "duplicate message id"));

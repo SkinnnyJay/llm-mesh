@@ -21,6 +21,7 @@ export type {
 export {
   SessionCheckpointSchema,
   SignableCheckpointSchema,
+  MAX_CHECKPOINT_BYTES,
   buildSignableCheckpoint,
   canonicalCheckpointBytes,
   computeCheckpointDigest,

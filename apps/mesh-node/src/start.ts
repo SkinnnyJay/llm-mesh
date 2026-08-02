@@ -1,4 +1,5 @@
-import { mkdir, readFile } from "node:fs/promises";
+import { chmod, mkdir, readFile } from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { createSoftwareAttestationProvider, issueNodeProfile } from "@mesh/attest";
 import { asSessionId } from "@mesh/domain";
@@ -466,7 +467,10 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
       ? { cert: await readFile(tlsCertPath!), key: await readFile(tlsKeyPath!) }
       : undefined;
 
-  await mkdir(dataDir, { recursive: true });
+  await mkdir(dataDir, { recursive: true, mode: 0o700 });
+  if (os.platform() !== "win32") {
+    await chmod(dataDir, 0o700);
+  }
   const meshStore = createSqliteMeshStore(path.join(dataDir, "sessions.sqlite"));
 
   const identityPath = path.join(dataDir, "identity.json");

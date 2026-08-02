@@ -1,4 +1,5 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { MeshErrorCode } from "@mesh/domain";
 import { createSilentLogger, type MeshLogger } from "@mesh/logging";
@@ -58,6 +59,9 @@ export async function chatWithFailover(
 
   if (urls.length === 0) {
     throw new Error("chatWithFailover: at least one URL is required");
+  }
+  if (stateDir !== undefined) {
+    assertSafeCacheSessionId(sessionId);
   }
 
   // We checked urls.length > 0 above.
@@ -186,10 +190,22 @@ async function saveCheckpoint(
   checkpoint: SessionCheckpoint,
 ): Promise<void> {
   const dir = path.join(stateDir, "checkpoints");
-  await mkdir(dir, { recursive: true });
-  await writeFile(checkpointPath(stateDir, sessionId), JSON.stringify(checkpoint), "utf8");
+  await mkdir(dir, { recursive: true, mode: 0o700 });
+  const file = checkpointPath(stateDir, sessionId);
+  await writeFile(file, JSON.stringify(checkpoint), { encoding: "utf8", mode: 0o600 });
+  if (os.platform() !== "win32") {
+    await chmod(dir, 0o700);
+    await chmod(file, 0o600);
+  }
 }
 
 function checkpointPath(stateDir: string, sessionId: string): string {
+  assertSafeCacheSessionId(sessionId);
   return path.join(stateDir, "checkpoints", `${sessionId}.json`);
+}
+
+function assertSafeCacheSessionId(sessionId: string): void {
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(sessionId)) {
+    throw new Error("mesh-client: invalid session id for checkpoint cache");
+  }
 }

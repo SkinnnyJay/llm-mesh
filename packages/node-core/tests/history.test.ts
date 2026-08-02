@@ -9,6 +9,7 @@ import {
   buildSignableEnvelope,
   canonicalBytes,
   computePolicyDigest,
+  SessionCheckpointSchema,
   type Envelope,
 } from "@mesh/protocol";
 import { createMemorySessionStore } from "@mesh/sessions";
@@ -145,5 +146,30 @@ describe("createInProcessNode chat history", () => {
       { role: "user", text: "my cat is named Ada" },
       { role: "assistant", text: "echo:my cat is named Ada" },
     ]);
+  });
+
+  it("keeps the newest 32 complete turns in a portable history window", async () => {
+    const seen: ExecutorRequest[] = [];
+    const node = createInProcessNode({
+      identity: await nodeIdentity(),
+      executor: createRecordingExecutor(seen),
+      replayMemory: createMemoryReplayMemory(),
+      sessionStore: createMemorySessionStore(),
+      clock: () => 1_000,
+    });
+
+    for (let turn = 1; turn <= 33; turn += 1) {
+      await collect(node.handle(await signedEnvelope(`turn-${turn}`, turn)));
+    }
+
+    const checkpoint = node.exportCheckpoint(asSessionId("session_1"));
+    expect(checkpoint).not.toBeNull();
+    expect(checkpoint?.recentMessages).toHaveLength(64);
+    expect(checkpoint?.recentMessages[0]).toEqual({ role: "user", text: "turn-2" });
+    expect(checkpoint?.recentMessages.at(-1)).toEqual({
+      role: "assistant",
+      text: "echo:turn-33",
+    });
+    expect(SessionCheckpointSchema.safeParse(checkpoint).success).toBe(true);
   });
 });

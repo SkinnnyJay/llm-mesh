@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { startNode, type RunningNode } from "mesh-node";
@@ -44,6 +44,17 @@ function forget(node: RunningNode): void {
 }
 
 describe("chatWithFailover", () => {
+  it("rejects a traversal session id before using the checkpoint cache", async () => {
+    await expect(
+      chatWithFailover({
+        urls: ["http://127.0.0.1:1"],
+        message: "hello",
+        sessionId: "../../outside",
+        stateDir: await makeTmpDir(),
+      }),
+    ).rejects.toThrow(/invalid session id.*checkpoint cache/i);
+  });
+
   it("returns the answer when the primary node is healthy", async () => {
     const node = await startFakeNode();
     const sessionId = `session_${randomUUID()}`;
@@ -58,7 +69,9 @@ describe("chatWithFailover", () => {
     expect(answer).toContain("world");
   });
 
-  it("saves a checkpoint to stateDir after a successful primary turn", async () => {
+  it.skipIf(process.platform === "win32")(
+    "saves a checkpoint cache with owner-only permissions",
+    async () => {
     const node = await startFakeNode();
     const sessionId = `session_${randomUUID()}`;
     const stateDir = await makeTmpDir();
@@ -72,7 +85,9 @@ describe("chatWithFailover", () => {
     const cp = JSON.parse(raw) as { sessionId: string; protocol: string };
     expect(cp.sessionId).toBe(sessionId);
     expect(cp.protocol).toBe("mesh/1");
-  });
+    expect((await stat(cpFile)).mode & 0o777).toBe(0o600);
+  },
+  );
 
   it("continues on a fallback node when primary is dead (checkpoint cached in stateDir)", async () => {
     const nodeB = await startFakeNode();

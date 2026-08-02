@@ -29,6 +29,10 @@ export interface HttpPeerTransportOptions extends CheckpointHooks {
   getProfile?: () => SignedNodeProfile | Promise<SignedNodeProfile>;
   /** Guards GET /v1/sessions/:sessionId/checkpoint. Open when omitted. */
   checkpointExport?: CheckpointExportPolicy;
+  /** Maximum simultaneous inbound execute handlers. Defaults to 32. */
+  maxConcurrentExecutions?: number;
+  /** Inbound and outbound execution deadline in milliseconds. Defaults to two minutes. */
+  executionTimeoutMs?: number;
   https?: { cert: Buffer | string; key: Buffer | string };
 }
 
@@ -65,6 +69,12 @@ export function createHttpPeerTransport(
         ...(options.checkpointExport !== undefined
           ? { checkpointExport: options.checkpointExport }
           : {}),
+        ...(options.maxConcurrentExecutions !== undefined
+          ? { maxConcurrentExecutions: options.maxConcurrentExecutions }
+          : {}),
+        ...(options.executionTimeoutMs !== undefined
+          ? { executionTimeoutMs: options.executionTimeoutMs }
+          : {}),
         ...(options.https !== undefined ? { https: options.https } : {}),
         checkpoints: {
           ...(options.exportCheckpoint !== undefined
@@ -79,7 +89,7 @@ export function createHttpPeerTransport(
     },
 
     async dial(baseUrl) {
-      const connection = createHttpPeerConnection(baseUrl);
+      const connection = createHttpPeerConnection(baseUrl, options.executionTimeoutMs);
       connections.push(connection);
       return connection;
     },

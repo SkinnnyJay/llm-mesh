@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { mkdtemp, rm } from "node:fs/promises";
+import { chmod, mkdtemp, rm, stat } from "node:fs/promises";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
@@ -119,6 +119,18 @@ async function executeAgainst(
 }
 
 describe("startNode bind hardening", () => {
+  it.skipIf(process.platform === "win32")(
+    "restricts an existing data directory to its owner",
+    async () => {
+      const dataDir = await tempDataDir();
+      await chmod(dataDir, 0o755);
+
+      await start({ host: "127.0.0.1", port: 0, dataDir });
+
+      expect((await stat(dataDir)).mode & 0o777).toBe(0o700);
+    },
+  );
+
   it("rejects a non-loopback host without --insecure", async () => {
     await expect(
       startNode({ host: "0.0.0.0", insecure: false, port: 0, dataDir: await tempDataDir() }),

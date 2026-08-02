@@ -1,4 +1,5 @@
 import { asRequestId, asSessionId } from "@mesh/domain";
+import { createServer } from "node:http";
 import { createIdentityFromSeed } from "@mesh/identity";
 import { createInProcessNode, createMemoryReplayMemory } from "@mesh/node-core";
 import {
@@ -211,6 +212,134 @@ describe("createHttpPeerTransport", () => {
 
     await expect.poll(() => aborted).toBe(true);
     await connection.close();
+  });
+
+  it("rejects execution beyond the inbound concurrency limit before invoking the handler", async () => {
+    let started = 0;
+    let release!: () => void;
+    const blocked = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const handler: IncomingExecuteHandler = async function* (envelope) {
+      started += 1;
+      yield { requestId: envelope.requestId, sequence: 0, type: "accepted" };
+      await blocked;
+    };
+    const transport = track(
+      createHttpPeerTransport({
+        maxConcurrentExecutions: 1,
+      }),
+    );
+    const { baseUrl } = await transport.listen(handler);
+    const first = await transport.dial(baseUrl);
+    const firstIterator = first
+      .execute(await buildEnvelope("first", "req_first", "msg_first"))[Symbol.asyncIterator]();
+    await expect(firstIterator.next()).resolves.toMatchObject({
+      value: { type: "accepted" },
+    });
+
+    const response = await fetch(`${baseUrl}/v1/execute`, {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "text/event-stream" },
+      body: JSON.stringify(await buildEnvelope("second", "req_second", "msg_second")),
+    });
+
+    expect(response.status).toBe(503);
+    expect(started).toBe(1);
+    await response.body?.cancel();
+    release();
+    await firstIterator.return?.();
+    await first.close();
+  });
+
+  it("aborts a stalled execution at its configured deadline", async () => {
+    let aborted = false;
+    const handler: IncomingExecuteHandler = async function* (envelope, options) {
+      yield { requestId: envelope.requestId, sequence: 0, type: "accepted" };
+      await new Promise<void>((resolve) => {
+        options?.signal?.addEventListener(
+          "abort",
+          () => {
+            aborted = true;
+            resolve();
+          },
+          { once: true },
+        );
+      });
+    };
+    const transport = track(
+      createHttpPeerTransport({ executionTimeoutMs: 20 }),
+    );
+    const { baseUrl } = await transport.listen(handler);
+    const connection = await transport.dial(baseUrl);
+
+    await expect(
+      collect(connection.execute(await buildEnvelope("deadline", "req_deadline", "msg_deadline"))),
+    ).rejects.toThrow(/timeout/i);
+    await expect.poll(() => aborted).toBe(true);
+    await connection.close();
+  });
+
+  it("rejects an unterminated SSE frame that exceeds the peer buffer budget", async () => {
+    const server = createServer((_request, response) => {
+      response.writeHead(200, { "content-type": "text/event-stream" });
+      response.end(`data: ${"x".repeat(300_000)}`);
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const address = server.address();
+    if (address === null || typeof address === "string") {
+      throw new Error("expected a TCP address");
+    }
+    const connection = await createHttpPeerTransport().dial(
+      `http://127.0.0.1:${address.port}`,
+    );
+
+    try {
+      await expect(
+        collect(connection.execute(await buildEnvelope("malformed", "req_malformed", "msg_malformed"))),
+      ).rejects.toThrow(/SSE frame exceeds/);
+    } finally {
+      await connection.close();
+      await new Promise<void>((resolve, reject) =>
+        server.close((error) => (error === undefined ? resolve() : reject(error))),
+      );
+    }
+  });
+
+  it("rejects a valid-looking SSE response that exceeds the total peer budget", async () => {
+    const server = createServer((_request, response) => {
+      response.writeHead(200, { "content-type": "text/event-stream" });
+      for (let sequence = 0; sequence < 17; sequence += 1) {
+        response.write(
+          `data: ${JSON.stringify({
+            requestId: "req_total_budget",
+            sequence,
+            type: "token",
+            text: "x".repeat(65_536),
+          })}\n\n`,
+        );
+      }
+      response.end();
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const address = server.address();
+    if (address === null || typeof address === "string") {
+      throw new Error("expected a TCP address");
+    }
+    const connection = await createHttpPeerTransport().dial(
+      `http://127.0.0.1:${address.port}`,
+    );
+
+    try {
+      await expect(
+        collect(connection.execute(await buildEnvelope("too much", "req_total_budget", "msg_total_budget"))),
+      ).rejects.toThrow(/SSE response exceeds/);
+    } finally {
+      await connection.close();
+      await new Promise<void>((resolve, reject) =>
+        server.close((error) => (error === undefined ? resolve() : reject(error))),
+      );
+    }
   });
 
   it("stops serving after close()", async () => {

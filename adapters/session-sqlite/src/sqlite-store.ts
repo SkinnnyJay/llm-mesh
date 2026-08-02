@@ -10,6 +10,8 @@ import {
 import type { SessionRecord, SessionStore } from "@mesh/sessions";
 import BetterSqlite3 from "better-sqlite3";
 import { Kysely, SqliteDialect } from "kysely";
+import { chmodSync } from "node:fs";
+import os from "node:os";
 
 interface SessionsTable {
   session_id: string;
@@ -28,8 +30,13 @@ export interface SqliteSessionStore extends SessionStore {
 }
 
 export interface SqliteReplayMemory {
-  has(sender: string, messageId: string): Promise<boolean>;
-  remember(sender: string, messageId: string, expiresAtMs: number): Promise<void>;
+  has(sender: string, messageId: string, now?: number): Promise<boolean>;
+  remember(
+    sender: string,
+    messageId: string,
+    expiresAtMs: number,
+    now?: number,
+  ): Promise<void>;
 }
 
 export interface SqliteMeshStore {
@@ -37,6 +44,14 @@ export interface SqliteMeshStore {
   replayMemory: SqliteReplayMemory;
   sessionCount(): Promise<number>;
   close(): void;
+}
+
+function openPrivateDatabase(dbPath: string): BetterSqlite3.Database {
+  const sqlite = new BetterSqlite3(dbPath);
+  if (os.platform() !== "win32") {
+    chmodSync(dbPath, 0o600);
+  }
+  return sqlite;
 }
 
 function buildSessionStore(
@@ -147,27 +162,26 @@ function buildReplayMemory(sqlite: BetterSqlite3.Database): SqliteReplayMemory {
   );
 
   return {
-    async has(sender, messageId) {
-      const now = Date.now();
+    async has(sender, messageId, now = Date.now()) {
       stmtClean.run(now);
       const row = stmtHas.get(sender, messageId, now);
       return row !== undefined;
     },
-    async remember(sender, messageId, expiresAtMs) {
-      stmtClean.run(Date.now());
+    async remember(sender, messageId, expiresAtMs, now = Date.now()) {
+      stmtClean.run(now);
       stmtRemember.run(sender, messageId, expiresAtMs);
     },
   };
 }
 
 export function createSqliteSessionStore(dbPath: string): SqliteSessionStore {
-  const sqlite = new BetterSqlite3(dbPath);
+  const sqlite = openPrivateDatabase(dbPath);
   const db = new Kysely<DB>({ dialect: new SqliteDialect({ database: sqlite }) });
   return buildSessionStore(sqlite, db, () => sqlite.close());
 }
 
 export function createSqliteMeshStore(dbPath: string): SqliteMeshStore {
-  const sqlite = new BetterSqlite3(dbPath);
+  const sqlite = openPrivateDatabase(dbPath);
   const db = new Kysely<DB>({ dialect: new SqliteDialect({ database: sqlite }) });
   const sessionStore = buildSessionStore(sqlite, db, null);
   const replayMemory = buildReplayMemory(sqlite);

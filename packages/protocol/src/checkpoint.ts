@@ -7,6 +7,22 @@ import {
   TimestampMsSchema,
 } from "./schemas.js";
 
+/**
+ * A checkpoint must fit comfortably inside the HTTP transport's 1 MiB body
+ * limit while leaving room for future envelope metadata. The same limit is
+ * enforced by every transport through the shared schema.
+ */
+export const MAX_CHECKPOINT_BYTES = 512 * 1024;
+const MAX_SIGNABLE_CHECKPOINT_BYTES = MAX_CHECKPOINT_BYTES - 8_224;
+
+function jsonByteLength(value: unknown): number {
+  return new TextEncoder().encode(JSON.stringify(value)).byteLength;
+}
+
+function withinCheckpointByteLimit(value: unknown, limit: number): boolean {
+  return jsonByteLength(value) <= limit;
+}
+
 const CheckpointMessageSchema = z
   .object({
     role: z.enum(["user", "assistant"]),
@@ -22,7 +38,7 @@ const ConsumedMessageSchema = z
   })
   .strict();
 
-export const SignableCheckpointSchema = z
+const SignableCheckpointFieldsSchema = z
   .object({
     protocol: ProtocolSchema,
     sessionId: NonEmptyStringSchema,
@@ -41,9 +57,19 @@ export const SignableCheckpointSchema = z
   })
   .strict();
 
-export const SessionCheckpointSchema = SignableCheckpointSchema.extend({
+export const SignableCheckpointSchema = SignableCheckpointFieldsSchema.refine(
+  (checkpoint) => withinCheckpointByteLimit(checkpoint, MAX_SIGNABLE_CHECKPOINT_BYTES),
+  `checkpoint exceeds ${MAX_CHECKPOINT_BYTES} byte wire budget`,
+);
+
+export const SessionCheckpointSchema = SignableCheckpointFieldsSchema.extend({
   signature: SignatureSchema,
-}).strict();
+})
+  .strict()
+  .refine(
+    (checkpoint) => withinCheckpointByteLimit(checkpoint, MAX_CHECKPOINT_BYTES),
+    `checkpoint exceeds ${MAX_CHECKPOINT_BYTES} byte wire budget`,
+  );
 
 export type ConsumedMessage = z.infer<typeof ConsumedMessageSchema>;
 export type SignableCheckpoint = z.infer<typeof SignableCheckpointSchema>;
