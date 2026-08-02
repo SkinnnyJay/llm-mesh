@@ -1,4 +1,4 @@
-import { appendFileSync, mkdirSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import pino, { type Logger as PinoLogger } from "pino";
 import { formatMarkdownEntry } from "./markdown.js";
@@ -45,6 +45,7 @@ export function resolveLoggerOptions(
       `invalid log level ${JSON.stringify(flags.logLevel)}; expected one of ${LOG_LEVELS.join(", ")}`,
     );
   }
+  if (flags.logName !== undefined) assertLogName(flags.logName);
   return {
     level: flags.logLevel ?? "info",
     name: flags.logName ?? defaultName,
@@ -97,17 +98,36 @@ export function createSilentLogger(): MeshLogger {
 export function createLogger(options: CreateLoggerOptions = {}): MeshLogger {
   if (options.logDir === undefined) return SILENT_LOGGER;
 
-  const filePath = path.join(options.logDir, `${options.name ?? "mesh"}.md`);
-  mkdirSync(path.dirname(filePath), { recursive: true });
+  const name = options.name ?? "mesh";
+  assertLogName(name);
+  const filePath = path.join(options.logDir, `${name}.md`);
+  mkdirSync(options.logDir, { recursive: true, mode: 0o700 });
+  // Logs can expose topology and operational metadata, even with redaction.
+  chmodSync(options.logDir, 0o700);
+  if (existsSync(filePath)) chmodSync(filePath, 0o600);
 
   return wrap(
     createPino(options.level ?? "info", {
       write(chunk: string): void {
-        appendFileSync(filePath, toMarkdown(chunk), "utf8");
+        appendFileSync(filePath, toMarkdown(chunk), { encoding: "utf8", mode: 0o600 });
       },
     }),
     options.bindings,
   );
+}
+
+function assertLogName(name: string): void {
+  if (
+    name.length === 0 ||
+    name.length > 128 ||
+    name === "." ||
+    name === ".." ||
+    name.includes("/") ||
+    name.includes("\\") ||
+    name.includes("\0")
+  ) {
+    throw new Error("invalid log name: use a single file stem without path separators");
+  }
 }
 
 export interface MemoryLogEntry {

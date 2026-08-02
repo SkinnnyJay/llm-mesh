@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -138,6 +138,23 @@ describe("createLogger", () => {
     const contents = readFileSync(path.join(logDir, "node-c.md"), "utf8");
     expect(contents).toContain("- message: line one line two");
   });
+
+  it("keeps configured file logs private", async () => {
+    const parent = await tempDir();
+    const logDir = path.join(parent, "logs");
+    mkdirSync(logDir, { mode: 0o755 });
+
+    createLogger({ logDir, name: "node-private" }).info({ event: "node.started" });
+
+    expect(statSync(logDir).mode & 0o777).toBe(0o700);
+    expect(statSync(path.join(logDir, "node-private.md")).mode & 0o777).toBe(0o600);
+  });
+
+  it("rejects log names that could escape the configured log directory", async () => {
+    const logDir = await tempDir();
+
+    expect(() => createLogger({ logDir, name: "../outside" })).toThrow(/log name/);
+  });
 });
 
 describe("resolveLoggerOptions", () => {
@@ -160,6 +177,12 @@ describe("resolveLoggerOptions", () => {
   it("rejects an unknown level instead of silently downgrading", () => {
     expect(() => resolveLoggerOptions({ logLevel: "verbose" }, "mesh-node")).toThrow(
       /invalid log level/,
+    );
+  });
+
+  it("rejects an unsafe configured log name", () => {
+    expect(() => resolveLoggerOptions({ logName: "../outside" }, "mesh-node")).toThrow(
+      /log name/,
     );
   });
 });
