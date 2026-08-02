@@ -31,6 +31,9 @@ export const MESH_NOSTR_D_TAG = "mesh/1/node";
 const NOSTR_KEY_DOMAIN = "mesh/1/nostr-discovery-key/v1";
 const MAX_BUFFERED_DISCOVERED_PEERS = 256;
 const MAX_SEEN_EVENT_IDS = 4_096;
+const MAX_IN_FLIGHT_VERIFICATIONS = 16;
+const MAX_QUEUED_VERIFICATIONS = 256;
+const MAX_ANNOUNCEMENT_CONTENT_CHARS = 8 * 1024;
 
 const RelayUrlSchema = z
   .string()
@@ -64,6 +67,10 @@ const NostrDiscoveryOptionsSchema = z
     timeoutMs: z.number().int().positive().default(5_000),
     /** Internal testing seam — production callers omit this. */
     _pool: z.custom<NostrRelayPool>((value) => typeof value === "object" && value !== null).optional(),
+    /** Internal testing seam — production callers omit this. */
+    _decodeAnnouncement: z
+      .custom<typeof decodeAndVerifyNodeAnnouncement>((value) => typeof value === "function")
+      .optional(),
   })
   .strict();
 
@@ -107,11 +114,13 @@ export function createNostrDiscovery(options: NostrDiscoveryOptions): NostrDisco
     requireSigned,
     timeoutMs,
     _pool,
+    _decodeAnnouncement,
   } = NostrDiscoveryOptionsSchema.parse(options);
 
   let pool: NostrRelayPool | null = null;
   let refreshTimer: ReturnType<typeof setInterval> | null = null;
   const subscriptions = new Set<{ close(reason?: string): void }>();
+  const decodeAnnouncement = _decodeAnnouncement ?? decodeAndVerifyNodeAnnouncement;
 
   function getPool(): NostrRelayPool {
     pool ??= _pool ?? (new SimplePool() as unknown as NostrRelayPool);
@@ -199,9 +208,11 @@ export function createNostrDiscovery(options: NostrDiscoveryOptions): NostrDisco
       return {
         [Symbol.asyncIterator]() {
           const queue: DiscoveredPeer[] = [];
+          const verificationQueue: string[] = [];
           const waiters: Array<(result: IteratorResult<DiscoveredPeer>) => void> = [];
           const seenEventIds = new Set<string>();
           let done = false;
+          let pendingVerifications = 0;
           let subscription: { close(reason?: string): void } | null = null;
 
           function emit(peer: DiscoveredPeer): void {
@@ -219,6 +230,7 @@ export function createNostrDiscovery(options: NostrDiscoveryOptions): NostrDisco
           function finish(): void {
             if (done) return;
             done = true;
+            verificationQueue.length = 0;
             if (subscription !== null) {
               subscriptions.delete(subscription);
               subscription.close();
@@ -226,6 +238,29 @@ export function createNostrDiscovery(options: NostrDiscoveryOptions): NostrDisco
             }
             for (const resolve of waiters.splice(0)) {
               resolve({ value: undefined as unknown as DiscoveredPeer, done: true });
+            }
+          }
+
+          function startVerification(): void {
+            while (
+              !done &&
+              pendingVerifications < MAX_IN_FLIGHT_VERIFICATIONS &&
+              verificationQueue.length > 0
+            ) {
+              const content = verificationQueue.shift();
+              if (content === undefined) return;
+              pendingVerifications += 1;
+              void decodeAnnouncement(content, { requireSigned })
+                .then((result) => {
+                  if (result.ok) emit(result.value);
+                })
+                .catch(() => {
+                  // Invalid relay data must not surface as an unhandled rejection.
+                })
+                .finally(() => {
+                  pendingVerifications -= 1;
+                  startVerification();
+                });
             }
           }
 
@@ -237,6 +272,13 @@ export function createNostrDiscovery(options: NostrDiscoveryOptions): NostrDisco
           subscription = getPool().subscribe(relays, filter, {
             maxWait: timeoutMs,
             onevent: (event) => {
+              if (
+                done ||
+                event.content.length > MAX_ANNOUNCEMENT_CONTENT_CHARS ||
+                pendingVerifications + verificationQueue.length >= MAX_QUEUED_VERIFICATIONS
+              ) {
+                return;
+              }
               // The same announcement arrives once per relay that has it.
               if (seenEventIds.has(event.id)) return;
               seenEventIds.add(event.id);
@@ -244,11 +286,8 @@ export function createNostrDiscovery(options: NostrDiscoveryOptions): NostrDisco
                 const oldest = seenEventIds.values().next().value;
                 if (oldest !== undefined) seenEventIds.delete(oldest);
               }
-              void decodeAndVerifyNodeAnnouncement(event.content, {
-                requireSigned,
-              }).then((result) => {
-                if (result.ok) emit(result.value);
-              });
+              verificationQueue.push(event.content);
+              startVerification();
             },
           });
           subscriptions.add(subscription);

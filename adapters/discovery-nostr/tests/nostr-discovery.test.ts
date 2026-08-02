@@ -434,6 +434,45 @@ describe("browse()", () => {
     await iterator.return?.();
     await browser.discovery.close();
   });
+
+  it("bounds in-flight announcement verification during a relay burst", async () => {
+    const pool = createFakeRelayPool();
+    let started = 0;
+    const browser = await nodeDiscovery(pool, 35, "http://10.0.0.35:8787", {
+      _decodeAnnouncement: () => {
+        started += 1;
+        return new Promise(() => {
+          // Keep each verification pending so the test observes concurrent work.
+        });
+      },
+    });
+    const iterator = browser.discovery.browse()[Symbol.asyncIterator]();
+    const secret = generateSecretKey();
+    const nowMs = Date.now();
+
+    await Promise.all(
+      Array.from({ length: 64 }, (_, index) =>
+        pool.publish(
+          [RELAY_A],
+          finalizeEvent(
+            {
+              kind: MESH_NOSTR_KIND,
+              created_at: Math.floor(nowMs / 1000),
+              tags: [["d", MESH_NOSTR_D_TAG]],
+              content: JSON.stringify({ node: index }),
+            },
+            secret,
+          ),
+        ),
+      ),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(started).toBeLessThanOrEqual(16);
+
+    await iterator.return?.();
+    await browser.discovery.close();
+  });
 });
 
 describe("close()", () => {
