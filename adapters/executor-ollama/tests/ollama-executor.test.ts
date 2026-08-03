@@ -2,7 +2,7 @@ import { MeshErrorCode, asRequestId } from "@mesh/domain";
 import type { ExecutionEvent } from "@mesh/node-core";
 import { describeExecutorContract } from "@mesh/testing/executor-contract";
 import { describe, expect, it, vi } from "vitest";
-import { createOllamaExecutor } from "../src/index.js";
+import { MAX_OLLAMA_STREAM_BUFFER_BYTES, createOllamaExecutor } from "../src/index.js";
 
 const SECRET_PROMPT = "classified pineapple launch codes";
 
@@ -221,6 +221,31 @@ describe("createOllamaExecutor", () => {
       error: { code: MeshErrorCode.Internal },
     });
     expect(JSON.stringify(events)).not.toContain("pineapple");
+  });
+
+  it("bounds an unterminated streamed line and cancels the response reader", async () => {
+    let cancelled = false;
+    const executor = createOllamaExecutor({
+      fetch: stubFetch(() => {
+        const body = new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(new Uint8Array(MAX_OLLAMA_STREAM_BUFFER_BYTES + 1));
+          },
+          cancel() {
+            cancelled = true;
+          },
+        });
+        return new Response(body, { status: 200 });
+      }),
+    });
+
+    const events = await collect(executor.execute({ requestId: asRequestId("request_oversized"), prompt: "hi" }));
+
+    expect(events.at(-1)).toMatchObject({
+      type: "failed",
+      error: { code: MeshErrorCode.ResourceExceeded },
+    });
+    expect(cancelled).toBe(true);
   });
 });
 

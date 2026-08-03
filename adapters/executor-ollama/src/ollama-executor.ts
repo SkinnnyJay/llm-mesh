@@ -4,6 +4,8 @@ import type { ExecutionEvent, Executor, ExecutorRequest } from "@mesh/node-core"
 const DEFAULT_BASE_URL = "http://127.0.0.1:11434";
 const DEFAULT_MODEL = "llama3.2";
 const MAX_REASON_LENGTH = 200;
+/** Reject a malformed NDJSON line before it can grow process memory without bound. */
+export const MAX_OLLAMA_STREAM_BUFFER_BYTES = 256 * 1024;
 
 export interface OllamaExecutorOptions {
   baseUrl?: string;
@@ -99,6 +101,13 @@ export function createOllamaExecutor(options: OllamaExecutorOptions = {}): Execu
           }
 
           buffer += decoder.decode(read.value, { stream: true });
+          if (Buffer.byteLength(buffer, "utf8") > MAX_OLLAMA_STREAM_BUFFER_BYTES) {
+            yield failure(
+              MeshErrorCode.ResourceExceeded,
+              "ollama stream line exceeded byte budget",
+            );
+            return;
+          }
           const lines = buffer.split("\n");
           buffer = lines.pop() ?? "";
 
