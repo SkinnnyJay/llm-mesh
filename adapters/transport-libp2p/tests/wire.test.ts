@@ -26,4 +26,10 @@ describe("readLines", () => {
 
     await expect(collect(lines)).rejects.toThrow(/exceeds 100 bytes/);
   });
+
+  it("rejects a newline-terminated frame that exceeds the byte limit", async () => {
+    const lines = readLines(chunks(`${"x".repeat(128)}\n`), 100);
+
+    await expect(collect(lines)).rejects.toThrow(/exceeds 100 bytes/);
+  });
 });

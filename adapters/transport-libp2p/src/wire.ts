@@ -76,21 +76,40 @@ export async function* readLines(
   maxLineBytes: number = MAX_LINE_BYTES,
 ): AsyncIterable<string> {
   const decoder = new TextDecoder();
-  let buffer = "";
+  let buffer: Uint8Array<ArrayBufferLike> = new Uint8Array();
 
   for await (const chunk of chunks) {
-    buffer += decoder.decode(chunk.subarray(), { stream: true });
-    if (buffer.length > maxLineBytes && !buffer.includes("\n")) {
-      throw new Error(`mesh libp2p transport: frame exceeds ${maxLineBytes} bytes`);
-    }
-    let boundary = buffer.indexOf("\n");
+    const bytes = chunk.subarray();
+    let start = 0;
+    let boundary = bytes.indexOf(0x0a, start);
     while (boundary !== -1) {
-      const line = buffer.slice(0, boundary);
-      buffer = buffer.slice(boundary + 1);
+      const segment = bytes.subarray(start, boundary);
+      const lineBytes = concatBytes(buffer, segment);
+      if (lineBytes.byteLength > maxLineBytes) {
+        throw new Error(`mesh libp2p transport: frame exceeds ${maxLineBytes} bytes`);
+      }
+      buffer = new Uint8Array();
+      const line = decoder.decode(lineBytes);
       if (line !== "") {
         yield line;
       }
-      boundary = buffer.indexOf("\n");
+      start = boundary + 1;
+      boundary = bytes.indexOf(0x0a, start);
     }
+
+    const remainder = bytes.subarray(start);
+    if (buffer.byteLength + remainder.byteLength > maxLineBytes) {
+      throw new Error(`mesh libp2p transport: frame exceeds ${maxLineBytes} bytes`);
+    }
+    buffer = concatBytes(buffer, remainder);
   }
+}
+
+function concatBytes(first: Uint8Array, second: Uint8Array): Uint8Array {
+  if (first.byteLength === 0) return second;
+  if (second.byteLength === 0) return first;
+  const combined = new Uint8Array(first.byteLength + second.byteLength);
+  combined.set(first);
+  combined.set(second, first.byteLength);
+  return combined;
 }
