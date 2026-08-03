@@ -123,13 +123,24 @@ export async function startLabServer(options: LabServerOptions) {
     return { actor, topology: supervisor.topology() };
   });
 
-  app.delete<{ Params: { id: string } }>("/api/nodes/:id", async (request) => {
-    await supervisor.stopNode(request.params.id);
+  app.delete<{ Params: { id: string } }>("/api/nodes/:id", async (request, reply) => {
+    try {
+      await supervisor.stopNode(request.params.id);
+    } catch (error) {
+      reply.code(404);
+      return { error: error instanceof Error ? error.message : String(error) };
+    }
     return { ok: true, topology: supervisor.topology() };
   });
 
-  app.post<{ Params: { id: string } }>("/api/nodes/:id/restart", async (request) => {
-    const actor = await supervisor.restartNode(request.params.id);
+  app.post<{ Params: { id: string } }>("/api/nodes/:id/restart", async (request, reply) => {
+    let actor;
+    try {
+      actor = await supervisor.restartNode(request.params.id);
+    } catch (error) {
+      reply.code(404);
+      return { error: error instanceof Error ? error.message : String(error) };
+    }
     return { actor, topology: supervisor.topology() };
   });
 
@@ -148,8 +159,13 @@ export async function startLabServer(options: LabServerOptions) {
     return { actor, topology: supervisor.topology() };
   });
 
-  app.delete<{ Params: { id: string } }>("/api/clients/:id", async (request) => {
-    supervisor.stopClient(request.params.id);
+  app.delete<{ Params: { id: string } }>("/api/clients/:id", async (request, reply) => {
+    try {
+      supervisor.stopClient(request.params.id);
+    } catch (error) {
+      reply.code(404);
+      return { error: error instanceof Error ? error.message : String(error) };
+    }
     return { ok: true, topology: supervisor.topology() };
   });
 
