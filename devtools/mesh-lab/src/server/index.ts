@@ -9,6 +9,7 @@ import { createWorkflowScenario } from "../shared/lab-types.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const WEB_DIST = path.join(ROOT, "dist/web");
+const MAX_LAB_MESSAGE_CHARS = 8_192;
 
 const CreateNodeBody = z
   .object({
@@ -28,7 +29,7 @@ const CreateClientBody = z
 
 const ChatBody = z
   .object({
-    message: z.string().min(1),
+    message: z.string().min(1).max(MAX_LAB_MESSAGE_CHARS),
   })
   .strict();
 
@@ -36,7 +37,7 @@ const WorkflowBody = z
   .object({
     source: z.enum(["jira", "slack"]),
     sensitivity: z.enum(["private", "public"]),
-    message: z.string().min(1).max(8_192),
+    message: z.string().min(1).max(MAX_LAB_MESSAGE_CHARS),
   })
   .strict();
 
