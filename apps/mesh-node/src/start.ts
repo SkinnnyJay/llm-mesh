@@ -741,6 +741,7 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     nostr,
   });
 
+  let stopPromise: Promise<void> | undefined;
   return {
     baseUrl: resolvedBaseUrl,
     ...(libp2pUrl === null
@@ -749,17 +750,20 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     ...(nostr ? { nostrRelaysAccepted } : {}),
     nodeId: nodeId as string,
     async stop() {
-      if (discovery !== null) await discovery.close();
-      if (nostrDiscovery !== null) await nostrDiscovery.close();
-      await httpTransport.close();
-      await libp2pTransport?.close();
-      meshStore.close();
-      logger.info({
-        event: "node.stopped",
-        nodeId: nodeId as string,
-        baseUrl: resolvedBaseUrl,
-      });
-      await logger.flush();
+      stopPromise ??= (async () => {
+        if (discovery !== null) await discovery.close();
+        if (nostrDiscovery !== null) await nostrDiscovery.close();
+        await httpTransport.close();
+        await libp2pTransport?.close();
+        meshStore.close();
+        logger.info({
+          event: "node.stopped",
+          nodeId: nodeId as string,
+          baseUrl: resolvedBaseUrl,
+        });
+        await logger.flush();
+      })();
+      await stopPromise;
     },
   };
 }

@@ -119,6 +119,16 @@ async function executeAgainst(
 }
 
 describe("startNode bind hardening", () => {
+  it("stops idempotently when concurrent shutdown paths race", async () => {
+    const node = await start({ host: "127.0.0.1", port: 0, dataDir: await tempDataDir() });
+
+    await expect(Promise.all([node.stop(), node.stop(), node.stop()])).resolves.toEqual([
+      undefined,
+      undefined,
+      undefined,
+    ]);
+  });
+
   it.skipIf(process.platform === "win32")(
     "restricts an existing data directory to its owner",
     async () => {
