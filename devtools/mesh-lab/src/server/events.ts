@@ -47,6 +47,6 @@ export class LabEventBus {
   }
 
   getRecent(): readonly LabEvent[] {
-    return this.recent;
+    return [...this.recent];
   }
 }

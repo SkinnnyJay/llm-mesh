@@ -1,3 +1,4 @@
+import { access } from "node:fs/promises";
 import { afterEach, describe, expect, it } from "vitest";
 import { LabEventBus } from "../src/server/events.js";
 import { LabSupervisor } from "../src/server/supervisor.js";
@@ -12,6 +13,18 @@ afterEach(async () => {
 });
 
 describe("LabSupervisor.runWorkflow", () => {
+  it("removes a stopped node's ephemeral data directory", async () => {
+    const supervisor = new LabSupervisor(new LabEventBus());
+    supervisors.push(supervisor);
+    const node = await supervisor.createNode();
+    const dataDir = node.dataDir;
+
+    await supervisor.stopNode(node.id);
+
+    expect(dataDir).toBeDefined();
+    await expect(access(dataDir!)).rejects.toThrow();
+  });
+
   it("rejects a private Jira workflow when its only worker is public", async () => {
     const supervisor = new LabSupervisor(new LabEventBus());
     supervisors.push(supervisor);

@@ -74,6 +74,11 @@ export class LabSupervisor {
 
   constructor(private readonly bus: LabEventBus) {}
 
+  private releaseDataDir(dataDir: string): void {
+    const index = this.dataDirs.indexOf(dataDir);
+    if (index >= 0) this.dataDirs.splice(index, 1);
+  }
+
   topology(): Topology {
     const actors: LabActor[] = [
       ...[...this.nodes.values()].map((n) => n.actor),
@@ -325,16 +330,21 @@ export class LabSupervisor {
       }));
 
     const dataDir = await mkdtemp(path.join(os.tmpdir(), "mesh-lab-node-"));
+    let running: RunningNode;
+    try {
+      running = await startNode({
+        host: "127.0.0.1",
+        port: 0,
+        dataDir,
+        executor,
+        peers,
+        insecure: true,
+      });
+    } catch (error) {
+      await rm(dataDir, { recursive: true, force: true });
+      throw error;
+    }
     this.dataDirs.push(dataDir);
-
-    const running = await startNode({
-      host: "127.0.0.1",
-      port: 0,
-      dataDir,
-      executor,
-      peers,
-      insecure: true,
-    });
 
     const short = running.nodeId.replace(/^node_/, "").slice(0, 8);
     const actorId = `node_${short}`;
@@ -412,6 +422,10 @@ export class LabSupervisor {
     const managed = this.nodes.get(id);
     if (!managed) throw new Error(`unknown node: ${id}`);
 
+    await managed.running.stop();
+    await rm(managed.dataDir, { recursive: true, force: true });
+    this.releaseDataDir(managed.dataDir);
+
     const inf = this.inferences.get(managed.inferenceActorId);
     if (inf) {
       this.inferences.delete(managed.inferenceActorId);
@@ -423,7 +437,6 @@ export class LabSupervisor {
       });
     }
 
-    await managed.running.stop();
     this.nodes.delete(id);
     this.bus.emit({
       kind: "actor.down",
