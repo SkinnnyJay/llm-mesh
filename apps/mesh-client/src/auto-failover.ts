@@ -1,4 +1,5 @@
-import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { chmod, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { MeshErrorCode } from "@mesh/domain";
@@ -193,7 +194,13 @@ async function saveCheckpoint(
   const dir = path.join(stateDir, "checkpoints");
   await mkdir(dir, { recursive: true, mode: 0o700 });
   const file = checkpointPath(stateDir, sessionId);
-  await writeFile(file, JSON.stringify(checkpoint), { encoding: "utf8", mode: 0o600 });
+  const temporary = `${file}.${randomUUID()}.tmp`;
+  try {
+    await writeFile(temporary, JSON.stringify(checkpoint), { encoding: "utf8", mode: 0o600 });
+    await rename(temporary, file);
+  } finally {
+    await rm(temporary, { force: true });
+  }
   if (os.platform() !== "win32") {
     await chmod(dir, 0o700);
     await chmod(file, 0o600);
