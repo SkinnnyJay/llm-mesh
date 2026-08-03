@@ -4,7 +4,7 @@ import {
   type SessionCheckpoint,
 } from "@mesh/protocol";
 import { z } from "zod";
-import { fetchWithTimeout } from "@mesh/transport-http";
+import { fetchWithTimeout, readJsonWithLimit } from "@mesh/transport-http";
 
 const ErrorBodySchema = z.object({ error: PublicMeshErrorSchema }).loose();
 
@@ -33,7 +33,7 @@ export async function fetchCheckpoint(
     throw new Error(`mesh-client: checkpoint export failed with status ${response.status}`);
   }
 
-  return SessionCheckpointSchema.parse(await response.json());
+  return SessionCheckpointSchema.parse(await readJsonWithLimit(response));
 }
 
 /** Installs a signed checkpoint on a node so it can continue the session. */
@@ -51,7 +51,7 @@ export async function rehydrate(
     return;
   }
 
-  const body = ErrorBodySchema.safeParse(await response.json().catch(() => null));
+  const body = ErrorBodySchema.safeParse(await readJsonWithLimit(response).catch(() => null));
   throw new Error(
     body.success
       ? `mesh-client: node rejected the checkpoint: ${body.data.error.code}`

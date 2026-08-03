@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fetchWithTimeout } from "../src/client.js";
+import { fetchWithTimeout, readJsonWithLimit } from "../src/client.js";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -14,5 +14,15 @@ describe("fetchWithTimeout", () => {
     );
 
     await expect(fetchWithTimeout("http://mesh.test/health", {}, 20)).rejects.toThrow();
+  });
+});
+
+describe("readJsonWithLimit", () => {
+  it("rejects a control-plane response whose declared byte length exceeds the budget", async () => {
+    const response = new Response('{"ok":true}', {
+      headers: { "content-length": "11" },
+    });
+
+    await expect(readJsonWithLimit(response, 10)).rejects.toThrow("byte budget");
   });
 });

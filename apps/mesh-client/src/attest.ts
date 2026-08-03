@@ -5,7 +5,7 @@ import {
   AttestationEvidenceSchema,
   type AttestationEvidence,
 } from "@mesh/protocol";
-import { fetchWithTimeout } from "@mesh/transport-http";
+import { fetchWithTimeout, readJsonWithLimit } from "@mesh/transport-http";
 
 const DEFAULT_MAX_AGE_MS = 60_000;
 
@@ -59,7 +59,7 @@ export async function fetchAndVerifyAttestation(
     );
   }
 
-  const body: unknown = await response.json();
+  const body = await readJsonWithLimit(response);
   // Local identity is only a crypto vehicle; verify uses the evidence public key.
   const provider = createSoftwareAttestationProvider({
     identity: await createWebCryptoIdentity(),

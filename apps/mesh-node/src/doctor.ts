@@ -8,6 +8,7 @@ import {
 } from "@mesh/attest";
 import { assertManifestMatchesDist, verifySignedManifest } from "@mesh/attest";
 import { createSqliteMeshStore } from "@mesh/session-sqlite";
+import { fetchWithTimeout, readJsonWithLimit } from "@mesh/transport-http";
 import { z } from "zod";
 
 export const DoctorOptionsSchema = z
@@ -126,8 +127,8 @@ export async function runDoctor(options: DoctorOptions): Promise<DoctorResult> {
   // 5. optional health check
   if (url !== undefined) {
     try {
-      const response = await fetch(`${url}/health`);
-      const body = (await response.json()) as { ok?: boolean; nodeId?: string };
+      const response = await fetchWithTimeout(`${url}/health`);
+      const body = (await readJsonWithLimit(response)) as { ok?: boolean; nodeId?: string };
       if (!body.ok) {
         lines.push(row("fail", "health", "response ok=false"));
         failed = true;

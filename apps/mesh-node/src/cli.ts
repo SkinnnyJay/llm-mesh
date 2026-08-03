@@ -2,6 +2,7 @@
 import { Command } from "commander";
 import { createMdnsDiscovery } from "@mesh/discovery-mdns";
 import { createLogger, resolveLoggerOptions } from "@mesh/logging";
+import { fetchWithTimeout, readJsonWithLimit } from "@mesh/transport-http";
 import { runDoctor } from "./doctor.js";
 import { loadMeshEnv, nodeEnvDefaults } from "./env.js";
 import {
@@ -367,11 +368,11 @@ program
   .requiredOption("--url <url>", "base url of the node, e.g. http://127.0.0.1:8787")
   .option("--json", "print raw JSON")
   .action(async (options: { url: string; json?: boolean }) => {
-    const res = await fetch(`${options.url}/v1/stats`);
+    const res = await fetchWithTimeout(`${options.url}/v1/stats`);
     if (!res.ok) {
       throw new Error(`stats fetch failed with HTTP ${res.status} from ${options.url}`);
     }
-    const stats = await res.json() as Record<string, unknown>;
+    const stats = await readJsonWithLimit(res) as Record<string, unknown>;
     if (options.json) {
       process.stdout.write(`${JSON.stringify(stats)}\n`);
     } else {

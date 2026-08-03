@@ -11,6 +11,8 @@ import {
   fetchCapabilities,
   fetchCheckpointHttp,
   fetchWithTimeout,
+  readJsonWithLimit,
+  readResponseBytesWithLimit,
   rehydrateCheckpointHttp,
 } from "./client.js";
 import { startHttpServer, type CheckpointHooks, type HttpServer } from "./server.js";
@@ -20,6 +22,8 @@ export {
   fetchCapabilities,
   fetchCheckpointHttp,
   fetchWithTimeout,
+  readJsonWithLimit,
+  readResponseBytesWithLimit,
   rehydrateCheckpointHttp,
 };
 

@@ -21,6 +21,8 @@ import {
 const DEFAULT_EXECUTION_TIMEOUT_MS = 120_000;
 /** Default wall-clock budget for small, non-streaming peer requests. */
 export const DEFAULT_CONTROL_PLANE_TIMEOUT_MS = 10_000;
+/** Maximum response size accepted from a non-streaming control-plane route. */
+export const MAX_CONTROL_PLANE_RESPONSE_BYTES = 1_024 * 1_024;
 const MAX_SSE_BUFFER_BYTES = 256 * 1024;
 const MAX_SSE_RESPONSE_BYTES = 1_024 * 1024;
 
@@ -32,6 +34,7 @@ export function fetchWithTimeout(
   input: string | URL,
   init: RequestInit = {},
   timeoutMs: number = DEFAULT_CONTROL_PLANE_TIMEOUT_MS,
+  fetchImpl: typeof globalThis.fetch = globalThis.fetch,
 ): Promise<Response> {
   if (!Number.isInteger(timeoutMs) || timeoutMs < 1) {
     throw new TypeError("timeoutMs must be a positive integer");
@@ -41,7 +44,62 @@ export function fetchWithTimeout(
     init.signal === undefined || init.signal === null
       ? timeoutSignal
       : AbortSignal.any([init.signal, timeoutSignal]);
-  return fetch(input, { ...init, signal });
+  return fetchImpl(input, { ...init, signal });
+}
+
+/**
+ * Reads a small JSON control-plane response without allowing a peer to make
+ * the process buffer an unbounded body. The response is cancelled on a limit
+ * violation so the connection can be reclaimed immediately.
+ */
+export async function readJsonWithLimit(
+  response: Response,
+  maxBytes: number = MAX_CONTROL_PLANE_RESPONSE_BYTES,
+): Promise<unknown> {
+  const bytes = await readResponseBytesWithLimit(response, maxBytes);
+  return JSON.parse(new TextDecoder().decode(bytes));
+}
+
+/** Reads a bounded non-streaming response body for callers that do not use JSON. */
+export async function readResponseBytesWithLimit(
+  response: Response,
+  maxBytes: number = MAX_CONTROL_PLANE_RESPONSE_BYTES,
+): Promise<Uint8Array> {
+  if (!Number.isInteger(maxBytes) || maxBytes < 1) {
+    throw new TypeError("maxBytes must be a positive integer");
+  }
+  const contentLength = response.headers.get("content-length");
+  if (contentLength !== null && Number(contentLength) > maxBytes) {
+    await response.body?.cancel();
+    throw new Error("mesh http transport: control-plane response exceeds peer byte budget");
+  }
+  if (response.body === null) return new Uint8Array();
+
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+  try {
+    for (;;) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      totalBytes += chunk.value.byteLength;
+      if (totalBytes > maxBytes) {
+        await reader.cancel();
+        throw new Error("mesh http transport: control-plane response exceeds peer byte budget");
+      }
+      chunks.push(chunk.value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  const bytes = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return bytes;
 }
 
 export async function fetchCapabilities(baseUrl: string): Promise<NodeCapabilities> {
@@ -51,7 +109,7 @@ export async function fetchCapabilities(baseUrl: string): Promise<NodeCapabiliti
       `mesh: capabilities fetch failed with status ${response.status} from ${baseUrl}`,
     );
   }
-  const raw = (await response.json()) as Record<string, unknown>;
+  const raw = (await readJsonWithLimit(response)) as Record<string, unknown>;
   const parsed = NodeCapabilitiesSchema.safeParse(raw);
   if (!parsed.success) {
     const proto = typeof raw.protocol === "string" ? raw.protocol : "unknown";
@@ -84,7 +142,7 @@ export async function fetchCheckpointHttp(
       `mesh http transport: checkpoint fetch failed with status ${response.status}`,
     );
   }
-  return SessionCheckpointSchema.parse(await response.json());
+  return SessionCheckpointSchema.parse(await readJsonWithLimit(response));
 }
 
 export async function rehydrateCheckpointHttp(
@@ -103,7 +161,7 @@ export async function rehydrateCheckpointHttp(
 
   // The peer's own code travels in the body; keep it so callers can tell a
   // policy refusal from a broken checkpoint.
-  const body = (await response.json().catch(() => null)) as {
+  const body = (await readJsonWithLimit(response).catch(() => null)) as {
     error?: unknown;
   } | null;
   const parsed = PublicMeshErrorSchema.safeParse(body?.error);

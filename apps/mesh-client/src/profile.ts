@@ -1,6 +1,6 @@
 import { verifyNodeProfile } from "@mesh/attest";
 import type { SignedNodeProfile } from "@mesh/protocol";
-import { fetchWithTimeout } from "@mesh/transport-http";
+import { fetchWithTimeout, readJsonWithLimit } from "@mesh/transport-http";
 
 /**
  * Reads a node's signed public profile and verifies it before returning.
@@ -17,7 +17,7 @@ export async function fetchNodeProfile(url: string): Promise<SignedNodeProfile> 
     );
   }
 
-  const result = await verifyNodeProfile(await response.json());
+  const result = await verifyNodeProfile(await readJsonWithLimit(response));
   if (!result.ok) {
     throw new Error(
       `profile from ${base} rejected: ${result.error.code} ${result.error.message}`,

@@ -24,6 +24,7 @@ import { createFakeExecutor } from "@mesh/testing";
 import {
   createHttpPeerTransport,
   fetchCheckpointHttp,
+  fetchWithTimeout,
   rehydrateCheckpointHttp,
 } from "@mesh/transport-http";
 import {
@@ -33,6 +34,9 @@ import {
   type Libp2pPeerTransport,
 } from "@mesh/transport-libp2p";
 import { z } from "zod";
+
+/** Fast liveness probe budget used while choosing among configured HTTP peers. */
+const HEALTH_PROBE_TIMEOUT_MS = 300;
 
 /** libp2p peers are multiaddrs, optionally written with a `libp2p:` scheme. */
 function isLibp2pAddress(address: string): boolean {
@@ -301,15 +305,11 @@ export interface NodeStats {
 async function healthProbe(baseUrl: string): Promise<boolean> {
   // libp2p peers have no cheap health route; a failed dial retires them instead.
   if (isLibp2pAddress(baseUrl)) return true;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 300);
   try {
-    const res = await fetch(`${baseUrl}/health`, { signal: controller.signal });
+    const res = await fetchWithTimeout(`${baseUrl}/health`, {}, HEALTH_PROBE_TIMEOUT_MS);
     return res.ok;
   } catch {
     return false;
-  } finally {
-    clearTimeout(timer);
   }
 }
 

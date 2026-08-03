@@ -9,6 +9,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Command } from "commander";
+import { fetchWithTimeout, readResponseBytesWithLimit } from "@mesh/transport-http";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const STATIC = path.join(ROOT, "static");
@@ -30,8 +31,8 @@ program
       try {
         if (url.pathname.startsWith("/proxy/")) {
           const targetPath = url.pathname.slice("/proxy".length);
-          const upstream = await fetch(`${nodeUrl}${targetPath}`);
-          const body = Buffer.from(await upstream.arrayBuffer());
+          const upstream = await fetchWithTimeout(`${nodeUrl}${targetPath}`);
+          const body = Buffer.from(await readResponseBytesWithLimit(upstream));
           res.writeHead(upstream.status, {
             "content-type": upstream.headers.get("content-type") ?? "application/json",
             "cache-control": "no-store",

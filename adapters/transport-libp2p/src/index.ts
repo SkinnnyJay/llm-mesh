@@ -33,7 +33,7 @@ import type {
   SessionCheckpoint,
 } from "@mesh/protocol";
 import { multiaddr, type Multiaddr } from "@multiformats/multiaddr";
-import { createLibp2p } from "libp2p";
+import { createLibp2p, type ServiceFactoryMap } from "libp2p";
 import {
   encodeCapabilityRecord,
   GOSSIP_CAPABILITIES_TOPIC,
@@ -336,9 +336,20 @@ interface PubSubHandle {
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function getPubSub(libp2p: Libp2p): PubSubHandle | null {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const svc = (libp2p as any).services?.pubsub;
-  return svc != null ? (svc as PubSubHandle) : null;
+  const service = libp2p.services.pubsub;
+  return isPubSubHandle(service) ? service : null;
+}
+
+function isPubSubHandle(service: unknown): service is PubSubHandle {
+  if (typeof service !== "object" || service === null) return false;
+  const candidate = service as Record<string, unknown>;
+  return (
+    typeof candidate.publish === "function" &&
+    typeof candidate.subscribe === "function" &&
+    typeof candidate.unsubscribe === "function" &&
+    typeof candidate.addEventListener === "function" &&
+    typeof candidate.removeEventListener === "function"
+  );
 }
 
 async function publishLocalCapabilities(
@@ -405,8 +416,12 @@ export function createLibp2pPeerTransport(
         options.autoNat === true ||
         options.dcutr === true ||
         options.dht === true;
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const services: Record<string, (components: any) => any> = {
+      // libp2p service factories express inter-service dependencies through a
+      // single generic map. This configuration is deliberately conditional
+      // (for example DHT adds both ping and identify), which its type cannot
+      // model without making every optional service mandatory. Keep that
+      // external boundary explicit; individual values remain library factories.
+      const services: Record<string, unknown> = {
         ...(needsIdentify ? { identify: identify() } : {}),
         ...(options.relayServer === true
           ? {
@@ -464,7 +479,9 @@ export function createLibp2pPeerTransport(
         ...(allowedPeers.size === 0
           ? {}
           : { connectionGater: allowlistGater(allowedPeers) }),
-        ...(Object.keys(services).length === 0 ? {} : { services }),
+        ...(Object.keys(services).length === 0
+          ? {}
+          : { services: services as ServiceFactoryMap }),
         ...(privateKey === undefined ? {} : { privateKey }),
       });
     }

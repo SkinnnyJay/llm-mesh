@@ -4,6 +4,7 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { chat, NodeRejectedError, fetchNodeProfile } from "mesh-client";
 import { startNode, type RunningNode } from "mesh-node";
+import { fetchWithTimeout, readJsonWithLimit } from "@mesh/transport-http";
 import {
   colorForId,
   previewText,
@@ -52,12 +53,12 @@ async function fetchJson(
   route: string,
 ): Promise<Record<string, unknown> | null> {
   try {
-    const res = await fetch(`${baseUrl.replace(/\/$/, "")}${route}`);
+    const res = await fetchWithTimeout(`${baseUrl.replace(/\/$/, "")}${route}`);
     if (!res.ok) {
       await res.body?.cancel();
       return null;
     }
-    return (await res.json()) as Record<string, unknown>;
+    return (await readJsonWithLimit(res)) as Record<string, unknown>;
   } catch {
     return null;
   }

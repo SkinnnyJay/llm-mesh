@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createWebCryptoIdentity } from "@mesh/identity";
 import { signManifest, type ReleaseManifest } from "@mesh/attest";
 import { runDoctor } from "../src/doctor.js";
@@ -44,6 +44,7 @@ async function unusedPortUrl(): Promise<string> {
 }
 
 afterEach(async () => {
+  vi.unstubAllGlobals();
   while (running.length > 0) {
     await running.pop()!.stop();
   }
@@ -106,6 +107,20 @@ describe("runDoctor", () => {
     expect(result.ok).toBe(false);
     expect(result.lines).toContain("doctor: unhealthy");
     expect(result.lines.some((l) => l.startsWith("fail health"))).toBe(true);
+  });
+
+  it("bounds the optional health request", async () => {
+    const dataDir = await tempDataDir();
+    const fetchMock = vi.fn(async (_input: string | URL, init?: RequestInit) => {
+      expect(init?.signal).toBeInstanceOf(AbortSignal);
+      return Response.json({ ok: true, nodeId: "node_remote" });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await runDoctor({ dataDir, url: "http://127.0.0.1:8787" });
+
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(result.lines.some((line) => line.startsWith("ok   health"))).toBe(true);
   });
 });
 

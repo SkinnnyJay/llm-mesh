@@ -12,6 +12,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@mesh/transport-http": "0.0.0",
     "commander": "15.0.0"
   }
 }
