@@ -106,14 +106,16 @@ describe("logging gate — markdown audit files without prompt text", () => {
     });
 
     const sessionId = "e2e-logging-happy";
+    const clientLogger = createLogger({ logDir, name: "client" });
     await expect(
       chat(
         { url: gateway.baseUrl, message: SECRET_PROMPT, sessionId },
-        createLogger({ logDir, name: "client" }),
+        clientLogger,
       ),
     ).resolves.toBe(SECRET_PROMPT);
 
     await stopNodes();
+    await clientLogger.flush();
 
     expect((await readdir(logDir)).sort()).toEqual([
       "client.md",
@@ -166,11 +168,12 @@ describe("logging gate — markdown audit files without prompt text", () => {
   it("L3: records a policy denial by error code only", { timeout: 20_000 }, async () => {
     const logDir = await tempDir("l3");
     const publicWorker = await start({ port: 0, dataDir: await tempDir("public") });
+    const logger = createLogger({ logDir, name: "node-gateway" });
     const gateway = await start({
       port: 0,
       dataDir: await tempDir("gateway"),
       peers: [{ baseUrl: publicWorker.baseUrl, trustProfile: "public" }],
-      logger: createLogger({ logDir, name: "node-gateway" }),
+      logger,
     });
 
     await expect(
@@ -182,6 +185,7 @@ describe("logging gate — markdown audit files without prompt text", () => {
       }),
     ).rejects.toThrow(/POLICY_DENY/);
 
+    await logger.flush();
     const gatewayLog = await readLogFile(logDir, "node-gateway");
     expect(events(gatewayLog)).toContain("request.denied");
     expect(gatewayLog).toContain("- errorCode: POLICY_DENY");
@@ -191,11 +195,12 @@ describe("logging gate — markdown audit files without prompt text", () => {
   it("L4: records peer.unavailable when every peer is gone", { timeout: 20_000 }, async () => {
     const logDir = await tempDir("l4");
     const worker = await start({ port: 0, dataDir: await tempDir("worker") });
+    const logger = createLogger({ logDir, name: "node-gateway" });
     const gateway = await start({
       port: 0,
       dataDir: await tempDir("gateway"),
       peers: [{ baseUrl: worker.baseUrl }],
-      logger: createLogger({ logDir, name: "node-gateway" }),
+      logger,
     });
     await kill(worker);
 
@@ -203,6 +208,7 @@ describe("logging gate — markdown audit files without prompt text", () => {
       chat({ url: gateway.baseUrl, message: SECRET_PROMPT, sessionId: "e2e-logging-dead" }),
     ).rejects.toThrow(/EXECUTOR_UNAVAILABLE/);
 
+    await logger.flush();
     const gatewayLog = await readLogFile(logDir, "node-gateway");
     expect(events(gatewayLog)).toContain("peer.unavailable");
     expect(gatewayLog).not.toContain("zebra-orbit-9f3c");

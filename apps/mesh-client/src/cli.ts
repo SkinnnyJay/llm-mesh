@@ -189,48 +189,52 @@ withLogOptions(
       process.stderr.write(`sessionId=${sessionId}\n`);
     }
     const logger = buildLogger(merged);
-    const useFailover =
-      merged.fallbackUrls.length > 0 || merged.stateDir !== undefined;
-    const attestOpts = {
-      requireAttestation: merged.requireAttestation,
-      ...(merged.expectNodeId !== undefined
-        ? { expectedNodeId: merged.expectNodeId }
-        : {}),
-    };
-    const failoverOpts = {
-      urls: [merged.url, ...merged.fallbackUrls],
-      message,
-      sessionId,
-      private: options.private === true,
-      ...attestOpts,
-      ...(merged.stateDir !== undefined ? { stateDir: merged.stateDir } : {}),
-      ...(merged.checkpointToken !== undefined
-        ? { checkpointToken: merged.checkpointToken }
-        : {}),
-    };
-    if (useFailover) {
-      // A retry can restart a request from its checkpoint. Buffer its answer
-      // until an attempt succeeds so users never see duplicated partial text.
-      const answer = await chatWithFailover(failoverOpts, logger);
-      await writeStdout(`${answer}\n`);
-      return;
-    }
-    await chat(
-      {
-        url: merged.url,
+    try {
+      const useFailover =
+        merged.fallbackUrls.length > 0 || merged.stateDir !== undefined;
+      const attestOpts = {
+        requireAttestation: merged.requireAttestation,
+        ...(merged.expectNodeId !== undefined
+          ? { expectedNodeId: merged.expectNodeId }
+          : {}),
+      };
+      const failoverOpts = {
+        urls: [merged.url, ...merged.fallbackUrls],
         message,
         sessionId,
         private: options.private === true,
         ...attestOpts,
-      },
-      logger,
-      {
-        onEvent: async (event) => {
-          if (event.type === "token") await writeStdout(event.text);
+        ...(merged.stateDir !== undefined ? { stateDir: merged.stateDir } : {}),
+        ...(merged.checkpointToken !== undefined
+          ? { checkpointToken: merged.checkpointToken }
+          : {}),
+      };
+      if (useFailover) {
+        // A retry can restart a request from its checkpoint. Buffer its answer
+        // until an attempt succeeds so users never see duplicated partial text.
+        const answer = await chatWithFailover(failoverOpts, logger);
+        await writeStdout(`${answer}\n`);
+        return;
+      }
+      await chat(
+        {
+          url: merged.url,
+          message,
+          sessionId,
+          private: options.private === true,
+          ...attestOpts,
         },
-      },
-    );
-    await writeStdout("\n");
+        logger,
+        {
+          onEvent: async (event) => {
+            if (event.type === "token") await writeStdout(event.text);
+          },
+        },
+      );
+      await writeStdout("\n");
+    } finally {
+      await logger.flush();
+    }
   });
 
 withConfigOption(
@@ -401,48 +405,52 @@ withLogOptions(
     }
 
     const logger = buildLogger(merged);
-    let checkpoint: Parameters<typeof rehydrate>[1];
-    if (typeof options.checkpoint === "string") {
-      const raw = await readFile(options.checkpoint, "utf8");
-      checkpoint = JSON.parse(raw) as Parameters<typeof rehydrate>[1];
-    } else {
-      const fetched = await fetchCheckpoint(options.from as string, options.sessionId, {
-        ...(merged.checkpointToken === undefined
-          ? {}
-          : { token: merged.checkpointToken }),
-      });
-      if (fetched === null) {
-        throw new Error(
-          `no checkpoint found for session ${options.sessionId} on ${options.from}`,
-        );
+    try {
+      let checkpoint: Parameters<typeof rehydrate>[1];
+      if (typeof options.checkpoint === "string") {
+        const raw = await readFile(options.checkpoint, "utf8");
+        checkpoint = JSON.parse(raw) as Parameters<typeof rehydrate>[1];
+      } else {
+        const fetched = await fetchCheckpoint(options.from as string, options.sessionId, {
+          ...(merged.checkpointToken === undefined
+            ? {}
+            : { token: merged.checkpointToken }),
+        });
+        if (fetched === null) {
+          throw new Error(
+            `no checkpoint found for session ${options.sessionId} on ${options.from}`,
+          );
+        }
+        checkpoint = fetched;
       }
-      checkpoint = fetched;
-    }
 
-    await rehydrate(options.to, checkpoint);
-    logger.warn({
-      event: "client.failover",
-      sessionId: options.sessionId,
-      ...(typeof options.from === "string" ? { from: options.from } : {}),
-      to: options.to,
-      source: typeof options.checkpoint === "string" ? "file" : "peer",
-    });
-    process.stderr.write(`rehydrated session ${options.sessionId} onto ${options.to}\n`);
-
-    const answer = await chat(
-      {
-        url: options.to,
-        message: options.message,
+      await rehydrate(options.to, checkpoint);
+      logger.warn({
+        event: "client.failover",
         sessionId: options.sessionId,
-        private: options.private === true,
-        requireAttestation: merged.requireAttestation,
-        ...(merged.expectNodeId !== undefined
-          ? { expectedNodeId: merged.expectNodeId }
-          : {}),
-      },
-      logger,
-    );
-    process.stdout.write(`${answer}\n`);
+        ...(typeof options.from === "string" ? { from: options.from } : {}),
+        to: options.to,
+        source: typeof options.checkpoint === "string" ? "file" : "peer",
+      });
+      process.stderr.write(`rehydrated session ${options.sessionId} onto ${options.to}\n`);
+
+      const answer = await chat(
+        {
+          url: options.to,
+          message: options.message,
+          sessionId: options.sessionId,
+          private: options.private === true,
+          requireAttestation: merged.requireAttestation,
+          ...(merged.expectNodeId !== undefined
+            ? { expectedNodeId: merged.expectNodeId }
+            : {}),
+        },
+        logger,
+      );
+      process.stdout.write(`${answer}\n`);
+    } finally {
+      await logger.flush();
+    }
   });
 
 try {

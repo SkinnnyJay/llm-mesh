@@ -759,6 +759,7 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
         nodeId: nodeId as string,
         baseUrl: resolvedBaseUrl,
       });
+      await logger.flush();
     },
   };
 }
