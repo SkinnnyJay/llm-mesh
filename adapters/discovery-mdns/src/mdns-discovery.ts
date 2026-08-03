@@ -92,6 +92,7 @@ export function createMdnsDiscovery(options: MdnsDiscoveryOptions): MdnsDiscover
           const waiters: Array<(r: IteratorResult<DiscoveredPeer>) => void> = [];
           let done = false;
           let browser: BrowserHandle | null = null;
+          let abortListener: (() => void) | null = null;
 
           function enqueue(svc: { host: string; port: number; txt: unknown }): void {
             if (done) return;
@@ -118,6 +119,10 @@ export function createMdnsDiscovery(options: MdnsDiscoveryOptions): MdnsDiscover
             done = true;
             browser?.stop();
             browser = null;
+            if (abortListener !== null && signal !== undefined) {
+              signal.removeEventListener('abort', abortListener);
+              abortListener = null;
+            }
             const pending = waiters.splice(0);
             for (const resolve of pending) {
               resolve({ value: undefined as unknown as DiscoveredPeer, done: true });
@@ -135,7 +140,8 @@ export function createMdnsDiscovery(options: MdnsDiscoveryOptions): MdnsDiscover
               browser = null;
               done = true;
             } else {
-              signal.addEventListener('abort', finish, { once: true });
+              abortListener = finish;
+              signal.addEventListener('abort', abortListener, { once: true });
             }
           }
 

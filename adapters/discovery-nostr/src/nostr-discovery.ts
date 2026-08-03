@@ -214,6 +214,7 @@ export function createNostrDiscovery(options: NostrDiscoveryOptions): NostrDisco
           let done = false;
           let pendingVerifications = 0;
           let subscription: { close(reason?: string): void } | null = null;
+          let abortListener: (() => void) | null = null;
 
           function emit(peer: DiscoveredPeer): void {
             if (done) return;
@@ -231,6 +232,10 @@ export function createNostrDiscovery(options: NostrDiscoveryOptions): NostrDisco
             if (done) return;
             done = true;
             verificationQueue.length = 0;
+            if (abortListener !== null && signal !== undefined) {
+              signal.removeEventListener("abort", abortListener);
+              abortListener = null;
+            }
             if (subscription !== null) {
               subscriptions.delete(subscription);
               subscription.close();
@@ -295,7 +300,8 @@ export function createNostrDiscovery(options: NostrDiscoveryOptions): NostrDisco
           if (signal?.aborted === true) {
             finish();
           } else {
-            signal?.addEventListener("abort", finish, { once: true });
+            abortListener = finish;
+            signal?.addEventListener("abort", abortListener, { once: true });
           }
 
           return {
