@@ -1,0 +1,34 @@
+import { afterEach, describe, expect, it } from "vitest";
+import { startLabServer } from "../src/server/index.js";
+
+const labs: Array<Awaited<ReturnType<typeof startLabServer>>> = [];
+
+afterEach(async () => {
+  while (labs.length > 0) {
+    await labs.pop()!.stop();
+  }
+});
+
+describe("POST /api/workflows/run", () => {
+  it("runs a simulated public Slack request through the seeded mesh", async () => {
+    const lab = await startLabServer({ host: "127.0.0.1", port: 0 });
+    labs.push(lab);
+
+    const response = await lab.app.inject({
+      method: "POST",
+      url: "/api/workflows/run",
+      payload: {
+        source: "slack",
+        sensitivity: "public",
+        message: "Summarize the deployment status",
+      },
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({
+      source: "slack",
+      sensitivity: "public",
+      status: "completed",
+    });
+  });
+});

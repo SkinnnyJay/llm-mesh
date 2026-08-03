@@ -5,6 +5,7 @@ import Fastify from "fastify";
 import { z } from "zod";
 import { LabEventBus } from "./events.js";
 import { LabSupervisor } from "./supervisor.js";
+import { createWorkflowScenario } from "../shared/lab-types.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const WEB_DIST = path.join(ROOT, "dist/web");
@@ -28,6 +29,14 @@ const CreateClientBody = z
 const ChatBody = z
   .object({
     message: z.string().min(1),
+  })
+  .strict();
+
+const WorkflowBody = z
+  .object({
+    source: z.enum(["jira", "slack"]),
+    sensitivity: z.enum(["private", "public"]),
+    message: z.string().min(1).max(8_192),
   })
   .strict();
 
@@ -146,6 +155,17 @@ export async function startLabServer(options: LabServerOptions) {
     },
   );
 
+  app.post("/api/workflows/run", async (request, reply) => {
+    const body = WorkflowBody.parse(request.body ?? {});
+    try {
+      const result = await supervisor.runWorkflow(createWorkflowScenario(body));
+      return { ...result, topology: supervisor.topology() };
+    } catch (error) {
+      reply.code(400);
+      return { error: error instanceof Error ? error.message : String(error) };
+    }
+  });
+
   app.setNotFoundHandler(async (request, reply) => {
     if (request.url.startsWith("/api/")) {
       reply.code(404);
@@ -195,6 +215,7 @@ export async function startLabServer(options: LabServerOptions) {
   return {
     host: options.host,
     port: options.port,
+    app,
     bus,
     supervisor,
     async stop() {
