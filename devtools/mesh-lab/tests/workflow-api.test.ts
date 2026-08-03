@@ -37,6 +37,18 @@ describe("POST /api/workflows/run", () => {
     expect(response.json()).toEqual({ error: "invalid_chat_request" });
   });
 
+  it("returns not found for an unknown node lifecycle request", async () => {
+    const lab = await startLabServer({ host: "127.0.0.1", port: 0 });
+    labs.push(lab);
+
+    const response = await lab.app.inject({
+      method: "POST",
+      url: "/api/nodes/missing/restart",
+    });
+
+    expect(response.statusCode).toBe(404);
+  });
+
   it("runs a simulated public Slack request through the seeded mesh", async () => {
     const lab = await startLabServer({ host: "127.0.0.1", port: 0 });
     labs.push(lab);
