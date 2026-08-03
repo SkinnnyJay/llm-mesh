@@ -1,5 +1,6 @@
 import { access } from "node:fs/promises";
 import { afterEach, describe, expect, it } from "vitest";
+import { startNode } from "mesh-node";
 import { LabEventBus } from "../src/server/events.js";
 import { LabSupervisor } from "../src/server/supervisor.js";
 import { createWorkflowScenario } from "../src/shared/lab-types.js";
@@ -81,6 +82,34 @@ describe("LabSupervisor.runWorkflow", () => {
     expect(restarted).toMatchObject({ id: gateway.id, restartCount: 1 });
     await expect(supervisor.chat(client.id, "Check the restart path")).resolves.toMatchObject({
       actor: expect.objectContaining({ gatewayId: gateway.id }),
+    });
+  });
+
+  it("retries a restart after a transient start failure", async () => {
+    let failNextStart = false;
+    const supervisor = new LabSupervisor(
+      new LabEventBus(),
+      async (options) => {
+        if (failNextStart) {
+          failNextStart = false;
+          throw new Error("simulated transient start failure");
+        }
+        return startNode(options);
+      },
+    );
+    supervisors.push(supervisor);
+    const gateway = await supervisor.createNode({ label: "Gateway" });
+    failNextStart = true;
+
+    await expect(supervisor.restartNode(gateway.id)).rejects.toThrow("simulated transient start failure");
+    expect(supervisor.topology().actors).toContainEqual(
+      expect.objectContaining({ id: gateway.id, status: "down" }),
+    );
+
+    await expect(supervisor.restartNode(gateway.id)).resolves.toMatchObject({
+      id: gateway.id,
+      restartCount: 1,
+      status: "up",
     });
   });
 });

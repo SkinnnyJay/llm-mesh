@@ -27,6 +27,7 @@ type ManagedNode = {
   executor: "fake" | "ollama";
   createdAtMs: number;
   restartCount: number;
+  isRunning: boolean;
   inferenceActorId: string;
 };
 
@@ -72,7 +73,10 @@ export class LabSupervisor {
   private readonly inferences = new Map<string, ManagedInference>();
   private readonly dataDirs: string[] = [];
 
-  constructor(private readonly bus: LabEventBus) {}
+  constructor(
+    private readonly bus: LabEventBus,
+    private readonly startNodeForLab: typeof startNode = startNode,
+  ) {}
 
   private releaseDataDir(dataDir: string): void {
     const index = this.dataDirs.indexOf(dataDir);
@@ -332,7 +336,7 @@ export class LabSupervisor {
     const dataDir = await mkdtemp(path.join(os.tmpdir(), "mesh-lab-node-"));
     let running: RunningNode;
     try {
-      running = await startNode({
+      running = await this.startNodeForLab({
         host: "127.0.0.1",
         port: 0,
         dataDir,
@@ -385,6 +389,7 @@ export class LabSupervisor {
       executor,
       createdAtMs,
       restartCount: 0,
+      isRunning: true,
       inferenceActorId: infId,
     });
 
@@ -423,6 +428,7 @@ export class LabSupervisor {
     if (!managed) throw new Error(`unknown node: ${id}`);
 
     await managed.running.stop();
+    managed.isRunning = false;
     await rm(managed.dataDir, { recursive: true, force: true });
     this.releaseDataDir(managed.dataDir);
 
@@ -458,9 +464,12 @@ export class LabSupervisor {
         trustProfile: peer.trustProfile,
       }));
 
-    await managed.running.stop();
+    if (managed.isRunning) {
+      await managed.running.stop();
+      managed.isRunning = false;
+    }
     try {
-      managed.running = await startNode({
+      managed.running = await this.startNodeForLab({
         host: "127.0.0.1",
         port,
         dataDir: managed.dataDir,
@@ -468,6 +477,7 @@ export class LabSupervisor {
         peers,
         insecure: true,
       });
+      managed.isRunning = true;
     } catch (error) {
       managed.actor = { ...managed.actor, status: "down" };
       throw error;
