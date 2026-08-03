@@ -13,6 +13,18 @@ import { z } from "zod";
 /** GossipSub topic for mesh capability advertisements. Not for prompts. */
 export const GOSSIP_CAPABILITIES_TOPIC = "mesh/1/capabilities";
 
+/** Capability records are small control-plane claims, never bulk data. */
+export const MAX_CAPABILITY_GOSSIP_BYTES = 8 * 1024;
+const MAX_IN_FLIGHT_CAPABILITY_VERIFICATIONS = 16;
+
+/** Minimal GossipSub surface used to subscribe to signed capability records. */
+export interface CapabilityGossipPubSub {
+  subscribe(topic: string): void;
+  unsubscribe(topic: string): void;
+  addEventListener(event: string, listener: (event: CustomEvent) => void): void;
+  removeEventListener(event: string, listener: (event: CustomEvent) => void): void;
+}
+
 const SignableCapabilityRecordSchema = z.object({
   protocol: z.literal("mesh/1"),
   nodeId: z.string().min(1),
@@ -108,4 +120,51 @@ export async function decodeAndVerifyCapabilityRecord(
 
   const result = await verifyCapabilityRecord(schema.data, nowMs);
   return result.ok ? result.value : null;
+}
+
+/**
+ * Subscribes to capability announcements with bounded verification work.
+ * Gossip data is untrusted: a burst must not schedule unlimited JSON parsing
+ * or signature checks, and stopping a subscription prevents late callbacks.
+ */
+export function subscribeCapabilityRecords(
+  pubsub: CapabilityGossipPubSub,
+  onRecord: (record: CapabilityRecord) => void,
+  decode: typeof decodeAndVerifyCapabilityRecord = decodeAndVerifyCapabilityRecord,
+): () => void {
+  let stopped = false;
+  let pendingVerifications = 0;
+
+  const handler = (event: CustomEvent<{ topic: string; data: Uint8Array }>): void => {
+    if (
+      stopped ||
+      event.detail.topic !== GOSSIP_CAPABILITIES_TOPIC ||
+      event.detail.data.byteLength > MAX_CAPABILITY_GOSSIP_BYTES ||
+      pendingVerifications >= MAX_IN_FLIGHT_CAPABILITY_VERIFICATIONS
+    ) {
+      return;
+    }
+
+    pendingVerifications += 1;
+    void decode(event.detail.data)
+      .then((record) => {
+        if (!stopped && record !== null) onRecord(record);
+      })
+      .catch(() => {
+        // Bad gossip must not cause an unhandled rejection in the event loop.
+      })
+      .finally(() => {
+        pendingVerifications -= 1;
+      });
+  };
+
+  pubsub.subscribe(GOSSIP_CAPABILITIES_TOPIC);
+  pubsub.addEventListener("message", handler as (event: CustomEvent) => void);
+
+  return () => {
+    if (stopped) return;
+    stopped = true;
+    pubsub.removeEventListener("message", handler as (event: CustomEvent) => void);
+    pubsub.unsubscribe(GOSSIP_CAPABILITIES_TOPIC);
+  };
 }

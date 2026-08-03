@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 import {
   decodeAndVerifyCapabilityRecord,
   encodeCapabilityRecord,
+  MAX_CAPABILITY_GOSSIP_BYTES,
   signCapabilityRecord,
+  subscribeCapabilityRecords,
   verifyCapabilityRecord,
   type CapabilityRecord,
   type SignableCapabilityRecord,
@@ -135,5 +137,48 @@ describe("signCapabilityRecord + verifyCapabilityRecord", () => {
 
     const decoded = await decodeAndVerifyCapabilityRecord(bytes, NOW_MS);
     expect(decoded).toBeNull();
+  });
+});
+
+describe("subscribeCapabilityRecords", () => {
+  it("bounds concurrent verification and ignores oversized gossip payloads", () => {
+    let listener: ((event: CustomEvent<{ topic: string; data: Uint8Array }>) => void) | undefined;
+    let started = 0;
+    const pubsub = {
+      publish: async () => undefined,
+      subscribe: () => {},
+      unsubscribe: () => {},
+      addEventListener: (_event: string, next: (event: CustomEvent) => void) => {
+        listener = next as (event: CustomEvent<{ topic: string; data: Uint8Array }>) => void;
+      },
+      removeEventListener: () => {},
+    };
+    const stop = subscribeCapabilityRecords(
+      pubsub,
+      () => {},
+      () => {
+        started += 1;
+        return new Promise(() => {
+          // Keep verification pending so the concurrent admission limit is observable.
+        });
+      },
+    );
+
+    listener?.({
+      detail: {
+        topic: "mesh/1/capabilities",
+        data: new Uint8Array(MAX_CAPABILITY_GOSSIP_BYTES + 1),
+      },
+    } as CustomEvent<{ topic: string; data: Uint8Array }>);
+    expect(started).toBe(0);
+
+    for (let index = 0; index < 64; index += 1) {
+      listener?.({
+        detail: { topic: "mesh/1/capabilities", data: Uint8Array.of(index) },
+      } as CustomEvent<{ topic: string; data: Uint8Array }>);
+    }
+
+    expect(started).toBeLessThanOrEqual(16);
+    stop();
   });
 });

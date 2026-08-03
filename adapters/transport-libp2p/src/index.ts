@@ -35,10 +35,10 @@ import type {
 import { multiaddr, type Multiaddr } from "@multiformats/multiaddr";
 import { createLibp2p } from "libp2p";
 import {
-  decodeAndVerifyCapabilityRecord,
   encodeCapabilityRecord,
   GOSSIP_CAPABILITIES_TOPIC,
   signCapabilityRecord,
+  subscribeCapabilityRecords,
   type CapabilityRecord,
 } from "./gossip.js";
 import {
@@ -676,21 +676,7 @@ export function createLibp2pPeerTransport(
       const pubsub = getPubSub(node);
       if (pubsub === null) throw new Error("libp2p transport: gossip not enabled");
 
-      pubsub.subscribe(GOSSIP_CAPABILITIES_TOPIC);
-
-      const handler = (event: CustomEvent<{ topic: string; data: Uint8Array }>): void => {
-        if (event.detail.topic !== GOSSIP_CAPABILITIES_TOPIC) return;
-        void decodeAndVerifyCapabilityRecord(event.detail.data).then((record) => {
-          if (record !== null) onRecord(record);
-        });
-      };
-
-      pubsub.addEventListener("message", handler);
-
-      return () => {
-        pubsub.removeEventListener("message", handler);
-        pubsub.unsubscribe(GOSSIP_CAPABILITIES_TOPIC);
-      };
+      return subscribeCapabilityRecords(pubsub, onRecord);
     },
 
     async close() {
