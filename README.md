@@ -6,7 +6,7 @@ Local-first, zero-trust **decentralized AI compute mesh**: discover owned nodes,
 
 ## Status
 
-**Milestone 5 complete (POC) — private work stays off public nodes.** Peers carry a trust profile, prompts carry a sensitivity, and a gateway refuses to forward private work to a public peer instead of leaking it or silently running it locally. Milestone 4's north-star demo still runs: a client chats on node B, B is killed, and a fresh node A rehydrates B's signed portable checkpoint and continues the same session. The three-node shape is gated too: a client that only knows gateway **N1** keeps the same conversation after worker **N3** dies, because N1 installs N3's cached checkpoint on **N2** and routes the next turn there. `npm test` passes **673 tests** (22 skipped: live Ollama, live multicast, live Nostr, Docker multi-host, NAT live, and env-gated live cli-agent) across protocol, identity, sessions, node-core, placement, trust, checkpoints, transport (HTTP/TLS/libp2p), discovery, attestation, profiles, CLI, observability, inspector, mesh-lab, executor-ollama/cli-agent, and resilience evals.
+**Milestone 5 complete (POC) — private work stays off public nodes.** Peers carry a trust profile, prompts carry a sensitivity, and a gateway refuses to forward private work to a public peer instead of leaking it or silently running it locally. Milestone 4's north-star demo still runs: a client chats on node B, B is killed, and a fresh node A rehydrates B's signed portable checkpoint and continues the same session. The three-node shape is gated too: a client that only knows gateway **N1** keeps the same conversation after worker **N3** dies, because N1 installs N3's cached checkpoint on **N2** and routes the next turn there. `npm test` passes **674 tests** (22 skipped: live Ollama, live multicast, live Nostr, Docker multi-host, NAT live, and env-gated live cli-agent) across protocol, identity, sessions, node-core, placement, trust, checkpoints, transport (HTTP/TLS/libp2p), discovery, attestation, profiles, CLI, observability, inspector, mesh-lab, executor-ollama/cli-agent, and resilience evals.
 
 **M6a complete (supply-chain attestation).** `mesh-node doctor --require-manifest <path> --dist <file>` verifies Ed25519 release manifests against dist bytes at runtime. CI signs and verifies via `@mesh/attest` on every push, Cosign keyless on published releases, and `actions/attest-build-provenance` for best-effort SLSA provenance (CI-only; see ADR 0003).
 
@@ -83,7 +83,7 @@ Thin packages first. Extract only for a second impl, security boundary, or cycle
 ```bash
 npm install
 npm run build         # topo packages (scripts/build.sh); MESH_LAB_BUILD=1 also builds mesh-lab
-npm test              # 673 tests (22 skipped: live Ollama/mDNS/Nostr/cli-agent, Docker multi-host, NAT)
+npm test              # 674 tests (22 skipped: live Ollama/mDNS/Nostr/cli-agent, Docker multi-host, NAT)
 npm run verify        # clean → npm ci → build → typecheck → test → attest + CLI smoke
 npm run typecheck
 ```
