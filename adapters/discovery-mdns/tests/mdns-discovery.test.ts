@@ -213,6 +213,30 @@ describe('browse()', () => {
     expect(mock._browser.stop).toHaveBeenCalled();
   });
 
+  it('removes its abort listener when iteration ends early', async () => {
+    const mock = makeBonjourMock();
+    const discovery = createMdnsDiscovery({
+      nodeId: 'consumer',
+      port: 0,
+      _bonjourFactory: () => mock as never,
+    });
+    const addEventListener = vi.fn();
+    const removeEventListener = vi.fn();
+    const signal = {
+      aborted: false,
+      addEventListener,
+      removeEventListener,
+    } as unknown as AbortSignal;
+
+    const iterator = discovery.browse(signal)[Symbol.asyncIterator]();
+
+    await iterator.return?.();
+
+    const listener = addEventListener.mock.calls[0]?.[1];
+    expect(listener).toEqual(expect.any(Function));
+    expect(removeEventListener).toHaveBeenCalledWith('abort', listener);
+  });
+
   it('returns done immediately when signal is already aborted', async () => {
     const mock = makeBonjourMock();
     const discovery = createMdnsDiscovery({

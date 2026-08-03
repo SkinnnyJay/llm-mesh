@@ -2,7 +2,7 @@ import { createIdentityFromSeed } from "@mesh/identity";
 import { canonicalBytes } from "@mesh/protocol";
 import type { Event as NostrEvent } from "nostr-tools/core";
 import { finalizeEvent, generateSecretKey, verifyEvent } from "nostr-tools/pure";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { DiscoveredPeer } from "../src/announcement.js";
 import {
   createNostrDiscovery,
@@ -372,6 +372,27 @@ describe("browse()", () => {
     expect((await pending).done).toBe(true);
     expect(pool.openSubscriptions).toBe(0);
 
+    await discovery.close();
+  });
+
+  it("removes its abort listener when iteration ends early", async () => {
+    const pool = createFakeRelayPool();
+    const { discovery } = await nodeDiscovery(pool, 33, "http://10.0.0.19:8787");
+    const addEventListener = vi.fn();
+    const removeEventListener = vi.fn();
+    const signal = {
+      aborted: false,
+      addEventListener,
+      removeEventListener,
+    } as unknown as AbortSignal;
+
+    const iterator = discovery.browse(signal)[Symbol.asyncIterator]();
+
+    await iterator.return?.();
+
+    const listener = addEventListener.mock.calls[0]?.[1];
+    expect(listener).toEqual(expect.any(Function));
+    expect(removeEventListener).toHaveBeenCalledWith("abort", listener);
     await discovery.close();
   });
 
