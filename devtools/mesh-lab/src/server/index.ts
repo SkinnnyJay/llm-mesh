@@ -151,10 +151,16 @@ export async function startLabServer(options: LabServerOptions) {
       return { error: "invalid_client_request" };
     }
     const body = parsed.data;
-    const actor = supervisor.createClient({
-      ...(body.gatewayId !== undefined ? { gatewayId: body.gatewayId } : {}),
-      ...(body.label !== undefined ? { label: body.label } : {}),
-    });
+    let actor;
+    try {
+      actor = supervisor.createClient({
+        ...(body.gatewayId !== undefined ? { gatewayId: body.gatewayId } : {}),
+        ...(body.label !== undefined ? { label: body.label } : {}),
+      });
+    } catch (error) {
+      reply.code(404);
+      return { error: error instanceof Error ? error.message : String(error) };
+    }
     reply.code(201);
     return { actor, topology: supervisor.topology() };
   });

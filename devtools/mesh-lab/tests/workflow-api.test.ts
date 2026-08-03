@@ -49,6 +49,20 @@ describe("POST /api/workflows/run", () => {
     expect(response.statusCode).toBe(404);
   });
 
+  it("returns not found when creating a client for an unknown gateway", async () => {
+    const lab = await startLabServer({ host: "127.0.0.1", port: 0 });
+    labs.push(lab);
+
+    const response = await lab.app.inject({
+      method: "POST",
+      url: "/api/clients",
+      payload: { gatewayId: "missing" },
+    });
+
+    expect(response.statusCode).toBe(404);
+    expect(response.json()).toEqual({ error: "unknown gateway node: missing" });
+  });
+
   it("runs a simulated public Slack request through the seeded mesh", async () => {
     const lab = await startLabServer({ host: "127.0.0.1", port: 0 });
     labs.push(lab);
