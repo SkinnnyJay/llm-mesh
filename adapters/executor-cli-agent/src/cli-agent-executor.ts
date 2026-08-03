@@ -335,6 +335,18 @@ function buildEnv(allowedKeys: Set<string>): NodeJS.ProcessEnv {
 
 function killTree(pid: number | undefined): void {
   if (pid === undefined) return;
+  if (process.platform === "win32") {
+    // Windows does not support negative process-group ids. taskkill's /T
+    // follows children, matching the Unix process-group cleanup below.
+    const taskkill = spawn("taskkill", ["/pid", String(pid), "/T", "/F"], {
+      stdio: "ignore",
+      windowsHide: true,
+    });
+    taskkill.once("error", () => {
+      // The child may already have exited, or taskkill may be unavailable.
+    });
+    return;
+  }
   try {
     // Negative pid kills the entire process group (Unix/macOS).
     process.kill(-pid, "SIGKILL");
