@@ -42,3 +42,24 @@ it("rejects a malformed envelope without invoking the handler", async () => {
   );
   expect(called).toBe(false);
 });
+
+it("does not transmit an execute request when its signal is already aborted", async () => {
+  let called = false;
+  const listener = createLibp2pPeerTransport();
+  const dialer = createLibp2pPeerTransport();
+  open.push(listener, dialer);
+
+  const { baseUrl } = await listener.listen(async function* () {
+    called = true;
+  });
+  const connection = await dialer.dial(baseUrl);
+  const controller = new AbortController();
+  controller.abort();
+
+  const iterator = connection
+    .execute({ protocol: "mesh/1" } as unknown as Envelope, { signal: controller.signal })
+    [Symbol.asyncIterator]();
+
+  await expect(iterator.next()).resolves.toEqual({ done: true, value: undefined });
+  expect(called).toBe(false);
+});

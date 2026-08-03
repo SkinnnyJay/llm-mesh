@@ -839,6 +839,10 @@ async function* streamExecute(
 ): AsyncIterable<ExecutionEvent> {
   const stream = await pending;
   const onAbort = (): void => stream.abort(new Error("mesh libp2p transport: aborted"));
+  if (options?.signal?.aborted === true) {
+    onAbort();
+    return;
+  }
   options?.signal?.addEventListener("abort", onAbort, { once: true });
 
   try {
