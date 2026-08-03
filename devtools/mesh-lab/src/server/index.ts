@@ -156,9 +156,13 @@ export async function startLabServer(options: LabServerOptions) {
   );
 
   app.post("/api/workflows/run", async (request, reply) => {
-    const body = WorkflowBody.parse(request.body ?? {});
+    const parsed = WorkflowBody.safeParse(request.body ?? {});
+    if (!parsed.success) {
+      reply.code(400);
+      return { error: "invalid_workflow_request" };
+    }
     try {
-      const result = await supervisor.runWorkflow(createWorkflowScenario(body));
+      const result = await supervisor.runWorkflow(createWorkflowScenario(parsed.data));
       return { ...result, topology: supervisor.topology() };
     } catch (error) {
       reply.code(400);

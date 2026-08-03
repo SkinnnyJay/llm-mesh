@@ -31,4 +31,19 @@ describe("POST /api/workflows/run", () => {
       status: "completed",
     });
   });
+
+  it("rejects a malformed workflow request without starting work", async () => {
+    const lab = await startLabServer({ host: "127.0.0.1", port: 0 });
+    labs.push(lab);
+
+    const response = await lab.app.inject({
+      method: "POST",
+      url: "/api/workflows/run",
+      payload: { source: "slack", sensitivity: "public" },
+    });
+
+    expect(response.statusCode).toBe(400);
+    expect(response.json()).toEqual({ error: "invalid_workflow_request" });
+    expect(lab.supervisor.topology().actors.filter((actor) => actor.role === "client")).toHaveLength(1);
+  });
 });
