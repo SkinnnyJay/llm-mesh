@@ -76,7 +76,31 @@ export async function* readLines(
   maxLineBytes: number = MAX_LINE_BYTES,
 ): AsyncIterable<string> {
   const decoder = new TextDecoder();
-  let buffer: Uint8Array<ArrayBufferLike> = new Uint8Array();
+  let bufferParts: Uint8Array[] = [];
+  let bufferedLength = 0;
+
+  const append = (part: Uint8Array): void => {
+    if (bufferedLength + part.byteLength > maxLineBytes) {
+      throw new Error(`mesh libp2p transport: frame exceeds ${maxLineBytes} bytes`);
+    }
+    if (part.byteLength === 0) return;
+    // Own the pending bytes: subarray views could otherwise retain a much
+    // larger muxer chunk, while repeatedly concatenating them is quadratic.
+    bufferParts.push(part.slice());
+    bufferedLength += part.byteLength;
+  };
+
+  const takeLine = (): Uint8Array => {
+    const line = new Uint8Array(bufferedLength);
+    let offset = 0;
+    for (const part of bufferParts) {
+      line.set(part, offset);
+      offset += part.byteLength;
+    }
+    bufferParts = [];
+    bufferedLength = 0;
+    return line;
+  };
 
   for await (const chunk of chunks) {
     const bytes = chunk.subarray();
@@ -84,11 +108,8 @@ export async function* readLines(
     let boundary = bytes.indexOf(0x0a, start);
     while (boundary !== -1) {
       const segment = bytes.subarray(start, boundary);
-      const lineBytes = concatBytes(buffer, segment);
-      if (lineBytes.byteLength > maxLineBytes) {
-        throw new Error(`mesh libp2p transport: frame exceeds ${maxLineBytes} bytes`);
-      }
-      buffer = new Uint8Array();
+      append(segment);
+      const lineBytes = takeLine();
       const line = decoder.decode(lineBytes);
       if (line !== "") {
         yield line;
@@ -98,18 +119,6 @@ export async function* readLines(
     }
 
     const remainder = bytes.subarray(start);
-    if (buffer.byteLength + remainder.byteLength > maxLineBytes) {
-      throw new Error(`mesh libp2p transport: frame exceeds ${maxLineBytes} bytes`);
-    }
-    buffer = concatBytes(buffer, remainder);
+    append(remainder);
   }
-}
-
-function concatBytes(first: Uint8Array, second: Uint8Array): Uint8Array {
-  if (first.byteLength === 0) return second;
-  if (second.byteLength === 0) return first;
-  const combined = new Uint8Array(first.byteLength + second.byteLength);
-  combined.set(first);
-  combined.set(second, first.byteLength);
-  return combined;
 }

@@ -21,6 +21,13 @@ describe("readLines", () => {
     await expect(collect(lines)).resolves.toEqual(['{"a":1}', '{"b":2}', '{"c":3}']);
   });
 
+  it("reassembles a frame fragmented into many small chunks", async () => {
+    const payload = "x".repeat(16_384);
+    const lines = readLines(chunks(...[...payload, "\n"]));
+
+    await expect(collect(lines)).resolves.toEqual([payload]);
+  });
+
   it("rejects a frame that never terminates before the byte limit", async () => {
     const lines = readLines(chunks("x".repeat(64), "x".repeat(64)), 100);
 
