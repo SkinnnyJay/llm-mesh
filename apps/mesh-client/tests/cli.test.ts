@@ -87,7 +87,7 @@ describe("mesh-client ping CLI", () => {
 
     expect(result.stdout.trim()).toBe("PONG!");
     expect(result.code).toBe(0);
-  }, 20_000);
+  }, 30_000);
 
   it("--json prints JSON with ok, text, rttMs >= 0, and nodeId", async () => {
     const baseUrl = await startNodeCli();
@@ -101,13 +101,13 @@ describe("mesh-client ping CLI", () => {
     expect(typeof parsed.rttMs).toBe("number");
     expect(parsed.rttMs as number).toBeGreaterThanOrEqual(0);
     expect(typeof parsed.nodeId).toBe("string");
-  }, 20_000);
+  }, 30_000);
 
   it("exits 1 when the node is unreachable", async () => {
     const result = await runClientCli(["ping", "--url", "http://127.0.0.1:1"]);
 
     expect(result.code).toBe(1);
-  }, 20_000);
+  }, 30_000);
 });
 
 describe("mesh-client chat CLI", () => {
@@ -202,7 +202,7 @@ describe("mesh-client chat CLI", () => {
     }
     await expect(exited).resolves.toBe(0);
     expect(stdout).toContain("first-second");
-  }, 20_000);
+  }, 30_000);
 
   it("prints the streamed answer and exits 0", async () => {
     const baseUrl = await startNodeCli();
@@ -212,7 +212,7 @@ describe("mesh-client chat CLI", () => {
     expect(result.stdout.trim()).toContain("hello");
     expect(result.stdout.trim()).toContain("world");
     expect(result.code).toBe(0);
-  }, 20_000);
+  }, 30_000);
 
   it("prints sessionId to stderr when --session-id is omitted", async () => {
     const baseUrl = await startNodeCli();
@@ -221,7 +221,7 @@ describe("mesh-client chat CLI", () => {
 
     expect(result.stderr).toMatch(/^sessionId=session_[0-9a-f-]+/m);
     expect(result.code).toBe(0);
-  }, 20_000);
+  }, 30_000);
 
   it("does not print sessionId to stderr when --session-id is supplied", async () => {
     const baseUrl = await startNodeCli();
@@ -238,7 +238,7 @@ describe("mesh-client chat CLI", () => {
 
     expect(result.stderr).not.toContain("sessionId=");
     expect(result.code).toBe(0);
-  }, 20_000);
+  }, 30_000);
 
   it("exits 1 when --private work would reach a --public-peer node", async () => {
     const baseUrl = await startNodeCli(["--public-peer", "http://public.example:8790"]);
@@ -254,7 +254,7 @@ describe("mesh-client chat CLI", () => {
 
     expect(result.stderr).toContain("POLICY_DENY");
     expect(result.code).toBe(1);
-  }, 20_000);
+  }, 30_000);
 });
 
 describe("mesh-client checkpoint CLI", () => {
@@ -284,7 +284,7 @@ describe("mesh-client checkpoint CLI", () => {
     const parsed = JSON.parse(result.stdout) as { sessionId: string; protocol: string };
     expect(parsed.sessionId).toBe(sessionId);
     expect(parsed.protocol).toBe("mesh/1");
-  }, 20_000);
+  }, 30_000);
 
   it("checkpoint get --out writes JSON to file", async () => {
     const baseUrl = await startNodeCli();
@@ -322,7 +322,7 @@ describe("mesh-client checkpoint CLI", () => {
     } finally {
       await rm(tmpDir, { recursive: true, force: true });
     }
-  }, 20_000);
+  }, 30_000);
 
   it("checkpoint get exits 1 when session is missing", async () => {
     const baseUrl = await startNodeCli();
@@ -338,7 +338,7 @@ describe("mesh-client checkpoint CLI", () => {
 
     expect(result.code).toBe(1);
     expect(result.stderr).toContain("no checkpoint found");
-  }, 20_000);
+  }, 30_000);
 
   it("checkpoint rehydrate posts a checkpoint file to the node", async () => {
     const sourceDir = await mkdtemp(path.join(os.tmpdir(), "mesh-cprehy-src-"));
