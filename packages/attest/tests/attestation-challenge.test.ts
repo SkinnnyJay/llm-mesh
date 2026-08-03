@@ -93,6 +93,20 @@ describe("maxAgeMs enforcement", () => {
 });
 
 describe("replay guard", () => {
+  it("bounds unexpired challenge records", async () => {
+    const identity = await createWebCryptoIdentity();
+    const attestation = createSoftwareAttestationProvider({
+      identity,
+      maxReplayEntries: 1,
+    });
+    const first = await attestation.issue({ challenge: "first" });
+    const second = await attestation.issue({ challenge: "second" });
+
+    await expect(attestation.verify(first)).resolves.toBe(true);
+    await expect(attestation.verify(second)).resolves.toBe(false);
+    await expect(attestation.verify(first)).resolves.toBe(false);
+  });
+
   it("rejects the same (nodeId, challenge) pair on second verify", async () => {
     const attestation = await provider();
     const evidence = await attestation.issue({ challenge: "once-only" });

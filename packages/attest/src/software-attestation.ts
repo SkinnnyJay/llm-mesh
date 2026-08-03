@@ -18,6 +18,8 @@ const SoftwareAttestationOptionsSchema = z
     ),
     /** Merged over the platform claims this provider always reports. */
     claims: AttestationClaimsSchema.default({}),
+    /** Bound replay records; requests fail closed when the guard is full. */
+    maxReplayEntries: z.number().int().positive().default(4_096),
   })
   .strict();
 
@@ -42,7 +44,7 @@ function replayKey(nodeId: string, challenge: string): string {
 export function createSoftwareAttestationProvider(
   options: SoftwareAttestationOptions,
 ): AttestationProvider {
-  const { identity, claims } = SoftwareAttestationOptionsSchema.parse(options);
+  const { identity, claims, maxReplayEntries } = SoftwareAttestationOptionsSchema.parse(options);
 
   /**
    * In-memory replay guard: maps `nodeId:challenge` → expiry timestamp (ms).
@@ -105,6 +107,7 @@ export function createSoftwareAttestationProvider(
         purgeExpired(nowMs);
         const key = replayKey(data.nodeId, data.challenge);
         if (seen.has(key)) return false;
+        if (seen.size >= maxReplayEntries) return false;
         // Record with an expiry so the set does not grow unboundedly.
         const ttl = verifyOptions?.maxAgeMs ?? 300_000;
         seen.set(key, nowMs + ttl);
