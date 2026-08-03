@@ -58,6 +58,13 @@ export async function startLabServer(options: LabServerOptions) {
   app.get("/api/events/recent", async () => ({ events: bus.getRecent() }));
 
   app.get("/api/events", (request, reply) => {
+    const unsubscribe = bus.onEvent((event) => {
+      reply.raw.write(`data: ${JSON.stringify(event)}\n\n`);
+    });
+    if (unsubscribe === null) {
+      reply.code(503);
+      return { error: "event_subscriber_capacity_reached" };
+    }
     reply.hijack();
     reply.raw.writeHead(200, {
       "content-type": "text/event-stream",
@@ -69,10 +76,6 @@ export async function startLabServer(options: LabServerOptions) {
     for (const event of bus.getRecent()) {
       reply.raw.write(`data: ${JSON.stringify(event)}\n\n`);
     }
-
-    const unsubscribe = bus.onEvent((event) => {
-      reply.raw.write(`data: ${JSON.stringify(event)}\n\n`);
-    });
 
     request.raw.on("close", () => {
       unsubscribe();
