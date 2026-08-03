@@ -177,7 +177,12 @@ function buildReplayMemory(sqlite: BetterSqlite3.Database): SqliteReplayMemory {
 export function createSqliteSessionStore(dbPath: string): SqliteSessionStore {
   const sqlite = openPrivateDatabase(dbPath);
   const db = new Kysely<DB>({ dialect: new SqliteDialect({ database: sqlite }) });
-  return buildSessionStore(sqlite, db, () => sqlite.close());
+  let closed = false;
+  return buildSessionStore(sqlite, db, () => {
+    if (closed) return;
+    closed = true;
+    sqlite.close();
+  });
 }
 
 export function createSqliteMeshStore(dbPath: string): SqliteMeshStore {
@@ -186,12 +191,15 @@ export function createSqliteMeshStore(dbPath: string): SqliteMeshStore {
   const sessionStore = buildSessionStore(sqlite, db, null);
   const replayMemory = buildReplayMemory(sqlite);
   const stmtCount = sqlite.prepare<[], { count: number }>(`SELECT COUNT(*) AS count FROM sessions`);
+  let closed = false;
 
   return {
     sessionStore,
     replayMemory,
     sessionCount: async () => stmtCount.get()?.count ?? 0,
     close() {
+      if (closed) return;
+      closed = true;
       sqlite.close();
     },
   };

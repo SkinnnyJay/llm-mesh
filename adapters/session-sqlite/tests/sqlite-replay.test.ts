@@ -39,6 +39,15 @@ describe("SqliteReplayMemory", () => {
     await expect(replayMemory.has("sender_x", "msg_unknown")).resolves.toBe(false);
   });
 
+  it("closes the combined store idempotently", () => {
+    const store = makeStore();
+
+    expect(() => {
+      store.close();
+      store.close();
+    }).not.toThrow();
+  });
+
   it("survives restart: close DB and reopen same path → has still true", async () => {
     const dbPath = tempDbPath();
     const expiresAtMs = Date.now() + 60_000;

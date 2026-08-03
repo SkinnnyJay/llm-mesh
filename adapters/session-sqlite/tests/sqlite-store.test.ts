@@ -59,6 +59,15 @@ describe("createSqliteSessionStore", () => {
     await expect(store.get(asSessionId("no_such_session"))).resolves.toBeNull();
   });
 
+  it("closes idempotently when cleanup runs more than once", () => {
+    const store = makeStore();
+
+    expect(() => {
+      store.close();
+      store.close();
+    }).not.toThrow();
+  });
+
   it("returns a conflict error when expectedVersion mismatches", async () => {
     const store = makeStore();
     const sessionId = asSessionId("session_cas");
