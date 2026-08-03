@@ -45,6 +45,7 @@ describe("LabSupervisor.runWorkflow", () => {
       status: "rejected",
       reason: expect.stringMatching(/policy|eligible|public/i),
     });
+    expect(supervisor.topology().actors.filter((actor) => actor.role === "client")).toHaveLength(0);
   });
 
   it("uses the owned gateway that has configured peers", async () => {
@@ -65,5 +66,6 @@ describe("LabSupervisor.runWorkflow", () => {
     expect(bus.getRecent()).toContainEqual(
       expect.objectContaining({ kind: "wire", from: gateway.id, to: worker.id, stage: "forward" }),
     );
+    expect(supervisor.topology().actors.filter((actor) => actor.role === "client")).toHaveLength(0);
   });
 });

@@ -706,6 +706,8 @@ export class LabSupervisor {
         sessionId: client.sessionId ?? "",
         reason: error instanceof Error ? error.message : String(error),
       };
+    } finally {
+      this.stopClient(client.id);
     }
   }
 
