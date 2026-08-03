@@ -43,6 +43,7 @@ interface BrowserHandle {
 }
 
 const SERVICE_TYPE = 'mesh-node';
+const MAX_BUFFERED_DISCOVERED_PEERS = 256;
 
 /**
  * Creates an mDNS discovery handle for a mesh node.
@@ -93,6 +94,7 @@ export function createMdnsDiscovery(options: MdnsDiscoveryOptions): MdnsDiscover
           let browser: BrowserHandle | null = null;
 
           function enqueue(svc: { host: string; port: number; txt: unknown }): void {
+            if (done) return;
             const txt = svc.txt as Record<string, string> | null | undefined;
             const rawId: string | undefined = txt?.['nodeId'];
             const peer: DiscoveredPeer = {
@@ -104,7 +106,9 @@ export function createMdnsDiscovery(options: MdnsDiscoveryOptions): MdnsDiscover
             if (waiters.length > 0) {
               // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
               waiters.shift()!({ value: peer, done: false });
-            } else {
+            } else if (queue.length < MAX_BUFFERED_DISCOVERED_PEERS) {
+              // mDNS replies are untrusted LAN input. A stalled consumer must
+              // not let service announcements allocate unbounded process memory.
               queue.push(peer);
             }
           }

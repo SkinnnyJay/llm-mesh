@@ -228,6 +228,35 @@ describe('browse()', () => {
     const result = await iter.next();
     expect(result.done).toBe(true);
   });
+
+  it('bounds queued peers while a consumer is idle', async () => {
+    const mock = makeBonjourMock();
+    const discovery = createMdnsDiscovery({
+      nodeId: 'consumer',
+      port: 0,
+      _bonjourFactory: () => mock as never,
+    });
+    const iter = discovery.browse()[Symbol.asyncIterator]();
+
+    for (let index = 0; index < 300; index += 1) {
+      mock._fireFind({
+        host: `10.0.0.${index}`,
+        port: 7000 + index,
+        txt: { nodeId: `node-${index}`, protocol: 'mesh/1' },
+      });
+    }
+
+    const peers = await Promise.all(Array.from({ length: 256 }, () => iter.next()));
+    expect((peers.at(-1)?.value as DiscoveredPeer).nodeId).toBe('node-255');
+    await expect(
+      Promise.race([
+        iter.next(),
+        new Promise<'quiet'>((resolve) => setTimeout(() => resolve('quiet'), 20)),
+      ]),
+    ).resolves.toBe('quiet');
+
+    await iter.return?.();
+  });
 });
 
 // ---------------------------------------------------------------------------
