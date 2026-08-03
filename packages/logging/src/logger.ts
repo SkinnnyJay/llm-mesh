@@ -1,4 +1,5 @@
-import { appendFileSync, chmodSync, existsSync, mkdirSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync } from "node:fs";
+import { appendFile } from "node:fs/promises";
 import path from "node:path";
 import pino, { type Logger as PinoLogger } from "pino";
 import { formatMarkdownEntry } from "./markdown.js";
@@ -7,6 +8,8 @@ export type LogLevel = "error" | "warn" | "info" | "debug";
 
 export interface MeshLogger {
   child(bindings: Record<string, unknown>): MeshLogger;
+  /** Waits for accepted file-log writes; safe to call during graceful shutdown. */
+  flush(): Promise<void>;
   debug(obj: object, msg?: string): void;
   info(obj: object, msg?: string): void;
   warn(obj: object, msg?: string): void;
@@ -78,8 +81,12 @@ const REDACT_PATHS = [
   "*.payload",
 ];
 
+/** Bound queued file writes so a slow filesystem cannot grow process memory. */
+const MAX_PENDING_FILE_LOG_WRITES = 1_024;
+
 const SILENT_LOGGER: MeshLogger = {
   child: () => SILENT_LOGGER,
+  flush: async () => {},
   debug: () => {},
   info: () => {},
   warn: () => {},
@@ -106,14 +113,40 @@ export function createLogger(options: CreateLoggerOptions = {}): MeshLogger {
   chmodSync(options.logDir, 0o700);
   if (existsSync(filePath)) chmodSync(filePath, 0o600);
 
+  const sink = createFileLogSink(filePath);
   return wrap(
     createPino(options.level ?? "info", {
-      write(chunk: string): void {
-        appendFileSync(filePath, toMarkdown(chunk), { encoding: "utf8", mode: 0o600 });
-      },
+      write: sink.write,
     }),
     options.bindings,
+    sink.flush,
   );
+}
+
+function createFileLogSink(filePath: string): {
+  write(chunk: string): void;
+  flush(): Promise<void>;
+} {
+  let pending = Promise.resolve();
+  let pendingWrites = 0;
+  return {
+    write(chunk: string): void {
+      if (pendingWrites >= MAX_PENDING_FILE_LOG_WRITES) return;
+      const markdown = toMarkdown(chunk);
+      pendingWrites += 1;
+      pending = pending
+        .then(() => appendFile(filePath, markdown, { encoding: "utf8", mode: 0o600 }))
+        .catch(() => {
+          // Logging is optional; a full or unavailable log volume must not stop mesh work.
+        })
+        .finally(() => {
+          pendingWrites -= 1;
+        });
+    },
+    async flush(): Promise<void> {
+      await pending;
+    },
+  };
 }
 
 function assertLogName(name: string): void {
@@ -177,10 +210,12 @@ function createPino(
 function wrap(
   logger: PinoLogger,
   bindings?: Record<string, unknown>,
+  flush: () => Promise<void> = async () => {},
 ): MeshLogger {
   const bound = bindings === undefined ? logger : logger.child(bindings);
   return {
-    child: (childBindings) => wrap(bound, childBindings),
+    child: (childBindings) => wrap(bound, childBindings, flush),
+    flush,
     debug: (obj, msg) => emit(bound, "debug", obj, msg),
     info: (obj, msg) => emit(bound, "info", obj, msg),
     warn: (obj, msg) => emit(bound, "warn", obj, msg),

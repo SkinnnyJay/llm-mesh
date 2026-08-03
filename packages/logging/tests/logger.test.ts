@@ -96,6 +96,7 @@ describe("createLogger", () => {
 
     logger.info({ event: "node.started", nodeId: "node_abc" });
     logger.warn({ event: "peer.unavailable", peer: "http://127.0.0.1:8788" });
+    await logger.flush();
 
     const contents = readFileSync(path.join(logDir, "node-a.md"), "utf8");
     expect(contents).toMatch(
@@ -113,6 +114,7 @@ describe("createLogger", () => {
 
     logger.info({ event: "node.started" });
     logger.error({ event: "request.denied", errorCode: "POLICY_DENY" });
+    await logger.flush();
 
     const contents = readFileSync(path.join(logDir, "node-b.md"), "utf8");
     expect(contents).not.toContain("node.started");
@@ -122,8 +124,11 @@ describe("createLogger", () => {
 
   it("writes one file per process name", async () => {
     const logDir = await tempDir();
-    createLogger({ logDir, name: "node-a" }).info({ event: "node.started" });
-    createLogger({ logDir, name: "client-1" }).info({ event: "client.request" });
+    const node = createLogger({ logDir, name: "node-a" });
+    const client = createLogger({ logDir, name: "client-1" });
+    node.info({ event: "node.started" });
+    client.info({ event: "client.request" });
+    await Promise.all([node.flush(), client.flush()]);
 
     expect(existsSync(path.join(logDir, "node-a.md"))).toBe(true);
     expect(existsSync(path.join(logDir, "client-1.md"))).toBe(true);
@@ -134,6 +139,7 @@ describe("createLogger", () => {
     const logger = createLogger({ logDir, name: "node-c" });
 
     logger.error({ event: "request.denied", message: "line one\nline two" });
+    await logger.flush();
 
     const contents = readFileSync(path.join(logDir, "node-c.md"), "utf8");
     expect(contents).toContain("- message: line one line two");
@@ -144,7 +150,9 @@ describe("createLogger", () => {
     const logDir = path.join(parent, "logs");
     mkdirSync(logDir, { mode: 0o755 });
 
-    createLogger({ logDir, name: "node-private" }).info({ event: "node.started" });
+    const logger = createLogger({ logDir, name: "node-private" });
+    logger.info({ event: "node.started" });
+    await logger.flush();
 
     expect(statSync(logDir).mode & 0o777).toBe(0o700);
     expect(statSync(path.join(logDir, "node-private.md")).mode & 0o777).toBe(0o600);
