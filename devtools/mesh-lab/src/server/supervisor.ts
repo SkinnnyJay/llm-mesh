@@ -449,21 +449,34 @@ export class LabSupervisor {
   async restartNode(id: string): Promise<LabActor> {
     const managed = this.nodes.get(id);
     if (!managed) throw new Error(`unknown node: ${id}`);
-    const snapshot = {
-      label: managed.actor.label,
-      trustProfile: managed.trustProfile,
-      executor: managed.executor,
-      peerIds: [...managed.peers],
-    };
-    const nextRestart = managed.restartCount + 1;
-    await this.stopNode(id);
-    const actor = await this.createNode(snapshot);
-    const created = this.nodes.get(actor.id);
-    if (created) {
-      created.restartCount = nextRestart;
-      created.actor = { ...created.actor, restartCount: nextRestart };
+    const port = Number(new URL(managed.running.baseUrl).port);
+    const peers = managed.peers
+      .map((peerId) => this.nodes.get(peerId))
+      .filter((peer): peer is ManagedNode => peer !== undefined)
+      .map((peer) => ({
+        baseUrl: peer.running.baseUrl,
+        trustProfile: peer.trustProfile,
+      }));
+
+    await managed.running.stop();
+    try {
+      managed.running = await startNode({
+        host: "127.0.0.1",
+        port,
+        dataDir: managed.dataDir,
+        executor: managed.executor,
+        peers,
+        insecure: true,
+      });
+    } catch (error) {
+      managed.actor = { ...managed.actor, status: "down" };
+      throw error;
     }
-    return this.nodes.get(actor.id)!.actor;
+
+    managed.restartCount += 1;
+    await this.refreshNode(id);
+    managed.actor = { ...managed.actor, restartCount: managed.restartCount };
+    return managed.actor;
   }
 
   createClient(options: { gatewayId?: string; label?: string } = {}): LabActor {

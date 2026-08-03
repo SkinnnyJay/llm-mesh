@@ -68,4 +68,19 @@ describe("LabSupervisor.runWorkflow", () => {
     );
     expect(supervisor.topology().actors.filter((actor) => actor.role === "client")).toHaveLength(0);
   });
+
+  it("restarts a gateway in place so its client session remains usable", async () => {
+    const supervisor = new LabSupervisor(new LabEventBus());
+    supervisors.push(supervisor);
+    const worker = await supervisor.createNode({ label: "Worker" });
+    const gateway = await supervisor.createNode({ label: "Gateway", peerIds: [worker.id] });
+    const client = supervisor.createClient({ gatewayId: gateway.id });
+
+    const restarted = await supervisor.restartNode(gateway.id);
+
+    expect(restarted).toMatchObject({ id: gateway.id, restartCount: 1 });
+    await expect(supervisor.chat(client.id, "Check the restart path")).resolves.toMatchObject({
+      actor: expect.objectContaining({ gatewayId: gateway.id }),
+    });
+  });
 });
