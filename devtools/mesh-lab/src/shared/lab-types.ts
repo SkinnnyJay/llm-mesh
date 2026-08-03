@@ -113,6 +113,17 @@ export type WorkflowScenario = {
   preview: string;
 };
 
+export type WorkflowResult = {
+  workflowId: string;
+  source: WorkflowSource;
+  sensitivity: WorkflowScenario["sensitivity"];
+  status: "completed" | "rejected";
+  sessionId: string;
+  requestId?: string;
+  preview?: string;
+  reason?: string;
+};
+
 let nextWorkflowSequence = 1;
 
 /** Constructs a local Lab scenario; runtime routing stays in node-core policy. */

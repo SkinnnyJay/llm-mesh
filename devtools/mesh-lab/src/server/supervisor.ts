@@ -14,6 +14,8 @@ import {
   type LabPeerRef,
   type Topology,
   type WireStage,
+  type WorkflowResult,
+  type WorkflowScenario,
 } from "./events.js";
 
 type ManagedNode = {
@@ -515,6 +517,7 @@ export class LabSupervisor {
   async chat(
     clientId: string,
     message: string,
+    privateWork = false,
   ): Promise<{ reply: string; requestId: string; actor: LabActor }> {
     const client = this.clients.get(clientId);
     if (!client) throw new Error(`unknown client: ${clientId}`);
@@ -587,6 +590,7 @@ export class LabSupervisor {
         url: gateway.running.baseUrl,
         message,
         sessionId: client.sessionId,
+        private: privateWork,
       });
 
       const replyPreview = previewText(reply);
@@ -651,6 +655,43 @@ export class LabSupervisor {
         at: Date.now(),
       });
       throw error;
+    }
+  }
+
+  /** Runs a local collaboration scenario through the existing client/node path. */
+  async runWorkflow(scenario: WorkflowScenario): Promise<WorkflowResult> {
+    const gateway = [...this.nodes.values()].find((node) => node.trustProfile === "owned");
+    if (gateway === undefined) {
+      throw new Error("workflow requires an owned gateway node");
+    }
+    const client = this.createClient({
+      gatewayId: gateway.actor.id,
+      label: `${scenario.source} workflow`,
+    });
+    try {
+      const result = await this.chat(
+        client.id,
+        scenario.message,
+        scenario.sensitivity === "private",
+      );
+      return {
+        workflowId: scenario.id,
+        source: scenario.source,
+        sensitivity: scenario.sensitivity,
+        status: "completed",
+        sessionId: client.sessionId ?? "",
+        requestId: result.requestId,
+        preview: previewText(result.reply),
+      };
+    } catch (error) {
+      return {
+        workflowId: scenario.id,
+        source: scenario.source,
+        sensitivity: scenario.sensitivity,
+        status: "rejected",
+        sessionId: client.sessionId ?? "",
+        reason: error instanceof Error ? error.message : String(error),
+      };
     }
   }
 

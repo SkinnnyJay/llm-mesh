@@ -9,6 +9,9 @@ export type {
   LabActor,
   LabLink,
   Topology,
+  WorkflowResult,
+  WorkflowScenario,
+  WorkflowSource,
 } from "../shared/lab-types.js";
 export { colorForId, previewText } from "../shared/lab-types.js";
 
