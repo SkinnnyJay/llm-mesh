@@ -255,8 +255,7 @@ describe("createHttpPeerTransport", () => {
   it("aborts a stalled execution at its configured deadline", async () => {
     let aborted = false;
     const handler: IncomingExecuteHandler = async function* (envelope, options) {
-      yield { requestId: envelope.requestId, sequence: 0, type: "accepted" };
-      await new Promise<void>((resolve) => {
+      const abortedPromise = new Promise<void>((resolve) => {
         options?.signal?.addEventListener(
           "abort",
           () => {
@@ -266,6 +265,8 @@ describe("createHttpPeerTransport", () => {
           { once: true },
         );
       });
+      yield { requestId: envelope.requestId, sequence: 0, type: "accepted" };
+      await abortedPromise;
     };
     const transport = track(
       createHttpPeerTransport({ executionTimeoutMs: 20 }),
