@@ -147,6 +147,7 @@ export function createOllamaExecutor(options: OllamaExecutorOptions = {}): Execu
         yield { requestId: request.requestId, sequence: sequence++, type: "completed" };
       } finally {
         await reader.cancel().catch(() => undefined);
+        reader.releaseLock();
       }
     },
   };
