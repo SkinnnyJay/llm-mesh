@@ -1,6 +1,9 @@
 import { create } from "zustand";
 import type { LabActor, LabEvent, LabLink, Topology } from "./types";
 
+const MAX_VISIBLE_PACKETS = 200;
+const PACKET_TTL_MS = 4_000;
+
 type LabStore = {
   topology: Topology;
   events: LabEvent[];
@@ -41,7 +44,8 @@ export const useLabStore = create<LabStore>((set, get) => ({
       };
       set({
         events,
-        packets: [...get().packets.filter((p) => Date.now() - p.createdAt < 4000), packet],
+        packets: [...get().packets.filter((p) => Date.now() - p.createdAt < PACKET_TTL_MS), packet]
+          .slice(-MAX_VISIBLE_PACKETS),
       });
     } else {
       set({ events });
@@ -49,7 +53,7 @@ export const useLabStore = create<LabStore>((set, get) => ({
   },
   prunePackets: () => {
     const now = Date.now();
-    set({ packets: get().packets.filter((p) => now - p.createdAt < 4000) });
+    set({ packets: get().packets.filter((p) => now - p.createdAt < PACKET_TTL_MS) });
   },
 }));
 
