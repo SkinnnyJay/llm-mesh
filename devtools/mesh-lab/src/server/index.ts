@@ -172,12 +172,16 @@ export async function startLabServer(options: LabServerOptions) {
   app.post<{ Params: { id: string } }>(
     "/api/clients/:id/chat",
     async (request, reply) => {
-      const body = ChatBody.parse(request.body ?? {});
+      const parsed = ChatBody.safeParse(request.body ?? {});
+      if (!parsed.success) {
+        reply.code(400);
+        return { error: "invalid_chat_request" };
+      }
       try {
-        const result = await supervisor.chat(request.params.id, body.message);
+        const result = await supervisor.chat(request.params.id, parsed.data.message);
         return { ...result, topology: supervisor.topology() };
       } catch (error) {
-        reply.code(400);
+        reply.code(error instanceof Error && error.message.startsWith("unknown client:") ? 404 : 400);
         return {
           error: error instanceof Error ? error.message : String(error),
         };
