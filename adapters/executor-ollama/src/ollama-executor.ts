@@ -66,6 +66,7 @@ export function createOllamaExecutor(options: OllamaExecutorOptions = {}): Execu
       }
 
       if (!response.ok || response.body === null) {
+        await response.body?.cancel();
         yield failure(
           MeshErrorCode.ExecutorUnavailable,
           `ollama responded with status ${response.status}`,

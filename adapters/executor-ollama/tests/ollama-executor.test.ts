@@ -167,8 +167,16 @@ describe("createOllamaExecutor", () => {
   });
 
   it("fails with EXECUTOR_UNAVAILABLE on a non-2xx response without echoing the prompt", async () => {
+    let cancelled = false;
     const executor = createOllamaExecutor({
-      fetch: stubFetch(() => new Response("internal boom", { status: 500 })),
+      fetch: stubFetch(() => {
+        const body = new ReadableStream<Uint8Array>({
+          cancel() {
+            cancelled = true;
+          },
+        });
+        return new Response(body, { status: 500 });
+      }),
     });
     const requestId = asRequestId("request_500");
 
@@ -180,6 +188,7 @@ describe("createOllamaExecutor", () => {
       error: { code: MeshErrorCode.ExecutorUnavailable },
     });
     expect(JSON.stringify(events)).not.toContain("pineapple");
+    expect(cancelled).toBe(true);
   });
 
   it("surfaces an Ollama error line as a failure instead of completing", async () => {
