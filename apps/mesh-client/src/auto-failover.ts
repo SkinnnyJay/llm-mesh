@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { MeshErrorCode } from "@mesh/domain";
 import { createSilentLogger, type MeshLogger } from "@mesh/logging";
-import { type SessionCheckpoint } from "@mesh/protocol";
+import { SessionCheckpointSchema, type SessionCheckpoint } from "@mesh/protocol";
 import { NodeRejectedError, chat } from "./chat.js";
 import { fetchCheckpoint, rehydrate } from "./failover.js";
 
@@ -178,7 +178,8 @@ async function loadCheckpointFromDisk(
 ): Promise<SessionCheckpoint | null> {
   try {
     const raw = await readFile(checkpointPath(stateDir, sessionId), "utf8");
-    return JSON.parse(raw) as SessionCheckpoint;
+    const checkpoint = SessionCheckpointSchema.safeParse(JSON.parse(raw));
+    return checkpoint.success ? checkpoint.data : null;
   } catch {
     return null;
   }

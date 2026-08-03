@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { startNode, type RunningNode } from "mesh-node";
@@ -147,6 +147,26 @@ describe("chatWithFailover", () => {
         sessionId: `session_${randomUUID()}`,
       }),
     ).rejects.toThrow(/unreachable.*no checkpoint/i);
+  });
+
+  it("ignores a corrupted local checkpoint cache", async () => {
+    const fallback = await startFakeNode();
+    const stateDir = await makeTmpDir();
+    const sessionId = `session_${randomUUID()}`;
+    const checkpointDir = path.join(stateDir, "checkpoints");
+    await mkdir(checkpointDir, { recursive: true });
+    await writeFile(path.join(checkpointDir, `${sessionId}.json`), '{"not":"a checkpoint"}', "utf8");
+
+    await expect(
+      chatWithFailover({
+        urls: ["http://127.0.0.1:1", fallback.baseUrl],
+        message: "next turn",
+        sessionId,
+        stateDir,
+      }),
+    ).rejects.toThrow(/unreachable.*no checkpoint/i);
+
+    expect(await fetchCheckpoint(fallback.baseUrl, sessionId)).toBeNull();
   });
 
   // A denial is a decision, not an outage. Retrying it elsewhere would let a
