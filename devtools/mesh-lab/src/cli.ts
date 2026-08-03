@@ -37,12 +37,22 @@ program
         "WARNING: insecure local debug — message previews may appear in the UI.\n",
       );
 
+      let shuttingDown = false;
       const shutdown = async () => {
-        await server.stop();
-        process.exit(0);
+        if (shuttingDown) return;
+        shuttingDown = true;
+        try {
+          await server.stop();
+          process.exit(0);
+        } catch (error) {
+          process.stderr.write(
+            `mesh-lab shutdown: ${error instanceof Error ? error.message : String(error)}\n`,
+          );
+          process.exit(1);
+        }
       };
-      process.on("SIGINT", () => void shutdown());
-      process.on("SIGTERM", () => void shutdown());
+      process.once("SIGINT", () => void shutdown());
+      process.once("SIGTERM", () => void shutdown());
     } catch (error) {
       process.stderr.write(
         `${error instanceof Error ? error.message : String(error)}\n`,
