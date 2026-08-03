@@ -23,6 +23,20 @@ describe("POST /api/workflows/run", () => {
     expect(response.statusCode).toBe(400);
   });
 
+  it("rejects malformed direct chat as a client error", async () => {
+    const lab = await startLabServer({ host: "127.0.0.1", port: 0 });
+    labs.push(lab);
+
+    const response = await lab.app.inject({
+      method: "POST",
+      url: "/api/clients/missing/chat",
+      payload: {},
+    });
+
+    expect(response.statusCode).toBe(400);
+    expect(response.json()).toEqual({ error: "invalid_chat_request" });
+  });
+
   it("runs a simulated public Slack request through the seeded mesh", async () => {
     const lab = await startLabServer({ host: "127.0.0.1", port: 0 });
     labs.push(lab);
