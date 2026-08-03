@@ -660,8 +660,10 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
       if (httpBaseUrl === null) resolvedBaseUrl = libp2pUrl;
     }
   } catch (error) {
-    await httpTransport.close();
-    await libp2pTransport?.close();
+    await Promise.allSettled([
+      httpTransport.close(),
+      libp2pTransport?.close(),
+    ]);
     meshStore.close();
     throw error;
   }
