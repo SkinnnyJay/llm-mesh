@@ -374,6 +374,37 @@ export function Toolbar() {
           </DropdownMenuContent>
         </DropdownMenu>
 
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button size="sm" variant="outline" disabled={busy || nodes.length === 0}>
+              Run workflow
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start">
+            <DropdownMenuLabel>Local simulated stories</DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            {([
+              ["jira", "private", "Private Jira incident triage"],
+              ["slack", "public", "Public Slack status request"],
+            ] as const).map(([source, sensitivity, message]) => (
+              <DropdownMenuItem
+                key={`${source}-${sensitivity}`}
+                onSelect={() =>
+                  void run(async () => {
+                    const data = await api<{ topology: Topology }>("/api/workflows/run", {
+                      method: "POST",
+                      body: JSON.stringify({ source, sensitivity, message }),
+                    });
+                    setTopology(data.topology);
+                  })
+                }
+              >
+                {message}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+
         {error ? <span className="text-xs text-rose-400">{error}</span> : null}
       </div>
     </TooltipProvider>
