@@ -24,7 +24,10 @@ export async function probeOllamaModelDigest(options: {
       timeoutMs,
       fetchImpl,
     );
-    if (!response.ok) return undefined;
+    if (!response.ok) {
+      await response.body?.cancel();
+      return undefined;
+    }
     const body = (await readJsonWithLimit(response)) as { digest?: unknown };
     return typeof body.digest === "string" && body.digest.length > 0
       ? body.digest

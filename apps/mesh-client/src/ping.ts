@@ -26,7 +26,7 @@ export async function pingDetailed(url: string): Promise<PingDetailedResult> {
   const healthRes = await fetchWithTimeout(`${url}/health`);
   const health = healthRes.ok
     ? (await readJsonWithLimit(healthRes) as { nodeId?: string })
-    : null;
+    : (await healthRes.body?.cancel(), null);
   const text = await chat({ url, message: PING_PROMPT });
   const rttMs = Date.now() - t0;
   return {

@@ -307,6 +307,7 @@ async function healthProbe(baseUrl: string): Promise<boolean> {
   if (isLibp2pAddress(baseUrl)) return true;
   try {
     const res = await fetchWithTimeout(`${baseUrl}/health`, {}, HEALTH_PROBE_TIMEOUT_MS);
+    await res.body?.cancel();
     return res.ok;
   } catch {
     return false;

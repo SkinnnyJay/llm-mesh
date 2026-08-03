@@ -370,6 +370,7 @@ program
   .action(async (options: { url: string; json?: boolean }) => {
     const res = await fetchWithTimeout(`${options.url}/v1/stats`);
     if (!res.ok) {
+      await res.body?.cancel();
       throw new Error(`stats fetch failed with HTTP ${res.status} from ${options.url}`);
     }
     const stats = await readJsonWithLimit(res) as Record<string, unknown>;
