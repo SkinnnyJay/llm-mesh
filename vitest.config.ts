@@ -17,6 +17,7 @@ export default defineConfig({
             "packages/*/src/**/*.test.ts",
             "adapters/*/tests/**/*.test.ts",
             "apps/*/tests/**/*.test.ts",
+            "devtools/*/tests/**/*.test.ts",
             "tests/**/*.test.ts",
           ],
           // e2e stays in default (npm test / test:e2e). Unit must not pull it in.

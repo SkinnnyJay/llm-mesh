@@ -101,6 +101,39 @@ export type Topology = {
   links: LabLink[];
 };
 
+/** Local-only collaboration sources demonstrated by the Mesh Lab. */
+export type WorkflowSource = "jira" | "slack";
+
+export type WorkflowScenario = {
+  id: string;
+  source: WorkflowSource;
+  sensitivity: "private" | "public";
+  message: string;
+  /** Bounded content shown only by the explicitly local Lab UI. */
+  preview: string;
+};
+
+let nextWorkflowSequence = 1;
+
+/** Constructs a local Lab scenario; runtime routing stays in node-core policy. */
+export function createWorkflowScenario(input: {
+  source: WorkflowSource;
+  sensitivity: WorkflowScenario["sensitivity"];
+  message: string;
+}): WorkflowScenario {
+  const message = input.message.trim();
+  if (message.length === 0) {
+    throw new Error("workflow message must not be empty");
+  }
+  return {
+    id: `workflow_${nextWorkflowSequence++}`,
+    source: input.source,
+    sensitivity: input.sensitivity,
+    message,
+    preview: previewText(message),
+  };
+}
+
 /** Stable HSL color from an id (server + client share one implementation). */
 export function colorForId(id: string): string {
   let hash = 0;
