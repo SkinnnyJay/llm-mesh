@@ -116,7 +116,10 @@ export function createCliAgentExecutor(options: CliAgentExecutorOptions): Execut
       const child = spawn(binary, argv, {
         cwd: workspaceRoot,
         env,
-        stdio: ["pipe", "pipe", "pipe"],
+        // Stdout is the structured protocol. Diagnostics are neither part of
+        // that protocol nor safe to surface, so do not leave an undrained pipe
+        // that could block a noisy child process.
+        stdio: ["pipe", "pipe", "ignore"],
         // detached = own process group so we can tree-kill on abort
         detached: true,
       });

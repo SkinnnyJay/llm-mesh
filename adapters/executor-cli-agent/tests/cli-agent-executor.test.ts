@@ -196,6 +196,15 @@ rl.resume();
     });
   });
 
+  it("completes when the agent writes a large diagnostic stream", async () => {
+    const executor = makeExecutor();
+    const events = await collect(
+      executor.execute({ requestId: asRequestId("security_stderr_flood"), prompt: "__stderr_flood__" }),
+    );
+
+    expect(events.at(-1)).toMatchObject({ type: "completed" });
+  });
+
   it("yields cancelled when aborted before spawn", async () => {
     const executor = makeExecutor();
     const controller = new AbortController();
