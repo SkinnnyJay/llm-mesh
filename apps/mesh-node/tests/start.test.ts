@@ -119,6 +119,23 @@ async function executeAgainst(
 }
 
 describe("startNode bind hardening", () => {
+  it("releases bound transports when post-bind discovery fails", async () => {
+    const port = Number(new URL(await closedPortUrl()).port);
+    await expect(
+      startNode({
+        host: "127.0.0.1",
+        port,
+        dataDir: await tempDataDir(),
+        mdnsPeers: true,
+        browsePeers: async function* () {
+          throw new Error("simulated discovery failure");
+        },
+      }),
+    ).rejects.toThrow("simulated discovery failure");
+
+    await expect(start({ host: "127.0.0.1", port, dataDir: await tempDataDir() })).resolves.toBeDefined();
+  });
+
   it("stops idempotently when concurrent shutdown paths race", async () => {
     const node = await start({ host: "127.0.0.1", port: 0, dataDir: await tempDataDir() });
 

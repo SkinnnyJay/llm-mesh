@@ -668,30 +668,31 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
 
   // Advertise via mDNS after binding so the real port is known.
   let discovery: Awaited<ReturnType<typeof createMdnsDiscovery>> | null = null;
-  if (mdns && httpBaseUrl !== null) {
-    const boundPort = Number(new URL(httpBaseUrl).port);
-    discovery = createMdnsDiscovery({
-      nodeId: nodeId as string,
-      port: boundPort,
-      host: mdnsHost ?? host,
-    });
-    await discovery.advertise();
-  }
-
-  if (mdnsPeers) {
-    await mergeDiscoveredPeers(peers, {
-      browse: browsePeers ?? realBrowse(nodeId as string),
-      timeoutMs: mdnsPeersTimeoutMs,
-      selfNodeId: nodeId as string,
-      selfBaseUrl: resolvedBaseUrl,
-    });
-  }
-
   // Nostr announces whatever address this node actually bound — an http url or
   // a libp2p multiaddr — so it works for a node with no http listener at all.
   let nostrDiscovery: ReturnType<typeof createNostrDiscovery> | null = null;
   let nostrRelaysAccepted: string[] = [];
-  if (nostr) {
+  try {
+    if (mdns && httpBaseUrl !== null) {
+      const boundPort = Number(new URL(httpBaseUrl).port);
+      discovery = createMdnsDiscovery({
+        nodeId: nodeId as string,
+        port: boundPort,
+        host: mdnsHost ?? host,
+      });
+      await discovery.advertise();
+    }
+
+    if (mdnsPeers) {
+      await mergeDiscoveredPeers(peers, {
+        browse: browsePeers ?? realBrowse(nodeId as string),
+        timeoutMs: mdnsPeersTimeoutMs,
+        selfNodeId: nodeId as string,
+        selfBaseUrl: resolvedBaseUrl,
+      });
+    }
+
+    if (nostr) {
     // A node only holds a relayed address because it asked for one with
     // --relay-peer, and it asked because its direct address is not somewhere
     // a stranger can dial. An announcement carrying the direct address would
@@ -716,17 +717,27 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
         reason: (error as Error).message,
       });
     }
-  }
+    }
 
-  if (nostrPeers) {
-    await mergeDiscoveredPeers(peers, {
-      browse:
-        browseNostrPeers ??
-        realNostrBrowse(nostrRelays, nodeId as string, resolvedBaseUrl),
-      timeoutMs: nostrPeersTimeoutMs,
-      selfNodeId: nodeId as string,
-      selfBaseUrl: resolvedBaseUrl,
-    });
+    if (nostrPeers) {
+      await mergeDiscoveredPeers(peers, {
+        browse:
+          browseNostrPeers ??
+          realNostrBrowse(nostrRelays, nodeId as string, resolvedBaseUrl),
+        timeoutMs: nostrPeersTimeoutMs,
+        selfNodeId: nodeId as string,
+        selfBaseUrl: resolvedBaseUrl,
+      });
+    }
+  } catch (error) {
+    await Promise.allSettled([
+      discovery?.close(),
+      nostrDiscovery?.close(),
+      httpTransport.close(),
+      libp2pTransport?.close(),
+    ]);
+    meshStore.close();
+    throw error;
   }
 
   logger.info({
