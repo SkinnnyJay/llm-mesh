@@ -10,6 +10,19 @@ afterEach(async () => {
 });
 
 describe("POST /api/workflows/run", () => {
+  it("rejects malformed actor creation as a client error", async () => {
+    const lab = await startLabServer({ host: "127.0.0.1", port: 0 });
+    labs.push(lab);
+
+    const response = await lab.app.inject({
+      method: "POST",
+      url: "/api/nodes",
+      payload: { executor: "unsupported" },
+    });
+
+    expect(response.statusCode).toBe(400);
+  });
+
   it("runs a simulated public Slack request through the seeded mesh", async () => {
     const lab = await startLabServer({ host: "127.0.0.1", port: 0 });
     labs.push(lab);

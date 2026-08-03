@@ -105,7 +105,12 @@ export async function startLabServer(options: LabServerOptions) {
   });
 
   app.post("/api/nodes", async (request, reply) => {
-    const body = CreateNodeBody.parse(request.body ?? {});
+    const parsed = CreateNodeBody.safeParse(request.body ?? {});
+    if (!parsed.success) {
+      reply.code(400);
+      return { error: "invalid_node_request" };
+    }
+    const body = parsed.data;
     const actor = await supervisor.createNode({
       ...(body.label !== undefined ? { label: body.label } : {}),
       ...(body.trustProfile !== undefined
@@ -129,7 +134,12 @@ export async function startLabServer(options: LabServerOptions) {
   });
 
   app.post("/api/clients", async (request, reply) => {
-    const body = CreateClientBody.parse(request.body ?? {});
+    const parsed = CreateClientBody.safeParse(request.body ?? {});
+    if (!parsed.success) {
+      reply.code(400);
+      return { error: "invalid_client_request" };
+    }
+    const body = parsed.data;
     const actor = supervisor.createClient({
       ...(body.gatewayId !== undefined ? { gatewayId: body.gatewayId } : {}),
       ...(body.label !== undefined ? { label: body.label } : {}),
