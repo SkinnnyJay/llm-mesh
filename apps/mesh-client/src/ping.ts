@@ -1,4 +1,5 @@
 import { chat } from "./chat.js";
+import { fetchWithTimeout } from "@mesh/transport-http";
 
 export const PING_PROMPT = "PING!";
 export const PONG_RESPONSE = "PONG!";
@@ -22,7 +23,7 @@ export async function ping(url: string): Promise<string> {
  */
 export async function pingDetailed(url: string): Promise<PingDetailedResult> {
   const t0 = Date.now();
-  const healthRes = await fetch(`${url}/health`);
+  const healthRes = await fetchWithTimeout(`${url}/health`);
   const health = healthRes.ok
     ? (await healthRes.json() as { nodeId?: string })
     : null;

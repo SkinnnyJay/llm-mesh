@@ -19,11 +19,33 @@ import {
 } from "@mesh/protocol";
 
 const DEFAULT_EXECUTION_TIMEOUT_MS = 120_000;
+/** Default wall-clock budget for small, non-streaming peer requests. */
+export const DEFAULT_CONTROL_PLANE_TIMEOUT_MS = 10_000;
 const MAX_SSE_BUFFER_BYTES = 256 * 1024;
 const MAX_SSE_RESPONSE_BYTES = 1_024 * 1024;
 
+/**
+ * Bounds a non-streaming HTTP request and preserves a caller's cancellation.
+ * Keep execution streams on their separate, longer execution budget.
+ */
+export function fetchWithTimeout(
+  input: string | URL,
+  init: RequestInit = {},
+  timeoutMs: number = DEFAULT_CONTROL_PLANE_TIMEOUT_MS,
+): Promise<Response> {
+  if (!Number.isInteger(timeoutMs) || timeoutMs < 1) {
+    throw new TypeError("timeoutMs must be a positive integer");
+  }
+  const timeoutSignal = AbortSignal.timeout(timeoutMs);
+  const signal =
+    init.signal === undefined || init.signal === null
+      ? timeoutSignal
+      : AbortSignal.any([init.signal, timeoutSignal]);
+  return fetch(input, { ...init, signal });
+}
+
 export async function fetchCapabilities(baseUrl: string): Promise<NodeCapabilities> {
-  const response = await fetch(`${baseUrl}/v1/capabilities`);
+  const response = await fetchWithTimeout(`${baseUrl}/v1/capabilities`);
   if (!response.ok) {
     throw new Error(
       `mesh: capabilities fetch failed with status ${response.status} from ${baseUrl}`,
@@ -49,7 +71,7 @@ export async function fetchCheckpointHttp(
   sessionId: string,
   options?: { token?: string },
 ): Promise<SessionCheckpoint | null> {
-  const response = await fetch(
+  const response = await fetchWithTimeout(
     `${baseUrl}/v1/sessions/${encodeURIComponent(sessionId)}/checkpoint`,
     options?.token === undefined
       ? {}
@@ -69,7 +91,7 @@ export async function rehydrateCheckpointHttp(
   baseUrl: string,
   checkpoint: SessionCheckpoint,
 ): Promise<Result<void, PublicMeshError>> {
-  const response = await fetch(`${baseUrl}/v1/sessions/rehydrate`, {
+  const response = await fetchWithTimeout(`${baseUrl}/v1/sessions/rehydrate`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(checkpoint),

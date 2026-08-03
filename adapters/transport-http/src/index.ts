@@ -10,12 +10,18 @@ import {
   createHttpPeerConnection,
   fetchCapabilities,
   fetchCheckpointHttp,
+  fetchWithTimeout,
   rehydrateCheckpointHttp,
 } from "./client.js";
 import { startHttpServer, type CheckpointHooks, type HttpServer } from "./server.js";
 
 export type { CheckpointHooks } from "./server.js";
-export { fetchCapabilities, fetchCheckpointHttp, rehydrateCheckpointHttp };
+export {
+  fetchCapabilities,
+  fetchCheckpointHttp,
+  fetchWithTimeout,
+  rehydrateCheckpointHttp,
+};
 
 export interface HttpPeerTransportOptions extends CheckpointHooks {
   host?: string;

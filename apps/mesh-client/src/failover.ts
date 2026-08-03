@@ -4,6 +4,7 @@ import {
   type SessionCheckpoint,
 } from "@mesh/protocol";
 import { z } from "zod";
+import { fetchWithTimeout } from "@mesh/transport-http";
 
 const ErrorBodySchema = z.object({ error: PublicMeshErrorSchema }).loose();
 
@@ -17,7 +18,7 @@ export async function fetchCheckpoint(
   sessionId: string,
   options?: { token?: string },
 ): Promise<SessionCheckpoint | null> {
-  const response = await fetch(
+  const response = await fetchWithTimeout(
     `${trimUrl(url)}/v1/sessions/${encodeURIComponent(sessionId)}/checkpoint`,
     options?.token === undefined
       ? {}
@@ -40,7 +41,7 @@ export async function rehydrate(
   url: string,
   checkpoint: SessionCheckpoint,
 ): Promise<void> {
-  const response = await fetch(`${trimUrl(url)}/v1/sessions/rehydrate`, {
+  const response = await fetchWithTimeout(`${trimUrl(url)}/v1/sessions/rehydrate`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(checkpoint),

@@ -1,5 +1,6 @@
 import { verifyNodeProfile } from "@mesh/attest";
 import type { SignedNodeProfile } from "@mesh/protocol";
+import { fetchWithTimeout } from "@mesh/transport-http";
 
 /**
  * Reads a node's signed public profile and verifies it before returning.
@@ -8,7 +9,7 @@ import type { SignedNodeProfile } from "@mesh/protocol";
  */
 export async function fetchNodeProfile(url: string): Promise<SignedNodeProfile> {
   const base = url.replace(/\/+$/, "");
-  const response = await fetch(`${base}/v1/profile`);
+  const response = await fetchWithTimeout(`${base}/v1/profile`);
   if (!response.ok) {
     await response.body?.cancel();
     throw new Error(

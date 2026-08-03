@@ -5,6 +5,7 @@ import {
   AttestationEvidenceSchema,
   type AttestationEvidence,
 } from "@mesh/protocol";
+import { fetchWithTimeout } from "@mesh/transport-http";
 
 const DEFAULT_MAX_AGE_MS = 60_000;
 
@@ -42,9 +43,9 @@ export async function fetchAndVerifyAttestation(
 
   let response: Response;
   if (advisory) {
-    response = await fetch(`${base}/v1/attestation`);
+    response = await fetchWithTimeout(`${base}/v1/attestation`);
   } else {
-    response = await fetch(`${base}/v1/attestation`, {
+    response = await fetchWithTimeout(`${base}/v1/attestation`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ challenge }),
