@@ -660,7 +660,8 @@ export class LabSupervisor {
 
   /** Runs a local collaboration scenario through the existing client/node path. */
   async runWorkflow(scenario: WorkflowScenario): Promise<WorkflowResult> {
-    const gateway = [...this.nodes.values()].find((node) => node.trustProfile === "owned");
+    const ownedNodes = [...this.nodes.values()].filter((node) => node.trustProfile === "owned");
+    const gateway = ownedNodes.find((node) => node.peers.length > 0) ?? ownedNodes[0];
     if (gateway === undefined) {
       throw new Error("workflow requires an owned gateway node");
     }

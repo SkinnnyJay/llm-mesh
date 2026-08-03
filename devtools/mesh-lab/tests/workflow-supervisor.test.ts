@@ -33,4 +33,24 @@ describe("LabSupervisor.runWorkflow", () => {
       reason: expect.stringMatching(/policy|eligible|public/i),
     });
   });
+
+  it("uses the owned gateway that has configured peers", async () => {
+    const bus = new LabEventBus();
+    const supervisor = new LabSupervisor(bus);
+    supervisors.push(supervisor);
+    const worker = await supervisor.createNode({ label: "Worker" });
+    const gateway = await supervisor.createNode({ label: "Gateway", peerIds: [worker.id] });
+
+    await supervisor.runWorkflow(
+      createWorkflowScenario({
+        source: "slack",
+        sensitivity: "public",
+        message: "Summarize deployment status",
+      }),
+    );
+
+    expect(bus.getRecent()).toContainEqual(
+      expect.objectContaining({ kind: "wire", from: gateway.id, to: worker.id, stage: "forward" }),
+    );
+  });
 });
