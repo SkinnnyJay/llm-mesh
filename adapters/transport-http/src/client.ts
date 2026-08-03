@@ -105,6 +105,7 @@ export async function readResponseBytesWithLimit(
 export async function fetchCapabilities(baseUrl: string): Promise<NodeCapabilities> {
   const response = await fetchWithTimeout(`${baseUrl}/v1/capabilities`);
   if (!response.ok) {
+    await response.body?.cancel();
     throw new Error(
       `mesh: capabilities fetch failed with status ${response.status} from ${baseUrl}`,
     );
