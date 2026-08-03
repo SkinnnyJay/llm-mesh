@@ -419,7 +419,10 @@ function collectPeer(value: string, previous: string[]): string[] {
 }
 
 function installShutdownHandlers(node: RunningNode): void {
+  let shuttingDown = false;
   const shutdown = (): void => {
+    if (shuttingDown) return;
+    shuttingDown = true;
     void node.stop().then(
       () => process.exit(0),
       () => process.exit(1),
