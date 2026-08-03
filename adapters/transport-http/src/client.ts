@@ -274,6 +274,7 @@ async function* readSseEvents(
     }
   } finally {
     await reader.cancel().catch(() => {});
+    reader.releaseLock();
   }
 }
 
