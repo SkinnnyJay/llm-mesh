@@ -423,11 +423,11 @@ export function ActorPanel() {
   const select = useLabStore((s) => s.select);
   const setTopology = useLabStore((s) => s.setTopology);
   const events = useLabStore((s) => s.events);
-  // Derived, not a second copy. The panel used to hold its own LabActor beside
-  // selectedId and topology.actors, so all three could disagree — and after a
-  // node was stopped elsewhere the panel kept rendering the stale actor with
-  // live Restart/Stop buttons for an id the supervisor had already deleted.
-  // `find` returns the stored reference, so this selector is reference-stable.
+  // Derived, not a second copy: a local LabActor beside selectedId and
+  // topology.actors is a third thing that can disagree with the other two, and
+  // the way it disagrees is rendering Restart/Stop for an id the supervisor has
+  // already deleted. `find` returns the stored reference, so this selector is
+  // reference-stable.
   const actor = useLabStore(
     (s) => s.topology.actors.find((candidate) => candidate.id === s.selectedId) ?? null,
   );

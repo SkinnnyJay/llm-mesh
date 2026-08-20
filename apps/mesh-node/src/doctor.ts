@@ -53,11 +53,10 @@ export async function runDoctor(options: DoctorOptions): Promise<DoctorResult> {
     cliAgentBinary,
   } = DoctorOptionsSchema.parse(options);
   /**
-   * Check results, not rendered strings. `ok` is derived from these at the end
-   * rather than tracked alongside them: the exit code and the printed output
-   * used to be two representations joined by hand at thirteen sites, so a
-   * dropped `failed = true` would print a failing check and still report
-   * healthy — and verify-fresh.sh / chaos-local-mesh.sh read only the exit code.
+   * Check results, not rendered strings, so `ok` can be derived from them at
+   * the end. Tracking the exit code separately from the printed output means a
+   * missed update prints a failing check and still exits 0 — and the release
+   * scripts read only the exit code.
    */
   const checks: { status: "ok" | "warn" | "fail"; check: string; detail?: string }[] = [];
   const add = (

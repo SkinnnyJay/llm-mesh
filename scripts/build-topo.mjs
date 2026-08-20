@@ -1,15 +1,12 @@
 #!/usr/bin/env node
 /**
- * Builds every workspace in dependency order.
+ * Builds every workspace in dependency order, derived from the `dependencies`
+ * the workspaces already declare rather than from a hand-written chain — a
+ * chain has to be edited alongside every new package, and getting it wrong
+ * surfaces as "cannot find module" from whichever build ran too early.
  *
- * The order used to be a hand-written 21-workspace chain in the root
- * package.json's `build:topo`, restating a graph the workspaces already
- * declare. Adding a package or changing a dependency meant editing that chain
- * too, and getting it wrong surfaced as a confusing "cannot find module" from
- * whichever build ran too early.
- *
- * `mesh-lab` is excluded here for the same reason it was excluded from the
- * chain: it is an off-by-default devtool with its own `lab:build`.
+ * `mesh-lab` is excluded: it is an off-by-default devtool with its own
+ * `lab:build`.
  */
 import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync, existsSync } from "node:fs";

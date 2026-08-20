@@ -115,9 +115,9 @@ describe("libp2p execute backpressure", () => {
 
 describe("libp2p dial handle ownership", () => {
   // libp2p dedupes dials, so two handles to the same peer share one Connection.
-  // close() used to close that Connection, tearing down the other handle's live
-  // stream — and node-core dials and closes per request, so this surfaced as a
-  // spurious mid-stream EXECUTOR_UNAVAILABLE.
+  // A handle that closes the Connection tears down its sibling's live stream —
+  // and node-core dials and closes per request, so that surfaces as a spurious
+  // mid-stream EXECUTOR_UNAVAILABLE.
   it("keeps a sibling handle's stream alive when one handle closes", { timeout: 30_000 }, async () => {
     let release: (() => void) | undefined;
     const held = new Promise<void>((resolve) => {

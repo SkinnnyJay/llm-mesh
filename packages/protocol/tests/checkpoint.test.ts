@@ -88,9 +88,9 @@ describe("SessionCheckpointSchema", () => {
   });
 
   it("rejects a signed checkpoint whose body could never have been signed", () => {
-    // The window the two budgets used to disagree about: total under the wire
-    // budget, body over the signable one. Accepting it meant rehydrating a
-    // checkpoint this implementation could not itself have issued.
+    // The window between the two budgets: total under the wire budget, body
+    // over the signable one. Accepting it means rehydrating a checkpoint this
+    // implementation could not itself have issued.
     const byteLength = (value: unknown): number =>
       new TextEncoder().encode(JSON.stringify(value)).byteLength;
     const message = (length: number) => ({

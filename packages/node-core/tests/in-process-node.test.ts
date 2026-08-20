@@ -249,11 +249,10 @@ describe("createInProcessNode", () => {
     // before the expensive Ed25519 verify, or a replayed envelope still costs
     // a signature check per delivery.
     //
-    // This used to count calls on a `verify` method of a hand-rolled
-    // IdentityProvider. Verification moved to the free `verifyEd25519`, so the
-    // counter stopped incrementing and the assertion became `0 === 0` — true
-    // whatever the code did. Spying on the real function restores the teeth,
-    // and the first assertion below fails if the spy ever goes dead again.
+    // The spy has to be on the real `verifyEd25519`, not on a hand-rolled
+    // IdentityProvider: a counter nothing increments makes the assertion
+    // `0 === 0`, true whatever admission does. The first assertion below is
+    // what catches that.
     const identity = await createIdentityFromSeed(
       Uint8Array.from({ length: 32 }, (_, index) => index + 101),
     );
@@ -1531,11 +1530,11 @@ describe("gateway checkpoint hand-over", () => {
     expect(calls).toEqual([`dial ${peerB}`]);
   });
 
-  // The four session-keyed caches used to evict independently, so a session's
-  // checkpoint could outlive its "private, owned peers only" marker. The marker
-  // is set on every private turn; the checkpoint only when a peer returns a
-  // verifiable one — so they filled at different rates and evicted in different
-  // orders. With a small bound this is reachable in a handful of turns.
+  // Session-keyed caches that evict independently let a checkpoint outlive its
+  // "private, owned peers only" marker. The marker is set on every private
+  // turn; the checkpoint only when a peer returns a verifiable one — so they
+  // fill at different rates and evict in different orders. With a small bound
+  // this is reachable in a handful of turns.
   it("keeps the private marker for as long as it keeps the checkpoint", async () => {
     const MAX_SESSIONS = 2;
     const privatePolicy = { localOnly: false, sensitivity: "private" as const };

@@ -19,11 +19,10 @@ export interface SessionRecord {
 export interface SessionStore {
   get(sessionId: SessionId): Promise<SessionRecord | null>;
   /**
-   * Compare-and-set. `expectedVersion` is required — 0 means "must not exist
-   * yet", which is what every caller already computes as
-   * `current?.version ?? 0`. It used to be optional, and that blind-write mode
-   * had no production caller while letting a stale record silently overwrite a
-   * newer one.
+   * Compare-and-set. `expectedVersion` is required, and 0 means "must not exist
+   * yet" — which is what every caller already computes as
+   * `current?.version ?? 0`. Making it optional would add a blind-write mode
+   * whose only effect is letting a stale record overwrite a newer one.
    */
   put(
     record: SessionRecord,

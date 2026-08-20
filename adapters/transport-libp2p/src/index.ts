@@ -391,16 +391,16 @@ export function createLibp2pPeerTransport(
   const allowedPeers = new Set((options.allowedPeers ?? []).map(allowedPeerId));
   let node: Libp2p | null = null;
   /**
-   * The in-flight creation, memoised. ensureNode awaits before assigning
-   * `node`, so two concurrent first calls each built a host: the later
-   * assignment won and the earlier host was orphaned — two hosts on the wire
-   * with one peer id, and close() stopping only one.
+   * The in-flight creation, memoised. `ensureNode` awaits before assigning
+   * `node`, so without this two concurrent first calls each build a host: one
+   * assignment wins and the other host is orphaned on the wire, sharing the
+   * peer id and surviving close().
    */
   let starting: Promise<Libp2p> | null = null;
   /**
-   * close() used to reset `node` to null, which is also "not started yet", so a
-   * dial arriving after shutdown silently built a second host with no protocol
-   * handlers that nobody would ever stop.
+   * Distinguishes "shut down" from "not started yet", which `node === null`
+   * alone cannot. A dial arriving after close() must fail, not build a second
+   * host with no protocol handlers that nobody will ever stop.
    */
   let closed = false;
 
@@ -668,9 +668,9 @@ export function createLibp2pPeerTransport(
       const libp2p = await ensureNode([]);
       const connection = await libp2p.dial(await resolveDialTarget(baseUrl));
       // libp2p dedupes dials, so two handles to the same peer share one
-      // Connection. A handle therefore owns its streams, not the connection:
-      // closing it used to tear down a sibling handle's live /mesh/1/execute
-      // stream. Connection lifetime belongs to the connection manager and to
+      // Connection. A handle therefore owns its streams, not the connection —
+      // closing the connection would tear down a sibling handle's live stream.
+      // Connection lifetime belongs to the connection manager and to
       // transport.close(), which stops the host.
       const handle = new AbortController();
 

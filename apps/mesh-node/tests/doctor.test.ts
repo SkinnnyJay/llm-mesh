@@ -378,10 +378,9 @@ describe("runDoctor checkCliAgent", () => {
 });
 
 describe("doctor result consistency", () => {
-  // The exit code and the printed rows are now derived from one list of check
-  // records. Previously they were two representations paired by hand at
-  // thirteen sites, so a dropped assignment could print "fail …" and still
-  // report healthy — and the release scripts read only the exit code.
+  // The exit code and the printed rows must stay two views of one list of
+  // check records. Tracked separately, a missed update prints "fail …" and
+  // still reports healthy — and the release scripts read only the exit code.
   it.each([
     ["a healthy data dir", async () => ({ dataDir: await tempDataDir() })],
     [

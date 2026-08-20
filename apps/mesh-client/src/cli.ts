@@ -36,10 +36,9 @@ const loadedFile = await loadMeshClientFileConfig(
   configPath === undefined ? {} : { configPath },
 );
 /**
- * `--url` is no longer a Commander requiredOption, because seeding its default
- * from resolved config defeated Commander's own mandatory check and left six
- * copies of this message unreachable. The url may legitimately come from YAML
- * or MESH_NODE_URL, so the requirement is enforced once, here.
+ * The node url may legitimately come from a flag, YAML, or MESH_NODE_URL, so
+ * the requirement is enforced here rather than by Commander: a `requiredOption`
+ * carrying a config-derived default can never fire its own mandatory check.
  */
 function requireUrl(merged: MergedClientConfig): string {
   if (merged.url === undefined) {

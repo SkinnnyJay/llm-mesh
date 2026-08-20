@@ -476,9 +476,8 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
    * Teardown order, derived from construction order rather than restated. Every
    * path — bind failure, discovery failure, normal stop() — drains this same
    * stack, and every disposer runs exactly once even if an earlier one throws.
-   * stop() previously awaited its closes sequentially with no allSettled, so a
-   * rejecting discovery.close() stranded the HTTP listener and the SQLite
-   * handle, and stopPromise then memoised that failure forever.
+   * That last part matters: `stop()` memoises its result, so a close that
+   * strands the HTTP listener or the SQLite handle strands them for good.
    */
   const disposers: Array<() => Promise<void> | void> = [];
 

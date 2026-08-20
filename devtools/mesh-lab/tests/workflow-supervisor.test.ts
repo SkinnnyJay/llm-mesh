@@ -108,8 +108,8 @@ describe("LabSupervisor.runWorkflow", () => {
     );
 
     // A peer that is down must not be advertised as healthy in the same
-    // payload that marks it down. Liveness used to be derived from registry
-    // membership, so this said healthy: true.
+    // payload that marks it down — which is what happens if liveness is
+    // derived from registry membership rather than from the peer.
     const worker = await supervisor.createNode({ label: "Worker", peerIds: [gateway.id] });
     const workerActor = supervisor
       .topology()

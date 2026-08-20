@@ -41,10 +41,9 @@ export interface SqliteReplayMemory {
 
 export interface SqliteMeshStore {
   /**
-   * Plain SessionStore: the mesh store owns the connection, so closing is done
-   * through this object's close(), not the session store's. It used to be typed
-   * SqliteSessionStore, which advertised a callable close() that silently did
-   * nothing — and start.ts hands exactly this value to node-core.
+   * Plain SessionStore, deliberately: the mesh store owns the connection, so
+   * the handle is released through this object's close(). Widening this to
+   * SqliteSessionStore would advertise a close() that does nothing.
    */
   sessionStore: SessionStore;
   replayMemory: SqliteReplayMemory;

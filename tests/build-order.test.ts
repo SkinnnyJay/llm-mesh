@@ -6,10 +6,9 @@ import { describe, expect, it } from "vitest";
 import { buildOrder } from "../scripts/build-topo.mjs";
 
 /**
- * The build order used to be a hand-written chain in package.json. Getting it
- * wrong surfaced as "cannot find module" from whichever workspace built too
- * early — a confusing failure a long way from its cause. Now it is derived,
- * and this asserts the derivation is actually a topological order.
+ * Asserts the derived build order really is topological. A wrong order surfaces
+ * as "cannot find module" from whichever workspace built too early — a failure
+ * a long way from its cause, so it is worth catching here instead.
  */
 const repoRoot = fileURLToPath(new URL("../", import.meta.url));
 

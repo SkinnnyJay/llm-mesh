@@ -55,11 +55,10 @@ async function freePort(): Promise<number> {
 }
 
 /**
- * stop() used to await its closes in sequence with no allSettled, so a
- * rejecting discovery close never reached httpTransport.close() or
- * meshStore.close() — and because stopPromise memoises the result, no retry
- * ever did either. Every disposer must run even when an earlier one throws,
- * while the error still propagates to the caller (cli.ts maps it to exit 1).
+ * Every disposer must run even when an earlier one throws, while the error
+ * still reaches the caller (cli.ts maps it to exit 1). Closing in sequence
+ * without that guarantee strands the HTTP listener and the SQLite handle — and
+ * `stop()` memoises its result, so no retry frees them either.
  */
 it("releases every resource even when one close rejects", async () => {
   const port = await freePort();

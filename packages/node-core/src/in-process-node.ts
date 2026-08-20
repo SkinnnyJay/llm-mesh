@@ -174,11 +174,13 @@ function isResumeWithCache(
 }
 
 /**
- * Everything this node remembers about one session. These four facts used to
- * live in four maps, each FIFO-trimmed on its own insertion order — so a
- * session's checkpoint could outlive its `ownedHandOverOnly` marker and a
- * private transcript could then be handed to a public peer. One entry means
- * they are evicted together and that disagreement is unrepresentable.
+ * Everything this node remembers about one session, in one entry so that the
+ * four facts are evicted together.
+ *
+ * Holding them in separate FIFO-trimmed maps lets a session's checkpoint
+ * outlive its `ownedHandOverOnly` marker, and a private transcript is then
+ * eligible for hand-over to a public peer. One entry makes that
+ * unrepresentable.
  */
 interface SessionCache {
   checkpoint?: SessionCheckpoint;

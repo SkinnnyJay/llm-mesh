@@ -35,15 +35,17 @@ export interface CapabilityGossipPubSub {
 }
 
 /**
- * Gossip is untrusted input, so the parsed shape has to be as narrow as what
- * verification assumes. Previously trustProfile was any non-empty string (the
- * sibling signed records use the closed union), the hex fields were unbounded
- * — and Buffer.from drops a trailing odd nibble, so a differing signatureHex
- * verified as the same record — and the object was not strict, so unknown keys
- * were stripped before canonicalization and rode along unsigned.
+ * Gossip is untrusted input, so the parsed shape must be exactly as narrow as
+ * what verification assumes. Three things are load-bearing here:
  *
- * Fields are declared once and shared, because .extend() cannot follow
- * .refine() in zod 4.
+ * - `.strict()`, because a non-strict object strips unknown keys before
+ *   canonicalization, letting them ride along unsigned.
+ * - Exact hex lengths, because `Buffer.from` drops a trailing odd nibble, so
+ *   two different signature strings would otherwise verify as one record.
+ * - The closed `trustProfile` union, matching the sibling signed records.
+ *
+ * Fields are declared once and shared because `.extend()` cannot follow
+ * `.refine()` in zod 4.
  */
 const capabilityRecordFields = {
   protocol: ProtocolSchema,

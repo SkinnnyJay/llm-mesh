@@ -4,12 +4,10 @@ import path from "node:path";
  * Loads `.env` from the working directory when it exists. Variables already
  * present in the real environment win over the file.
  *
- * Everything `start` needs is resolved from there by the merge layer
- * (presentNodeEnvOverrides in file-config.ts), which is the single place that
- * decides env precedence. This module deliberately no longer mirrors those
- * variables into commander defaults: that second representation was inert for
- * `start` — pickNodeCliOverrides forwards only values whose source is "cli" —
- * and it was how MESH_CHECKPOINT_TOKEN ended up in `--help` output.
+ * Reading them is all this module does. `presentNodeEnvOverrides` in
+ * file-config.ts is the single place that decides env precedence — mirroring
+ * the same variables into Commander defaults would be a second, competing
+ * representation, and it puts secrets like MESH_CHECKPOINT_TOKEN into `--help`.
  */
 export function loadMeshEnv(cwd: string = process.cwd()): void {
   try {

@@ -128,10 +128,9 @@ export function createNostrDiscovery(options: NostrDiscoveryOptions): NostrDisco
   let pool: NostrRelayPool | null = null;
   let refreshTimer: ReturnType<typeof setInterval> | null = null;
   /**
-   * Terminators for browses that are still running, not raw subscription
-   * handles. close() used to reach the relay subscription but never the
-   * iterator's finish(), so `done` stayed false and pending waiters were never
-   * resolved — a signal-less browse then hung forever after close().
+   * Terminators for browses that are still running — `finish()`, not the raw
+   * subscription. Closing the subscription alone leaves the iterator's `done`
+   * false with its waiters unresolved, so a signal-less browse never returns.
    */
   const liveBrowses = new Set<() => void>();
   const decodeAnnouncement = _decodeAnnouncement ?? decodeAndVerifyNodeAnnouncement;

@@ -283,9 +283,9 @@ describe("libp2p host lifecycle", () => {
     await transport.listen(async function* () {});
     await transport.close();
 
-    // close() used to reset the handle to null — the same state as "not started
-    // yet" — so this silently built a fresh host with no protocol handlers that
-    // nothing would ever stop.
+    // "Closed" has to be distinguishable from "not started yet". If both are a
+    // null handle, this dial silently builds a fresh host with no protocol
+    // handlers that nothing will ever stop.
     await expect(transport.dial("/ip4/127.0.0.1/tcp/1/p2p/12D3KooWTest")).rejects.toThrow(
       /closed/,
     );

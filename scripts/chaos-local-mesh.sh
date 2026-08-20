@@ -53,10 +53,9 @@ trap cleanup EXIT INT TERM
 #
 #   start_node <label> <port> <data-dir> <pid-var> [extra mesh-node flags...]
 #
-# The gateway used to have its own copy of this, differing only in the peer
-# flags it passed — so the cli-agent block below and the wait/pid handling were
-# maintained three times over. Trailing "$@" is safe with no extra flags even on
-# bash 3.2 under `set -u`, which an array would not have been.
+# Callers differ only in the extra flags they pass, so they pass them through as
+# trailing "$@" — safe with no extra flags even on bash 3.2 under `set -u`,
+# which an array would not have been.
 start_node() {
   local label="$1" port="$2" dir="$3" pid_var="$4"
   shift 4

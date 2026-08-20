@@ -24,11 +24,11 @@ export class LabEventBus {
   private readonly recent: LabEvent[] = [];
   private readonly maxRecent = 200;
   /**
-   * The one subscriber registry. There used to be two — this Set enforced the
-   * cap while an EventEmitter did the delivering — and they could disagree:
-   * Set.add de-duplicates and emitter.on does not, so registering the same
-   * function twice delivered twice while one unsubscribe removed only one
-   * listener, leaving a live writer the cap could not see.
+   * The one subscriber registry: it both enforces the cap and does the
+   * delivering. Splitting those across a Set and an EventEmitter lets them
+   * disagree — Set.add de-duplicates and emitter.on does not, so the same
+   * listener registered twice survives one unsubscribe as a live writer the
+   * cap cannot see.
    */
   private readonly subscribers = new Set<(event: LabEvent) => void>();
 

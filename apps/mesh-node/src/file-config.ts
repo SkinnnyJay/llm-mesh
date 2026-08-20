@@ -270,11 +270,11 @@ export function parseMeshNodeYaml(text: string): MeshNodeFileConfig {
  * File keys the merged config carries as strings while the file schema also
  * accepts a number (`port: 8787` and `port: "8787"` are both valid YAML).
  *
- * One list, deliberately. This used to be two hand-synced ones — a skip-list in
- * the copy loop and a block of `String(...)` assignments below it — and the
- * copy wrote through `(out as Record<string, unknown>)`, so a key added to the
- * schema and forgotten in the skip-list would put a raw number where the rest
- * of the code expects a string, with nothing to catch it.
+ * One list decides both which keys skip the plain copy and which get
+ * stringified. Splitting it in two lets a dual-typed key be added to the schema
+ * and missed in one half, putting a raw number where the rest of the code
+ * expects a string — and the copy below writes through an unchecked cast, so
+ * nothing would catch it. `file-config-coercion.test.ts` guards the set.
  *
  * `mdnsPeersTimeoutMs` and `nostrPeersTimeoutMs` are absent on purpose: they
  * are plain numbers in both the file and the merged config.

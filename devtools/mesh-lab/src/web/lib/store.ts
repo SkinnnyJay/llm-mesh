@@ -30,9 +30,9 @@ export const useLabStore = create<LabStore>((set, get) => ({
   setTopology: (topology) =>
     set((state) => ({
       topology,
-      // A selection that no longer exists is not a selection. Without this the
-      // detail panel kept rendering a stopped actor, with live Restart/Stop
-      // buttons for an id the supervisor had already deleted.
+      // A selection that is not in the topology is not a selection: leaving it
+      // set renders the detail panel for a stopped actor, with live
+      // Restart/Stop buttons for an id the supervisor has already deleted.
       selectedId:
         state.selectedId !== null &&
         topology.actors.some((actor) => actor.id === state.selectedId)
