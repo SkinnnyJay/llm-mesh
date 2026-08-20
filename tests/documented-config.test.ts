@@ -1,0 +1,95 @@
+import { readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+import {
+  parseMeshNodeYaml,
+  presentNodeEnvOverrides,
+} from "../apps/mesh-node/src/file-config.js";
+import { nodeEnvDefaults } from "../apps/mesh-node/src/env.js";
+import {
+  parseMeshClientYaml,
+  presentClientEnvOverrides,
+} from "../apps/mesh-client/src/file-config.js";
+import { clientEnvDefaults } from "../apps/mesh-client/src/env.js";
+
+/**
+ * `.env.example` and the two example YAMLs are the user-facing contract for the
+ * config code, and nothing else in the repo loads them — so they drifted
+ * silently. This test derives the expected env-var set from the code that
+ * actually reads it, rather than from a hand-written list.
+ *
+ * It asserts on variable NAMES only, never values, so it can never print a
+ * secret.
+ */
+const repoRoot = fileURLToPath(new URL("../", import.meta.url));
+
+/** Vars read outside the four resolver functions (OTel bootstrap). */
+const EXTRA_RUNTIME_VARS = ["MESH_OTEL_ENDPOINT"];
+
+/** Records every MESH_* key the resolvers ask for. */
+function recordingEnv(seen: Set<string>): NodeJS.ProcessEnv {
+  return new Proxy(
+    {},
+    {
+      get(_target, key) {
+        if (typeof key === "string" && key.startsWith("MESH_")) seen.add(key);
+        return undefined;
+      },
+      has(_target, key) {
+        if (typeof key === "string" && key.startsWith("MESH_")) seen.add(key);
+        return false;
+      },
+    },
+  ) as NodeJS.ProcessEnv;
+}
+
+async function documentedVars(): Promise<Set<string>> {
+  const text = await readFile(new URL("../.env.example", import.meta.url), "utf8");
+  return new Set(
+    Array.from(text.matchAll(/^#?\s*(MESH_[A-Z0-9_]+)=/gm), (match) => match[1]!),
+  );
+}
+
+describe(".env.example", () => {
+  it("documents every MESH_* variable the config code reads", async () => {
+    const seen = new Set<string>();
+    const env = recordingEnv(seen);
+
+    presentNodeEnvOverrides(env);
+    nodeEnvDefaults(env);
+    presentClientEnvOverrides(env);
+    clientEnvDefaults(env);
+    for (const name of EXTRA_RUNTIME_VARS) seen.add(name);
+
+    const documented = await documentedVars();
+
+    const undocumented = [...seen].filter((name) => !documented.has(name)).sort();
+    expect(
+      undocumented,
+      "read by the config code but missing from .env.example",
+    ).toEqual([]);
+
+    const unread = [...documented].filter((name) => !seen.has(name)).sort();
+    expect(unread, "documented in .env.example but never read").toEqual([]);
+  });
+});
+
+describe("example YAML configs", () => {
+  it("mesh-node.example.yaml parses against the real schema", async () => {
+    const text = await readFile(
+      `${repoRoot}apps/mesh-node/examples/mesh-node.example.yaml`,
+      "utf8",
+    );
+
+    expect(() => parseMeshNodeYaml(text)).not.toThrow();
+  });
+
+  it("mesh-client.example.yaml parses against the real schema", async () => {
+    const text = await readFile(
+      `${repoRoot}apps/mesh-client/examples/mesh-client.example.yaml`,
+      "utf8",
+    );
+
+    expect(() => parseMeshClientYaml(text)).not.toThrow();
+  });
+});
