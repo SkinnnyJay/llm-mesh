@@ -11,7 +11,9 @@ import {
 } from "@mesh/protocol";
 import { createMemorySessionStore, type SessionStore } from "@mesh/sessions";
 import { describe, expect, it } from "vitest";
+import { readFile } from "node:fs/promises";
 import {
+  admitEnvelope,
   createInProcessNode,
   createMemoryReplayMemory,
   verifyCheckpoint,
@@ -438,5 +440,31 @@ describe("checkpoint rehydrate", () => {
       value: undefined,
     });
     await expect(targetStore.get(asSessionId("session_1"))).resolves.toEqual(newerRecord);
+  });
+});
+
+describe("wire golden admissibility", () => {
+  // The golden exists so another language can build a message ours accepts.
+  // It previously carried payloadType "execute" and a payload with no `policy`,
+  // which admission rejects at its second check — so anyone matching it
+  // byte-for-byte had built a client this node refuses.
+  it("admits the envelope from the published wire golden", async () => {
+    const fixture = JSON.parse(
+      await readFile(
+        new URL("../../protocol/tests/goldens/wire-v1.json", import.meta.url),
+        "utf8",
+      ),
+    ) as { envelope: Envelope };
+
+    const admitted = await admitEnvelope(fixture.envelope, {
+      identity: await createIdentityFromSeed(
+        Uint8Array.from({ length: 32 }, (_, index) => index + 101),
+      ),
+      replayMemory: createMemoryReplayMemory(),
+      // The golden's timestamps are fixed for determinism, so pin the clock.
+      clock: () => fixture.envelope.issuedAtMs,
+    });
+
+    expect(admitted.ok).toBe(true);
   });
 });

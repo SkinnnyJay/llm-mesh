@@ -1,10 +1,16 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { createIdentityFromSeed, verifyEd25519 } from "@mesh/identity";
+import {
+  createIdentityFromSeed,
+  deriveNodeIdFromPublicKey,
+  verifyEd25519,
+} from "@mesh/identity";
 import { describe, expect, it } from "vitest";
 import {
   AttestationEvidenceSchema,
+  ChatRequestPayloadSchema,
+  computePolicyDigest,
   EnvelopeSchema,
   SessionCheckpointSchema,
   buildSignableAttestationEvidence,
@@ -111,5 +117,31 @@ describe("wire goldens v1", () => {
         Buffer.from(attestation.signature, "hex"),
       ),
     ).toBe(false);
+  });
+});
+
+describe("wire goldens v1 — self-consistency", () => {
+  // The fixture is the cross-language contract, so every scalar in it should
+  // derive from something else in it. These three used to be asserted by fiat:
+  // nodeId and publicKey were read by nothing, and policyDigest was a constant
+  // with no preimage — the envelope carried no `policy` at all.
+  it("derives nodeId from the published public key", async () => {
+    await expect(
+      deriveNodeIdFromPublicKey(Buffer.from(fixture.publicKey, "hex")),
+    ).resolves.toBe(fixture.nodeId);
+  });
+
+  it("carries a payload a node will actually admit", () => {
+    const envelope = EnvelopeSchema.parse(fixture.envelope);
+
+    expect(ChatRequestPayloadSchema.safeParse(envelope.payload).success).toBe(true);
+  });
+
+  it("binds policyDigest to the policy as it travels on the wire", async () => {
+    const envelope = EnvelopeSchema.parse(fixture.envelope);
+    const { policy } = envelope.payload as { policy: unknown };
+
+    await expect(computePolicyDigest(policy)).resolves.toBe(envelope.policyDigest);
+    expect(envelope.policyDigest).toBe(fixture.policyDigest);
   });
 });
