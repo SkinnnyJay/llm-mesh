@@ -409,7 +409,10 @@ describe("browse()", () => {
     await discovery.close();
   });
 
-  it("bounds buffered relay events when a consumer is temporarily idle", async () => {
+  // Throughput-bound, not latency-bound: it verifies 300 signatures at the
+  // adapter's bounded concurrency before asserting the buffer cap, so under a
+  // loaded parallel suite the default 5s budget is not enough.
+  it("bounds buffered relay events when a consumer is temporarily idle", { timeout: 30_000 }, async () => {
     const pool = createFakeRelayPool();
     const browser = await nodeDiscovery(pool, 34, "http://10.0.0.34:8787", {
       requireSigned: false,
