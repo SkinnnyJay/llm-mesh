@@ -124,9 +124,9 @@ export async function runDoctor(options: DoctorOptions): Promise<DoctorResult> {
   // 4. rehydrate door: an empty allowlist takes session state from any signer
   if (allowedIssuers.length === 0) {
     add(
-        "warn",
-        "issuers",
-        "rehydrate accepts any signed checkpoint; set --allowed-issuer or MESH_ALLOWED_ISSUERS",
+      "warn",
+      "issuers",
+      "rehydrate accepts any signed checkpoint; set --allowed-issuer or MESH_ALLOWED_ISSUERS",
     );
   } else {
     add("ok", "issuers", `${allowedIssuers.length} allowlisted`);

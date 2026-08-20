@@ -34,6 +34,7 @@ export default defineConfig({
           include: [
             "packages/testing/tests/executor-contract.test.ts",
             "packages/testing/tests/in-process-transport.test.ts",
+            "packages/testing/tests/replay-contract.test.ts",
             "adapters/*/tests/*contract*.test.ts",
             "adapters/executor-*/tests/*-executor.test.ts",
             "adapters/transport-libp2p/tests/libp2p-transport.test.ts",
