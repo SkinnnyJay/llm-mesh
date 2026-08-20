@@ -692,3 +692,27 @@ describe("mesh-client --help secrecy", () => {
     },
   );
 });
+
+describe("mesh-client attest identity pin", () => {
+  it("honours MESH_EXPECT_NODE_ID from the environment", async () => {
+    const node = await spawnNode();
+
+    const result = await new Promise<{ code: number | null; stderr: string }>(
+      (resolve) => {
+        const child = spawn(
+          process.execPath,
+          [clientCli, "attest", "--url", node.url, "--advisory"],
+          { env: { ...process.env, MESH_EXPECT_NODE_ID: "node_definitely_not_this" } },
+        );
+        let stderr = "";
+        child.stderr.on("data", (c: Buffer) => {
+          stderr += c.toString();
+        });
+        child.once("exit", (code) => resolve({ code, stderr }));
+      },
+    );
+
+    expect(result.code).not.toBe(0);
+    expect(result.stderr).toMatch(/node/i);
+  });
+});

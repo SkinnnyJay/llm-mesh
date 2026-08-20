@@ -288,8 +288,11 @@ withConfigOption(
       ...(typeof options.challenge === "string"
         ? { challenge: options.challenge }
         : {}),
-      ...(typeof options.expectNodeId === "string"
-        ? { expectedNodeId: options.expectNodeId }
+      // From merged config, not the raw flag: expectNodeId is a documented
+      // YAML key and MESH_EXPECT_NODE_ID, and attest is the one command whose
+      // job is verifying node identity — it must honour a configured pin.
+      ...(merged.expectNodeId !== undefined
+        ? { expectedNodeId: merged.expectNodeId }
         : {}),
     });
     process.stdout.write(
