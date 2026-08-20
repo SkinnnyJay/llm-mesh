@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  MAX_CHECKPOINT_BYTES,
+  MAX_SIGNABLE_CHECKPOINT_BYTES,
   SessionCheckpointSchema,
+  SignableCheckpointSchema,
   buildSignableCheckpoint,
   canonicalCheckpointBytes,
   computeCheckpointDigest,
@@ -82,6 +85,37 @@ describe("SessionCheckpointSchema", () => {
         consumedMessages: [{ sender: "node_client", messageId: "message_1" }],
       }),
     ).toThrow();
+  });
+
+  it("rejects a signed checkpoint whose body could never have been signed", () => {
+    // The window the two budgets used to disagree about: total under the wire
+    // budget, body over the signable one. Accepting it meant rehydrating a
+    // checkpoint this implementation could not itself have issued.
+    const byteLength = (value: unknown): number =>
+      new TextEncoder().encode(JSON.stringify(value)).byteLength;
+    const message = (length: number) => ({
+      role: "assistant" as const,
+      text: "x".repeat(length),
+    });
+    const full = Array.from({ length: 7 }, () => message(65_536));
+
+    const { signature: _signature, ...base } = checkpoint;
+    const padding =
+      MAX_SIGNABLE_CHECKPOINT_BYTES -
+      byteLength({ ...base, recentMessages: [...full, message(0)] }) +
+      1;
+    const withoutSignature = {
+      ...base,
+      recentMessages: [...full, message(padding)],
+    };
+    const signed = { ...withoutSignature, signature: checkpoint.signature };
+
+    // Guard the fixture: the case is only meaningful inside the window.
+    expect(byteLength(withoutSignature)).toBe(MAX_SIGNABLE_CHECKPOINT_BYTES + 1);
+    expect(byteLength(signed)).toBeLessThanOrEqual(MAX_CHECKPOINT_BYTES);
+
+    expect(SignableCheckpointSchema.safeParse(withoutSignature).success).toBe(false);
+    expect(SessionCheckpointSchema.safeParse(signed).success).toBe(false);
   });
 
   it("rejects a checkpoint whose valid fields exceed the portable wire budget", () => {

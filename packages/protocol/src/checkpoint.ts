@@ -23,7 +23,7 @@ export const MAX_CHECKPOINT_BYTES = 512 * 1024;
 const SIGNATURE_JSON_OVERHEAD_BYTES = 32;
 const MAX_SIGNATURE_FIELD_BYTES =
   MAX_SIGNATURE_HEX_CHARS + SIGNATURE_JSON_OVERHEAD_BYTES;
-const MAX_SIGNABLE_CHECKPOINT_BYTES =
+export const MAX_SIGNABLE_CHECKPOINT_BYTES =
   MAX_CHECKPOINT_BYTES - MAX_SIGNATURE_FIELD_BYTES;
 
 function jsonByteLength(value: unknown): number {
@@ -77,6 +77,18 @@ export const SessionCheckpointSchema = SignableCheckpointFieldsSchema.extend({
   signature: SignatureSchema,
 })
   .strict()
+  // The binding bound, and the one that makes the pair round-trip: a signed
+  // checkpoint this schema accepts must have a body its *signable* schema also
+  // accepts. Checking only the total left an ~8 KB window in which a peer could
+  // hand us a checkpoint we would rehydrate but could never have issued —
+  // the signed form being looser than the signable one is backwards for a
+  // record whose threat model names tampering.
+  .refine(
+    ({ signature: _signature, ...body }) =>
+      withinCheckpointByteLimit(body, MAX_SIGNABLE_CHECKPOINT_BYTES),
+    `checkpoint body exceeds ${MAX_SIGNABLE_CHECKPOINT_BYTES} byte budget`,
+  )
+  // Kept explicit because MAX_CHECKPOINT_BYTES is what the transports quote.
   .refine(
     (checkpoint) => withinCheckpointByteLimit(checkpoint, MAX_CHECKPOINT_BYTES),
     `checkpoint exceeds ${MAX_CHECKPOINT_BYTES} byte wire budget`,
