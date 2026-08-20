@@ -268,6 +268,28 @@ rl.resume();
 // Executor contract suite (behavioural invariants every Executor must honour)
 // ---------------------------------------------------------------------------
 
+it("surfaces a final error line that has no trailing newline", async () => {
+  const executor = createCliAgentExecutor({
+    binary: FAKE_ACPX,
+    agent: "claude",
+    workspaceRoot: "/tmp",
+    omitDefaultAgentEnv: true,
+    timeoutSeconds: 0,
+  });
+
+  const events = await collect(
+    executor.execute({
+      requestId: asRequestId("request_unterminated"),
+      prompt: "__unterminated_error__",
+    }),
+  );
+
+  expect(events.at(-1)).toMatchObject({
+    type: "failed",
+    error: { code: MeshErrorCode.ExecutorUnavailable },
+  });
+});
+
 describeExecutorContract(
   "createCliAgentExecutor (fake acpx)",
   () =>

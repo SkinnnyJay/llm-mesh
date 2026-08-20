@@ -14,6 +14,7 @@
  *   "__hang__"   → writes one token then hangs forever (tests tree-kill)
  *   "__oversized_line__" → writes an unterminated stdout line (tests memory cap)
  *   "__stderr_flood__" → writes noisy diagnostics before completing
+ *   "__unterminated_error__" → error line with NO trailing newline, exits 0
  */
 
 import { createInterface } from "node:readline";
@@ -50,6 +51,13 @@ rl.once("close", async () => {
     // Emit one token and then hang indefinitely to test orphan kill.
     process.stdout.write(JSON.stringify({ type: "text", text: "token " }) + "\n");
     // Keep process alive — the test's AbortSignal should kill us.
+    return;
+  }
+
+  if (prompt === "__unterminated_error__") {
+    // No trailing newline, and a clean exit code: the executor must still
+    // surface the error rather than reporting success.
+    process.stdout.write(JSON.stringify({ type: "error", message: "unterminated failure" }));
     return;
   }
 

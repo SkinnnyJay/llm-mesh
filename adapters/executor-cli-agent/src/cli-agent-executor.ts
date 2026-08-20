@@ -151,7 +151,7 @@ export function createCliAgentExecutor(options: CliAgentExecutorOptions): Execut
             if (Buffer.byteLength(buffer, "utf8") > MAX_STDOUT_BUFFER_BYTES) {
               yield failure(
                 MeshErrorCode.ResourceExceeded,
-                "cli-agent stdout line exceeded byte budget",
+                "cli-agent stdout buffer exceeded byte budget",
               );
               return;
             }
@@ -172,6 +172,20 @@ export function createCliAgentExecutor(options: CliAgentExecutorOptions): Execut
               if (event.type === "completed" || event.type === "failed") {
                 finished = true;
                 return;
+              }
+            }
+          }
+
+          // stdout closed: a final line without a trailing newline is still a
+          // real line. Dropping it reported success for a failed run.
+          if (buffer.length > 0) {
+            const event = parseLine(buffer, request.requestId, sequence);
+            buffer = "";
+            if (event !== null) {
+              sequence++;
+              yield event;
+              if (event.type === "completed" || event.type === "failed") {
+                finished = true;
               }
             }
           }

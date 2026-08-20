@@ -19,6 +19,18 @@ function ndjsonResponse(lines: readonly string[], status = 200): Response {
   return new Response(body, { status });
 }
 
+/** Emits the given text verbatim — no trailing newline is appended. */
+function rawResponse(text: string, status = 200): Response {
+  const encoder = new TextEncoder();
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(encoder.encode(text));
+      controller.close();
+    },
+  });
+  return new Response(body, { status });
+}
+
 function chunk(content: string, done = false): string {
   return JSON.stringify({ model: "test-model", message: { role: "assistant", content }, done });
 }
@@ -206,6 +218,39 @@ describe("createOllamaExecutor", () => {
       error: { code: MeshErrorCode.ExecutorUnavailable },
     });
     expect(JSON.stringify(events)).not.toContain("pineapple");
+  });
+
+  it("surfaces a final error line that has no trailing newline", async () => {
+    const executor = createOllamaExecutor({
+      fetch: stubFetch(() =>
+        rawResponse(JSON.stringify({ error: 'model "ghost" not found' })),
+      ),
+    });
+    const requestId = asRequestId("request_unterminated_error");
+
+    const events = await collect(executor.execute({ requestId, prompt: SECRET_PROMPT }));
+
+    expect(events.at(-1)).toMatchObject({
+      type: "failed",
+      error: { code: MeshErrorCode.ExecutorUnavailable },
+    });
+    expect(JSON.stringify(events)).not.toContain("pineapple");
+  });
+
+  it("emits a final token and completes when the last line has no trailing newline", async () => {
+    const executor = createOllamaExecutor({
+      fetch: stubFetch(() => rawResponse(`${chunk("hi")}\n${chunk(" there", true)}`)),
+    });
+    const requestId = asRequestId("request_unterminated_done");
+
+    const events = await collect(executor.execute({ requestId, prompt: "greet" }));
+
+    expect(events.map((event) => event.type)).toEqual([
+      "accepted",
+      "token",
+      "token",
+      "completed",
+    ]);
   });
 
   it("fails with INTERNAL when the stream breaks mid-flight", async () => {

@@ -97,20 +97,21 @@ export function createOllamaExecutor(options: OllamaExecutorOptions = {}): Execu
             return;
           }
 
-          if (read.done) {
-            break;
-          }
-
-          buffer += decoder.decode(read.value, { stream: true });
+          // At end of stream, flush the decoder and treat the remainder as a
+          // complete line. Dropping it reports success for a run the daemon
+          // failed whenever its final line lacks a trailing newline.
+          buffer += read.done
+            ? decoder.decode()
+            : decoder.decode(read.value, { stream: true });
           if (Buffer.byteLength(buffer, "utf8") > MAX_OLLAMA_STREAM_BUFFER_BYTES) {
             yield failure(
               MeshErrorCode.ResourceExceeded,
-              "ollama stream line exceeded byte budget",
+              "ollama stream buffer exceeded byte budget",
             );
             return;
           }
           const lines = buffer.split("\n");
-          buffer = lines.pop() ?? "";
+          buffer = read.done ? "" : (lines.pop() ?? "");
 
           for (const line of lines) {
             if (isAborted()) {
@@ -142,6 +143,8 @@ export function createOllamaExecutor(options: OllamaExecutorOptions = {}): Execu
               return;
             }
           }
+
+          if (read.done) break;
         }
 
         yield { requestId: request.requestId, sequence: sequence++, type: "completed" };
