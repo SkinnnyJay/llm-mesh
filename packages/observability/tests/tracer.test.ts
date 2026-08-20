@@ -4,7 +4,7 @@ import {
   InMemorySpanExporter,
   SimpleSpanProcessor,
 } from "@opentelemetry/sdk-trace-base";
-import { trace } from "@opentelemetry/api";
+import { SpanStatusCode, trace } from "@opentelemetry/api";
 import { getMeshTracer, noopTracer } from "../src/index.js";
 
 // ---------------------------------------------------------------------------
@@ -88,6 +88,31 @@ describe("privacy gate", () => {
 
   beforeEach(() => {
     setupInMemoryProvider();
+  });
+
+  it("strips a prompt smuggled through setError at runtime", () => {
+    // setError is the one span field a caller supplies freely. It is meant to
+    // carry a MeshErrorCode; nothing stopped it carrying a prompt, and the
+    // status is exported to the collector like any other span data.
+    const tracer = getMeshTracer("mesh-privacy-status-test");
+    const span = tracer.startSpan("mesh.client.request", { requestId: "req_priv_2" });
+    span.setError(`EXECUTOR_UNAVAILABLE: ${DISTINCTIVE_PROMPT}`);
+    span.end();
+
+    const spans = exporter.getFinishedSpans();
+    expect(spans).toHaveLength(1);
+    expect(spansToSafeJson(spans)).not.toContain(DISTINCTIVE_PROMPT);
+    // The error itself must still be recorded — only the prose is dropped.
+    expect(spans[0]!.status.code).toBe(SpanStatusCode.ERROR);
+  });
+
+  it("keeps a well-formed error code", () => {
+    const tracer = getMeshTracer("mesh-privacy-status-ok");
+    const span = tracer.startSpan("mesh.client.request", { requestId: "req_priv_3" });
+    span.setError("POLICY_DENY");
+    span.end();
+
+    expect(exporter.getFinishedSpans()[0]!.status.message).toBe("POLICY_DENY");
   });
 
   it("strips unknown attribute keys (including prompt-shaped fields) at runtime", () => {

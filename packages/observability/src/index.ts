@@ -14,8 +14,19 @@ export interface SafeSpanAttributes {
 /** Minimal span handle returned by MeshTracer. */
 export interface MeshSpan {
   end(): void;
+  /**
+   * Records a failure. `code` must be a MeshErrorCode — the SCREAMING_SNAKE
+   * wire code, nothing else. It is the one span field a caller supplies
+   * freely, and it is exported to the collector like any other span data, so
+   * anything that is not shaped like a code is dropped at runtime (the same
+   * posture as {@link SafeSpanAttributes}, which is filtered rather than
+   * merely typed). The status is still recorded; only the prose is lost.
+   */
   setError(code: string): void;
 }
+
+/** Wire error codes are SCREAMING_SNAKE and short; prompts are not. */
+const ERROR_CODE_PATTERN = /^[A-Z][A-Z0-9_]{0,63}$/;
 
 /** Thin tracing port. Core packages accept this interface; they do not import OTel SDK types. */
 export interface MeshTracer {
@@ -52,7 +63,11 @@ function wrapOtelTracer(otelTracer: Tracer): MeshTracer {
         },
         setError(code) {
           try {
-            span.setStatus({ code: SpanStatusCode.ERROR, message: code });
+            span.setStatus(
+              ERROR_CODE_PATTERN.test(code)
+                ? { code: SpanStatusCode.ERROR, message: code }
+                : { code: SpanStatusCode.ERROR },
+            );
           } catch {
             // Same guard.
           }
