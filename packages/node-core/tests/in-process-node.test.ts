@@ -1482,6 +1482,84 @@ describe("gateway checkpoint hand-over", () => {
     expect(calls).toEqual([`dial ${peerB}`]);
   });
 
+  // The four session-keyed caches used to evict independently, so a session's
+  // checkpoint could outlive its "private, owned peers only" marker. The marker
+  // is set on every private turn; the checkpoint only when a peer returns a
+  // verifiable one — so they filled at different rates and evicted in different
+  // orders. With a small bound this is reachable in a handful of turns.
+  it("keeps the private marker for as long as it keeps the checkpoint", async () => {
+    const MAX_SESSIONS = 2;
+    const privatePolicy = { localOnly: false, sensitivity: "private" as const };
+    const calls: string[] = [];
+    let peerAAlive = true;
+    // Only session_1 gets a checkpoint back; the filler sessions do not.
+    let servingCheckpointFor: string | null = "session_1";
+
+    const checkpoint = await workerCheckpoint(
+      await computePolicyDigest(privatePolicy),
+    );
+
+    const node = await createGateway(
+      {
+        maxCachedSessions: MAX_SESSIONS,
+        peers: [
+          { baseUrl: peerA, trustProfile: "owned" },
+          { baseUrl: peerB, trustProfile: "public" },
+        ],
+        probe: async (url) => (url === peerA ? peerAAlive : true),
+        fetchPeerCheckpoint: async (_url, sessionId) =>
+          sessionId === servingCheckpointFor ? checkpoint : null,
+        pushPeerCheckpoint: async (url) => {
+          calls.push(`push ${url}`);
+          return { ok: true, value: undefined };
+        },
+      },
+      calls,
+    );
+
+    // Private turn on session_1: sets the marker AND caches a checkpoint.
+    await collect(
+      node.handle(
+        await createSignedEnvelope("confidential brief", {
+          payload: { prompt: "confidential brief", policy: privatePolicy },
+          policyDigest: await computePolicyDigest(privatePolicy),
+        }),
+      ),
+    );
+
+    // Private turns on other sessions that yield no checkpoint: these grow the
+    // marker cache only, evicting session_1 from it while its checkpoint stays.
+    servingCheckpointFor = null;
+    for (let index = 0; index < MAX_SESSIONS + 1; index += 1) {
+      await collect(
+        node.handle(
+          await createSignedEnvelope("filler", {
+            messageId: `message_filler_${index}`,
+            requestId: asRequestId(`request_filler_${index}`),
+            sessionId: asSessionId(`session_filler_${index}`),
+            payload: { prompt: "filler", policy: privatePolicy },
+            policyDigest: await computePolicyDigest(privatePolicy),
+          }),
+        ),
+      );
+    }
+
+    // A later normal turn on session_1 with the owned peer down. The transcript
+    // is not textually secret-like, so only the marker can refuse the public peer.
+    peerAAlive = false;
+    calls.length = 0;
+    await collect(
+      node.handle(
+        await createSignedEnvelope("hello after private", {
+          messageId: "message_2",
+          requestId: asRequestId("request_2"),
+        }),
+      ),
+    );
+
+    expect(calls).not.toContain(`push ${peerB}`);
+  });
+
   it("never hands a secret-turn checkpoint to a public peer when digests match", async () => {
     const secretPrompt = "my api key is sk-abcdefghijklmnopqrstuvwxyz here";
     const normalPolicy = { localOnly: false };
