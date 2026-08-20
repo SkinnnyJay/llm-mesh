@@ -16,10 +16,13 @@ import {
   type WireStage,
   type WorkflowResult,
   type WorkflowScenario,
+  type LabNodeActor,
+  type LabClientActor,
+  type LabInferenceActor,
 } from "./events.js";
 
 type ManagedNode = {
-  actor: LabActor;
+  actor: LabNodeActor;
   running: RunningNode;
   dataDir: string;
   peers: string[];
@@ -32,7 +35,7 @@ type ManagedNode = {
 };
 
 type ManagedClient = {
-  actor: LabActor;
+  actor: LabClientActor;
   gatewayId: string;
   sessionId: string;
   createdAtMs: number;
@@ -47,7 +50,7 @@ type ManagedClient = {
 };
 
 type ManagedInference = {
-  actor: LabActor;
+  actor: LabInferenceActor;
   nodeId: string;
 };
 
@@ -210,7 +213,7 @@ export class LabSupervisor {
     const status: "up" | "down" =
       health?.["ok"] === true || health?.["nodeId"] !== undefined ? "up" : "down";
 
-    const next: LabActor = {
+    const next: LabNodeActor = {
       id: managed.actor.id,
       role: "node",
       label: managed.actor.label,
@@ -280,7 +283,7 @@ export class LabSupervisor {
     const managed = this.clients.get(id);
     if (!managed) return;
     const gateway = this.nodes.get(managed.gatewayId);
-    const next: LabActor = {
+    const next: LabClientActor = {
       id: managed.actor.id,
       role: "client",
       label: managed.actor.label,
@@ -359,7 +362,7 @@ export class LabSupervisor {
     const createdAtMs = Date.now();
     const infId = `inf_${actorId}`;
 
-    const actor: LabActor = {
+    const actor: LabNodeActor = {
       id: actorId,
       role: "node",
       label,
@@ -404,7 +407,7 @@ export class LabSupervisor {
       at: Date.now(),
     });
 
-    const infActor: LabActor = {
+    const infActor: LabInferenceActor = {
       id: infId,
       role: "inference",
       label: `${executor} @ ${label}`,
@@ -495,7 +498,7 @@ export class LabSupervisor {
     return managed.actor;
   }
 
-  createClient(options: { gatewayId?: string; label?: string } = {}): LabActor {
+  createClient(options: { gatewayId?: string; label?: string } = {}): LabClientActor {
     const gatewayId =
       options.gatewayId ??
       [...this.nodes.keys()][0] ??
@@ -511,7 +514,7 @@ export class LabSupervisor {
     const label = options.label ?? `Client ${actorId.slice(-4)}`;
     const sessionId = `lab_${randomUUID().slice(0, 12)}`;
     const createdAtMs = Date.now();
-    const actor: LabActor = {
+    const actor: LabClientActor = {
       id: actorId,
       role: "client",
       label,

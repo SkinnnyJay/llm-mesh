@@ -31,12 +31,16 @@ export function ActorNode({ data }: NodeProps) {
       <CardContent className="flex flex-wrap gap-1">
         <Badge>{actor.role}</Badge>
         {actor.status ? <Badge>{actor.status}</Badge> : null}
-        {actor.trustProfile ? <Badge>{actor.trustProfile}</Badge> : null}
-        {actor.executor ? <Badge>{actor.executor}</Badge> : null}
-        {actor.sessionCount !== undefined ? (
+        {actor.role === "node" && actor.trustProfile ? (
+          <Badge>{actor.trustProfile}</Badge>
+        ) : null}
+        {actor.role !== "client" && actor.executor ? (
+          <Badge>{actor.executor}</Badge>
+        ) : null}
+        {actor.role === "node" && actor.sessionCount !== undefined ? (
           <Badge>sess {actor.sessionCount}</Badge>
         ) : null}
-        {actor.turnCount !== undefined && actor.role === "client" ? (
+        {actor.role === "client" && actor.turnCount !== undefined ? (
           <Badge>turns {actor.turnCount}</Badge>
         ) : null}
       </CardContent>

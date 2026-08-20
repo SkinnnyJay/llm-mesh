@@ -34,7 +34,14 @@ import {
 } from "@/components/ui/tooltip";
 import { Textarea } from "@/components/ui/input";
 import { useLabStore } from "@/lib/store";
-import type { LabActor, LabEvent, Topology } from "@/lib/types";
+import type {
+  LabActor,
+  LabClientActor,
+  LabEvent,
+  LabInferenceActor,
+  LabNodeActor,
+  Topology,
+} from "@/lib/types";
 
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, {
@@ -107,7 +114,7 @@ function MetaRow({
   );
 }
 
-function NodeMetadata({ actor }: { actor: LabActor }) {
+function NodeMetadata({ actor }: { actor: LabNodeActor }) {
   return (
     <div className="space-y-4">
       <MetaSection title="Identity">
@@ -203,7 +210,7 @@ function NodeMetadata({ actor }: { actor: LabActor }) {
   );
 }
 
-function ClientMetadata({ actor }: { actor: LabActor }) {
+function ClientMetadata({ actor }: { actor: LabClientActor }) {
   return (
     <div className="space-y-4">
       <MetaSection title="Identity">
@@ -249,7 +256,7 @@ function ClientMetadata({ actor }: { actor: LabActor }) {
   );
 }
 
-function InferenceMetadata({ actor }: { actor: LabActor }) {
+function InferenceMetadata({ actor }: { actor: LabInferenceActor }) {
   return (
     <div className="space-y-4">
       <MetaSection title="Inference">
@@ -486,11 +493,13 @@ export function ActorPanel() {
             <TabsContent value="detail" className="min-h-0 flex-1 space-y-3 overflow-y-auto">
               <div className="flex flex-wrap gap-2">
                 <Badge style={{ borderColor: actor.color }}>{actor.id}</Badge>
-                {actor.trustProfile ? (
+                {actor.role === "node" && actor.trustProfile ? (
                   <Badge>{actor.trustProfile}</Badge>
                 ) : null}
-                {actor.executor ? <Badge>{actor.executor}</Badge> : null}
-                {actor.sessionId ? (
+                {actor.role !== "client" && actor.executor ? (
+                  <Badge>{actor.executor}</Badge>
+                ) : null}
+                {actor.role === "client" && actor.sessionId ? (
                   <Badge>session {actor.sessionId}</Badge>
                 ) : null}
               </div>

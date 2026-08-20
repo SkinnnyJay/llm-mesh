@@ -38,15 +38,18 @@ export type LabPeerRef = {
   healthy?: boolean;
 };
 
-/** Shared actor payload for topology + detail panel. */
-export type LabActor = {
+/** What every actor has, whatever it is. */
+type LabActorCommon = {
   id: string;
-  role: ActorRole;
   label: string;
   color: string;
   status: "up" | "down";
   createdAtMs: number;
+};
 
+/** A mesh node the lab supervises. */
+export type LabNodeActor = LabActorCommon & {
+  role: "node";
   baseUrl?: string;
   libp2pUrl?: string;
   libp2pUrls?: string[];
@@ -73,7 +76,17 @@ export type LabActor = {
   attestationPlatform?: string;
   restartCount?: number;
   inferenceActorId?: string;
+};
 
+/**
+ * A lab client driving one session against a gateway node.
+ *
+ * The two preview fields are the only prompt-bearing values in the payload,
+ * and they live here and nowhere else. On the flat type they could be attached
+ * to any actor, which is a shape invariant 9 should not permit.
+ */
+export type LabClientActor = LabActorCommon & {
+  role: "client";
   gatewayId?: string;
   gatewayNodeId?: string;
   gatewayBaseUrl?: string;
@@ -88,6 +101,22 @@ export type LabActor = {
   lastPromptPreview?: string;
   lastReplyPreview?: string;
 };
+
+/** The executor behind a node, drawn as its own actor. */
+export type LabInferenceActor = LabActorCommon & {
+  role: "inference";
+  executor?: "fake" | "ollama" | "cli-agent";
+};
+
+/**
+ * Actor payload for topology + detail panel.
+ *
+ * A union on `role` rather than one flat type with 39 optional fields whose
+ * node half and client half never co-occur. Consumers already dispatch on
+ * `role`; now the dispatch narrows, so reading a node field off a client is a
+ * compile error instead of `undefined`.
+ */
+export type LabActor = LabNodeActor | LabClientActor | LabInferenceActor;
 
 export type LabLink = {
   id: string;
