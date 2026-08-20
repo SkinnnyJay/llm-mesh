@@ -472,7 +472,30 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
   if (os.platform() !== "win32") {
     await chmod(dataDir, 0o700);
   }
+  /**
+   * Teardown order, derived from construction order rather than restated. Every
+   * path — bind failure, discovery failure, normal stop() — drains this same
+   * stack, and every disposer runs exactly once even if an earlier one throws.
+   * stop() previously awaited its closes sequentially with no allSettled, so a
+   * rejecting discovery.close() stranded the HTTP listener and the SQLite
+   * handle, and stopPromise then memoised that failure forever.
+   */
+  const disposers: Array<() => Promise<void> | void> = [];
+
+  async function disposeAll(): Promise<void> {
+    const errors: unknown[] = [];
+    for (let dispose = disposers.pop(); dispose !== undefined; dispose = disposers.pop()) {
+      try {
+        await dispose();
+      } catch (error) {
+        errors.push(error);
+      }
+    }
+    if (errors.length > 0) throw errors[0];
+  }
+
   const meshStore = createSqliteMeshStore(path.join(dataDir, "sessions.sqlite"));
+  disposers.push(() => meshStore.close());
 
   const identityPath = path.join(dataDir, "identity.json");
   const identity = await loadOrCreateIdentity(identityPath);
@@ -560,6 +583,7 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     checkpointExport,
     rehydrateCheckpoint,
   });
+  disposers.push(() => httpTransport.close());
   // An operator who already named libp2p peers has already named somewhere to
   // start; --bootstrap exists for seeds that are not also work destinations.
   const dhtSeeds =
@@ -593,6 +617,7 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
         rehydrateCheckpoint,
       })
     : null;
+  if (libp2pTransport !== null) disposers.push(() => libp2pTransport.close());
 
   node = createInProcessNode({
     identity,
@@ -661,11 +686,7 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
       if (httpBaseUrl === null) resolvedBaseUrl = libp2pUrl;
     }
   } catch (error) {
-    await Promise.allSettled([
-      httpTransport.close(),
-      libp2pTransport?.close(),
-    ]);
-    meshStore.close();
+    await disposeAll().catch(() => undefined);
     throw error;
   }
 
@@ -683,6 +704,7 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
         port: boundPort,
         host: mdnsHost ?? host,
       });
+      disposers.push(() => discovery!.close());
       await discovery.advertise();
     }
 
@@ -709,6 +731,7 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
       baseUrl: relayed ?? resolvedBaseUrl,
       identity,
     });
+    disposers.push(() => nostrDiscovery!.close());
     try {
       nostrRelaysAccepted = await nostrDiscovery.advertise();
     } catch (error) {
@@ -733,13 +756,7 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
       });
     }
   } catch (error) {
-    await Promise.allSettled([
-      discovery?.close(),
-      nostrDiscovery?.close(),
-      httpTransport.close(),
-      libp2pTransport?.close(),
-    ]);
-    meshStore.close();
+    await disposeAll().catch(() => undefined);
     throw error;
   }
 
@@ -765,11 +782,7 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     nodeId: nodeId as string,
     async stop() {
       stopPromise ??= (async () => {
-        if (discovery !== null) await discovery.close();
-        if (nostrDiscovery !== null) await nostrDiscovery.close();
-        await httpTransport.close();
-        await libp2pTransport?.close();
-        meshStore.close();
+        await disposeAll();
         logger.info({
           event: "node.stopped",
           nodeId: nodeId as string,
