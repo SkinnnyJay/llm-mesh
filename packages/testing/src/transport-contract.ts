@@ -183,6 +183,40 @@ export function describePeerTransportContract(
       await connection.close();
     });
 
+    it("aborts the handler when the caller stops reading without a signal", async () => {
+      // A client that just hangs up passes no AbortSignal — the disconnect is
+      // the only notice the handler gets. Every transport must turn it into an
+      // abort, or a handler blocked on its executor leaks for the process's
+      // lifetime.
+      let aborted = false;
+      const handler: IncomingExecuteHandler = async function* (envelope, options) {
+        yield { requestId: envelope.requestId, sequence: 0, type: "accepted" };
+        await new Promise<void>((resolve) => {
+          options?.signal?.addEventListener("abort", () => {
+            aborted = true;
+            resolve();
+          });
+        });
+      };
+
+      const { listener, dialer } = await pair();
+      const { baseUrl } = await listener.listen(handler);
+      const connection = await dialer.dial(baseUrl);
+
+      const events = connection.execute(
+        await buildEnvelope("PING!", "contract_hangup"),
+      );
+      const iterator = events[Symbol.asyncIterator]();
+      await expect(iterator.next()).resolves.toMatchObject({
+        value: { sequence: 0, type: "accepted" },
+      });
+
+      await iterator.return?.(undefined);
+      await connection.close();
+
+      await expect.poll(() => aborted).toBe(true);
+    });
+
     it("serves two sequential executes over one dialled connection", async () => {
       const { listener, dialer } = await pair();
       const { baseUrl } = await listener.listen(await makeNodeHandler());
