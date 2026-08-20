@@ -276,3 +276,18 @@ describe("checkpoint protocols", () => {
     ).resolves.toMatchObject({ ok: false, error: { code: "INVALID_SIGNATURE" } });
   });
 });
+
+describe("libp2p host lifecycle", () => {
+  it("refuses to dial after close instead of building a second host", async () => {
+    const transport = createLibp2pPeerTransport();
+    await transport.listen(async function* () {});
+    await transport.close();
+
+    // close() used to reset the handle to null — the same state as "not started
+    // yet" — so this silently built a fresh host with no protocol handlers that
+    // nothing would ever stop.
+    await expect(transport.dial("/ip4/127.0.0.1/tcp/1/p2p/12D3KooWTest")).rejects.toThrow(
+      /closed/,
+    );
+  });
+});

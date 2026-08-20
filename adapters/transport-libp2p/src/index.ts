@@ -390,6 +390,19 @@ export function createLibp2pPeerTransport(
   const listenAddress = options.listenAddress ?? "/ip4/127.0.0.1/tcp/0";
   const allowedPeers = new Set((options.allowedPeers ?? []).map(allowedPeerId));
   let node: Libp2p | null = null;
+  /**
+   * The in-flight creation, memoised. ensureNode awaits before assigning
+   * `node`, so two concurrent first calls each built a host: the later
+   * assignment won and the earlier host was orphaned — two hosts on the wire
+   * with one peer id, and close() stopping only one.
+   */
+  let starting: Promise<Libp2p> | null = null;
+  /**
+   * close() used to reset `node` to null, which is also "not started yet", so a
+   * dial arriving after shutdown silently built a second host with no protocol
+   * handlers that nobody would ever stop.
+   */
+  let closed = false;
 
   async function resolvePrivateKey(): Promise<PrivateKey | undefined> {
     if (options.privateKey !== undefined) {
@@ -407,7 +420,13 @@ export function createLibp2pPeerTransport(
   }
 
   async function ensureNode(listen: string[]): Promise<Libp2p> {
-    if (node === null) {
+    if (closed) {
+      throw new Error("libp2p transport: closed");
+    }
+    if (node !== null) return node;
+    if (starting !== null) return starting;
+
+    starting = (async () => {
       const privateKey = await resolvePrivateKey();
       // AutoNAT and DCUtR both work off the addresses identify observes.
       const needsIdentify =
@@ -470,7 +489,7 @@ export function createLibp2pPeerTransport(
           : {}),
       };
       const announce = options.announceAddresses ?? [];
-      node = await createLibp2p({
+      return await createLibp2p({
         addresses: { listen, ...(announce.length === 0 ? {} : { announce: [...announce] }) },
         transports:
           options.relay === true ? [tcp(), circuitRelayTransport()] : [tcp()],
@@ -484,8 +503,19 @@ export function createLibp2pPeerTransport(
           : { services: services as ServiceFactoryMap }),
         ...(privateKey === undefined ? {} : { privateKey }),
       });
+    })();
+
+    try {
+      node = await starting;
+      return node;
+    } catch (error) {
+      // Leave the transport startable again: the relay path deliberately
+      // retries after a failed create.
+      starting = null;
+      throw error;
+    } finally {
+      starting = null;
     }
-    return node;
   }
 
   async function resolveDialTarget(baseUrl: string): Promise<Multiaddr> {
@@ -707,6 +737,13 @@ export function createLibp2pPeerTransport(
     },
 
     async close() {
+      closed = true;
+      // A create that is still in flight must be awaited, or its host leaks.
+      const pending = starting;
+      if (pending !== null) {
+        const started = await pending.catch(() => null);
+        if (started !== null) node = started;
+      }
       await node?.stop();
       node = null;
     },
