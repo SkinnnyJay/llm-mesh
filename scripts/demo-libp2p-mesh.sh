@@ -15,9 +15,8 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-NODE_BIN="${NODE_BIN:-node}"
-NODE_CLI="$REPO_ROOT/apps/mesh-node/dist/cli.js"
-CLIENT_CLI="$REPO_ROOT/apps/mesh-client/dist/cli.js"
+# shellcheck source=lib/local-mesh.sh
+source "$REPO_ROOT/scripts/lib/local-mesh.sh"
 LOG_DIR="${MESH_LOG_DIR:-$REPO_ROOT/.logs}"
 
 # High ports avoid collisions with Docker Desktop leftovers on :8787.
@@ -33,29 +32,6 @@ GATEWAY_PID=""
 W1_PID=""
 W2_PID=""
 W3_PID=""
-
-log() { printf '\n\033[1;34m%s\033[0m\n' "$*"; }
-ok()  { printf '\033[1;32m✓ %s\033[0m\n' "$*"; }
-err() { printf '\033[1;31m✗ %s\033[0m\n' "$*" >&2; }
-
-port_busy() {
-  local port="$1"
-  if command -v lsof >/dev/null 2>&1; then
-    lsof -nP -iTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1
-  else
-    return 1
-  fi
-}
-
-require_free_ports() {
-  local port
-  for port in "$@"; do
-    if port_busy "$port"; then
-      err "port $port is already in use — free it or set MESH_DEMO_*_PORT overrides"
-      exit 1
-    fi
-  done
-}
 
 cleanup() {
   log "Cleaning up…"
@@ -80,27 +56,8 @@ wait_for_multiaddr() {
   return 1
 }
 
-wait_for_http() {
-  local port="$1" label="$2" i
-  printf "  waiting for %s on :%s" "$label" "$port"
-  for i in $(seq 1 60); do
-    if curl -sf "http://127.0.0.1:${port}/health" >/dev/null 2>&1; then
-      printf ' ready\n'
-      return 0
-    fi
-    printf '.'
-    sleep 0.5
-  done
-  printf '\n'
-  err "Timed out waiting for $label"
-  return 1
-}
-
 log "Checking build…"
-if [ ! -f "$NODE_CLI" ] || [ ! -f "$CLIENT_CLI" ]; then
-  log "Dist not found — building…"
-  (cd "$REPO_ROOT" && npm run build)
-fi
+ensure_mesh_cli_built
 ok "Build OK"
 
 rm -rf "$LOG_DIR"
@@ -136,7 +93,7 @@ ok "Worker 1 (no HTTP listener) at $W1_ADDR"
   --log-dir "$LOG_DIR" --log-name gateway \
   >"$GATEWAY_DIR.log" 2>&1 &
 GATEWAY_PID=$!
-wait_for_http "$GATEWAY_PORT" "gateway"
+wait_for_node "$GATEWAY_PID" "$GATEWAY_PORT" "gateway"
 ok "Gateway dials only $W1_PEER_ID over libp2p; every other peer is refused"
 
 log "Chatting through the gateway (worker 1 executes over libp2p)…"
@@ -176,7 +133,7 @@ mkdir -p "$W2_DIR" "$W3_DIR" "$GATEWAY_DIR"
   --log-dir "$LOG_DIR" --log-name worker-2 \
   >"$W2_DIR.log" 2>&1 &
 W2_PID=$!
-wait_for_http "$W2_HTTP_PORT" "worker-2"
+wait_for_node "$W2_PID" "$W2_HTTP_PORT" "worker-2"
 W2_ADDR=$(wait_for_multiaddr "$W2_DIR.log") || { err "worker 2 never printed a multiaddr"; exit 1; }
 
 "$NODE_BIN" "$NODE_CLI" start \
@@ -185,7 +142,7 @@ W2_ADDR=$(wait_for_multiaddr "$W2_DIR.log") || { err "worker 2 never printed a m
   --log-dir "$LOG_DIR" --log-name worker-3 \
   >"$W3_DIR.log" 2>&1 &
 W3_PID=$!
-wait_for_http "$W3_HTTP_PORT" "worker-3"
+wait_for_node "$W3_PID" "$W3_HTTP_PORT" "worker-3"
 W3_ADDR=$(wait_for_multiaddr "$W3_DIR.log") || { err "worker 3 never printed a multiaddr"; exit 1; }
 
 ok "Worker 2 at $W2_ADDR"
@@ -199,7 +156,7 @@ ok "Worker 3 at $W3_ADDR"
   --log-dir "$LOG_DIR" --log-name gateway2 --log-level debug \
   >"$GATEWAY_DIR.log" 2>&1 &
 GATEWAY_PID=$!
-wait_for_http "$GATEWAY_PORT" "gateway"
+wait_for_node "$GATEWAY_PID" "$GATEWAY_PORT" "gateway"
 
 log "First turn (worker 2 executes and owns the session)…"
 ANSWER=$("$NODE_BIN" "$CLIENT_CLI" chat \
