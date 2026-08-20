@@ -508,12 +508,10 @@ export function createLibp2pPeerTransport(
     try {
       node = await starting;
       return node;
-    } catch (error) {
-      // Leave the transport startable again: the relay path deliberately
-      // retries after a failed create.
-      starting = null;
-      throw error;
     } finally {
+      // Cleared on both paths: on success `node` is already assigned above, and
+      // on failure this leaves the transport startable again — the relay path
+      // deliberately retries after a failed create.
       starting = null;
     }
   }

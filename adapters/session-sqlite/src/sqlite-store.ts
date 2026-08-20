@@ -138,7 +138,6 @@ function buildSessionStore(
       }
       return ok(undefined);
     },
-
   };
 }
 
