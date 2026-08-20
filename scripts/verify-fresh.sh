@@ -29,6 +29,12 @@ npm run build
 log "typecheck"
 npm run typecheck
 
+# Separate from typecheck.sh so that script stays a plain "tsc every project"
+# loop: a project only checks files its include patterns reach, and this catches
+# a test file that lands somewhere none of them do.
+log "test-file typecheck coverage"
+node scripts/check-test-coverage.mjs
+
 log "full test suite"
 npm test
 
