@@ -108,3 +108,40 @@ describe("libp2p execute backpressure", () => {
     expect(failures.length).toBeGreaterThanOrEqual(1);
   });
 });
+
+describe("libp2p dial handle ownership", () => {
+  // libp2p dedupes dials, so two handles to the same peer share one Connection.
+  // close() used to close that Connection, tearing down the other handle's live
+  // stream — and node-core dials and closes per request, so this surfaced as a
+  // spurious mid-stream EXECUTOR_UNAVAILABLE.
+  it("keeps a sibling handle's stream alive when one handle closes", { timeout: 30_000 }, async () => {
+    let release: (() => void) | undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+
+    const server = track(createLibp2pPeerTransport());
+    const { baseUrl } = await server.listen(async function* (envelope) {
+      yield { requestId: envelope.requestId, sequence: 0, type: "accepted" as const };
+      await held;
+      yield { requestId: envelope.requestId, sequence: 1, type: "completed" as const };
+    });
+
+    const dialer = track(createLibp2pPeerTransport());
+    const first = await dialer.dial(baseUrl);
+    const second = await dialer.dial(baseUrl);
+
+    const slow = second.execute(ENVELOPE)[Symbol.asyncIterator]();
+    await expect(slow.next()).resolves.toMatchObject({
+      value: { type: "accepted" },
+    });
+
+    await first.close();
+
+    release?.();
+    await expect(slow.next()).resolves.toMatchObject({
+      value: { type: "completed" },
+    });
+    await second.close();
+  });
+});

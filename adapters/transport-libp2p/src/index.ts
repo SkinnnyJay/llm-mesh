@@ -639,17 +639,27 @@ export function createLibp2pPeerTransport(
     async dial(baseUrl) {
       const libp2p = await ensureNode([]);
       const connection = await libp2p.dial(await resolveDialTarget(baseUrl));
+      // libp2p dedupes dials, so two handles to the same peer share one
+      // Connection. A handle therefore owns its streams, not the connection:
+      // closing it used to tear down a sibling handle's live /mesh/1/execute
+      // stream. Connection lifetime belongs to the connection manager and to
+      // transport.close(), which stops the host.
+      const handle = new AbortController();
 
       return {
         execute(envelope, executeOptions): AsyncIterable<ExecutionEvent> {
+          const signal =
+            executeOptions?.signal === undefined
+              ? handle.signal
+              : AbortSignal.any([handle.signal, executeOptions.signal]);
           return streamExecute(
             connection.newStream(EXECUTE_PROTOCOL, OVER_RELAY),
             envelope,
-            executeOptions,
+            { ...executeOptions, signal },
           );
         },
         async close() {
-          await connection.close();
+          handle.abort();
         },
       } satisfies PeerConnection;
     },
