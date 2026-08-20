@@ -22,6 +22,7 @@ Local-first, zero-trust **decentralized AI compute mesh**: discover owned nodes,
 | [CLAUDE.md](CLAUDE.md) | Agent / contributor operating manual |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | How to set up, what makes a good change, how to test |
 | [SECURITY.md](SECURITY.md) | Threat model scope and how to report privately |
+| [LICENSE](LICENSE) | Apache License 2.0 |
 | [Design spec](docs/superpowers/specs/2026-07-25-llm-mesh-design.md) | Locked architecture & roadmap |
 | [M1a plan](docs/superpowers/plans/2026-07-25-m1a-in-process-harness.md) | In-process harness implementation plan (complete) |
 | [M1b plan](docs/superpowers/plans/2026-07-26-m1b-http-ping-pong.md) | HTTP PING/PONG POC implementation plan (complete) |
@@ -563,3 +564,7 @@ Audience ramp: **personal owned LAN → org allowlist → public later**.
 Read [CONTRIBUTING.md](CONTRIBUTING.md) first, then [CLAUDE.md](CLAUDE.md) — the operating manual that applies to humans and agents alike. Foundational choices need an ADR under `docs/adr/`. Prefer value-added tests (behavior, security, protocol, failover) over coverage theater. Core packages must not import adapters.
 
 Suspected vulnerability? Do not open a public issue — see [SECURITY.md](SECURITY.md).
+
+## License
+
+[Apache License 2.0](LICENSE). Contributions are accepted under the same terms; see the [NOTICE](NOTICE) file.

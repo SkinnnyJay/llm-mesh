@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "description": "Local-first decentralized AI compute mesh \u2014 protocol, node runtime, and client SDK",
-  "license": "UNLICENSED",
+  "license": "Apache-2.0",
   "type": "module",
   "workspaces": [
     "apps/*",

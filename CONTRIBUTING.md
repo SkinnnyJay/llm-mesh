@@ -102,3 +102,8 @@ Match the file you are in. The repo leans on a few conventions:
 
 Do not open a public issue for a suspected vulnerability. See
 [`SECURITY.md`](SECURITY.md).
+
+## License
+
+By contributing you agree that your contributions are licensed under the
+[Apache License 2.0](LICENSE), the same terms as the project.
