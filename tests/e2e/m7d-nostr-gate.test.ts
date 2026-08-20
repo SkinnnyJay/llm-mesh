@@ -231,7 +231,7 @@ describe("M7d gate — optional Nostr discovery", () => {
 describe("M7d gate — hostile / degraded relays (controlled mock)", () => {
   it("N5: rate-limited publish leaves the node up; static peers still work", async () => {
     const pool = createFakeRelayPool();
-    pool.rateLimit = 0; // refuse every publish
+    pool.faults.set(RELAY, "rate-limited");
 
     const workerDir = await tempDir("n5-worker");
     const worker = await start({ dataDir: workerDir });
@@ -256,7 +256,7 @@ describe("M7d gate — hostile / degraded relays (controlled mock)", () => {
 
   it("N6: silent-drop relay yields no discovered peers", async () => {
     const pool = createFakeRelayPool();
-    pool.silentDrop.add(RELAY);
+    pool.faults.set(RELAY, "silent-drop");
 
     const workerDir = await tempDir("n6-worker");
     const worker = await start({ dataDir: workerDir });
@@ -279,7 +279,7 @@ describe("M7d gate — hostile / degraded relays (controlled mock)", () => {
     const pool = createFakeRelayPool();
     const honest = "wss://honest.invalid";
     const hostile = "wss://hostile.invalid";
-    pool.refusing.add(hostile);
+    pool.faults.set(hostile, "refuse");
 
     const workerDir = await tempDir("n7-worker");
     const worker = await start({ dataDir: workerDir });

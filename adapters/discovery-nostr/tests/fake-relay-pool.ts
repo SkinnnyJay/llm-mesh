@@ -9,19 +9,24 @@ interface Subscriber {
   onevent?: (event: NostrEvent) => void;
 }
 
+/**
+ * How one relay misbehaves. A relay has at most one fault, so this is a value
+ * per url rather than membership in several sets: those could contradict each
+ * other (a url in both `refusing` and `unreachable` silently resolved as
+ * unreachable, losing the very distinction this stand-in exists to reproduce),
+ * and their precedence lived only in the order of the checks below.
+ *
+ * - `refuse`      — relay says no (rejects)
+ * - `unreachable` — SimplePool *resolves* with a "connection failure: …" string
+ *                   rather than rejecting; that is the trap being reproduced
+ * - `rate-limited`— relay refuses further publishes
+ * - `silent-drop` — acknowledges the publish but never stores or forwards
+ */
+export type RelayFault = "refuse" | "unreachable" | "rate-limited" | "silent-drop";
+
 export interface FakeRelayPool extends NostrRelayPool {
-  /** Relay urls that reject every publish, standing in for a relay saying no. */
-  readonly refusing: Set<string>;
-  /**
-   * Relay urls that cannot be connected to. `SimplePool` reports these by
-   * *resolving* with a "connection failure: …" string rather than rejecting,
-   * which is the trap this stand-in exists to reproduce.
-   */
-  readonly unreachable: Set<string>;
-  /** After this many accepted publishes on a url, further publishes refuse. */
-  rateLimit: number;
-  /** Urls that acknowledge publish but never store/forward. */
-  readonly silentDrop: Set<string>;
+  /** Per-relay misbehaviour; a url that is absent is a healthy relay. */
+  readonly faults: Map<string, RelayFault>;
   /** Every event a relay accepted, in publish order. */
   readonly accepted: NostrEvent[];
   /** Events currently retrievable, after addressable replacement. */
@@ -40,12 +45,8 @@ export function createFakeRelayPool(): FakeRelayPool {
   const stored = new Map<string, NostrEvent>();
   const subscribers = new Set<Subscriber>();
   const accepted: NostrEvent[] = [];
-  const refusing = new Set<string>();
-  const unreachable = new Set<string>();
-  const silentDrop = new Set<string>();
-  let rateLimit = Infinity;
+  const faults = new Map<string, RelayFault>();
   let destroyed = false;
-  let acceptedCount = 0;
 
   function addressOf(event: NostrEvent): string {
     const dTag = event.tags.find(([name]) => name === "d")?.[1] ?? "";
@@ -53,15 +54,7 @@ export function createFakeRelayPool(): FakeRelayPool {
   }
 
   return {
-    refusing,
-    unreachable,
-    silentDrop,
-    get rateLimit() {
-      return rateLimit;
-    },
-    set rateLimit(value: number) {
-      rateLimit = value;
-    },
+    faults,
     accepted,
     get destroyed() {
       return destroyed;
@@ -75,16 +68,15 @@ export function createFakeRelayPool(): FakeRelayPool {
 
     publish(relays: string[], event: NostrEvent): Promise<string>[] {
       return relays.map(async (url) => {
-        if (unreachable.has(url)) return `connection failure: ${url} is unreachable`;
-        if (refusing.has(url)) throw new Error(`relay ${url} refused: policy`);
+        const fault = faults.get(url);
+        if (fault === "unreachable") return `connection failure: ${url} is unreachable`;
+        if (fault === "refuse") throw new Error(`relay ${url} refused: policy`);
         if (!verifyEvent(event)) throw new Error(`relay ${url} refused: bad signature`);
-        if (acceptedCount >= rateLimit) {
+        if (fault === "rate-limited") {
           throw new Error(`relay ${url} refused: rate-limited`);
         }
-        if (silentDrop.has(url)) {
-          return "ok";
-        }
-        acceptedCount += 1;
+        // silent-drop acknowledges without storing or forwarding.
+        if (fault === "silent-drop") return "ok";
         stored.set(addressOf(event), event);
         accepted.push(event);
         for (const subscriber of subscribers) {

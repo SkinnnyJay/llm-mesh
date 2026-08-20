@@ -110,7 +110,7 @@ describe("advertise()", () => {
 
   it("succeeds when one relay is down and another accepts", async () => {
     const pool = createFakeRelayPool();
-    pool.refusing.add(RELAY_B);
+    pool.faults.set(RELAY_B, "refuse");
     const { discovery } = await nodeDiscovery(pool, 12, "http://10.0.0.5:8787", {
       relays: [RELAY_A, RELAY_B],
     });
@@ -123,7 +123,7 @@ describe("advertise()", () => {
 
   it("reports failure when every relay refuses", async () => {
     const pool = createFakeRelayPool();
-    pool.refusing.add(RELAY_A);
+    pool.faults.set(RELAY_A, "refuse");
     const { discovery } = await nodeDiscovery(pool, 13, "http://10.0.0.6:8787");
 
     await expect(discovery.advertise()).rejects.toThrow(/no nostr relay accepted/);
@@ -135,7 +135,7 @@ describe("advertise()", () => {
   // rejecting, so a fulfilled publish is not by itself a published announcement.
   it("does not count an unreachable relay as having accepted", async () => {
     const pool = createFakeRelayPool();
-    pool.unreachable.add(RELAY_A);
+    pool.faults.set(RELAY_A, "unreachable");
     const { discovery } = await nodeDiscovery(pool, 15, "http://10.0.0.22:8787");
 
     await expect(discovery.advertise()).rejects.toThrow(/no nostr relay accepted/);
@@ -145,7 +145,7 @@ describe("advertise()", () => {
 
   it("counts only the relays that really took the announcement", async () => {
     const pool = createFakeRelayPool();
-    pool.unreachable.add(RELAY_A);
+    pool.faults.set(RELAY_A, "unreachable");
     const { discovery } = await nodeDiscovery(pool, 16, "http://10.0.0.23:8787", {
       relays: [RELAY_A, RELAY_B],
     });
@@ -575,3 +575,40 @@ describe.skipIf(process.env["MESH_NOSTR_LIVE"] !== "1")(
     }, 30_000);
   },
 );
+
+describe("nodeId precedence", () => {
+  it("derives the announced nodeId from the identity when nodeId is omitted", async () => {
+    const pool = createFakeRelayPool();
+    const identity = await createIdentityFromSeed(
+      Uint8Array.from({ length: 32 }, (_, index) => index + 71),
+    );
+    const discovery = createNostrDiscovery({
+      relays: [RELAY_A],
+      baseUrl: "http://10.0.0.71:8787",
+      identity,
+      _pool: pool,
+    });
+
+    await discovery.advertise();
+
+    const published = pool.accepted.at(-1)!;
+    expect(JSON.parse(published.content).nodeId).toBe(await identity.getNodeId());
+    await discovery.close();
+  });
+
+  it("refuses a nodeId that disagrees with the signing identity", async () => {
+    const pool = createFakeRelayPool();
+    const discovery = createNostrDiscovery({
+      relays: [RELAY_A],
+      nodeId: "node_someone_else",
+      baseUrl: "http://10.0.0.72:8787",
+      identity: await createIdentityFromSeed(
+        Uint8Array.from({ length: 32 }, (_, index) => index + 72),
+      ),
+      _pool: pool,
+    });
+
+    await expect(discovery.advertise()).rejects.toThrow(/does not match the identity/);
+    await discovery.close();
+  });
+});

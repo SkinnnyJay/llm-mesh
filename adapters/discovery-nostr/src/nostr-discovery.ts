@@ -50,7 +50,15 @@ const NostrDiscoveryOptionsSchema = z
      * service the mesh depends on (invariant 1).
      */
     relays: z.array(RelayUrlSchema).min(1, "at least one relay url is required"),
-    nodeId: z.string().min(1),
+    /**
+     * The self-claimed node id, used only when there is no identity to derive
+     * one from. With an identity the signed announcement takes its id from the
+     * key that signs, so passing a different value here is a contradiction
+     * rather than an override — it is rejected at advertise() time.
+     *
+     * Optional so a browse-only handle need not invent one.
+     */
+    nodeId: z.string().min(1).optional(),
     /** HTTP(S) base url or libp2p multiaddr peers should dial. */
     baseUrl: z.string().min(1),
     /** Signs the announcement so readers can bind `nodeId` to a key. */
@@ -148,10 +156,22 @@ export function createNostrDiscovery(options: NostrDiscoveryOptions): NostrDisco
       issuedAtMs: nowMs,
       expiresAtMs: nowMs + ttlMs,
     };
-    const announcement: NodeAnnouncement =
-      identity === undefined
-        ? { ...fields, nodeId }
-        : await signNodeAnnouncement(fields, identity);
+    let announcement: NodeAnnouncement;
+    if (identity === undefined) {
+      if (nodeId === undefined) {
+        throw new Error(
+          "nostr discovery: nodeId is required to advertise without an identity",
+        );
+      }
+      announcement = { ...fields, nodeId };
+    } else {
+      announcement = await signNodeAnnouncement(fields, identity);
+      if (nodeId !== undefined && nodeId !== announcement.nodeId) {
+        throw new Error(
+          "nostr discovery: nodeId does not match the identity that signs the announcement",
+        );
+      }
+    }
 
     const template: EventTemplate = {
       kind: MESH_NOSTR_KIND,
