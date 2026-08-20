@@ -132,7 +132,10 @@ describe("signCapabilityRecord + verifyCapabilityRecord", () => {
     const identity = await createIdentityFromSeed(SEED_A);
 
     const record = await signCapabilityRecord(await signableFor(identity), identity);
-    const tampered: CapabilityRecord = { ...record, trustProfile: "attested" };
+    // Tamper a field that is still schema-valid, so this proves the signature
+    // check rather than the schema. ("attested" is no longer a legal
+    // trustProfile, which would make the record fail before verification.)
+    const tampered: CapabilityRecord = { ...record, peerId: `${record.peerId}-x` };
     const bytes = encodeCapabilityRecord(tampered);
 
     const decoded = await decodeAndVerifyCapabilityRecord(bytes, NOW_MS);
@@ -180,5 +183,38 @@ describe("subscribeCapabilityRecords", () => {
 
     expect(started).toBeLessThanOrEqual(16);
     stop();
+  });
+});
+
+describe("CapabilityRecordSchema bounds", () => {
+  it.each([
+    ["an unknown trustProfile", { trustProfile: "attested" }],
+    ["a short public key", { publicKeyHex: "aabb" }],
+    ["an odd-nibble signature", { signatureHex: `${"a".repeat(128)}f` }],
+    ["an unknown top-level key", { injected: "junk" }],
+    ["an empty executor list", { executors: [] }],
+  ])("rejects %s", async (_name, patch) => {
+    const identity = await createIdentityFromSeed(SEED_A);
+    const record = await signCapabilityRecord(await signableFor(identity), identity);
+
+    const bytes = encodeCapabilityRecord({
+      ...record,
+      ...patch,
+    } as unknown as CapabilityRecord);
+
+    await expect(decodeAndVerifyCapabilityRecord(bytes, NOW_MS)).resolves.toBeNull();
+  });
+
+  it("rejects a record that expires before it was issued", async () => {
+    const identity = await createIdentityFromSeed(SEED_A);
+    const signable = await signableFor(identity);
+    const record = await signCapabilityRecord(
+      { ...signable, expiresAtMs: signable.issuedAtMs },
+      identity,
+    );
+
+    const bytes = encodeCapabilityRecord(record);
+
+    await expect(decodeAndVerifyCapabilityRecord(bytes, NOW_MS)).resolves.toBeNull();
   });
 });

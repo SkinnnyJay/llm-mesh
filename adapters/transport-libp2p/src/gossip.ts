@@ -11,7 +11,12 @@ import {
   type PublicMeshError,
   type Result,
 } from "@mesh/domain";
-import { canonicalBytes } from "@mesh/protocol";
+import {
+  canonicalBytes,
+  NonEmptyStringSchema,
+  ProtocolSchema,
+  TimestampMsSchema,
+} from "@mesh/protocol";
 import { z } from "zod";
 
 /** GossipSub topic for mesh capability advertisements. Not for prompts. */
@@ -29,22 +34,45 @@ export interface CapabilityGossipPubSub {
   removeEventListener(event: string, listener: (event: CustomEvent) => void): void;
 }
 
-const SignableCapabilityRecordSchema = z.object({
-  protocol: z.literal("mesh/1"),
-  nodeId: z.string().min(1),
-  peerId: z.string().min(1),
-  executors: z.array(z.string()),
-  trustProfile: z.string().min(1),
-  issuedAtMs: z.number().int(),
-  expiresAtMs: z.number().int(),
-  publicKeyHex: z.string().regex(/^[0-9a-f]+$/),
-});
+/**
+ * Gossip is untrusted input, so the parsed shape has to be as narrow as what
+ * verification assumes. Previously trustProfile was any non-empty string (the
+ * sibling signed records use the closed union), the hex fields were unbounded
+ * — and Buffer.from drops a trailing odd nibble, so a differing signatureHex
+ * verified as the same record — and the object was not strict, so unknown keys
+ * were stripped before canonicalization and rode along unsigned.
+ *
+ * Fields are declared once and shared, because .extend() cannot follow
+ * .refine() in zod 4.
+ */
+const capabilityRecordFields = {
+  protocol: ProtocolSchema,
+  nodeId: NonEmptyStringSchema,
+  peerId: z.string().min(1).max(128),
+  executors: z.array(z.string().min(1).max(64)).min(1).max(16),
+  trustProfile: z.enum(["owned", "public"]),
+  issuedAtMs: TimestampMsSchema,
+  expiresAtMs: TimestampMsSchema,
+  publicKeyHex: z.string().regex(/^[0-9a-f]{64}$/),
+} as const;
+
+const livesForwards = (record: { issuedAtMs: number; expiresAtMs: number }): boolean =>
+  record.expiresAtMs > record.issuedAtMs;
+
+const SignableCapabilityRecordSchema = z
+  .object(capabilityRecordFields)
+  .strict()
+  .refine(livesForwards, "expiresAtMs must be after issuedAtMs");
 
 export type SignableCapabilityRecord = z.infer<typeof SignableCapabilityRecordSchema>;
 
-export const CapabilityRecordSchema = SignableCapabilityRecordSchema.extend({
-  signatureHex: z.string().regex(/^[0-9a-f]+$/),
-});
+export const CapabilityRecordSchema = z
+  .object({
+    ...capabilityRecordFields,
+    signatureHex: z.string().regex(/^[0-9a-f]{128}$/),
+  })
+  .strict()
+  .refine(livesForwards, "expiresAtMs must be after issuedAtMs");
 
 export type CapabilityRecord = z.infer<typeof CapabilityRecordSchema>;
 
