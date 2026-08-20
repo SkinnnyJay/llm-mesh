@@ -220,8 +220,7 @@ npm run verify             # clean → ci → build → typecheck → test → a
 
 npm run test:unit          # vitest --project default (no e2e/evals)
 npm run test:e2e           # vitest --project e2e (tests/e2e/**)
-npm run test:contract
-npm run test:integration
+npm run test:contract      # vitest --project contract (adapter interchangeability gate)
 npm run test:security
 npm run test:evals         # vitest --project evals (timing/revive budgets)
 npm run lint               # currently typecheck (no separate ESLint config)

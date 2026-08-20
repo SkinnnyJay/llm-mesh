@@ -445,7 +445,7 @@ export interface SessionStore {
 
 ### Role
 
-Unit, contract, integration, property tests. Vitest projects: `default` (packages/apps/adapters + non-e2e `tests/`), `e2e`, `evals`. npm script filters (`test:contract`, `test:security`, …) further slice by path.
+Unit, contract, integration, property tests. Vitest projects: `default` (packages/apps/adapters + non-e2e `tests/`), `contract` (every file running a shared contract suite; `passWithNoTests: false` so an empty selection fails loudly), `e2e`, `evals`. `test:security` still slices by path.
 
 ### Rules
 

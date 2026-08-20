@@ -26,6 +26,22 @@ export default defineConfig({
       },
       {
         test: {
+          name: "contract",
+          ...shared,
+          // Adapter interchangeability gate (CLAUDE.md). Must fail loudly on an
+          // empty selection, otherwise a renamed file silently empties it.
+          passWithNoTests: false,
+          include: [
+            "packages/testing/tests/executor-contract.test.ts",
+            "packages/testing/tests/in-process-transport.test.ts",
+            "adapters/*/tests/*contract*.test.ts",
+            "adapters/executor-*/tests/*-executor.test.ts",
+            "adapters/transport-libp2p/tests/libp2p-transport.test.ts",
+          ],
+        },
+      },
+      {
+        test: {
           name: "e2e",
           ...shared,
           include: ["tests/e2e/**/*.test.ts"],
