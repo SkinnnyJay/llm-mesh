@@ -1,12 +1,16 @@
 name: attest
 
-# DISABLED 2026-07-28 — GitHub Actions billing / spending limit prevents
-# jobs from starting (red X before any step runs). Local gate is enough:
-#   npm run verify
-# Re-enable the push/pull_request triggers below when billing is healthy.
+# DISABLED 2026-07-28 — a GitHub Actions billing / spending limit stopped jobs
+# before any step ran. The local gate stands in: npm run verify
+#
+# Actions minutes are free for public repositories, so publishing this repo
+# removes the reason. Re-enable by uncommenting the triggers below.
 
 on:
   workflow_dispatch:
+  # push:
+  #   branches: [main]
+  # pull_request:
 
 jobs:
   attest:

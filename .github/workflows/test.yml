@@ -3,13 +3,17 @@ name: test
 # Unit/integration signal independent of the attest job, so billing or
 # Cosign/SLSA issues cannot hide ordinary test failures.
 #
-# DISABLED 2026-07-28 — GitHub Actions billing / spending limit prevents
-# jobs from starting (red X before any step runs). Local gate is enough:
-#   npm run verify
-# Re-enable the push/pull_request triggers below when billing is healthy.
+# DISABLED 2026-07-28 — a GitHub Actions billing / spending limit stopped jobs
+# before any step ran. The local gate stands in: npm run verify
+#
+# Actions minutes are free for public repositories, so publishing this repo
+# removes the reason. Re-enable by uncommenting the triggers below.
 
 on:
   workflow_dispatch:
+  # push:
+  #   branches: [main]
+  # pull_request:
 
 jobs:
   test:
@@ -29,5 +33,22 @@ jobs:
       - name: Build all packages
         run: npm run build
 
-      - name: Run unit tests
+      # Mirrors `npm run verify` minus the clean reinstall, which npm ci above
+      # already provides. Split into steps so a failure names the gate it broke.
+      - name: Typecheck (including the test tree)
+        run: npm run typecheck
+
+      - name: Test-file typecheck coverage
+        run: node scripts/check-test-coverage.mjs
+
+      - name: Doc links
+        run: node scripts/check-doc-links.mjs
+
+      - name: Unit tests
         run: npm run test:unit
+
+      - name: Adapter contract suites
+        run: npm run test:contract
+
+      - name: End-to-end gates
+        run: npm run test:e2e

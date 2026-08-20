@@ -35,6 +35,9 @@ npm run typecheck
 log "test-file typecheck coverage"
 node scripts/check-test-coverage.mjs
 
+log "doc links"
+node scripts/check-doc-links.mjs
+
 log "full test suite"
 npm test
 
