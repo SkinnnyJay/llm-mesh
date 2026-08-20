@@ -5,10 +5,10 @@ import { asRequestId, asSessionId } from "@mesh/domain";
 import { createIdentityFromSeed } from "@mesh/identity";
 import { createInProcessNode, createMemoryReplayMemory } from "@mesh/node-core";
 import {
-  buildSignableEnvelope,
   canonicalBytes,
   computePolicyDigest,
   type Envelope,
+  type SignableEnvelope,
 } from "@mesh/protocol";
 import { createMemorySessionStore } from "@mesh/sessions";
 import { createFakeExecutor } from "@mesh/testing";
@@ -93,7 +93,7 @@ async function findPeerEventually(
 async function buildEnvelope(prompt: string): Promise<Envelope> {
   const senderIdentity = await createIdentityFromSeed(CLIENT_SEED);
   const policy = { localOnly: false };
-  const base: Envelope = {
+  const base: SignableEnvelope = {
     protocol: "mesh/1",
     messageId: "msg_dht1",
     sender: await senderIdentity.getNodeId(),
@@ -108,7 +108,7 @@ async function buildEnvelope(prompt: string): Promise<Envelope> {
     payload: { prompt, policy },
   };
   const signature = await senderIdentity.sign(
-    canonicalBytes(buildSignableEnvelope(base)),
+    canonicalBytes(base),
   );
   return { ...base, signature: Buffer.from(signature).toString("hex") };
 }

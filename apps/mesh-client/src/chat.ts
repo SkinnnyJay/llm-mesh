@@ -4,12 +4,12 @@ import { createWebCryptoIdentity, type IdentityProvider } from "@mesh/identity";
 import { createSilentLogger, type MeshLogger } from "@mesh/logging";
 import { getMeshTracer } from "@mesh/observability";
 import {
-  buildSignableEnvelope,
   canonicalBytes,
   computePolicyDigest,
   effectiveDataPolicy,
   type DataPolicy,
   type Envelope,
+  type SignableEnvelope,
   type ExecutionEvent,
 } from "@mesh/protocol";
 import { createHttpPeerTransport, fetchCapabilities } from "@mesh/transport-http";
@@ -151,7 +151,7 @@ async function signChatEnvelope(
     prompt,
   );
   const issuedAtMs = Date.now();
-  const unsigned: Envelope = {
+  const unsigned: SignableEnvelope = {
     protocol: "mesh/1",
     messageId: `msg_${randomUUID()}`,
     sender: await identity.getNodeId(),
@@ -166,7 +166,7 @@ async function signChatEnvelope(
     payload: { prompt, policy },
   };
   const signature = await identity.sign(
-    canonicalBytes(buildSignableEnvelope(unsigned)),
+    canonicalBytes(unsigned),
   );
 
   return { ...unsigned, signature: bytesToHex(signature) };

@@ -6,10 +6,10 @@ import {
   type Executor,
 } from "@mesh/node-core";
 import {
-  buildSignableEnvelope,
   canonicalBytes,
   computePolicyDigest,
   type Envelope,
+  type SignableEnvelope,
 } from "@mesh/protocol";
 import { createMemorySessionStore } from "@mesh/sessions";
 import { describe, expect, it } from "vitest";
@@ -62,7 +62,7 @@ async function createSignedEnvelope(
   const sender = await identity.getNodeId();
   const senderPublicKey = await identity.getPublicKey();
   const policy = { localOnly: false };
-  const envelopeWithoutSignature: Envelope = {
+  const envelopeWithoutSignature: SignableEnvelope = {
     protocol: "mesh/1",
     messageId: "message_resume",
     sender,
@@ -80,7 +80,7 @@ async function createSignedEnvelope(
     },
   };
   const signature = await identity.sign(
-    canonicalBytes(buildSignableEnvelope(envelopeWithoutSignature)),
+    canonicalBytes(envelopeWithoutSignature),
   );
 
   return {

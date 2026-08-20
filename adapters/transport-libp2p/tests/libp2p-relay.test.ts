@@ -25,6 +25,7 @@ const ENVELOPE = {
   requestId: "req_relay",
   policyDigest: "digest",
   payload: { prompt: "hi" },
+  signature: "00".repeat(64),
 } as unknown as Envelope;
 
 const open: Array<{ close(): Promise<void> }> = [];

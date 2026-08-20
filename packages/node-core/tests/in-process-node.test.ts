@@ -1,10 +1,10 @@
 import { MeshErrorCode, asRequestId, asSessionId } from "@mesh/domain";
 import type { PeerRef } from "../src/index.js";
 import {
-  buildSignableEnvelope,
   canonicalBytes,
   computePolicyDigest,
   type Envelope,
+  type SignableEnvelope,
   type ExecutionEvent,
   type PeerConnection,
   type SessionCheckpoint,
@@ -68,7 +68,7 @@ async function createSignedEnvelope(
   const sender = await senderIdentity.getNodeId();
   const senderPublicKey = await senderIdentity.getPublicKey();
   const policy = { localOnly: false };
-  const envelopeWithoutSignature: Envelope = {
+  const envelopeWithoutSignature: SignableEnvelope = {
     protocol: "mesh/1",
     messageId: "message_1",
     sender,
@@ -87,7 +87,7 @@ async function createSignedEnvelope(
     ...overrides,
   };
   const signature = await senderIdentity.sign(
-    canonicalBytes(buildSignableEnvelope(envelopeWithoutSignature)),
+    canonicalBytes(envelopeWithoutSignature),
   );
 
   return {
@@ -1660,6 +1660,9 @@ describe("gateway checkpoint hand-over", () => {
     expect(calls).toEqual([`dial ${peerB}`]);
   });
   it("refuses an envelope that carries no signature at all", async () => {
+    // Refused at parse, not at the signature check: `signature` is required on
+    // EnvelopeSchema, so an unsigned envelope never reaches verification. That
+    // is the cheaper rejection and the reason SCHEMA_INVALID is the code.
     const nodeIdentity = await createIdentityFromSeed(
       Uint8Array.from({ length: 32 }, (_, index) => index + 101),
     );
@@ -1678,7 +1681,7 @@ describe("gateway checkpoint hand-over", () => {
 
     expect(events.at(-1)).toMatchObject({
       type: "failed",
-      error: { code: MeshErrorCode.InvalidSignature },
+      error: { code: MeshErrorCode.SchemaInvalid },
     });
   });
 

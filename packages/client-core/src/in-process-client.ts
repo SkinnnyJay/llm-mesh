@@ -9,12 +9,12 @@ import {
 import type { IdentityProvider } from "@mesh/identity";
 import type { InProcessNode } from "@mesh/node-core";
 import {
-  buildSignableEnvelope,
   canonicalBytes,
   computePolicyDigest,
   type DataPolicy,
   type Envelope,
   type ExecutionEvent,
+  type SignableEnvelope,
 } from "@mesh/protocol";
 import type { ClientJournal, ClientJournalRecord } from "./journal.js";
 
@@ -119,7 +119,7 @@ async function createSignedEnvelope(
   const ids = createIds();
   const sender = await options.identity.getNodeId();
   const senderPublicKey = await options.identity.getPublicKey();
-  const signableEnvelope: Envelope = {
+  const signableEnvelope: SignableEnvelope = {
     protocol: "mesh/1",
     messageId: ids.messageId,
     sender,
@@ -136,9 +136,7 @@ async function createSignedEnvelope(
       policy,
     },
   };
-  const signature = await options.identity.sign(
-    canonicalBytes(buildSignableEnvelope(signableEnvelope)),
-  );
+  const signature = await options.identity.sign(canonicalBytes(signableEnvelope));
 
   return {
     ...signableEnvelope,

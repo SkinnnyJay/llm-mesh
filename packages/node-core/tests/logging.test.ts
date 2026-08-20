@@ -6,10 +6,10 @@ import { asRequestId, asSessionId } from "@mesh/domain";
 import { createIdentityFromSeed } from "@mesh/identity";
 import { createMemoryLogger } from "@mesh/logging";
 import {
-  buildSignableEnvelope,
   canonicalBytes,
   computePolicyDigest,
   type Envelope,
+  type SignableEnvelope,
   type ExecutionEvent,
   type PeerConnection,
 } from "@mesh/protocol";
@@ -62,7 +62,7 @@ async function signedEnvelope(
     Uint8Array.from({ length: 32 }, (_, index) => index + 1),
   );
   const policy = { localOnly: false };
-  const unsigned: Envelope = {
+  const unsigned: SignableEnvelope = {
     protocol: "mesh/1",
     messageId: "message_1",
     sender: await sender.getNodeId(),
@@ -77,7 +77,7 @@ async function signedEnvelope(
     payload: { prompt, policy },
     ...overrides,
   };
-  const signature = await sender.sign(canonicalBytes(buildSignableEnvelope(unsigned)));
+  const signature = await sender.sign(canonicalBytes(unsigned));
   return { ...unsigned, signature: bytesToHex(signature) };
 }
 

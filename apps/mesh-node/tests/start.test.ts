@@ -8,11 +8,11 @@ import { createSoftwareAttestationProvider } from "@mesh/attest";
 import { MeshErrorCode, asRequestId, asSessionId } from "@mesh/domain";
 import { createWebCryptoIdentity, type IdentityProvider } from "@mesh/identity";
 import {
-  buildSignableEnvelope,
   canonicalBytes,
   computePolicyDigest,
   type DataPolicy,
   type Envelope,
+  type SignableEnvelope,
   type ExecutionEvent,
 } from "@mesh/protocol";
 import { createHttpPeerTransport } from "@mesh/transport-http";
@@ -79,7 +79,7 @@ async function signEnvelope(
   policy: DataPolicy = { localOnly: false },
 ): Promise<Envelope> {
   const issuedAtMs = Date.now();
-  const unsigned: Envelope = {
+  const unsigned: SignableEnvelope = {
     protocol: "mesh/1",
     messageId: `msg_${randomUUID()}`,
     sender: await identity.getNodeId(),
@@ -93,7 +93,7 @@ async function signEnvelope(
     policyDigest: await computePolicyDigest(policy),
     payload: { prompt, policy },
   };
-  const signature = await identity.sign(canonicalBytes(buildSignableEnvelope(unsigned)));
+  const signature = await identity.sign(canonicalBytes(unsigned));
   return { ...unsigned, signature: Buffer.from(signature).toString("hex") };
 }
 

@@ -19,6 +19,10 @@ const ENVELOPE = {
   requestId: "req_bp",
   policyDigest: "digest",
   payload: { prompt: "hi" },
+  // Not a real signature: these cases exercise transport framing, not
+  // admission. It must still be present — an unsigned envelope is not an
+  // envelope, so the schema refuses it at parse.
+  signature: "00".repeat(64),
 } as unknown as Envelope;
 
 const open: Array<{ close(): Promise<void> }> = [];

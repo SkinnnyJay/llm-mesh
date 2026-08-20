@@ -2,11 +2,11 @@ import { MeshErrorCode, asRequestId, asSessionId } from "@mesh/domain";
 import { createIdentityFromSeed, type IdentityProvider } from "@mesh/identity";
 import {
   buildSignableCheckpoint,
-  buildSignableEnvelope,
   canonicalBytes,
   computeCheckpointDigest,
   computePolicyDigest,
   type Envelope,
+  type SignableEnvelope,
   type SessionCheckpoint,
 } from "@mesh/protocol";
 import { createMemorySessionStore, type SessionStore } from "@mesh/sessions";
@@ -73,7 +73,7 @@ async function createSignedEnvelope(
 ): Promise<Envelope> {
   const senderIdentity = await createNodeIdentity(1);
   const policy = { localOnly: false };
-  const unsigned: Envelope = {
+  const unsigned: SignableEnvelope = {
     protocol: "mesh/1",
     messageId: "message_1",
     sender: await senderIdentity.getNodeId(),
@@ -89,7 +89,7 @@ async function createSignedEnvelope(
     ...overrides,
   };
   const signature = await senderIdentity.sign(
-    canonicalBytes(buildSignableEnvelope(unsigned)),
+    canonicalBytes(unsigned),
   );
 
   return { ...unsigned, signature: bytesToHex(signature) };

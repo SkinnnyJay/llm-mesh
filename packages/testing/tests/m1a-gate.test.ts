@@ -8,12 +8,12 @@ import {
   createMemoryReplayMemory,
 } from "@mesh/node-core";
 import {
-  buildSignableEnvelope,
   canonicalBytes,
   canonicalJson,
   computePolicyDigest,
   type DataPolicy,
   type Envelope,
+  type SignableEnvelope,
 } from "@mesh/protocol";
 import { createMemorySessionStore } from "@mesh/sessions";
 import { describe, expect, it } from "vitest";
@@ -39,7 +39,7 @@ async function createSignedEnvelope(
   const senderIdentity = await createWebCryptoIdentity();
   const sender = await senderIdentity.getNodeId();
   const senderPublicKey = await senderIdentity.getPublicKey();
-  const envelopeWithoutSignature: Envelope = {
+  const envelopeWithoutSignature: SignableEnvelope = {
     protocol: "mesh/1",
     messageId: "message_gate",
     sender,
@@ -58,7 +58,7 @@ async function createSignedEnvelope(
     ...overrides,
   };
   const signature = await senderIdentity.sign(
-    canonicalBytes(buildSignableEnvelope(envelopeWithoutSignature)),
+    canonicalBytes(envelopeWithoutSignature),
   );
 
   return {

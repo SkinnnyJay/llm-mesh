@@ -1,10 +1,10 @@
 import { MeshErrorCode, asRequestId, asSessionId } from "@mesh/domain";
 import { createIdentityFromSeed } from "@mesh/identity";
 import {
-  buildSignableEnvelope,
   canonicalBytes,
   computePolicyDigest,
   type Envelope,
+  type SignableEnvelope,
 } from "@mesh/protocol";
 import { createMemorySessionStore } from "@mesh/sessions";
 import { describe, expect, it } from "vitest";
@@ -50,7 +50,7 @@ async function signedEnvelope(options: {
   const policy = { localOnly: false };
   const sessionId = asSessionId(options.sessionId ?? "session_tool_1");
   const requestId = asRequestId(options.requestId ?? "request_tool_1");
-  const base: Envelope = {
+  const base: SignableEnvelope = {
     protocol: "mesh/1",
     messageId: options.messageId ?? "msg_tool_1",
     sender,
@@ -64,7 +64,7 @@ async function signedEnvelope(options: {
     policyDigest: await computePolicyDigest(policy),
     payload: { prompt: "hello", policy },
   };
-  const sig = await senderIdentity.sign(canonicalBytes(buildSignableEnvelope(base)));
+  const sig = await senderIdentity.sign(canonicalBytes(base));
   return { ...base, signature: bytesToHex(sig) };
 }
 

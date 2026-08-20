@@ -14,10 +14,10 @@ import path from "node:path";
 import { asRequestId, asSessionId } from "@mesh/domain";
 import { createWebCryptoIdentity } from "@mesh/identity";
 import {
-  buildSignableEnvelope,
   canonicalBytes,
   computePolicyDigest,
   type ExecutionEvent,
+  type SignableEnvelope,
 } from "@mesh/protocol";
 import { createHttpPeerTransport } from "@mesh/transport-http";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -68,12 +68,12 @@ async function executeAgainstTls(baseUrl: string, prompt: string): Promise<Execu
   const identity = await createWebCryptoIdentity();
   const policy = { localOnly: false };
   const issuedAtMs = Date.now();
-  const unsigned = {
-    protocol: "mesh/1" as const,
+  const unsigned: SignableEnvelope = {
+    protocol: "mesh/1",
     messageId: `msg_${randomUUID()}`,
     sender: await identity.getNodeId(),
     senderPublicKey: Buffer.from(await identity.getPublicKey()).toString("hex"),
-    payloadType: "chat" as const,
+    payloadType: "chat",
     issuedAtMs,
     expiresAtMs: issuedAtMs + 60_000,
     nonce: randomUUID(),
@@ -82,7 +82,7 @@ async function executeAgainstTls(baseUrl: string, prompt: string): Promise<Execu
     policyDigest: await computePolicyDigest(policy),
     payload: { prompt, policy },
   };
-  const signature = await identity.sign(canonicalBytes(buildSignableEnvelope(unsigned)));
+  const signature = await identity.sign(canonicalBytes(unsigned));
   const envelope = { ...unsigned, signature: Buffer.from(signature).toString("hex") };
 
   const transport = createHttpPeerTransport();

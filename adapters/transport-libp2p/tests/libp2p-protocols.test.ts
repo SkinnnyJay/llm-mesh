@@ -2,10 +2,10 @@ import { asRequestId, asSessionId } from "@mesh/domain";
 import { createIdentityFromSeed } from "@mesh/identity";
 import { createInProcessNode, createMemoryReplayMemory } from "@mesh/node-core";
 import {
-  buildSignableEnvelope,
   canonicalBytes,
   computePolicyDigest,
   type Envelope,
+  type SignableEnvelope,
   type NodeCapabilities,
 } from "@mesh/protocol";
 import { createMemorySessionStore } from "@mesh/sessions";
@@ -46,7 +46,7 @@ function hex(bytes: Uint8Array): string {
 async function buildEnvelope(prompt: string): Promise<Envelope> {
   const senderIdentity = await createIdentityFromSeed(CLIENT_SEED);
   const policy = { localOnly: false };
-  const base: Envelope = {
+  const base: SignableEnvelope = {
     protocol: "mesh/1",
     messageId: "msg_p1",
     sender: await senderIdentity.getNodeId(),
@@ -61,7 +61,7 @@ async function buildEnvelope(prompt: string): Promise<Envelope> {
     payload: { prompt, policy },
   };
   const signature = await senderIdentity.sign(
-    canonicalBytes(buildSignableEnvelope(base)),
+    canonicalBytes(base),
   );
   return { ...base, signature: hex(signature) };
 }
