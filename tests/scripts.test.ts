@@ -12,36 +12,41 @@ import { resolve } from "node:path";
 
 const root = resolve(import.meta.dirname, "..");
 
-describe("scripts/cosign-verify-blob.sh", () => {
-  const script = resolve(root, "scripts/cosign-verify-blob.sh");
+/**
+ * Operator-facing scripts. `executable` is data rather than an omitted test, so
+ * "deliberately not executable" is distinguishable from "we forgot to check".
+ * scripts/lib/local-mesh.sh is sourced, never run, hence 0644.
+ */
+const OPERATOR_SCRIPTS = [
+  { path: "scripts/cosign-verify-blob.sh", executable: true },
+  { path: "scripts/chaos-local-mesh.sh", executable: true },
+  { path: "scripts/demo-local-mesh.sh", executable: true },
+  { path: "scripts/demo-libp2p-mesh.sh", executable: true },
+  { path: "scripts/verify-fresh.sh", executable: true },
+  { path: "scripts/typecheck.sh", executable: true },
+  { path: "scripts/build.sh", executable: true },
+  { path: "scripts/clean.sh", executable: true },
+  { path: "scripts/lib/local-mesh.sh", executable: false },
+] as const;
 
-  it("exists", () => {
-    expect(() => accessSync(script, constants.F_OK)).not.toThrow();
+describe("operator scripts", () => {
+  it.each(OPERATOR_SCRIPTS)("$path is present", ({ path }) => {
+    expect(() => accessSync(resolve(root, path), constants.F_OK)).not.toThrow();
   });
 
-  it("is executable", () => {
-    expect(() => accessSync(script, constants.X_OK)).not.toThrow();
-  });
-});
+  it.each(OPERATOR_SCRIPTS.filter((entry) => entry.executable))(
+    "$path is executable",
+    ({ path }) => {
+      expect(() => accessSync(resolve(root, path), constants.X_OK)).not.toThrow();
+    },
+  );
 
-describe("scripts/chaos-local-mesh.sh", () => {
-  const script = resolve(root, "scripts/chaos-local-mesh.sh");
-
-  it("exists", () => {
-    expect(() => accessSync(script, constants.F_OK)).not.toThrow();
-  });
-
-  it("is executable", () => {
-    expect(() => accessSync(script, constants.X_OK)).not.toThrow();
-  });
-});
-
-describe("scripts/lib/local-mesh.sh", () => {
-  const script = resolve(root, "scripts/lib/local-mesh.sh");
-
-  it("exists", () => {
-    expect(() => accessSync(script, constants.F_OK)).not.toThrow();
-  });
+  it.each(OPERATOR_SCRIPTS.filter((entry) => !entry.executable))(
+    "$path is sourced, not executed",
+    ({ path }) => {
+      expect(() => accessSync(resolve(root, path), constants.X_OK)).toThrow();
+    },
+  );
 });
 
 describe("scripts/build.sh", () => {
@@ -87,19 +92,34 @@ describe("scripts/typecheck.sh", () => {
   it("checks every project directly without rerunning workspace lifecycle hooks", async () => {
     tempDir = await mkdtemp(resolve(os.tmpdir(), "mesh-typecheck-"));
     const calls = resolve(tempDir, "calls.txt");
+    const npmCalls = resolve(tempDir, "npm-calls.txt");
     const fakeTsc = resolve(tempDir, "tsc");
     await writeFile(fakeTsc, `#!/usr/bin/env bash\nprintf '%s\\n' \"$*\" >> \"${calls}\"\n`);
     await chmod(fakeTsc, 0o755);
+    // Stub npm on PATH so an accidental `npm run build` lands somewhere
+    // observable. The old assertion searched the tsc recorder — which npm never
+    // writes to — using an asymmetric matcher with toContain, which on an array
+    // falls back to strict equality and so could never fail.
+    const fakeNpm = resolve(tempDir, "npm");
+    await writeFile(
+      fakeNpm,
+      `#!/usr/bin/env bash\nprintf '%s\\n' \"$*\" >> \"${npmCalls}\"\n`,
+    );
+    await chmod(fakeNpm, 0o755);
 
     execFileSync("bash", [script], {
       cwd: root,
-      env: { ...process.env, MESH_TSC_BIN: fakeTsc },
+      env: {
+        ...process.env,
+        MESH_TSC_BIN: fakeTsc,
+        PATH: `${tempDir}:${process.env.PATH ?? ""}`,
+      },
     });
 
     const checked = (await readFile(calls, "utf8")).trim().split("\n");
     expect(checked).toContain("-p packages/protocol/tsconfig.json --noEmit");
     expect(checked).toContain("-p apps/mesh-client/tsconfig.json --noEmit");
     expect(checked).toContain("-p devtools/mesh-lab/tsconfig.web.json --noEmit");
-    expect(checked).not.toContain(expect.stringContaining("npm run build"));
+    await expect(readFile(npmCalls, "utf8")).rejects.toMatchObject({ code: "ENOENT" });
   });
 });
