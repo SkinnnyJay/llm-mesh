@@ -90,7 +90,7 @@ function buildSessionStore(
 
     async put(
       record: SessionRecord,
-      expectedVersion?: number,
+      expectedVersion: number,
     ): Promise<Result<void, PublicMeshError>> {
       let conflict = false;
 
@@ -103,7 +103,7 @@ function buildSessionStore(
 
         const currentVersion = existing?.version ?? 0;
 
-        if (expectedVersion !== undefined && currentVersion !== expectedVersion) {
+        if (currentVersion !== expectedVersion) {
           conflict = true;
           return;
         }

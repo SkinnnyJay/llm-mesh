@@ -16,7 +16,7 @@ describe("createMemorySessionStore", () => {
       updatedAtMs: 123,
     };
 
-    await expect(store.put(record)).resolves.toEqual({ ok: true, value: undefined });
+    await expect(store.put(record, 0)).resolves.toEqual({ ok: true, value: undefined });
     await expect(store.get(record.sessionId)).resolves.toEqual(record);
   });
 
@@ -31,7 +31,7 @@ describe("createMemorySessionStore", () => {
         policyDigest: "policy_digest",
         recentMessages: [],
         updatedAtMs: 100,
-      }),
+      }, 0),
     ).resolves.toEqual({ ok: true, value: undefined });
 
     await expect(
@@ -53,4 +53,24 @@ describe("createMemorySessionStore", () => {
       },
     });
   });
+});
+
+it("refuses a version-regressing overwrite", async () => {
+  const store = createMemorySessionStore();
+  const sessionId = asSessionId("session_regress");
+  const base = {
+    sessionId,
+    policyDigest: "digest",
+    recentMessages: [],
+    updatedAtMs: 1,
+  };
+
+  await store.put({ ...base, version: 7 }, 0);
+
+  // Compare-and-set is now the only write mode. The blind write this replaces
+  // would have accepted a stale record and destroyed six turns of transcript.
+  await expect(store.put({ ...base, version: 1 }, 0)).resolves.toMatchObject({
+    ok: false,
+  });
+  await expect(store.get(sessionId)).resolves.toMatchObject({ version: 7 });
 });

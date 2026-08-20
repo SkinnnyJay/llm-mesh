@@ -50,7 +50,7 @@ describe("createSqliteSessionStore", () => {
       updatedAtMs: 1234567890,
     };
 
-    await expect(store.put(record)).resolves.toEqual({ ok: true, value: undefined });
+    await expect(store.put(record, 0)).resolves.toEqual({ ok: true, value: undefined });
     await expect(store.get(record.sessionId)).resolves.toEqual(record);
   });
 
@@ -79,7 +79,7 @@ describe("createSqliteSessionStore", () => {
         policyDigest: "digest_1",
         recentMessages: [],
         updatedAtMs: 100,
-      }),
+      }, 0),
     ).resolves.toEqual({ ok: true, value: undefined });
 
     await expect(
@@ -99,7 +99,7 @@ describe("createSqliteSessionStore", () => {
     });
   });
 
-  it("first put without expectedVersion succeeds even when no prior record", async () => {
+  it("put with expectedVersion 0 succeeds when no prior record exists", async () => {
     const store = makeStore();
     const sessionId = asSessionId("session_new");
 
@@ -110,7 +110,7 @@ describe("createSqliteSessionStore", () => {
         policyDigest: "digest_x",
         recentMessages: [],
         updatedAtMs: 999,
-      }),
+      }, 0),
     ).resolves.toEqual({ ok: true, value: undefined });
   });
 
@@ -124,7 +124,7 @@ describe("createSqliteSessionStore", () => {
       policyDigest: "digest_v1",
       recentMessages: [{ role: "user" as const, text: "first" }],
       updatedAtMs: 1000,
-    });
+    }, 0);
 
     const updated = {
       sessionId,

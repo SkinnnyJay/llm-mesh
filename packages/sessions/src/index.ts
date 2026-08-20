@@ -18,9 +18,16 @@ export interface SessionRecord {
 
 export interface SessionStore {
   get(sessionId: SessionId): Promise<SessionRecord | null>;
+  /**
+   * Compare-and-set. `expectedVersion` is required — 0 means "must not exist
+   * yet", which is what every caller already computes as
+   * `current?.version ?? 0`. It used to be optional, and that blind-write mode
+   * had no production caller while letting a stale record silently overwrite a
+   * newer one.
+   */
   put(
     record: SessionRecord,
-    expectedVersion?: number,
+    expectedVersion: number,
   ): Promise<Result<void, PublicMeshError>>;
 }
 
@@ -34,10 +41,7 @@ export function createMemorySessionStore(): SessionStore {
     },
     async put(record, expectedVersion) {
       const currentVersion = records.get(record.sessionId)?.version ?? 0;
-      if (
-        expectedVersion !== undefined &&
-        currentVersion !== expectedVersion
-      ) {
+      if (currentVersion !== expectedVersion) {
         return err(
           publicError(MeshErrorCode.Conflict, "version conflict"),
         );

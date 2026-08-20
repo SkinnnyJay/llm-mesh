@@ -331,7 +331,7 @@ describe("checkpoint rehydrate", () => {
       policyDigest: "some_other_policy_digest",
       recentMessages: [{ role: "user", text: "local history" }],
       updatedAtMs: 900,
-    });
+    }, 0);
     const target = createNode(await createNodeIdentity(202), targetStore);
 
     await expect(target.rehydrateCheckpoint(checkpoint)).resolves.toEqual({
@@ -430,7 +430,7 @@ describe("checkpoint rehydrate", () => {
       recentMessages: [...checkpoint.recentMessages, { role: "user" as const, text: "newer" }],
       updatedAtMs: 2_000,
     };
-    await targetStore.put(newerRecord);
+    await targetStore.put(newerRecord, 0);
     const target = createNode(await createNodeIdentity(202), targetStore);
 
     await expect(target.rehydrateCheckpoint(checkpoint)).resolves.toEqual({

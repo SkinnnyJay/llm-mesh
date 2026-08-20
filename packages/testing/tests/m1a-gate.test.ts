@@ -203,7 +203,7 @@ describe("M1a gate", () => {
       updatedAtMs: 1_000,
     };
 
-    await expect(store.put(record)).resolves.toEqual({ ok: true, value: undefined });
+    await expect(store.put(record, 0)).resolves.toEqual({ ok: true, value: undefined });
     await expect(store.get(record.sessionId)).resolves.toEqual(record);
   });
 
