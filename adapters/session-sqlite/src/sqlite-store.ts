@@ -152,18 +152,19 @@ function buildReplayMemory(sqlite: BetterSqlite3.Database): SqliteReplayMemory {
   `);
 
   const stmtHas = sqlite.prepare<[string, string, number], { found: number }>(
-    `SELECT 1 AS found FROM replay_keys WHERE sender = ? AND message_id = ? AND expires_at_ms > ?`,
+    `SELECT 1 AS found FROM replay_keys WHERE sender = ? AND message_id = ? AND expires_at_ms >= ?`,
   );
   const stmtRemember = sqlite.prepare<[string, string, number], void>(
     `INSERT OR REPLACE INTO replay_keys (sender, message_id, expires_at_ms) VALUES (?, ?, ?)`,
   );
   const stmtClean = sqlite.prepare<[number], void>(
-    `DELETE FROM replay_keys WHERE expires_at_ms <= ?`,
+    `DELETE FROM replay_keys WHERE expires_at_ms < ?`,
   );
 
   return {
     async has(sender, messageId, now = Date.now()) {
-      stmtClean.run(now);
+      // No sweep here: stmtHas already excludes expired rows and remember()
+      // keeps the table swept, so a DELETE on every admission is pure cost.
       const row = stmtHas.get(sender, messageId, now);
       return row !== undefined;
     },
