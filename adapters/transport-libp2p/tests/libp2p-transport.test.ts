@@ -38,7 +38,7 @@ it("rejects a malformed envelope without invoking the handler", async () => {
 
   const events = connection.execute({ protocol: "mesh/1" } as unknown as Envelope);
   await expect(events[Symbol.asyncIterator]().next()).rejects.toThrow(
-    /INVALID_REQUEST/,
+    /SCHEMA_INVALID/,
   );
   expect(called).toBe(false);
 });

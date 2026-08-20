@@ -193,7 +193,7 @@ export async function startHttpServer(
       if (!envelope.success) {
         await reply.code(400).send({
           error: {
-            code: "INVALID_REQUEST",
+            code: MeshErrorCode.SchemaInvalid,
             message: "envelope failed schema validation",
           },
         });

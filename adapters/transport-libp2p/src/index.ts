@@ -807,7 +807,7 @@ async function serveStream(
     if (!request.success) {
       stream.send(
         encodeLine({
-          error: { code: "INVALID_REQUEST", message: "envelope failed schema validation" },
+          ...errorFrame(MeshErrorCode.SchemaInvalid, "envelope failed schema validation"),
         }),
       );
       await stream.close();

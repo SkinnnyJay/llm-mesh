@@ -10,6 +10,7 @@ import {
   type ExecutionEvent,
   type IncomingExecuteHandler,
   type PeerTransport,
+  PublicMeshErrorSchema,
 } from "@mesh/protocol";
 import { createMemorySessionStore } from "@mesh/sessions";
 import { createFakeExecutor } from "@mesh/testing";
@@ -168,7 +169,10 @@ describe("createHttpPeerTransport", () => {
       body: JSON.stringify({ protocol: "mesh/1" }),
     });
     expect(raw.status).toBe(400);
-    await raw.body?.cancel();
+    // The rejection body must be a protocol-legal PublicMeshError: a peer in
+    // another language validates it against this schema (invariant 10).
+    const rejection = (await raw.json()) as { error: unknown };
+    expect(PublicMeshErrorSchema.safeParse(rejection.error).success).toBe(true);
 
     const connection = await transport.dial(baseUrl);
     await expect(
