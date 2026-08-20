@@ -4,8 +4,13 @@ import type { Envelope, SessionCheckpoint } from "@mesh/protocol";
 export interface ClientJournalRecord {
   sessionId: SessionId;
   lastAckedSequence: number | null;
-  pendingEnvelope: Envelope | null;
-  pendingPrompt: string | null;
+  /**
+   * The in-flight request, or null once it reached a terminal event. One field
+   * rather than a nullable envelope beside a nullable prompt: those two are
+   * only meaningful together, and a record holding one without the other was
+   * representable and meaningless.
+   */
+  pending: { envelope: Envelope; prompt: string } | null;
   /** Newest signed checkpoint seen for this session; the failover payload. */
   lastCheckpoint?: SessionCheckpoint | null;
 }

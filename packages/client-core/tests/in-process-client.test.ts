@@ -124,8 +124,7 @@ describe("createInProcessClient", () => {
     await expect(journal.get(asSessionId("session_1"))).resolves.toMatchObject({
       sessionId: asSessionId("session_1"),
       lastAckedSequence: 4,
-      pendingEnvelope: null,
-      pendingPrompt: null,
+      pending: null,
     });
   });
 
@@ -221,8 +220,7 @@ describe("createInProcessClient", () => {
     await journal.put({
       sessionId,
       lastAckedSequence: 1,
-      pendingEnvelope,
-      pendingPrompt: "alpha beta gamma",
+      pending: { envelope: pendingEnvelope, prompt: "alpha beta gamma" },
     });
 
     const client = createInProcessClient({
@@ -252,5 +250,44 @@ describe("createInProcessClient", () => {
         type: "completed",
       },
     ]);
+  });
+});
+
+describe("createInProcessClient pending guard", () => {
+  it("refuses a second prompt while a request is still in flight", async () => {
+    const nodeIdentity = await createIdentityFromSeed(
+      Uint8Array.from({ length: 32 }, (_, index) => index + 101),
+    );
+    const clientIdentity = await createIdentityFromSeed(
+      Uint8Array.from({ length: 32 }, (_, index) => index + 1),
+    );
+    const sessionId = asSessionId("session_pending_guard");
+    const journal = createMemoryClientJournal();
+    const node = createInProcessNode({
+      identity: nodeIdentity,
+      executor: createWordExecutor(),
+      replayMemory: createMemoryReplayMemory(),
+      sessionStore: createMemorySessionStore(),
+      clock: () => 1_000,
+    });
+    const pendingEnvelope = await createSignedEnvelope("first prompt", sessionId);
+
+    await journal.put({
+      sessionId,
+      lastAckedSequence: 0,
+      pending: { envelope: pendingEnvelope, prompt: "first prompt" },
+    });
+
+    const client = createInProcessClient({
+      identity: clientIdentity,
+      journal,
+      node,
+      sessionId,
+      clock: () => 1_000,
+    });
+
+    await expect(collect(client.chat("a different prompt"))).rejects.toThrow(
+      /already has a pending request/,
+    );
   });
 });

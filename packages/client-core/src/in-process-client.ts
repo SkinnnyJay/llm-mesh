@@ -65,30 +65,22 @@ async function* streamChat(
   createIds: () => { messageId: MessageId; requestId: RequestId; nonce: string },
 ): AsyncIterable<ExecutionEvent> {
   const journalRecord = await options.journal.get(sessionId);
-  const pendingRecord =
-    journalRecord?.pendingEnvelope !== null &&
-    journalRecord?.pendingPrompt === text
-      ? journalRecord
-      : null;
+  const pending = journalRecord?.pending ?? null;
 
-  if (
-    journalRecord !== null &&
-    journalRecord.pendingEnvelope !== null &&
-    journalRecord.pendingPrompt !== text
-  ) {
+  if (pending !== null && pending.prompt !== text) {
     throw new Error("session already has a pending request");
   }
 
   const envelope =
-    pendingRecord?.pendingEnvelope ??
+    pending?.envelope ??
     (await createSignedEnvelope(text, chatOptions.policy ?? { localOnly: false }, options, sessionId, createIds));
-  const lastAckedSequence = pendingRecord?.lastAckedSequence ?? null;
+  const lastAckedSequence =
+    pending === null ? null : (journalRecord?.lastAckedSequence ?? null);
   let lastCheckpoint = journalRecord?.lastCheckpoint ?? null;
   await options.journal.put({
     sessionId,
     lastAckedSequence,
-    pendingEnvelope: envelope,
-    pendingPrompt: text,
+    pending: { envelope, prompt: text },
     lastCheckpoint,
   });
 
@@ -109,8 +101,7 @@ async function* streamChat(
     const updatedRecord = {
       sessionId,
       lastAckedSequence: event.sequence,
-      pendingEnvelope: settled ? null : envelope,
-      pendingPrompt: settled ? null : text,
+      pending: settled ? null : { envelope, prompt: text },
       lastCheckpoint,
     } satisfies ClientJournalRecord;
     await options.journal.put(updatedRecord);
