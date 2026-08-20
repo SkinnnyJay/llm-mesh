@@ -2,7 +2,7 @@
 
 **Status:** Accepted
 **Date:** 2026-07-26
-**Deciders:** project design + G1 of `docs/superpowers/plans/2026-07-26-close-honest-gaps.md`
+**Deciders:** project design + G1 of `docs/plans/2026-07-26-close-honest-gaps.md`
 
 ## Context
 

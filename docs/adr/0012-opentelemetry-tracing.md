@@ -8,7 +8,7 @@
 
 ## Context
 
-`docs/superpowers/specs/2026-07-27-opentelemetry-deferred-spec.md` was filed as deferred pending:
+`docs/specs/2026-07-27-opentelemetry-deferred-spec.md` was filed as deferred pending:
 
 1. Dual reviews scoring ≥ 9/10 — **met** (CEO 9/10, Eng 9/10 on 2026-07-27).
 2. Day-one "prompt never in spans" tests — **met in this ADR's implementation**.

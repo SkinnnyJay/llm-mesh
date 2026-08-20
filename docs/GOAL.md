@@ -48,7 +48,7 @@ mesh-client  ──HTTP/SSE──►  mesh-node  ──Executor──►  Fake �
 Delivery: harness-first → CLI delight → protocol fortress.  
 Then: two nodes, static + mDNS, local placement, sticky session, kill-and-failover E2E.
 
-See `docs/superpowers/specs/2026-07-25-llm-mesh-design.md` and phased libs in `docs/LIBRARIES.md`.
+See `docs/specs/2026-07-25-llm-mesh-design.md` and phased libs in `docs/LIBRARIES.md`.
 
 ## Success criteria (near-term)
 

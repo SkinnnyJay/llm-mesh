@@ -20,7 +20,7 @@ Two documents in this repo describe the `Executor` port with different cancellat
   ```
   — a separate, out-of-band `cancel(executionId)` method.
 
-- `docs/superpowers/plans/2026-07-25-m1a-in-process-harness.md` Task 8 declares a simplified interface with **no `cancel()` method** — only `execute(request, context: { signal?: AbortSignal })`.
+- `docs/plans/2026-07-25-m1a-in-process-harness.md` Task 8 declares a simplified interface with **no `cancel()` method** — only `execute(request, context: { signal?: AbortSignal })`.
 
 - `docs/adr/0001-protocol-wire-invariants.md` §7 already leans toward the second shape: "Every run accepts `AbortSignal` (or transport cancel)."
 

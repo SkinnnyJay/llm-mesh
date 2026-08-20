@@ -2,7 +2,7 @@
 
 This repository builds a **decentralized AI compute mesh**: protocol + TypeScript runtime for discovering AI nodes, admitting work under local policy, routing inference, streaming results, and recovering sessions — with **no required central service**.
 
-Read `docs/GOAL.md`, `docs/superpowers/specs/2026-07-25-llm-mesh-design.md`, `docs/LIBRARIES.md`, and `docs/research/research-02.md` before writing code. Do not add dependencies outside the adopt matrix in `docs/LIBRARIES.md` without an ADR.
+Read `docs/GOAL.md`, `docs/specs/2026-07-25-llm-mesh-design.md`, `docs/LIBRARIES.md`, and `docs/research/research-02.md` before writing code. Do not add dependencies outside the adopt matrix in `docs/LIBRARIES.md` without an ADR.
 
 ---
 

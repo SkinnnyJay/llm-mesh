@@ -26,19 +26,23 @@ llm-mesh/
 │                       # discovery-mdns, discovery-nostr, executor-ollama
 ├── tests/              # contract, integration, e2e, security, evals
 ├── scripts/            # demo-local-mesh.sh, release manifest verification
-├── docs/               # GOAL, SETUP, research, adr, superpowers/specs
+├── docs/               # GOAL, SETUP, LIBRARIES, adr, specs, plans,
+│                       # backlog, research
 ├── .env.example        # documented MESH_* defaults; copy to .env
 ├── CLAUDE.md
+├── CONTRIBUTING.md
+├── SECURITY.md
+├── LICENSE             # Apache-2.0 (copyright line in NOTICE)
 ├── package.json            # workspaces: ["apps/*", "packages/*", "adapters/*"]
 ├── package-lock.json
 ├── tsconfig.base.json
 └── vitest.config.ts
 ```
 
-Approved design: `docs/superpowers/specs/2026-07-25-llm-mesh-design.md`.  
-M1a plan: `docs/superpowers/plans/2026-07-25-m1a-in-process-harness.md`.  
-M1b plan: `docs/superpowers/plans/2026-07-26-m1b-http-ping-pong.md`.  
-M1d plan: `docs/superpowers/plans/2026-07-26-m1d-ollama-executor.md`.
+Approved design: `docs/specs/2026-07-25-llm-mesh-design.md`.  
+M1a plan: `docs/plans/2026-07-25-m1a-in-process-harness.md`.  
+M1b plan: `docs/plans/2026-07-26-m1b-http-ping-pong.md`.  
+M1d plan: `docs/plans/2026-07-26-m1d-ollama-executor.md`.
 
 ## Package dependency rule
 

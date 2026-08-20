@@ -23,13 +23,13 @@ Local-first, zero-trust **decentralized AI compute mesh**: discover owned nodes,
 | [CONTRIBUTING.md](CONTRIBUTING.md) | How to set up, what makes a good change, how to test |
 | [SECURITY.md](SECURITY.md) | Threat model scope and how to report privately |
 | [LICENSE](LICENSE) | Apache License 2.0 |
-| [Design spec](docs/superpowers/specs/2026-07-25-llm-mesh-design.md) | Locked architecture & roadmap |
-| [M1a plan](docs/superpowers/plans/2026-07-25-m1a-in-process-harness.md) | In-process harness implementation plan (complete) |
-| [M1b plan](docs/superpowers/plans/2026-07-26-m1b-http-ping-pong.md) | HTTP PING/PONG POC implementation plan (complete) |
-| [M1d plan](docs/superpowers/plans/2026-07-26-m1d-ollama-executor.md) | Ollama executor adapter implementation plan (complete) |
-| [M3 plan](docs/superpowers/plans/2026-07-26-m3-static-two-node.md) | Static two-node placement implementation plan (complete) |
-| [M4 plan](docs/superpowers/plans/2026-07-26-m4-failover.md) | Kill-node checkpoint failover implementation plan (complete) |
-| [M5 plan](docs/superpowers/plans/2026-07-26-m5-trust-policy.md) | Trust profiles & private work placement plan (complete) |
+| [Design spec](docs/specs/2026-07-25-llm-mesh-design.md) | Locked architecture & roadmap |
+| [M1a plan](docs/plans/2026-07-25-m1a-in-process-harness.md) | In-process harness implementation plan (complete) |
+| [M1b plan](docs/plans/2026-07-26-m1b-http-ping-pong.md) | HTTP PING/PONG POC implementation plan (complete) |
+| [M1d plan](docs/plans/2026-07-26-m1d-ollama-executor.md) | Ollama executor adapter implementation plan (complete) |
+| [M3 plan](docs/plans/2026-07-26-m3-static-two-node.md) | Static two-node placement implementation plan (complete) |
+| [M4 plan](docs/plans/2026-07-26-m4-failover.md) | Kill-node checkpoint failover implementation plan (complete) |
+| [M5 plan](docs/plans/2026-07-26-m5-trust-policy.md) | Trust profiles & private work placement plan (complete) |
 | [Research](docs/research/research-02.md) | Full thesis, TDD backlog, threat model |
 
 ## What it is
