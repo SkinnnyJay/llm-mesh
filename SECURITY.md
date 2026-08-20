@@ -1,0 +1,71 @@
+# Security policy
+
+LLM Mesh routes prompts and model output between machines under local policy.
+Its threat model assumes **hostile peers**, so a bug that lets an unadmitted
+peer influence placement, read a prompt, or replay a turn is a security bug and
+not a defect report.
+
+## Reporting a vulnerability
+
+Report privately through GitHub's **Report a vulnerability** button under this
+repository's Security tab. That opens a private advisory only maintainers can
+read. Please do not open a public issue for anything in the classes below.
+
+Include what you have: the invariant you believe is broken, a reproduction or
+failing test, and the commit you tested. A reproduction against
+`scripts/demo-local-mesh.sh` or a `tests/e2e/*-gate.test.ts` case is the most
+useful form.
+
+We aim to acknowledge within a week. This is a pre-1.0 research project run by
+volunteers; there is no paid bounty.
+
+## Scope
+
+This project is a **proof of concept**, and the README's status section is
+deliberately explicit about what is unproven. Findings in unproven areas are
+still welcome, but see "Known limitations" below before filing.
+
+In scope — these map to the invariants in `CLAUDE.md`:
+
+- Prompt or model output reaching a peer that local policy did not admit
+  (invariants 4, 5).
+- Private-sensitivity work reaching a peer whose trust profile is `public`,
+  including via failover (invariants 4, 8).
+- Accepting an envelope or checkpoint whose signature does not verify, or
+  replaying an acknowledged one (invariants 2, 7).
+- A checkpoint accepted from an issuer local policy did not allow.
+- Prompts, model output, secrets, or raw checkpoints written to logs or traces
+  by default (invariant 9).
+- Remote-triggered resource exhaustion that survives the admission bounds.
+- A peer influencing another node's placement decisions beyond advice
+  (invariant 3).
+
+Out of scope:
+
+- Anything reachable only with `--insecure-dev`. That flag exists to make the
+  identity ladder visible during development and is documented as unsafe.
+- An operator configuring a public peer and then sending it private work with
+  `sensitivity` unset. Sensitivity is the operator's declaration; the mesh
+  enforces it, it does not infer it.
+- Attacks that require an already-compromised local machine, since the node's
+  identity key and SQLite database live there.
+- Relay or Nostr relay operators seeing metadata they are structurally able to
+  see. Discovery is public by design; content is not routed through it.
+- Denial of service against a relay you do not run.
+
+## Known limitations
+
+These are documented, not hidden, and are not treated as vulnerabilities:
+
+- **Transport encryption does not hide prompts from the executor.** Privacy is
+  a placement constraint, not a transport property (invariant 4).
+- **A signed claim is not enforced behaviour.** Attestation says what a node
+  reports about itself; it does not prove what the node does (invariant 2).
+- **P2P is not production-hardened.** The DHT is gated on loopback, relay
+  discovery is tested against an in-memory relay, and the NAT services are
+  exercised where there is no NAT. See the README's "Production P2P" section.
+- **No hardware-rooted attestation.** Reserved deliberately; see ADR 0004.
+
+## Supported versions
+
+Pre-1.0: only `main` is supported. There are no backported fixes.
