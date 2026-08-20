@@ -70,36 +70,11 @@ describe("createCliAgentExecutor — security floors", () => {
   });
 
   it("maps ACP Authentication required to EXECUTOR_UNAVAILABLE with login hint", async () => {
-    const { writeFile, chmod, mkdtemp } = await import("node:fs/promises");
-    const os = await import("node:os");
-    const path = await import("node:path");
-    const dir = await mkdtemp(path.join(os.tmpdir(), "mesh-acp-auth-"));
-    const bin = path.join(dir, "fake-acp-auth.mjs");
-    await writeFile(
-      bin,
-      `#!/usr/bin/env node
-import { createInterface } from "node:readline";
-const rl = createInterface({ input: process.stdin });
-rl.once("close", () => {
-  process.stdout.write(JSON.stringify({
-    jsonrpc: "2.0", id: 2, error: { code: -32000, message: "Authentication required" },
-  }) + "\\n");
-});
-rl.resume();
-`,
-      "utf8",
-    );
-    await chmod(bin, 0o755);
-
-    const executor = createCliAgentExecutor({
-      binary: bin,
-      agent: "claude",
-      workspaceRoot: "/tmp",
-      omitDefaultAgentEnv: true,
-      timeoutSeconds: 0,
-    });
+    const executor = makeExecutor();
     const requestId = asRequestId("acp_auth");
-    const events = await collect(executor.execute({ requestId, prompt: "x" }));
+
+    const events = await collect(executor.execute({ requestId, prompt: "__auth_error__" }));
+
     const last = events.at(-1);
     expect(last).toMatchObject({ type: "failed" });
     if (last?.type === "failed") {
@@ -128,47 +103,42 @@ rl.resume();
     },
   );
 
-  it("parses ACP JSON-RPC agent_message_chunk from a fake that emits acpx wire", async () => {
-    // Inline fake: speak current acpx --format json (ACP JSON-RPC).
-    const { writeFile, chmod } = await import("node:fs/promises");
-    const { mkdtemp } = await import("node:fs/promises");
-    const os = await import("node:os");
-    const path = await import("node:path");
-    const dir = await mkdtemp(path.join(os.tmpdir(), "mesh-acp-rpc-"));
-    const bin = path.join(dir, "fake-acp-rpc.mjs");
-    await writeFile(
-      bin,
-      `#!/usr/bin/env node
-import { createInterface } from "node:readline";
-const rl = createInterface({ input: process.stdin });
-rl.once("close", () => {
-  process.stdout.write(JSON.stringify({
-    jsonrpc: "2.0", method: "session/update",
-    params: { update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "OK" } } },
-  }) + "\\n");
-  process.stdout.write(JSON.stringify({
-    jsonrpc: "2.0", id: 2, result: { stopReason: "end_turn" },
-  }) + "\\n");
-});
-rl.resume();
-`,
-      "utf8",
-    );
-    await chmod(bin, 0o755);
-
-    const executor = createCliAgentExecutor({
-      binary: bin,
-      agent: "claude",
-      workspaceRoot: "/tmp",
-      omitDefaultAgentEnv: true,
-      timeoutSeconds: 0,
-    });
+  it("parses ACP JSON-RPC agent_message_chunk from the default fake acpx wire", async () => {
+    const executor = makeExecutor();
     const requestId = asRequestId("acp_rpc");
-    const events = await collect(executor.execute({ requestId, prompt: "x" }));
-    expect(events.filter((e) => e.type === "token").map((e) => e.type === "token" ? e.text : "")).toEqual([
-      "OK",
-    ]);
+
+    const events = await collect(executor.execute({ requestId, prompt: "OK" }));
+
+    expect(
+      events.filter((e) => e.type === "token").map((e) => (e.type === "token" ? e.text : "")),
+    ).toEqual(["OK "]);
     expect(events.at(-1)).toMatchObject({ type: "completed" });
+  });
+
+  // The mesh-simplified dialect is still a supported bridge shape, so keep it
+  // covered now that it is no longer what the fake emits by default.
+  it("still decodes the mesh-simplified text/done dialect", async () => {
+    const executor = makeExecutor();
+    const requestId = asRequestId("acp_simplified");
+
+    const events = await collect(executor.execute({ requestId, prompt: "__simplified__" }));
+
+    expect(
+      events.filter((e) => e.type === "token").map((e) => (e.type === "token" ? e.text : "")),
+    ).toEqual(["bridge "]);
+    expect(events.at(-1)).toMatchObject({ type: "completed" });
+  });
+
+  it("numbers a multi-token ACP stream contiguously from zero", async () => {
+    const executor = makeExecutor();
+    const requestId = asRequestId("acp_sequencing");
+
+    const events = await collect(executor.execute({ requestId, prompt: "one two three" }));
+
+    expect(events.map((event) => event.sequence)).toEqual(
+      events.map((_event, index) => index),
+    );
+    expect(events.filter((e) => e.type === "token")).toHaveLength(3);
   });
 
   it("forwards __error__ line as EXECUTOR_UNAVAILABLE without exposing prompt", async () => {

@@ -5,16 +5,20 @@
  * Accepts the same argv shape as acpx 0.5+:
  *   fake-acpx [--format json] [--deny-all] [--json-strict] [--auth-policy fail] <agent> exec [-f -]
  *
- * Reads the prompt from stdin, then emits one mesh-simplified NDJSON
- * "text" line per whitespace-delimited word (with a small delay so the
- * abort test can fire), followed by a "done" line.
+ * Reads the prompt from stdin and, by default, emits the SAME dialect current
+ * `acpx --format json` emits: ACP JSON-RPC `session/update` notifications with
+ * an `agent_message_chunk`, terminated by a `result.stopReason`. That is what
+ * the Executor contract suite exercises, so the contract runs against the wire
+ * shape production actually receives rather than a test-only simplification.
  *
  * Special prompts:
- *   "__error__"  → emits a single error line instead of text/done
- *   "__hang__"   → writes one token then hangs forever (tests tree-kill)
+ *   "__simplified__"   → mesh-simplified NDJSON (text/done), the bridge dialect
+ *   "__error__"        → ACP JSON-RPC error, exits 1
+ *   "__auth_error__"   → ACP error "Authentication required" (login-hint path)
+ *   "__unterminated_error__" → error line with NO trailing newline, exits 0
+ *   "__hang__"         → writes one token then hangs forever (tests tree-kill)
  *   "__oversized_line__" → writes an unterminated stdout line (tests memory cap)
  *   "__stderr_flood__" → writes noisy diagnostics before completing
- *   "__unterminated_error__" → error line with NO trailing newline, exits 0
  */
 
 import { createInterface } from "node:readline";
@@ -33,31 +37,55 @@ if (execIdx < 0) {
   process.exit(2);
 }
 
+const line = (value) => process.stdout.write(JSON.stringify(value) + "\n");
+
+/** ACP JSON-RPC: one streamed assistant chunk. */
+const acpChunk = (text) =>
+  line({
+    jsonrpc: "2.0",
+    method: "session/update",
+    params: {
+      update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text } },
+    },
+  });
+
+/** ACP JSON-RPC: terminal result. */
+const acpDone = () => line({ jsonrpc: "2.0", id: 2, result: { stopReason: "end_turn" } });
+
+/** ACP JSON-RPC: terminal error. */
+const acpError = (message) =>
+  line({ jsonrpc: "2.0", id: 2, error: { code: -32000, message } });
+
 const rl = createInterface({ input: process.stdin });
 const lines = [];
 
-rl.on("line", (line) => lines.push(line));
+rl.on("line", (l) => lines.push(l));
 rl.once("close", async () => {
   const prompt = lines.join("\n").trim();
+  const words = prompt.split(/\s+/).filter(Boolean);
 
   if (prompt === "__error__") {
-    process.stdout.write(JSON.stringify({ type: "error", message: "fake acpx error" }) + "\n");
+    acpError("fake acpx error");
     process.exit(1);
   }
 
-  const words = prompt.split(/\s+/).filter(Boolean);
-
-  if (prompt === "__hang__") {
-    // Emit one token and then hang indefinitely to test orphan kill.
-    process.stdout.write(JSON.stringify({ type: "text", text: "token " }) + "\n");
-    // Keep process alive — the test's AbortSignal should kill us.
+  if (prompt === "__auth_error__") {
+    acpError("Authentication required");
     return;
   }
 
   if (prompt === "__unterminated_error__") {
     // No trailing newline, and a clean exit code: the executor must still
     // surface the error rather than reporting success.
-    process.stdout.write(JSON.stringify({ type: "error", message: "unterminated failure" }));
+    process.stdout.write(
+      JSON.stringify({ jsonrpc: "2.0", id: 2, error: { code: -32000, message: "unterminated failure" } }),
+    );
+    return;
+  }
+
+  if (prompt === "__hang__") {
+    // Emit one token and then hang indefinitely to test orphan kill.
+    acpChunk("token ");
     return;
   }
 
@@ -68,15 +96,22 @@ rl.once("close", async () => {
 
   if (prompt === "__stderr_flood__") {
     process.stderr.write("diagnostic ".repeat(128 * 1024));
+    acpDone();
+    return;
+  }
+
+  if (prompt === "__simplified__") {
+    // The mesh-simplified bridge dialect, kept covered on its own prompt.
+    process.stdout.write(JSON.stringify({ type: "text", text: "bridge " }) + "\n");
     process.stdout.write(JSON.stringify({ type: "done" }) + "\n");
     return;
   }
 
   for (const word of words) {
     await sleep(5);
-    process.stdout.write(JSON.stringify({ type: "text", text: word + " " }) + "\n");
+    acpChunk(word + " ");
   }
-  process.stdout.write(JSON.stringify({ type: "done" }) + "\n");
+  acpDone();
 });
 
 function sleep(ms) {

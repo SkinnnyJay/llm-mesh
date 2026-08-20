@@ -792,7 +792,7 @@ Per-agent auth env defaults: Claude → `ANTHROPIC_*`; Codex → `OPENAI_*`; Cur
 
 ### Pin approach
 
-`acpx` is not listed in any `package.json` `dependencies` — it is looked up on PATH at spawn time. This avoids locking an alpha dependency into the npm workspace. For CI, `tests/bin/fake-acpx.mjs` speaks the same NDJSON protocol. Live tests run behind `MESH_CLI_AGENT_LIVE=1`.
+`acpx` is not listed in any `package.json` `dependencies` — it is looked up on PATH at spawn time. This avoids locking an alpha dependency into the npm workspace. For CI, `tests/bin/fake-acpx.mjs` speaks ACP JSON-RPC by default (mesh-simplified NDJSON behind `__simplified__`). Live tests run behind `MESH_CLI_AGENT_LIVE=1`.
 
 ### Why deferred → now unblocked
 
