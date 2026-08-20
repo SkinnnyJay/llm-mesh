@@ -9,7 +9,7 @@ import {
   type PeerConnection,
   type SessionCheckpoint,
 } from "@mesh/protocol";
-import { createIdentityFromSeed } from "@mesh/identity";
+import { createIdentityFromSeed, verifyEd25519 } from "@mesh/identity";
 import { createMemorySessionStore } from "@mesh/sessions";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -22,6 +22,11 @@ import {
 vi.mock("@mesh/protocol", async (importActual) => {
   const actual = await importActual<typeof import("@mesh/protocol")>();
   return { ...actual, computePolicyDigest: vi.fn(actual.computePolicyDigest) };
+});
+
+vi.mock("@mesh/identity", async (importActual) => {
+  const actual = await importActual<typeof import("@mesh/identity")>();
+  return { ...actual, verifyEd25519: vi.fn(actual.verifyEd25519) };
 });
 
 async function collect<T>(iterable: AsyncIterable<T>): Promise<T[]> {
@@ -240,23 +245,24 @@ describe("createInProcessNode", () => {
   });
 
   it("rejects replay without calling signature verify on second attempt", async () => {
-    const baseIdentity = await createIdentityFromSeed(
+    // Admission order (CLAUDE.md): the replay check is cheap and must come
+    // before the expensive Ed25519 verify, or a replayed envelope still costs
+    // a signature check per delivery.
+    //
+    // This used to count calls on a `verify` method of a hand-rolled
+    // IdentityProvider. Verification moved to the free `verifyEd25519`, so the
+    // counter stopped incrementing and the assertion became `0 === 0` — true
+    // whatever the code did. Spying on the real function restores the teeth,
+    // and the first assertion below fails if the spy ever goes dead again.
+    const identity = await createIdentityFromSeed(
       Uint8Array.from({ length: 32 }, (_, index) => index + 101),
     );
-    let verifyCalls = 0;
-    const countingIdentity = {
-      getNodeId: () => baseIdentity.getNodeId(),
-      getPublicKey: () => baseIdentity.getPublicKey(),
-      sign: (msg: Uint8Array) => baseIdentity.sign(msg),
-      verify: (pk: Uint8Array, msg: Uint8Array, sig: Uint8Array) => {
-        verifyCalls += 1;
-        return baseIdentity.verify(pk, msg, sig);
-      },
-    };
+    const verify = vi.mocked(verifyEd25519);
+    verify.mockClear();
     const envelope = await createSignedEnvelope("hello mesh");
 
     const node = createInProcessNode({
-      identity: countingIdentity,
+      identity,
       executor: createWordExecutor(),
       replayMemory: createMemoryReplayMemory(),
       sessionStore: createMemorySessionStore(),
@@ -264,7 +270,8 @@ describe("createInProcessNode", () => {
     });
 
     await collect(node.handle(envelope));
-    const verifiesAfterFirst = verifyCalls;
+    const verifiesAfterFirst = verify.mock.calls.length;
+    expect(verifiesAfterFirst).toBeGreaterThan(0);
 
     await expect(collect(node.handle(envelope))).resolves.toEqual([
       {
@@ -275,7 +282,7 @@ describe("createInProcessNode", () => {
       },
     ]);
 
-    expect(verifyCalls).toBe(verifiesAfterFirst);
+    expect(verify.mock.calls.length).toBe(verifiesAfterFirst);
   });
 
   it("resume serves cached events without re-executing", async () => {

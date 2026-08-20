@@ -29,6 +29,9 @@ projects=(
   apps/mesh-inspector/tsconfig.json
   devtools/mesh-lab/tsconfig.json
   devtools/mesh-lab/tsconfig.web.json
+  # The test tree. No package tsconfig covers it — they all include src/** only,
+  # so test files were checked by nothing until this project existed.
+  tsconfig.tests.json
 )
 
 for project in "${projects[@]}"; do

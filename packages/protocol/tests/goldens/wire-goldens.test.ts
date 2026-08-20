@@ -2,7 +2,6 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  createIdentityFromSeed,
   deriveNodeIdFromPublicKey,
   verifyEd25519,
 } from "@mesh/identity";
@@ -34,6 +33,9 @@ const fixture = JSON.parse(
   ),
 ) as {
   seedHex: string;
+  nodeId: string;
+  publicKey: string;
+  policyDigest: string;
   envelopeCanonical: string;
   checkpointCanonical: string;
   attestationCanonical: string;
@@ -66,9 +68,6 @@ describe("wire goldens v1", () => {
   });
 
   it("verifies golden signatures against the locked seed", async () => {
-    const identity = await createIdentityFromSeed(
-      Buffer.from(fixture.seedHex, "hex"),
-    );
     const envelope = EnvelopeSchema.parse(fixture.envelope);
     const checkpoint = SessionCheckpointSchema.parse(fixture.checkpoint);
     const attestation = AttestationEvidenceSchema.parse(fixture.attestation);
@@ -99,9 +98,6 @@ describe("wire goldens v1", () => {
   });
 
   it("detects a flipped claim as an invalid signature (not a schema change)", async () => {
-    const identity = await createIdentityFromSeed(
-      Buffer.from(fixture.seedHex, "hex"),
-    );
     const attestation = AttestationEvidenceSchema.parse(fixture.attestation);
     const tampered = {
       ...attestation,

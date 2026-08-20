@@ -1,0 +1,26 @@
+{
+  "//": "Type-checks the test tree, which no workspace tsconfig covers: every package's tsconfig includes src/** only, so ~100 test files were only ever checked at runtime by esbuild, which strips types without checking them.",
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "rootDir": ".",
+    "types": ["node"]
+  },
+  "include": [
+    "tests/**/*.ts",
+    "packages/*/src/**/*.ts",
+    "packages/*/tests/**/*.ts",
+    "adapters/*/src/**/*.ts",
+    "adapters/*/tests/**/*.ts",
+    "apps/*/src/**/*.ts",
+    "apps/*/tests/**/*.ts",
+    "devtools/mesh-lab/src/server/**/*.ts",
+    "devtools/mesh-lab/src/shared/**/*.ts",
+    "devtools/mesh-lab/tests/events.test.ts",
+    "devtools/mesh-lab/tests/supervisor.test.ts"
+  ],
+  "exclude": [
+    "**/dist/**",
+    "**/node_modules/**"
+  ]
+}
