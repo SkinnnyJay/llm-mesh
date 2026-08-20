@@ -772,6 +772,49 @@ describe("createInProcessNode with static peers", () => {
     await expect(sessionStore.get(asSessionId("session_1"))).resolves.toBeNull();
   });
 
+  // The two POLICY_DENY paths — filtered-to-nothing, and every eligible peer
+  // exhausted — must stay the same refusal. This one reaches the second path
+  // via a failing probe rather than a failing dial, which nothing covered.
+  it("denies with POLICY_DENY when the only owned peer fails its probe", async () => {
+    const nodeIdentity = await createIdentityFromSeed(
+      Uint8Array.from({ length: 32 }, (_, index) => index + 101),
+    );
+    const policy = { localOnly: false, sensitivity: "private" as const };
+    const envelope = await createSignedEnvelope("secret", {
+      payload: { prompt: "secret", policy },
+      policyDigest: await computePolicyDigest(policy),
+    });
+    let dials = 0;
+
+    const node = createInProcessNode({
+      identity: nodeIdentity,
+      executor: createWordExecutor(),
+      replayMemory: createMemoryReplayMemory(),
+      sessionStore: createMemorySessionStore(),
+      clock: () => 1_000,
+      peers: [
+        { baseUrl: "http://127.0.0.1:8788", trustProfile: "owned" },
+        { baseUrl: "http://public.example:8790", trustProfile: "public" },
+      ],
+      probe: async () => false,
+      dial: async (): Promise<PeerConnection> => {
+        dials += 1;
+        throw new Error("must not dial when the probe refused");
+      },
+    });
+
+    const events = await collect(node.handle(envelope));
+
+    expect(events.at(-1)).toMatchObject({
+      type: "failed",
+      error: {
+        code: MeshErrorCode.PolicyDeny,
+        message: "no owned peer for private work",
+      },
+    });
+    expect(dials).toBe(0);
+  });
+
   it("denies with POLICY_DENY when owned peers fail but public peers remain", async () => {
     const nodeIdentity = await createIdentityFromSeed(
       Uint8Array.from({ length: 32 }, (_, index) => index + 101),

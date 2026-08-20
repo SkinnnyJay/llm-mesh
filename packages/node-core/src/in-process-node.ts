@@ -334,18 +334,7 @@ async function* handleEnvelope(
       return;
     }
     if (peers.length > 0) {
-      const denial = publicError(
-        MeshErrorCode.PolicyDeny,
-        "no owned peer for private work",
-      );
-      log.warn({
-        event: "request.denied",
-        requestId: admitted.value.requestId,
-        sessionId,
-        errorCode: denial.code,
-        message: denial.message,
-      });
-      yield failureEvent(admitted.value.requestId, denial);
+      yield* denyNoOwnedPeer(log, admitted.value.requestId, sessionId);
       return;
     }
   }
@@ -480,6 +469,31 @@ function rememberConsumed(
   session.consumed = consumed;
 }
 
+/**
+ * Private work exhausted every owned peer while public peers remain configured.
+ * Emitted from two places — before forwarding, when filtering left nothing, and
+ * after forwarding, when every eligible peer failed — so the code and message
+ * live here rather than being written out twice.
+ */
+function* denyNoOwnedPeer(
+  log: MeshLogger,
+  requestId: string,
+  sessionId: string,
+): Generator<ExecutionEvent> {
+  const denial = publicError(
+    MeshErrorCode.PolicyDeny,
+    "no owned peer for private work",
+  );
+  log.warn({
+    event: "request.denied",
+    requestId,
+    sessionId,
+    errorCode: denial.code,
+    message: denial.message,
+  });
+  yield failureEvent(requestId, denial);
+}
+
 interface ForwardContext {
   envelope: Envelope;
   handleOptions: HandleOptions;
@@ -586,18 +600,7 @@ async function* forwardToEligiblePeers(
   }
 
   if (context.hadPublicLeftovers) {
-    const denial = publicError(
-      MeshErrorCode.PolicyDeny,
-      "no owned peer for private work",
-    );
-    log.warn({
-      event: "request.denied",
-      requestId,
-      sessionId,
-      errorCode: denial.code,
-      message: denial.message,
-    });
-    yield failureEvent(requestId, denial);
+    yield* denyNoOwnedPeer(log, requestId, sessionId);
     return;
   }
 
