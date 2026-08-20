@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
 import { afterEach, describe, expect, it } from "vitest";
-import { createSqliteSessionStore } from "../src/index.js";
+import { createSqliteMeshStore, createSqliteSessionStore } from "../src/index.js";
 
 function tempDbPath(): string {
   return path.join(os.tmpdir(), `mesh-test-${randomBytes(8).toString("hex")}.db`);
@@ -140,4 +140,33 @@ describe("createSqliteSessionStore", () => {
     await expect(store.put(updated, 1)).resolves.toEqual({ ok: true, value: undefined });
     await expect(store.get(sessionId)).resolves.toEqual(updated);
   });
+});
+
+it("releases the file when the mesh store is closed", async () => {
+  const dbPath = tempDbPath();
+  const store = createSqliteMeshStore(dbPath);
+  await store.sessionStore.put(
+    {
+      sessionId: asSessionId("session_reopen"),
+      version: 1,
+      policyDigest: "digest",
+      recentMessages: [],
+      updatedAtMs: 1,
+    },
+    0,
+  );
+
+  store.close();
+
+  // Reopening the same path proves the handle was actually released — the
+  // mesh store is the sole owner now, rather than one of two objects each
+  // carrying its own closed flag.
+  const reopened = createSqliteMeshStore(dbPath);
+  try {
+    await expect(reopened.sessionStore.get(asSessionId("session_reopen"))).resolves.toMatchObject(
+      { version: 1 },
+    );
+  } finally {
+    reopened.close();
+  }
 });

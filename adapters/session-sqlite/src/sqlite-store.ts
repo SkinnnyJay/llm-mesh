@@ -40,7 +40,13 @@ export interface SqliteReplayMemory {
 }
 
 export interface SqliteMeshStore {
-  sessionStore: SqliteSessionStore;
+  /**
+   * Plain SessionStore: the mesh store owns the connection, so closing is done
+   * through this object's close(), not the session store's. It used to be typed
+   * SqliteSessionStore, which advertised a callable close() that silently did
+   * nothing — and start.ts hands exactly this value to node-core.
+   */
+  sessionStore: SessionStore;
   replayMemory: SqliteReplayMemory;
   sessionCount(): Promise<number>;
   close(): void;
@@ -57,8 +63,7 @@ function openPrivateDatabase(dbPath: string): BetterSqlite3.Database {
 function buildSessionStore(
   sqlite: BetterSqlite3.Database,
   db: Kysely<DB>,
-  ownClose: (() => void) | null,
-): SqliteSessionStore {
+): SessionStore {
   sqlite.exec(`
     CREATE TABLE IF NOT EXISTS sessions (
       session_id   TEXT PRIMARY KEY,
@@ -134,8 +139,25 @@ function buildSessionStore(
       return ok(undefined);
     },
 
-    close(): void {
-      ownClose?.();
+  };
+}
+
+/** Owns one connection and the single flag that says whether it is closed. */
+function openMeshDatabase(dbPath: string): {
+  sqlite: BetterSqlite3.Database;
+  db: Kysely<DB>;
+  close: () => void;
+} {
+  const sqlite = openPrivateDatabase(dbPath);
+  const db = new Kysely<DB>({ dialect: new SqliteDialect({ database: sqlite }) });
+  let closed = false;
+  return {
+    sqlite,
+    db,
+    close: () => {
+      if (closed) return;
+      closed = true;
+      sqlite.close();
     },
   };
 }
@@ -176,32 +198,20 @@ function buildReplayMemory(sqlite: BetterSqlite3.Database): SqliteReplayMemory {
 }
 
 export function createSqliteSessionStore(dbPath: string): SqliteSessionStore {
-  const sqlite = openPrivateDatabase(dbPath);
-  const db = new Kysely<DB>({ dialect: new SqliteDialect({ database: sqlite }) });
-  let closed = false;
-  return buildSessionStore(sqlite, db, () => {
-    if (closed) return;
-    closed = true;
-    sqlite.close();
-  });
+  const { sqlite, db, close } = openMeshDatabase(dbPath);
+  return { ...buildSessionStore(sqlite, db), close };
 }
 
 export function createSqliteMeshStore(dbPath: string): SqliteMeshStore {
-  const sqlite = openPrivateDatabase(dbPath);
-  const db = new Kysely<DB>({ dialect: new SqliteDialect({ database: sqlite }) });
-  const sessionStore = buildSessionStore(sqlite, db, null);
+  const { sqlite, db, close } = openMeshDatabase(dbPath);
+  const sessionStore = buildSessionStore(sqlite, db);
   const replayMemory = buildReplayMemory(sqlite);
   const stmtCount = sqlite.prepare<[], { count: number }>(`SELECT COUNT(*) AS count FROM sessions`);
-  let closed = false;
 
   return {
     sessionStore,
     replayMemory,
     sessionCount: async () => stmtCount.get()?.count ?? 0,
-    close() {
-      if (closed) return;
-      closed = true;
-      sqlite.close();
-    },
+    close,
   };
 }
