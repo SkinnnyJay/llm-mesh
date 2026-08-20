@@ -123,3 +123,38 @@ describe("scripts/typecheck.sh", () => {
     await expect(readFile(npmCalls, "utf8")).rejects.toMatchObject({ code: "ENOENT" });
   });
 });
+
+describe("workspace build graph", () => {
+  // prebuild lists were hand-maintained and had drifted: packages/sessions and
+  // apps/mesh-inspector had none at all despite importing workspace siblings,
+  // so `npm run build --workspace mesh-inspector` failed on a clean checkout
+  // with TS2307. This derives the expectation from each package's own
+  // dependencies rather than a second copy of the graph.
+  it("declares every workspace dependency in prebuild", async () => {
+    const { readdir } = await import("node:fs/promises");
+    const roots = ["packages", "apps", "adapters", "devtools"];
+    const gaps: string[] = [];
+
+    for (const rootDir of roots) {
+      for (const name of await readdir(resolve(root, rootDir))) {
+        const manifest = resolve(root, rootDir, name, "package.json");
+        let pkg: { scripts?: Record<string, string>; dependencies?: Record<string, string> };
+        try {
+          pkg = JSON.parse(await readFile(manifest, "utf8")) as typeof pkg;
+        } catch {
+          continue;
+        }
+        const workspaceDeps = Object.keys(pkg.dependencies ?? {}).filter(
+          (dep) => dep.startsWith("@mesh/") || dep === "mesh-node" || dep === "mesh-client",
+        );
+        if (workspaceDeps.length === 0) continue;
+        const prebuild = pkg.scripts?.prebuild ?? "";
+        for (const dep of workspaceDeps) {
+          if (!prebuild.includes(dep)) gaps.push(`${rootDir}/${name} → ${dep}`);
+        }
+      }
+    }
+
+    expect(gaps, "workspace dependencies missing from prebuild").toEqual([]);
+  });
+});

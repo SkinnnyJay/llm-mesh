@@ -10,9 +10,8 @@
     }
   },
   "scripts": {
-    "prebuild": "test \"${MESH_TOPO_BUILD:-}\" = 1 || npm run build --workspace @mesh/domain --workspace @mesh/node-core",
+    "prebuild": "test \"${MESH_TOPO_BUILD:-}\" = 1 || npm run build --workspace @mesh/domain --workspace @mesh/node-core --workspace @mesh/transport-http",
     "build": "tsc -p tsconfig.json",
-    "pretypecheck": "npm run build --workspace @mesh/domain --workspace @mesh/node-core",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run"
   },

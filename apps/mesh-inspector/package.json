@@ -7,6 +7,7 @@
     "mesh-inspector": "./dist/cli.js"
   },
   "scripts": {
+    "prebuild": "test \"${MESH_TOPO_BUILD:-}\" = 1 || npm run build --workspace @mesh/transport-http",
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run"

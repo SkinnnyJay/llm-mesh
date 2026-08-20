@@ -12,7 +12,6 @@
   "scripts": {
     "prebuild": "test \"${MESH_TOPO_BUILD:-}\" = 1 || npm run build --workspace @mesh/domain --workspace @mesh/sessions",
     "build": "tsc -p tsconfig.json",
-    "pretypecheck": "npm run build --workspace @mesh/domain --workspace @mesh/sessions",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run"
   },

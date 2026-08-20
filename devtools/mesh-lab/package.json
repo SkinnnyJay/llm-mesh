@@ -7,7 +7,7 @@
     "mesh-lab": "./dist/cli.js"
   },
   "scripts": {
-    "prebuild": "test \"${MESH_TOPO_BUILD:-}\" = 1 || npm run build --workspace mesh-node --workspace mesh-client --if-present",
+    "prebuild": "test \"${MESH_TOPO_BUILD:-}\" = 1 || npm run build --workspace @mesh/domain --workspace @mesh/transport-http --workspace mesh-client --workspace mesh-node",
     "build:server": "tsc -p tsconfig.json",
     "build:web": "vite build",
     "build": "npm run build:server && npm run build:web",

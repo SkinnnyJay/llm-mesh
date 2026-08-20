@@ -18,9 +18,8 @@
     }
   },
   "scripts": {
-    "prebuild": "test \"${MESH_TOPO_BUILD:-}\" = 1 || npm run build --workspace @mesh/node-core --workspace @mesh/client-core --workspace @mesh/identity --workspace @mesh/sessions",
+    "prebuild": "test \"${MESH_TOPO_BUILD:-}\" = 1 || npm run build --workspace @mesh/client-core --workspace @mesh/domain --workspace @mesh/identity --workspace @mesh/node-core --workspace @mesh/protocol --workspace @mesh/sessions",
     "build": "tsc -p tsconfig.json",
-    "pretypecheck": "npm run build --workspace @mesh/node-core --workspace @mesh/client-core --workspace @mesh/identity --workspace @mesh/sessions",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run"
   },
