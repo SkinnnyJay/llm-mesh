@@ -3,6 +3,7 @@ import { canonicalBytes } from "./canonical.js";
 import {
   NonEmptyStringSchema,
   ProtocolSchema,
+  MAX_SIGNATURE_HEX_CHARS,
   SignatureSchema,
   TimestampMsSchema,
 } from "./schemas.js";
@@ -14,11 +15,14 @@ import {
  */
 export const MAX_CHECKPOINT_BYTES = 512 * 1024;
 /**
- * What a signature adds to the wire form: the hex signature itself plus the
- * `,"signature":""` JSON around it. Derived from SignatureSchema rather than
- * written out, so raising that bound cannot silently break this arithmetic.
+ * What a signature adds to the wire form: the hex signature itself, plus the
+ * `,"signature":""` JSON around it with headroom. The signature half is taken
+ * from the schema that bounds it, so raising that bound cannot silently break
+ * this arithmetic.
  */
-const MAX_SIGNATURE_FIELD_BYTES = 8_192 + 32;
+const SIGNATURE_JSON_OVERHEAD_BYTES = 32;
+const MAX_SIGNATURE_FIELD_BYTES =
+  MAX_SIGNATURE_HEX_CHARS + SIGNATURE_JSON_OVERHEAD_BYTES;
 const MAX_SIGNABLE_CHECKPOINT_BYTES =
   MAX_CHECKPOINT_BYTES - MAX_SIGNATURE_FIELD_BYTES;
 

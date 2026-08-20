@@ -11,7 +11,10 @@ export const TimestampMsSchema = z.number().int().nonnegative();
 
 export const SequenceSchema = z.number().int().nonnegative();
 
-export const SignatureSchema = z.string().min(1).max(8192);
+/** Hex signature length cap; checkpoint's wire budget is derived from it. */
+export const MAX_SIGNATURE_HEX_CHARS = 8192;
+
+export const SignatureSchema = z.string().min(1).max(MAX_SIGNATURE_HEX_CHARS);
 
 export const MeshErrorCodeSchema = z.enum(
   Object.values(MeshErrorCode) as [MeshErrorCode, ...MeshErrorCode[]],
