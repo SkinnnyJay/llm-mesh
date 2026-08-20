@@ -55,7 +55,6 @@ async function createSignedEnvelope(
       prompt,
       policy,
     },
-    signature: "placeholder",
     ...overrides,
   };
   const signature = await senderIdentity.sign(

@@ -48,7 +48,6 @@ async function buildEnvelope(prompt: string, suffix: string): Promise<Envelope> 
     requestId: asRequestId(`req_${suffix}`),
     policyDigest: await computePolicyDigest(policy),
     payload: { prompt, policy },
-    signature: "placeholder",
   };
   const signature = await senderIdentity.sign(
     canonicalBytes(buildSignableEnvelope(base)),

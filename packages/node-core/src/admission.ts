@@ -98,7 +98,10 @@ export async function admitEnvelope(
     );
   }
 
-  const signature = hexToBytes(envelope.signature);
+  // Envelope.signature is optional on the schema, so an unsigned envelope is
+  // representable on the wire and must be refused here rather than at parse.
+  const signature =
+    envelope.signature === undefined ? null : hexToBytes(envelope.signature);
   if (signature === null) {
     return err(
       publicError(MeshErrorCode.InvalidSignature, "invalid envelope signature"),

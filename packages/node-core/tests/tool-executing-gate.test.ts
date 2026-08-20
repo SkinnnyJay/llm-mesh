@@ -63,7 +63,6 @@ async function signedEnvelope(options: {
     requestId,
     policyDigest: await computePolicyDigest(policy),
     payload: { prompt: "hello", policy },
-    signature: "placeholder",
   };
   const sig = await senderIdentity.sign(canonicalBytes(buildSignableEnvelope(base)));
   return { ...base, signature: bytesToHex(sig) };

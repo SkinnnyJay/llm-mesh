@@ -75,7 +75,6 @@ async function signedEnvelope(
     requestId: asRequestId("request_1"),
     policyDigest: await computePolicyDigest(policy),
     payload: { prompt, policy },
-    signature: "placeholder",
     ...overrides,
   };
   const signature = await sender.sign(canonicalBytes(buildSignableEnvelope(unsigned)));

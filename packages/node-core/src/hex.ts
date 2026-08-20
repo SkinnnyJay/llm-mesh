@@ -1,5 +1,5 @@
-export function hexToBytes(value: string | undefined): Uint8Array | null {
-  if (typeof value !== "string" || value.length === 0 || value.length % 2 !== 0) {
+export function hexToBytes(value: string): Uint8Array | null {
+  if (value.length === 0 || value.length % 2 !== 0) {
     return null;
   }
 

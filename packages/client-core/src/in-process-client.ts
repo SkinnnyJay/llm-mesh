@@ -135,7 +135,6 @@ async function createSignedEnvelope(
       prompt: text,
       policy,
     },
-    signature: "placeholder",
   };
   const signature = await options.identity.sign(
     canonicalBytes(buildSignableEnvelope(signableEnvelope)),

@@ -84,7 +84,6 @@ async function createSignedEnvelope(
       prompt,
       policy,
     },
-    signature: "placeholder",
     ...overrides,
   };
   const signature = await senderIdentity.sign(
@@ -1617,4 +1616,27 @@ describe("gateway checkpoint hand-over", () => {
     await collect(node.handle(envelope2));
     expect(calls).toEqual([`dial ${peerB}`]);
   });
+  it("refuses an envelope that carries no signature at all", async () => {
+    const nodeIdentity = await createIdentityFromSeed(
+      Uint8Array.from({ length: 32 }, (_, index) => index + 101),
+    );
+    const signed = await createSignedEnvelope("hello mesh");
+    const { signature: _signature, ...unsigned } = signed;
+
+    const node = createInProcessNode({
+      identity: nodeIdentity,
+      executor: createWordExecutor(),
+      replayMemory: createMemoryReplayMemory(),
+      sessionStore: createMemorySessionStore(),
+      clock: () => 1_000,
+    });
+
+    const events = await collect(node.handle(unsigned as typeof signed));
+
+    expect(events.at(-1)).toMatchObject({
+      type: "failed",
+      error: { code: MeshErrorCode.InvalidSignature },
+    });
+  });
+
 });

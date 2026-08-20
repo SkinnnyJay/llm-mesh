@@ -72,7 +72,6 @@ async function signedEnvelope(prompt: string, turn: number): Promise<Envelope> {
     requestId: asRequestId(`request_${turn}`),
     policyDigest: await computePolicyDigest(policy),
     payload: { prompt, policy },
-    signature: "placeholder",
   };
   const signature = await sender.sign(canonicalBytes(buildSignableEnvelope(unsigned)));
   return { ...unsigned, signature: bytesToHex(signature) };

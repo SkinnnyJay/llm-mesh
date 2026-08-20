@@ -78,7 +78,6 @@ async function createSignedEnvelope(
       prompt,
       policy,
     },
-    signature: "placeholder",
   };
   const signature = await identity.sign(
     canonicalBytes(buildSignableEnvelope(envelopeWithoutSignature)),
