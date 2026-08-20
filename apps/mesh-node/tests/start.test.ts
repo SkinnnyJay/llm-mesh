@@ -17,7 +17,8 @@ import {
 } from "@mesh/protocol";
 import { createHttpPeerTransport } from "@mesh/transport-http";
 import { afterEach, describe, expect, it } from "vitest";
-import { startNode, type RunningNode, type StartNodeOptions } from "../src/start.js";
+import { startNode, type RunningNode } from "../src/start.js";
+import type { StartNodeOptions } from "../src/options.js";
 
 const running: RunningNode[] = [];
 const dataDirs: string[] = [];

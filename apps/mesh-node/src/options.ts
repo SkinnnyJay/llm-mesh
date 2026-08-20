@@ -1,0 +1,211 @@
+/** The `mesh-node start` option schema, and the two guards that read it. */
+import { z } from "zod";
+import type { MeshLogger } from "@mesh/logging";
+import type { CheckpointExportPolicy } from "@mesh/protocol";
+import { isDialableAddress, isLoopback } from "./addresses.js";
+import type { BrowsePeers } from "./discovery.js";
+
+export const PeerOptionSchema = z
+  .object({
+    baseUrl: z
+      .string()
+      .refine(isDialableAddress, "peer must be an http url or a libp2p multiaddr"),
+    trustProfile: z.enum(["owned", "public"]).default("owned"),
+  })
+  .strict();
+
+export const StartNodeOptionsSchema = z
+  .object({
+    host: z.string().min(1).default("127.0.0.1"),
+    port: z.number().int().min(0).max(65535).default(8787),
+  insecure: z.boolean().default(false),
+  dataDir: z.string().min(1),
+  executor: z.enum(["fake", "ollama", "cli-agent"]).default("fake"),
+  ollamaUrl: z.url().default("http://127.0.0.1:11434"),
+  // Defaults here are frozen at import time, which is before the CLI reads
+  // `.env`; MESH_* resolution belongs in `nodeEnvDefaults`.
+  model: z.string().min(1).default("llama3.2"),
+  peers: z.array(PeerOptionSchema).default([]),
+    /**
+     * Which listeners to bind. `http` keeps the CLI-facing SSE server only,
+     * `libp2p` binds a tcp+noise multiaddr only, `both` binds each.
+     */
+    transport: z.enum(["http", "libp2p", "both"]).default("http"),
+    /** TCP port for the libp2p listener. 0 (the default) picks a free one. */
+    libp2pPort: z.number().int().min(0).max(65535).default(0),
+    /**
+     * Addresses to advertise to peers instead of the bound ones: what a node
+     * behind a port mapping, or one that peers reach by name, is dialable at.
+     * Must carry the port, so it goes with a fixed `libp2pPort`.
+     */
+    announceAddresses: z.array(z.string().min(1)).default([]),
+    /** Dial peers through circuit-relay v2 relays when direct dials fail. */
+    relay: z.boolean().default(false),
+    /** Relay other nodes' traffic through this one (spends our bandwidth). */
+    relayServer: z.boolean().default(false),
+    /**
+     * Relays to reserve a slot on, so peers who cannot reach this node's
+     * direct address reach it at `<relay>/p2p-circuit/p2p/<self>`. Needs
+     * `relay`, because the reservation rides the circuit transport.
+     */
+    relayPeers: z.array(z.string().min(1)).default([]),
+    /** Max bytes per relayed connection when this node is a relay server. */
+    relayDataLimitBytes: z.number().int().positive().optional(),
+    /** Max duration (ms) per relayed connection when this node is a relay server. */
+    relayDurationLimitMs: z.number().int().positive().optional(),
+    /** Max concurrent relay reservations when this node is a relay server. */
+    relayMaxReservations: z.number().int().positive().optional(),
+    /** Learn our own reachability by having peers dial us back (AutoNAT). */
+    autoNat: z.boolean().default(false),
+    /** Upgrade a relayed connection to a direct one by hole punching (DCUtR). */
+    dcutr: z.boolean().default(false),
+    /**
+     * Run Kademlia peer routing, so this node can resolve a peer id it was
+     * never configured with. Needs bootstrap peers to start from (ADR 0008).
+     */
+    dht: z.boolean().default(false),
+    /**
+     * Multiaddrs dialed after binding to seed the DHT routing table. Falls
+     * back to the libp2p peers already configured, so an operator who already
+     * passed `--peer /ip4/...` does not have to repeat the address.
+     */
+    bootstrapPeers: z.array(z.string().min(1)).default([]),
+    /**
+     * When true, advertises this node via mDNS after binding.
+     * Static --peer URLs remain sufficient; mDNS is supplemental.
+     */
+    mdns: z.boolean().default(false),
+    /** LAN interface IP to advertise via mDNS. Defaults to the listen host. */
+    mdnsHost: z.string().optional(),
+    /** Path to a TLS certificate file (PEM). Required together with tlsKeyPath. */
+    tlsCertPath: z.string().optional(),
+    /** Path to a TLS private key file (PEM). Required together with tlsCertPath. */
+    tlsKeyPath: z.string().optional(),
+    /**
+     * When true, browses mDNS once after binding and adds what it finds to the
+     * peer list as public peers. Static --peer entries keep their position, so
+     * discovery only ever widens the candidate set for normal work.
+     */
+    mdnsPeers: z.boolean().default(false),
+    /** How long the post-bind mDNS browse listens before giving up. */
+    mdnsPeersTimeoutMs: z.number().int().positive().default(1500),
+    /**
+     * Nostr relays to announce on and read from. There is no default set:
+     * a relay this project chose for you would be a central service the mesh
+     * depends on (invariant 1, ADR 0009).
+     */
+    nostrRelays: z.array(z.string().min(1)).default([]),
+    /** Publish a signed announcement to `nostrRelays` after binding. */
+    nostr: z.boolean().default(false),
+    /**
+     * Read `nostrRelays` once after binding and add verified announcements to
+     * the peer list as public peers. Static --peer entries keep their position.
+     */
+    nostrPeers: z.boolean().default(false),
+    /** How long the post-bind relay read waits before giving up. */
+    nostrPeersTimeoutMs: z.number().int().positive().default(3000),
+    /**
+     * Publish/subscribe signed capability records over GossipSub (libp2p only).
+     * Requires --transport libp2p or both.
+     */
+    gossip: z.boolean().default(false),
+    /**
+     * When non-empty, the libp2p listener only dials and only accepts these
+     * peers (peer ids, or multiaddrs carrying `/p2p/<peerId>`). Requires
+     * --transport libp2p or both. See ADR 0005.
+     */
+    allowedPeers: z.array(z.string().min(1)).default([]),
+  /**
+   * When non-empty, only these node ids may hand this node a checkpoint
+   * (defense-in-depth for rehydrate).
+   */
+  allowedCheckpointIssuers: z.array(z.string().min(1)).default([]),
+  /**
+   * Refuse to start with an open rehydrate door. Off by default so a first
+   * run and the local demo work without ceremony; deployments that expose a
+   * node beyond loopback should turn it on.
+   */
+  requireAllowedIssuers: z.boolean().default(false),
+  /**
+   * Keep taking session state from any signer while bound beyond loopback.
+   * The dangerous choice, so it has to be made out loud.
+   */
+  allowOpenRehydrate: z.boolean().default(false),
+  /**
+   * Escape hatch: allow non-local senders to use the cli-agent
+   * (tool-executing) executor. Must be set explicitly by the operator.
+   * The node also refuses to start on a non-loopback bind without this flag,
+   * so the default is safe for any bind address.
+   */
+  allowCliAgentPublic: z.boolean().default(false),
+  /** Binary to spawn for the cli-agent executor. Defaults to "acpx" on PATH. */
+  cliAgentBinary: z.string().min(1).default("acpx"),
+  /**
+   * Agent name for ACPX: `claude`, `codex`, or `cursor`
+   * (`cursor-agent` is accepted as an alias for `cursor`).
+   */
+  cliAgentAgent: z.string().min(1).default("claude"),
+  /**
+   * Working directory for the cli-agent subprocess. Immovable from config.
+   * Defaults to `dataDir` so the agent's workspace stays beside node state.
+   */
+  cliAgentWorkspaceRoot: z.string().min(1).optional(),
+  /**
+   * Extra env var names to forward into the cli-agent subprocess
+   * (in addition to PATH/HOME/TMP* and per-agent auth defaults).
+   */
+  cliAgentAllowedEnv: z.array(z.string().min(1)).default([]),
+  /**
+   * ACPX `--timeout` seconds for the cli-agent subprocess (0 = omit flag).
+   * Default 120 — Cursor cold starts often exceed 60s.
+   */
+  cliAgentTimeoutSeconds: z.number().int().min(0).default(120),
+  /**
+   * Shared secret a caller must present to pull a session checkpoint off
+   * this node, and the one this node presents to its peers.
+   */
+  checkpointToken: z.string().min(1).optional(),
+  /**
+   * Serve checkpoints to anyone while bound beyond loopback. The dev escape
+   * hatch for a token-less LAN demo.
+   */
+  allowOpenCheckpoints: z.boolean().default(false),
+  /** Content-free operational log; defaults to a sink that discards output. */
+  logger: z
+    .custom<MeshLogger>((value) => typeof value === "object" && value !== null)
+    .optional(),
+  /** Test seam: replaces the real multicast browse. */
+  browsePeers: z
+    .custom<BrowsePeers>((value) => typeof value === "function")
+    .optional(),
+  /** Test seam: replaces the real relay read. */
+  browseNostrPeers: z
+      .custom<BrowsePeers>((value) => typeof value === "function")
+      .optional(),
+  })
+  .strict();
+
+/**
+ * A checkpoint is the session transcript, so the export route follows the
+ * reach of the node: open on loopback, secret-gated when a token is set, and
+ * shut on a reachable node that named neither.
+ */
+export function resolveCheckpointExport(
+  host: string,
+  token: string | undefined,
+  allowOpen: boolean,
+): CheckpointExportPolicy {
+  if (token !== undefined) return { mode: "token", token };
+  return isLoopback(host) || allowOpen ? { mode: "open" } : { mode: "closed" };
+}
+
+export function assertBindAllowed(host: string, insecure: boolean, hasTls: boolean): void {
+  if (isLoopback(host)) return;
+  if (!insecure && !hasTls) {
+    throw new Error(
+      "refusing non-loopback cleartext bind; pass --insecure, use --tls-cert+--tls-key, or bind to 127.0.0.1",
+    );
+  }
+}
+
+export type StartNodeOptions = z.input<typeof StartNodeOptionsSchema>;
