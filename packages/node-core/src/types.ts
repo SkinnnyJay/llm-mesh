@@ -1,0 +1,103 @@
+/** Options, bounds, and handles that make up the in-process node port. */
+import type { SessionId } from "@mesh/domain";
+import type { IdentityProvider } from "@mesh/identity";
+import type { MeshLogger } from "@mesh/logging";
+import type { SessionStore } from "@mesh/sessions";
+import type {
+  Envelope,
+  ExecutionEvent,
+  PeerConnection,
+  SessionCheckpoint,
+} from "@mesh/protocol";
+import type { PublicMeshError, Result } from "@mesh/domain";
+import type { Executor } from "./executor.js";
+import type { PeerRef } from "./placement.js";
+import type { ReplayMemory } from "./replay-memory.js";
+
+export interface InProcessNodeOptions {
+  identity: IdentityProvider;
+  executor: Executor;
+  replayMemory: ReplayMemory;
+  sessionStore: SessionStore;
+  clock?: () => number;
+  peers?: readonly PeerRef[];
+  dial?: (baseUrl: string) => Promise<PeerConnection>;
+  /**
+   * Optional preflight check called before dialing each candidate peer.
+   * Return false (or throw) to skip that peer without attempting a dial.
+   * node-core is fetch-free; callers inject this from their runtime.
+   */
+  probe?: (baseUrl: string) => Promise<boolean>;
+  /**
+   * Reads a peer's signed checkpoint after it streamed for this node, so a
+   * forwarding node can hand the transcript to the next peer it picks.
+   */
+  fetchPeerCheckpoint?: (
+    baseUrl: string,
+    sessionId: string,
+  ) => Promise<SessionCheckpoint | null>;
+  /** Installs a cached checkpoint on a peer before forwarding work to it. */
+  pushPeerCheckpoint?: (
+    baseUrl: string,
+    checkpoint: SessionCheckpoint,
+  ) => Promise<Result<void, PublicMeshError>>;
+  /** When non-empty, only these node ids may hand this node a checkpoint. */
+  allowedCheckpointIssuers?: readonly string[];
+  /**
+   * When true, the configured executor has tool-executing capability (file
+   * I/O, shell commands). Requests from senders other than the local node are
+   * denied with PolicyDeny unless `allowCliAgentPublic` is also set.
+   * Gate exists to enforce "policy before plaintext" for high-blast-radius
+   * executors (invariant 5).
+   */
+  toolExecutingExecutor?: boolean;
+  /**
+   * Escape hatch: allow non-local senders to use a tool-executing executor.
+   * Only meaningful when `toolExecutingExecutor` is true. Must be enabled
+   * deliberately by the operator via --allow-cli-agent-public; the CLI also
+   * refuses non-loopback binds without this flag so the default is safe.
+   */
+  allowCliAgentPublic?: boolean;
+  /**
+   * How many requests keep their event history for resume. That history holds
+   * token text, so the cache is bounded FIFO instead of growing with traffic
+   * for the lifetime of the process. Defaults to 256.
+   */
+  maxCachedRequests?: number;
+  /**
+   * How many sessions keep checkpoint / preference / consumed-id maps. Session
+   * ids are content-free, but unbounded maps still grow for the life of the
+   * process. Defaults to 1024 (FIFO).
+   */
+  maxCachedSessions?: number;
+  /**
+   * Content-free operational log. Defaults to a sink that discards everything,
+   * so nothing is written unless the host process opts in.
+   */
+  logger?: MeshLogger;
+}
+
+export const DEFAULT_MAX_CACHED_REQUESTS = 256;
+export const DEFAULT_MAX_CACHED_SESSIONS = 1024;
+export const MAX_SESSION_HISTORY_MESSAGES = 64;
+export const MAX_SESSION_HISTORY_BYTES = 256 * 1024;
+export const MAX_CONSUMED_MESSAGES_PER_SESSION = 64;
+export const MAX_EXECUTION_OUTPUT_BYTES = 128 * 1024;
+export const MAX_EXECUTION_EVENTS = 8_192;
+
+export interface HandleOptions {
+  resumeFromSequence?: number;
+  signal?: AbortSignal;
+}
+
+export interface InProcessNode {
+  handle(
+    envelope: Envelope,
+    options?: HandleOptions,
+  ): AsyncIterable<ExecutionEvent>;
+  /** Last signed checkpoint this node produced or accepted for the session. */
+  exportCheckpoint(sessionId: SessionId): SessionCheckpoint | null;
+  rehydrateCheckpoint(
+    checkpoint: SessionCheckpoint,
+  ): Promise<Result<void, PublicMeshError>>;
+}

@@ -1,0 +1,249 @@
+/** Choosing a peer, handing it the session, and what to do when none will take it. */
+import { MeshErrorCode, publicError } from "@mesh/domain";
+import type { MeshLogger } from "@mesh/logging";
+import { getMeshTracer } from "@mesh/observability";
+import {
+  transcriptContainsSecretLike,
+  type PeerConnection,
+  type Envelope,
+  type ExecutionEvent,
+  type SessionCheckpoint,
+} from "@mesh/protocol";
+import { verifyCheckpoint } from "./checkpoint.js";
+import { failureEvent } from "./events.js";
+import { loggerFor } from "./logger.js";
+import type { PeerRef } from "./placement.js";
+import type { SessionCache } from "./session-cache.js";
+import type { HandleOptions, InProcessNodeOptions } from "./types.js";
+
+/**
+ * Private work exhausted every owned peer while public peers remain configured.
+ * Emitted from two places — before forwarding, when filtering left nothing, and
+ * after forwarding, when every eligible peer failed — so the code and message
+ * live here rather than being written out twice.
+ */
+export function* denyNoOwnedPeer(
+  log: MeshLogger,
+  requestId: string,
+  sessionId: string,
+): Generator<ExecutionEvent> {
+  const denial = publicError(
+    MeshErrorCode.PolicyDeny,
+    "no owned peer for private work",
+  );
+  log.warn({
+    event: "request.denied",
+    requestId,
+    sessionId,
+    errorCode: denial.code,
+    message: denial.message,
+  });
+  yield failureEvent(requestId, denial);
+}
+
+export interface ForwardContext {
+  envelope: Envelope;
+  handleOptions: HandleOptions;
+  peers: readonly PeerRef[];
+  node: InProcessNodeOptions;
+  requestId: string;
+  sessionId: string;
+  session: SessionCache;
+  hadPublicLeftovers: boolean;
+}
+
+/**
+ * Tries each eligible peer in order. On dial failure, moves to the next.
+ * Once a connection is established, mid-stream failure yields
+ * EXECUTOR_UNAVAILABLE without falling over to a further peer (documented).
+ * If every peer fails to dial, yields EXECUTOR_UNAVAILABLE, or POLICY_DENY when
+ * private work exhausted only owned peers but public peers remain configured.
+ * On clean stream completion, records the successful peer as preferred for
+ * the session so subsequent requests are routed there first, and caches that
+ * peer's checkpoint so the next peer can continue the same transcript.
+ */
+export async function* forwardToEligiblePeers(
+  context: ForwardContext,
+): AsyncIterable<ExecutionEvent> {
+  const { envelope, handleOptions, node, requestId, sessionId } = context;
+  const log = loggerFor(node);
+
+  for (const peer of context.peers) {
+    if (node.probe !== undefined) {
+      const alive = await node.probe(peer.baseUrl).catch(() => false);
+      if (!alive) {
+        log.debug({
+          event: "peer.skip",
+          requestId,
+          sessionId,
+          peer: peer.baseUrl,
+          reason: "health probe failed",
+        });
+        continue;
+      }
+    }
+
+    if (!(await handOverCheckpoint(peer, context))) {
+      log.debug({
+        event: "peer.skip",
+        requestId,
+        sessionId,
+        peer: peer.baseUrl,
+        reason: "checkpoint handover refused",
+      });
+      continue;
+    }
+
+    let connection: PeerConnection;
+    try {
+      connection = await node.dial!(peer.baseUrl);
+    } catch {
+      log.warn({
+        event: "peer.unavailable",
+        requestId,
+        sessionId,
+        peer: peer.baseUrl,
+        reason: "dial failed",
+      });
+      continue;
+    }
+
+    log.info({
+      event: "peer.forward",
+      requestId,
+      sessionId,
+      peer: peer.baseUrl,
+      trustProfile: peer.trustProfile ?? "owned",
+    });
+
+    const forwardSpan = getMeshTracer("mesh-node").startSpan("mesh.peer.forward", {
+      requestId,
+      peer: peer.baseUrl,
+    });
+
+    let streamSucceeded = false;
+    try {
+      yield* connection.execute(envelope, handleOptions);
+      streamSucceeded = true;
+    } catch {
+      forwardSpan.setError(MeshErrorCode.ExecutorUnavailable);
+      log.warn({
+        event: "peer.unavailable",
+        requestId,
+        sessionId,
+        peer: peer.baseUrl,
+        reason: "stream failed mid-flight",
+      });
+      yield peerUnavailableEvent(requestId);
+    } finally {
+      forwardSpan.end();
+      await connection.close().catch(() => {});
+    }
+    if (streamSucceeded) {
+      context.session.preferredPeerBaseUrl = peer.baseUrl;
+      await cachePeerCheckpoint(peer.baseUrl, context);
+    }
+    return;
+  }
+
+  if (context.hadPublicLeftovers) {
+    yield* denyNoOwnedPeer(log, requestId, sessionId);
+    return;
+  }
+
+  log.warn({
+    event: "peer.unavailable",
+    requestId,
+    sessionId,
+    reason: "every eligible peer was exhausted",
+  });
+  yield peerUnavailableEvent(requestId);
+}
+
+/**
+ * Gives the peer the transcript the previous worker produced, so failing over
+ * continues the session instead of starting an empty one. Returns false when
+ * the peer refused or is unreachable, which retires it for this turn.
+ *
+ * Public peers never receive a transcript that was produced under private
+ * effective sensitivity or that contains secret-like user turns — even when
+ * this turn's signed policy would admit them for the new prompt alone.
+ */
+export async function handOverCheckpoint(
+  peer: PeerRef,
+  context: ForwardContext,
+): Promise<boolean> {
+  const push = context.node.pushPeerCheckpoint;
+  const cached = context.session.checkpoint;
+  if (push === undefined || cached === undefined) return true;
+
+  // The peer that issued the cached checkpoint already holds it.
+  if (context.session.preferredPeerBaseUrl === peer.baseUrl) {
+    return true;
+  }
+
+  if (
+    requiresOwnedHandOver(context, cached) &&
+    (peer.trustProfile ?? "owned") === "public"
+  ) {
+    return true;
+  }
+
+  try {
+    const pushed = await push(peer.baseUrl, cached);
+    if (pushed.ok) {
+      loggerFor(context.node).info({
+        event: "checkpoint.handover",
+        sessionId: context.sessionId,
+        peer: peer.baseUrl,
+        version: cached.version,
+        issuerNodeId: cached.issuerNodeId,
+      });
+    }
+    return pushed.ok;
+  } catch {
+    return false;
+  }
+}
+
+export function requiresOwnedHandOver(
+  context: ForwardContext,
+  cached: SessionCheckpoint,
+): boolean {
+  if (context.session.ownedHandOverOnly) return true;
+  return transcriptContainsSecretLike(cached.recentMessages);
+}
+
+/** Keeps the worker's signed checkpoint so this node can pass it on. */
+export async function cachePeerCheckpoint(
+  baseUrl: string,
+  context: ForwardContext,
+): Promise<void> {
+  const fetchPeerCheckpoint = context.node.fetchPeerCheckpoint;
+  if (fetchPeerCheckpoint === undefined) return;
+
+  const checkpoint = await fetchPeerCheckpoint(baseUrl, context.sessionId).catch(
+    () => null,
+  );
+  if (checkpoint === null) return;
+  if (!(await verifyCheckpoint(checkpoint))) return;
+
+  context.session.checkpoint = checkpoint;
+  if (transcriptContainsSecretLike(checkpoint.recentMessages)) {
+    context.session.ownedHandOverOnly = true;
+  }
+  loggerFor(context.node).info({
+    event: "checkpoint.cached",
+    sessionId: context.sessionId,
+    peer: baseUrl,
+    version: checkpoint.version,
+    issuerNodeId: checkpoint.issuerNodeId,
+  });
+}
+
+export function peerUnavailableEvent(requestId: string): ExecutionEvent {
+  return failureEvent(
+    requestId,
+    publicError(MeshErrorCode.ExecutorUnavailable, "peer unavailable"),
+  );
+}

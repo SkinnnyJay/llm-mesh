@@ -12,5 +12,5 @@ export {
   looksLikeSecretPrompt,
   transcriptContainsSecretLike,
 } from "@mesh/protocol";
-export type { InProcessNode } from "./in-process-node.js";
+export type { InProcessNode } from "./types.js";
 export type { ReplayMemory } from "./replay-memory.js";
