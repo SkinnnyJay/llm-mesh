@@ -716,3 +716,43 @@ describe("mesh-client attest identity pin", () => {
     expect(result.stderr).toMatch(/node/i);
   });
 });
+
+describe("mesh-client --url resolution", () => {
+  it("accepts a url from the environment with no --url flag", async () => {
+    const node = await spawnNode();
+
+    const result = await new Promise<{ code: number | null; stdout: string }>(
+      (resolve) => {
+        const child = spawn(process.execPath, [clientCli, "ping"], {
+          env: { ...process.env, MESH_NODE_URL: node.url },
+        });
+        let stdout = "";
+        child.stdout.on("data", (c: Buffer) => {
+          stdout += c.toString();
+        });
+        child.once("exit", (code) => resolve({ code, stdout }));
+      },
+    );
+
+    expect(result.code).toBe(0);
+    expect(result.stdout.trim()).toBe("PONG!");
+  });
+
+  it("exits non-zero when no layer supplies a url", async () => {
+    const result = await new Promise<{ code: number | null; stderr: string }>(
+      (resolve) => {
+        const child = spawn(process.execPath, [clientCli, "ping"], {
+          env: { ...process.env, MESH_NODE_URL: undefined },
+        });
+        let stderr = "";
+        child.stderr.on("data", (c: Buffer) => {
+          stderr += c.toString();
+        });
+        child.once("exit", (code) => resolve({ code, stderr }));
+      },
+    );
+
+    expect(result.code).not.toBe(0);
+    expect(result.stderr).toMatch(/--url/);
+  });
+});

@@ -35,12 +35,18 @@ const configPath = peekConfigPath();
 const loadedFile = await loadMeshClientFileConfig(
   configPath === undefined ? {} : { configPath },
 );
-const seeded: MergedClientConfig = mergeClientConfig({
-  builtIns: CLIENT_BUILTINS,
-  fromFile: loadedFile.value,
-  fromEnvPresent: presentClientEnvOverrides(process.env),
-  fromCli: {},
-});
+/**
+ * `--url` is no longer a Commander requiredOption, because seeding its default
+ * from resolved config defeated Commander's own mandatory check and left six
+ * copies of this message unreachable. The url may legitimately come from YAML
+ * or MESH_NODE_URL, so the requirement is enforced once, here.
+ */
+function requireUrl(merged: MergedClientConfig): string {
+  if (merged.url === undefined) {
+    throw new Error("required option '--url <url>' not specified");
+  }
+  return merged.url;
+}
 
 function resolveMerged(
   command: Command,
@@ -105,10 +111,9 @@ function withLogOptions(command: Command): Command {
     .option(
       "--log-dir <path>",
       "append markdown logs to <path>/<log-name>.md (off unless set)",
-      seeded.logDir,
     )
-    .option("--log-name <name>", "log file stem; one file per process", seeded.logName)
-    .option("--log-level <level>", "error, warn, info, or debug", seeded.logLevel);
+    .option("--log-name <name>", "log file stem; one file per process")
+    .option("--log-level <level>", "error, warn, info, or debug");
 }
 
 const program = new Command();
@@ -127,18 +132,16 @@ withConfigOption(
   program
     .command("ping")
     .description("Send a signed PING! and expect PONG!")
-    .requiredOption("--url <url>", "base url of the node, e.g. http://127.0.0.1:8787", seeded.url)
+    .option("--url <url>", "base url of the node, e.g. http://127.0.0.1:8787")
     .option("--json", "print detailed result as JSON including rttMs and nodeId"),
 ).action(async (options: Record<string, unknown>, command: Command) => {
     const merged = resolveMerged(command, options);
-    if (merged.url === undefined) {
-      throw new Error("required option '--url <url>' not specified");
-    }
+    const url = requireUrl(merged);
     if (options.json === true) {
-      const result = await pingDetailed(merged.url);
+      const result = await pingDetailed(url);
       process.stdout.write(`${JSON.stringify(result)}\n`);
     } else {
-      const text = await ping(merged.url);
+      const text = await ping(url);
       if (text !== PONG_RESPONSE) {
         throw new Error(`expected ${PONG_RESPONSE} but received ${JSON.stringify(text)}`);
       }
@@ -151,12 +154,12 @@ withLogOptions(
   program
     .command("chat")
     .description("Send a signed prompt and print the streamed answer")
-    .requiredOption("--url <url>", "base url of the node, e.g. http://127.0.0.1:8787", seeded.url)
+    .option("--url <url>", "base url of the node, e.g. http://127.0.0.1:8787")
     .requiredOption("--message <text>", "prompt to send")
     .option("--session-id <id>", "session id to continue (generated and printed to stderr if omitted)")
     .option("--private", "mark the prompt private so it never reaches a public peer")
     .option("--fallback-url <url>", "fallback node URL (repeatable); enables auto-failover", collect, [])
-    .option("--state-dir <dir>", "directory for caching checkpoints; enables auto-failover", seeded.stateDir)
+    .option("--state-dir <dir>", "directory for caching checkpoints; enables auto-failover")
     .option(
       "--checkpoint-token <token>",
       "shared secret for nodes that guard their checkpoint export",
@@ -164,18 +167,15 @@ withLogOptions(
     .option(
       "--require-attestation",
       "challenge–response attest before sending the prompt (off by default)",
-      seeded.requireAttestation,
+      false,
     )
     .option(
       "--expect-node-id <id>",
       "with --require-attestation, require evidence.nodeId to match",
-      seeded.expectNodeId,
     ),
 ).action(async (options: Record<string, unknown>, command: Command) => {
     const merged = resolveMerged(command, options);
-    if (merged.url === undefined) {
-      throw new Error("required option '--url <url>' not specified");
-    }
+    const url = requireUrl(merged);
     const message = options.message;
     if (typeof message !== "string") {
       throw new Error("required option '--message <text>' not specified");
@@ -198,7 +198,7 @@ withLogOptions(
           : {}),
       };
       const failoverOpts = {
-        urls: [merged.url, ...merged.fallbackUrls],
+        urls: [url, ...merged.fallbackUrls],
         message,
         sessionId,
         private: options.private === true,
@@ -217,7 +217,7 @@ withLogOptions(
       }
       await chat(
         {
-          url: merged.url,
+          url: url,
           message,
           sessionId,
           private: options.private === true,
@@ -240,14 +240,12 @@ withConfigOption(
   program
     .command("profile")
     .description("Fetch and verify a node's signed public profile")
-    .requiredOption("--url <url>", "base url of the node, e.g. http://127.0.0.1:8787", seeded.url)
+    .option("--url <url>", "base url of the node, e.g. http://127.0.0.1:8787")
     .option("--json", "print the verified profile as JSON"),
 ).action(async (options: Record<string, unknown>, command: Command) => {
     const merged = resolveMerged(command, options);
-    if (merged.url === undefined) {
-      throw new Error("required option '--url <url>' not specified");
-    }
-    const profile = await fetchNodeProfile(merged.url);
+    const url = requireUrl(merged);
+    const profile = await fetchNodeProfile(url);
     process.stdout.write(
       options.json === true
         ? `${JSON.stringify(profile)}\n`
@@ -262,7 +260,7 @@ withConfigOption(
     .description(
       "Challenge–response (or advisory) attestation fetch + local verify; claims stay self-declared",
     )
-    .requiredOption("--url <url>", "base url of the node, e.g. http://127.0.0.1:8787", seeded.url)
+    .option("--url <url>", "base url of the node, e.g. http://127.0.0.1:8787")
     .option("--json", "print the verified evidence as JSON")
     .option("--challenge <string>", "nonce to bind (default: random 32 hex chars)")
     .option("--max-age-ms <n>", "reject evidence older than N ms", "60000")
@@ -274,15 +272,13 @@ withConfigOption(
     ),
 ).action(async (options: Record<string, unknown>, command: Command) => {
     const merged = resolveMerged(command, options);
-    if (merged.url === undefined) {
-      throw new Error("required option '--url <url>' not specified");
-    }
+    const url = requireUrl(merged);
     const maxAgeRaw = options.maxAgeMs;
     const maxAgeMs = typeof maxAgeRaw === "string" ? Number(maxAgeRaw) : 60_000;
     if (!Number.isFinite(maxAgeMs) || maxAgeMs <= 0) {
       throw new Error("option '--max-age-ms <n>' must be a positive number");
     }
-    const evidence = await fetchAndVerifyAttestation(merged.url, {
+    const evidence = await fetchAndVerifyAttestation(url, {
       maxAgeMs,
       advisory: options.advisory === true,
       ...(typeof options.challenge === "string"
@@ -309,7 +305,7 @@ withConfigOption(
   checkpointCmd
     .command("get")
     .description("Fetch the signed checkpoint for a session and write it to a file or stdout")
-    .requiredOption("--url <url>", "base url of the node", seeded.url)
+    .option("--url <url>", "base url of the node")
     .requiredOption("--session-id <id>", "session id to export")
     .option("--out <file>", "write JSON to this file (defaults to stdout)")
     .option(
@@ -318,19 +314,17 @@ withConfigOption(
     ),
 ).action(async (options: Record<string, unknown>, command: Command) => {
     const merged = resolveMerged(command, options);
-    if (merged.url === undefined) {
-      throw new Error("required option '--url <url>' not specified");
-    }
+    const url = requireUrl(merged);
     if (typeof options.sessionId !== "string") {
       throw new Error("required option '--session-id <id>' not specified");
     }
-    const checkpoint = await fetchCheckpoint(merged.url, options.sessionId, {
+    const checkpoint = await fetchCheckpoint(url, options.sessionId, {
       ...(merged.checkpointToken === undefined
         ? {}
         : { token: merged.checkpointToken }),
     });
     if (checkpoint === null) {
-      throw new Error(`no checkpoint found for session ${options.sessionId} on ${merged.url}`);
+      throw new Error(`no checkpoint found for session ${options.sessionId} on ${url}`);
     }
     const json = JSON.stringify(checkpoint, null, 2);
     if (typeof options.out === "string") {
@@ -346,20 +340,18 @@ withConfigOption(
   checkpointCmd
     .command("rehydrate")
     .description("POST a checkpoint JSON file to a node so it can continue the session")
-    .requiredOption("--url <url>", "base url of the target node", seeded.url)
+    .option("--url <url>", "base url of the target node")
     .requiredOption("--file <path>", "path to a checkpoint JSON file"),
 ).action(async (options: Record<string, unknown>, command: Command) => {
     const merged = resolveMerged(command, options);
-    if (merged.url === undefined) {
-      throw new Error("required option '--url <url>' not specified");
-    }
+    const url = requireUrl(merged);
     if (typeof options.file !== "string") {
       throw new Error("required option '--file <path>' not specified");
     }
     const raw = await readFile(options.file, "utf8");
     const checkpoint = JSON.parse(raw) as unknown;
-    await rehydrate(merged.url, checkpoint as Parameters<typeof rehydrate>[1]);
-    process.stderr.write(`rehydrated session onto ${merged.url}\n`);
+    await rehydrate(url, checkpoint as Parameters<typeof rehydrate>[1]);
+    process.stderr.write(`rehydrated session onto ${url}\n`);
   },
 );
 
@@ -382,12 +374,11 @@ withLogOptions(
     .option(
       "--require-attestation",
       "challenge–response attest before the continued turn (off by default)",
-      seeded.requireAttestation,
+      false,
     )
     .option(
       "--expect-node-id <id>",
       "with --require-attestation, require evidence.nodeId to match",
-      seeded.expectNodeId,
     ),
 ).action(async (options: Record<string, unknown>, command: Command) => {
     const merged = resolveMerged(command, options);

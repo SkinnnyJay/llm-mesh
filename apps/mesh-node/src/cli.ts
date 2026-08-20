@@ -4,7 +4,7 @@ import { createMdnsDiscovery } from "@mesh/discovery-mdns";
 import { createLogger, resolveLoggerOptions } from "@mesh/logging";
 import { fetchWithTimeout, readJsonWithLimit } from "@mesh/transport-http";
 import { runDoctor } from "./doctor.js";
-import { loadMeshEnv, nodeEnvDefaults } from "./env.js";
+import { doctorEnvDefaults, loadMeshEnv } from "./env.js";
 import {
   NODE_BUILTINS,
   loadMeshNodeFileConfig,
@@ -17,7 +17,7 @@ import { bootstrapOtel } from "./otel.js";
 
 loadMeshEnv();
 bootstrapOtel();
-const env = nodeEnvDefaults();
+const env = doctorEnvDefaults();
 
 const program = new Command();
 
@@ -27,12 +27,12 @@ program
   .command("start")
   .description("Start an HTTP mesh node with SQLite sessions")
   .option("--config <path>", "YAML config file (default: ./mesh-node.yaml or .yml if present)")
-  .option("--host <host>", "bind address", env.host)
-  .option("--port <port>", "bind port (0 picks a free port)", env.port)
-  .option("--data-dir <path>", "directory for node state", env.dataDir)
+  .option("--host <host>", "bind address", "127.0.0.1")
+  .option("--port <port>", "bind port (0 picks a free port)", "8787")
+  .option("--data-dir <path>", "directory for node state", "./.mesh-data")
   .option("--executor <name>", "executor to run: fake, ollama, or cli-agent", "fake")
-  .option("--ollama-url <url>", "base url of the Ollama daemon", env.ollamaUrl)
-  .option("--model <name>", "model name for the ollama executor", env.ollamaModel)
+  .option("--ollama-url <url>", "base url of the Ollama daemon", "http://127.0.0.1:11434")
+  .option("--model <name>", "model name for the ollama executor", "llama3.2")
   .option(
     "--allow-cli-agent-public",
     "allow requests whose sender is not this node's identity to use cli-agent (required for mesh-client; also required for non-loopback binds)",
@@ -95,12 +95,12 @@ program
   .option(
     "--autonat",
     "learn whether this node is publicly reachable by having peers dial it back (libp2p only)",
-    env.autoNat,
+    false,
   )
   .option(
     "--dcutr",
     "hole-punch a relayed connection into a direct one; pair with --relay (libp2p only)",
-    env.dcutr,
+    false,
   )
   .option(
     "--gossip",
@@ -110,7 +110,7 @@ program
   .option(
     "--dht",
     "find peers you were never configured with via Kademlia peer routing (libp2p only)",
-    env.dht,
+    false,
   )
   .option(
     "--bootstrap <multiaddr>",
@@ -133,7 +133,7 @@ program
   .option(
     "--require-allowed-issuers",
     "refuse to start unless --allowed-issuer is set",
-    env.requireAllowedIssuers,
+    false,
   )
   .option(
     "--allow-open-rehydrate",
@@ -168,10 +168,9 @@ program
   .option(
     "--log-dir <path>",
     "append markdown logs to <path>/<log-name>.md (off unless set)",
-    env.logDir,
   )
-  .option("--log-name <name>", "log file stem; one file per process", env.logName)
-  .option("--log-level <level>", "error, warn, info, or debug", env.logLevel)
+  .option("--log-name <name>", "log file stem; one file per process")
+  .option("--log-level <level>", "error, warn, info, or debug")
   .action(async (options: Record<string, unknown>, command: Command) => {
       const loaded = await loadMeshNodeFileConfig(
         typeof options.config === "string" ? { configPath: options.config } : {},
