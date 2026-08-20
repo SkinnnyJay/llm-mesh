@@ -78,8 +78,6 @@ describe("chatWithFailover", () => {
 
     await chatWithFailover({ urls: [node.baseUrl], message: "hello", sessionId, stateDir });
 
-    // Give the best-effort async save time to land.
-    await new Promise((r) => setTimeout(r, 200));
     const cpFile = path.join(stateDir, "checkpoints", `${sessionId}.json`);
     const raw = await readFile(cpFile, "utf8");
     const cp = JSON.parse(raw) as { sessionId: string; protocol: string };
@@ -104,8 +102,6 @@ describe("chatWithFailover", () => {
     });
     expect(firstAnswer).toContain("hello");
 
-    // Wait for the async checkpoint write to complete.
-    await new Promise((r) => setTimeout(r, 300));
 
     // Kill B — C is the fallback.
     await nodeB.stop();
@@ -188,7 +184,6 @@ describe("chatWithFailover", () => {
       sessionId,
       stateDir,
     });
-    await new Promise((r) => setTimeout(r, 300));
 
     // Turn two is private and the gateway has no owned peer, so it denies.
     await expect(
@@ -214,7 +209,6 @@ describe("chatWithFailover", () => {
 
     // Chat so there IS a checkpoint, then kill B.
     await chatWithFailover({ urls: [deadUrl], message: "hello", sessionId, stateDir });
-    await new Promise((r) => setTimeout(r, 300));
     await nodeB.stop();
     forget(nodeB);
 
@@ -222,5 +216,28 @@ describe("chatWithFailover", () => {
     await expect(
       chatWithFailover({ urls: [deadUrl, deadFallback], message: "next", sessionId, stateDir }),
     ).rejects.toThrow(/all fallback nodes failed/i);
+  });
+});
+
+describe("chatWithFailover checkpoint cache", () => {
+  it("has the cache on disk by the time it returns", async () => {
+    const node = await startFakeNode();
+    const stateDir = await makeTmpDir();
+    const sessionId = "session_sync_cache";
+
+    await chatWithFailover({
+      urls: [node.baseUrl],
+      message: "first turn",
+      sessionId,
+      stateDir,
+    });
+
+    // No sleep: the write is sequenced into the turn, so the cursor is present
+    // the moment chatWithFailover resolves.
+    const raw = await readFile(
+      path.join(stateDir, "checkpoints", `${sessionId}.json`),
+      "utf8",
+    );
+    expect((JSON.parse(raw) as { sessionId: string }).sessionId).toBe(sessionId);
   });
 });

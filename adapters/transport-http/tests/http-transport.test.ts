@@ -375,6 +375,19 @@ describe("createHttpPeerTransport", () => {
     await expect(response.json()).resolves.toEqual(caps);
   });
 
+  // getStats was the last hook the transport forwards with no test, which is
+  // how a dropped line in the old hand-written mapping could have gone unseen.
+  it("serves GET /v1/stats with the provided stats object", async () => {
+    const stats = { nodeId: "node_test123", sessionCount: 2, peerCount: 1 };
+    const transport = track(createHttpPeerTransport({ getStats: () => stats }));
+    const { baseUrl } = await transport.listen(async function* () {});
+
+    const response = await fetch(`${baseUrl}/v1/stats`);
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual(stats);
+  });
+
   it("returns 404 for GET /v1/capabilities when getCapabilities is not provided", async () => {
     const transport = track(createHttpPeerTransport());
     const { baseUrl } = await transport.listen(async function* () {});

@@ -42,31 +42,36 @@ export interface HttpServer {
   close(): Promise<void>;
 }
 
+/**
+ * Optional node-backed routes. Declared once and shared with the transport's
+ * public options, so forwarding is a spread rather than a hand-written mapping
+ * that can silently drop a field — omitting `checkpointExport`, for instance,
+ * turns a token-guarded export route open.
+ */
+export interface NodeRouteHooks extends CheckpointHooks {
+  nodeId?: string;
+  getCapabilities?: () => NodeCapabilities | Promise<NodeCapabilities>;
+  getStats?: () => Record<string, unknown> | Promise<Record<string, unknown>>;
+  getAttestation?: () => AttestationEvidence | Promise<AttestationEvidence>;
+  /**
+   * Called by POST /v1/attestation with the caller-supplied challenge.
+   * Issues evidence with the challenge bound into the signature.
+   * When omitted, POST /v1/attestation returns 404.
+   */
+  issueAttestation?: (challenge: string) => AttestationEvidence | Promise<AttestationEvidence>;
+  getProfile?: () => SignedNodeProfile | Promise<SignedNodeProfile>;
+  /** Guards the export route. Open when omitted. */
+  checkpointExport?: CheckpointExportPolicy;
+  /** Maximum simultaneous `/v1/execute` handlers. Defaults to 32. */
+  maxConcurrentExecutions?: number;
+  /** Wall-clock budget for one `/v1/execute` handler. Defaults to two minutes. */
+  executionTimeoutMs?: number;
+  https?: { cert: Buffer | string; key: Buffer | string };
+}
+
 export async function startHttpServer(
   handler: IncomingExecuteHandler,
-  options: {
-    host: string;
-    port: number;
-    nodeId?: string;
-    checkpoints?: CheckpointHooks;
-    getCapabilities?: () => NodeCapabilities | Promise<NodeCapabilities>;
-    getStats?: () => Record<string, unknown> | Promise<Record<string, unknown>>;
-    getAttestation?: () => AttestationEvidence | Promise<AttestationEvidence>;
-    /**
-     * Called by POST /v1/attestation with the caller-supplied challenge.
-     * Issues evidence with the challenge bound into the signature.
-     * When omitted, POST /v1/attestation returns 404.
-     */
-    issueAttestation?: (challenge: string) => AttestationEvidence | Promise<AttestationEvidence>;
-    getProfile?: () => SignedNodeProfile | Promise<SignedNodeProfile>;
-    /** Guards the export route. Open when omitted. */
-    checkpointExport?: CheckpointExportPolicy;
-    /** Maximum simultaneous `/v1/execute` handlers. Defaults to 32. */
-    maxConcurrentExecutions?: number;
-    /** Wall-clock budget for one `/v1/execute` handler. Defaults to two minutes. */
-    executionTimeoutMs?: number;
-    https?: { cert: Buffer | string; key: Buffer | string };
-  },
+  options: NodeRouteHooks & { host: string; port: number },
 ): Promise<HttpServer> {
   const app = Fastify({
     bodyLimit: BODY_LIMIT_BYTES,
@@ -125,7 +130,7 @@ export async function startHttpServer(
     app.get("/v1/profile", async () => getProfile());
   }
 
-  const exportCheckpoint = options.checkpoints?.exportCheckpoint;
+  const exportCheckpoint = options.exportCheckpoint;
   if (exportCheckpoint !== undefined) {
     app.get<{ Params: { sessionId: string } }>(
       "/v1/sessions/:sessionId/checkpoint",
@@ -162,7 +167,7 @@ export async function startHttpServer(
     );
   }
 
-  const rehydrateCheckpoint = options.checkpoints?.rehydrateCheckpoint;
+  const rehydrateCheckpoint = options.rehydrateCheckpoint;
   if (rehydrateCheckpoint !== undefined) {
     app.post("/v1/sessions/rehydrate", async (request, reply) => {
       const parsed = SessionCheckpointSchema.safeParse(request.body);

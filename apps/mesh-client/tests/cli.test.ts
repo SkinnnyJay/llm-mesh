@@ -635,8 +635,6 @@ describe("mesh-client chat --fallback-url CLI (auto-failover)", () => {
       expect(firstResult.code).toBe(0);
       expect(firstResult.stdout.trim()).toBeTruthy();
 
-      // Wait for async checkpoint write then kill node B.
-      await new Promise((r) => setTimeout(r, 300));
       await nodeB.stop();
 
       // Start fresh node A as the fallback.

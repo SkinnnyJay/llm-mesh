@@ -65,6 +65,22 @@ export async function chatWithFailover(
     assertSafeCacheSessionId(sessionId);
   }
 
+  /**
+   * Best effort, but sequenced: a detached promise meant the turn returned
+   * while the on-disk resume cursor was still being decided, so callers that
+   * exited promptly lost it and tests had to sleep and hope. A guarded or
+   * unreachable export must still never fail a successful turn.
+   */
+  async function cacheCheckpoint(url: string): Promise<void> {
+    if (stateDir === undefined) return;
+    try {
+      const checkpoint = await fetchCheckpoint(url, sessionId, auth);
+      if (checkpoint !== null) await saveCheckpoint(stateDir, sessionId, checkpoint);
+    } catch {
+      // non-fatal
+    }
+  }
+
   // We checked urls.length > 0 above.
   const primaryUrl = urls[0]!;
   const fallbackUrls = urls.slice(1);
@@ -75,15 +91,7 @@ export async function chatWithFailover(
       { url: primaryUrl, message, sessionId, private: isPrivate, ...attestOpts },
       logger,
     );
-    // Best-effort checkpoint save after a successful turn.
-    if (stateDir !== undefined) {
-      const sd = stateDir;
-      void fetchCheckpoint(primaryUrl, sessionId, auth)
-        .then((cp) => (cp !== null ? saveCheckpoint(sd, sessionId, cp) : undefined))
-        .catch(() => {
-          /* non-fatal */
-        });
-    }
+    await cacheCheckpoint(primaryUrl);
     return answer;
   } catch (error) {
     if (!mayTryAnotherNode(error)) throw error;
@@ -120,15 +128,7 @@ export async function chatWithFailover(
         { url, message, sessionId, private: isPrivate, ...attestOpts },
         logger,
       );
-      // Best-effort checkpoint save after successful failover turn.
-      if (stateDir !== undefined) {
-        const sd = stateDir;
-        void fetchCheckpoint(url, sessionId, auth)
-          .then((cp) => (cp !== null ? saveCheckpoint(sd, sessionId, cp) : undefined))
-          .catch(() => {
-            /* non-fatal */
-          });
-      }
+      await cacheCheckpoint(url);
       return answer;
     } catch (err) {
       if (!mayTryAnotherNode(err)) throw err;
