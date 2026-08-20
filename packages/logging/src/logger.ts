@@ -64,6 +64,10 @@ const REDACT_PATHS = [
   "prompt",
   "prompts",
   "output",
+  // `text` carries model output (ExecutionEvent) and transcript turns
+  // (SessionCheckpoint/SessionRecord). pino's `*` matches exactly one level, so
+  // the nested forms have to be listed too.
+  "text",
   "secret",
   "apiKey",
   "privateKey",
@@ -79,6 +83,11 @@ const REDACT_PATHS = [
   "*.privateKey",
   "*.signature",
   "*.payload",
+  "*.text",
+  "*.*.text",
+  "*.recentMessages",
+  "*.checkpoint",
+  "*.envelope",
 ];
 
 /** Bound queued file writes so a slow filesystem cannot grow process memory. */

@@ -79,7 +79,7 @@ describe("getMeshTracer — no SDK", () => {
 /** Serialise only the observable parts of a span (name + attributes). */
 function spansToSafeJson(spans: ReturnType<InMemorySpanExporter["getFinishedSpans"]>): string {
   return JSON.stringify(
-    spans.map((s) => ({ name: s.name, attributes: s.attributes })),
+    spans.map((s) => ({ name: s.name, attributes: s.attributes, status: s.status })),
   );
 }
 

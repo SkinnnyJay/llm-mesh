@@ -206,3 +206,30 @@ describe("createSilentLogger", () => {
     }).not.toThrow();
   });
 });
+
+describe("redaction of content fields", () => {
+  // `text` is the protocol's content field: ExecutionEvent token text and
+  // SessionCheckpoint/SessionRecord transcript turns both use it. It was absent
+  // from REDACT_PATHS at every depth, so a single log call could have written
+  // model output to disk.
+  it.each([
+    ["top-level text", { event: "token.emitted", text: "zebra-orbit-9f3c" }],
+    [
+      "nested text",
+      { event: "session.updated", session: { text: "zebra-orbit-9f3c" } },
+    ],
+    [
+      "transcript turns",
+      {
+        event: "session.updated",
+        session: { recentMessages: [{ role: "user", text: "zebra-orbit-9f3c" }] },
+      },
+    ],
+  ])("redacts %s", (_name, payload) => {
+    const { logger, entries } = createMemoryLogger();
+
+    logger.info(payload);
+
+    expect(JSON.stringify(entries)).not.toContain("zebra-orbit-9f3c");
+  });
+});

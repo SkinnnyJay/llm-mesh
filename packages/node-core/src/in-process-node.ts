@@ -565,7 +565,7 @@ async function* forwardToEligiblePeers(
       yield* connection.execute(envelope, handleOptions);
       streamSucceeded = true;
     } catch {
-      forwardSpan.setError("EXECUTOR_UNAVAILABLE");
+      forwardSpan.setError(MeshErrorCode.ExecutorUnavailable);
       log.warn({
         event: "peer.unavailable",
         requestId,
