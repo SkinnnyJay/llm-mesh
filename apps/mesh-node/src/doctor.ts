@@ -52,8 +52,21 @@ export async function runDoctor(options: DoctorOptions): Promise<DoctorResult> {
     checkCliAgent,
     cliAgentBinary,
   } = DoctorOptionsSchema.parse(options);
-  const lines: string[] = [];
-  let failed = false;
+  /**
+   * Check results, not rendered strings. `ok` is derived from these at the end
+   * rather than tracked alongside them: the exit code and the printed output
+   * used to be two representations joined by hand at thirteen sites, so a
+   * dropped `failed = true` would print a failing check and still report
+   * healthy — and verify-fresh.sh / chaos-local-mesh.sh read only the exit code.
+   */
+  const checks: { status: "ok" | "warn" | "fail"; check: string; detail?: string }[] = [];
+  const add = (
+    status: "ok" | "warn" | "fail",
+    check: string,
+    detail?: string,
+  ): void => {
+    checks.push(detail === undefined ? { status, check } : { status, check, detail });
+  };
 
   // 1. data-dir: must exist (or be creatable) and writable
   try {
@@ -61,10 +74,9 @@ export async function runDoctor(options: DoctorOptions): Promise<DoctorResult> {
     const probe = path.join(dataDir, `.doctor-probe-${process.pid}`);
     await writeFile(probe, "");
     await unlink(probe);
-    lines.push(row("ok", "data-dir"));
+    add("ok", "data-dir");
   } catch (err) {
-    lines.push(row("fail", "data-dir", (err as Error).message));
-    failed = true;
+    add("fail", "data-dir", (err as Error).message);
   }
 
   // 2. identity: warn if missing, fail if corrupt
@@ -76,13 +88,12 @@ export async function runDoctor(options: DoctorOptions): Promise<DoctorResult> {
     // File exists — load and validate (won't create since file is present)
     identity = await loadOrCreateIdentity(identityPath);
     nodeId = await identity.getNodeId();
-    lines.push(row("ok", "identity", nodeId));
+    add("ok", "identity", nodeId);
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === "ENOENT") {
-      lines.push(row("warn", "identity", "missing (will be created on start)"));
+      add("warn", "identity", "missing (will be created on start)");
     } else {
-      lines.push(row("fail", "identity", (err as Error).message));
-      failed = true;
+      add("fail", "identity", (err as Error).message);
     }
   }
 
@@ -100,28 +111,25 @@ export async function runDoctor(options: DoctorOptions): Promise<DoctorResult> {
     let store: ReturnType<typeof createSqliteMeshStore> | undefined;
     try {
       store = createSqliteMeshStore(dbPath);
-      lines.push(row("ok", "sqlite"));
+      add("ok", "sqlite");
     } catch (err) {
-      lines.push(row("fail", "sqlite", (err as Error).message));
-      failed = true;
+      add("fail", "sqlite", (err as Error).message);
     } finally {
       store?.close();
     }
   } else {
-    lines.push(row("warn", "sqlite", "missing (ok before first start)"));
+    add("warn", "sqlite", "missing (ok before first start)");
   }
 
   // 4. rehydrate door: an empty allowlist takes session state from any signer
   if (allowedIssuers.length === 0) {
-    lines.push(
-      row(
+    add(
         "warn",
         "issuers",
         "rehydrate accepts any signed checkpoint; set --allowed-issuer or MESH_ALLOWED_ISSUERS",
-      ),
     );
   } else {
-    lines.push(row("ok", "issuers", `${allowedIssuers.length} allowlisted`));
+    add("ok", "issuers", `${allowedIssuers.length} allowlisted`);
   }
 
   // 5. optional health check
@@ -130,13 +138,13 @@ export async function runDoctor(options: DoctorOptions): Promise<DoctorResult> {
       const response = await fetchWithTimeout(`${url}/health`);
       const body = (await readJsonWithLimit(response)) as { ok?: boolean; nodeId?: string };
       if (!body.ok) {
-        lines.push(row("fail", "health", "response ok=false"));
-        failed = true;
+        add("fail", "health", "response ok=false");
       } else if (nodeId !== undefined && body.nodeId !== nodeId) {
-        lines.push(
-          row("fail", "health", `nodeId ${body.nodeId} does not match identity ${nodeId}`),
+        add(
+          "fail",
+          "health",
+          `nodeId ${body.nodeId} does not match identity ${nodeId}`,
         );
-        failed = true;
       } else {
         const detail =
           body.nodeId !== undefined
@@ -144,11 +152,10 @@ export async function runDoctor(options: DoctorOptions): Promise<DoctorResult> {
               ? `${body.nodeId} matches identity`
               : body.nodeId
             : "ok";
-        lines.push(row("ok", "health", detail));
+        add("ok", "health", detail);
       }
     } catch (err) {
-      lines.push(row("fail", "health", (err as Error).message));
-      failed = true;
+      add("fail", "health", (err as Error).message);
     }
   }
 
@@ -162,32 +169,30 @@ export async function runDoctor(options: DoctorOptions): Promise<DoctorResult> {
         const distBytes = await readFile(dist);
         const result = await assertManifestMatchesDist(parsed, distBytes);
         if (!result.ok) {
-          lines.push(row("fail", "manifest", result.error.message));
-          failed = true;
+          add("fail", "manifest", result.error.message);
         } else {
-          lines.push(row("ok", "manifest", `${requireManifest} (dist verified)`));
+          add("ok", "manifest", `${requireManifest} (dist verified)`);
         }
       } else {
         const result = await verifySignedManifest(parsed);
         if (!result.ok) {
-          lines.push(row("fail", "manifest", result.error.message));
-          failed = true;
+          add("fail", "manifest", result.error.message);
         } else {
-          lines.push(row("ok", "manifest", requireManifest));
+          add("ok", "manifest", requireManifest);
         }
       }
     } catch (e) {
-      lines.push(row("fail", "manifest", (e as Error).message));
-      failed = true;
+      add("fail", "manifest", (e as Error).message);
     }
   }
 
   // 7. attestation: the self-report this node would hand a peer about itself
   if (identity === undefined) {
-    lines.push(
-      row(requireAttestation ? "fail" : "warn", "attest", "no identity to sign evidence with"),
+    add(
+      requireAttestation ? "fail" : "warn",
+      "attest",
+      "no identity to sign evidence with",
     );
-    if (requireAttestation) failed = true;
   } else {
     try {
       const attestation = createSoftwareAttestationProvider({ identity });
@@ -198,10 +203,9 @@ export async function runDoctor(options: DoctorOptions): Promise<DoctorResult> {
       const claims = Object.entries(evidence.claims)
         .map(([name, value]) => `${name}=${value}`)
         .join(" ");
-      lines.push(row("ok", "attest", `${evidence.kind} ${claims}`));
+      add("ok", "attest", `${evidence.kind} ${claims}`);
     } catch (e) {
-      lines.push(row(requireAttestation ? "fail" : "warn", "attest", (e as Error).message));
-      if (requireAttestation) failed = true;
+      add(requireAttestation ? "fail" : "warn", "attest", (e as Error).message);
     }
   }
 
@@ -209,7 +213,7 @@ export async function runDoctor(options: DoctorOptions): Promise<DoctorResult> {
   // /v1/profile? The probe never leaves the process, so its executor list is
   // a placeholder rather than a claim about what this node runs.
   if (identity === undefined) {
-    lines.push(row("warn", "profile", "no identity to sign a profile with"));
+    add("warn", "profile", "no identity to sign a profile with");
   } else {
     const probe = await issueNodeProfile({
       identity,
@@ -218,10 +222,9 @@ export async function runDoctor(options: DoctorOptions): Promise<DoctorResult> {
     });
     const verified = await verifyNodeProfile(probe);
     if (verified.ok) {
-      lines.push(row("ok", "profile", `${probe.nodeId} self-signed and verified`));
+      add("ok", "profile", `${probe.nodeId} self-signed and verified`);
     } else {
-      lines.push(row("fail", "profile", verified.error.message));
-      failed = true;
+      add("fail", "profile", verified.error.message);
     }
   }
 
@@ -238,15 +241,18 @@ export async function runDoctor(options: DoctorOptions): Promise<DoctorResult> {
       const detail =
         probe.error?.message ??
         `exit ${probe.status}${probe.stderr ? `: ${String(probe.stderr).trim().slice(0, 120)}` : ""}`;
-      lines.push(row("fail", "acpx", `${binary} not usable (${detail})`));
-      failed = true;
+      add("fail", "acpx", `${binary} not usable (${detail})`);
     } else {
       const version = String(probe.stdout ?? "").trim().split(/\s+/).pop() ?? "ok";
-      lines.push(row("ok", "acpx", `${binary} ${version}`));
+      add("ok", "acpx", `${binary} ${version}`);
     }
   }
 
-  lines.push(failed ? "doctor: unhealthy" : "doctor: healthy");
+  const ok = checks.every((entry) => entry.status !== "fail");
+  const lines = [
+    ...checks.map((entry) => row(entry.status, entry.check, entry.detail)),
+    ok ? "doctor: healthy" : "doctor: unhealthy",
+  ];
 
-  return { ok: !failed, lines };
+  return { ok, lines };
 }

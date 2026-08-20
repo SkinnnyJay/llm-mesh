@@ -376,3 +376,25 @@ describe("runDoctor checkCliAgent", () => {
     expect(result.lines).toContain("doctor: unhealthy");
   });
 });
+
+describe("doctor result consistency", () => {
+  // The exit code and the printed rows are now derived from one list of check
+  // records. Previously they were two representations paired by hand at
+  // thirteen sites, so a dropped assignment could print "fail …" and still
+  // report healthy — and the release scripts read only the exit code.
+  it.each([
+    ["a healthy data dir", async () => ({ dataDir: await tempDataDir() })],
+    [
+      "an unreachable health url",
+      async () => ({ dataDir: await tempDataDir(), url: "http://127.0.0.1:1" }),
+    ],
+  ])("reports ok exactly when no check failed (%s)", async (_name, build) => {
+    const result = await runDoctor(await build());
+
+    const anyFailed = result.lines.some((line) => line.startsWith("fail"));
+    expect(result.ok).toBe(!anyFailed);
+    expect(result.lines.at(-1)).toBe(
+      result.ok ? "doctor: healthy" : "doctor: unhealthy",
+    );
+  });
+});
