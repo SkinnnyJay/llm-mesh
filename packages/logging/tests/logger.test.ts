@@ -44,6 +44,41 @@ describe("createMemoryLogger", () => {
     ]);
   });
 
+  it("drops the value of a field nobody allowlisted", () => {
+    // The denylist can only censor names someone thought of. A new call site
+    // inventing a field is the case it cannot cover.
+    const { logger, entries } = createMemoryLogger();
+
+    logger.info({ event: "node.started", transcriptSoFar: "ultra-secret-xyzzy" });
+
+    expect(JSON.stringify(entries)).not.toContain("ultra-secret-xyzzy");
+    expect(entries[0]?.meta).toEqual({ transcriptSoFar: "[UNLISTED]" });
+  });
+
+  it("drops a non-primitive value even on an allowlisted field", () => {
+    // A spread bypasses excess-property checks, so TypeScript does not stop
+    // `{ event, ...checkpoint }` — the value rule does.
+    const { logger, entries } = createMemoryLogger();
+
+    logger.info({
+      event: "checkpoint.cached",
+      message: { recentMessages: [{ role: "user", text: "ultra-secret-xyzzy" }] },
+    } as unknown as { event: string });
+
+    expect(JSON.stringify(entries)).not.toContain("ultra-secret-xyzzy");
+    expect(entries[0]?.meta).toEqual({ message: "[UNLISTED]" });
+  });
+
+  it("drops an unlisted binding, not just an unlisted call field", () => {
+    const { logger, entries } = createMemoryLogger({
+      bindings: { lastPrompt: "ultra-secret-xyzzy" },
+    });
+
+    logger.info({ event: "node.started" });
+
+    expect(JSON.stringify(entries)).not.toContain("ultra-secret-xyzzy");
+  });
+
   it("filters entries below the configured level", () => {
     const { logger, entries } = createMemoryLogger({ level: "warn" });
 

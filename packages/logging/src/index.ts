@@ -1,5 +1,6 @@
 export {
   LOG_LEVELS,
+  MESH_LOG_FIELD_NAMES,
   createLogger,
   createMemoryLogger,
   createSilentLogger,

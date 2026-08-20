@@ -90,6 +90,79 @@ const REDACT_PATHS = [
   "*.envelope",
 ];
 
+/**
+ * Every field a mesh log record may carry, and the primary control.
+ *
+ * REDACT_PATHS is a denylist: it can only censor names someone thought of, and
+ * `docs/research/2026-07-27-opentelemetry.md` says not to rely on that. This is
+ * the allowlist the sibling observability package already applies to span
+ * attributes — a field nobody listed here cannot leak, whatever it is called.
+ *
+ * The emitted surface is small and closed (about 40 call sites across 18 event
+ * names) and every value is a primitive, so the rule is both parts: the key
+ * must be listed AND the value must be a primitive. That second half is what
+ * stops `{ event, ...checkpoint }` or `{ event, session: record }` — a spread
+ * bypasses excess-property checks, so TypeScript alone would not.
+ *
+ * Adding a field is one line here. The key survives with its value replaced,
+ * so an unlisted field shows up as `[UNLISTED]` in the log rather than
+ * vanishing silently.
+ */
+const MESH_LOG_FIELDS = new Set([
+  "baseUrl",
+  "checkpointVersion",
+  "component",
+  "errorCode",
+  "event",
+  "executor",
+  "from",
+  "issuerNodeId",
+  "libp2pUrl",
+  "mdns",
+  "message",
+  "nodeId",
+  "nostr",
+  "peer",
+  "peerCount",
+  "policyDigest",
+  "private",
+  "reason",
+  "relayCount",
+  "requestId",
+  "sender",
+  "sessionId",
+  "source",
+  "to",
+  "transport",
+  "trustProfile",
+  "url",
+  "version",
+]);
+
+/** Exposed so a test can prove no call site logs a field this set omits. */
+export const MESH_LOG_FIELD_NAMES: readonly string[] = [...MESH_LOG_FIELDS].sort();
+
+const UNLISTED = "[UNLISTED]";
+
+function isPrimitive(value: unknown): boolean {
+  return (
+    value === null ||
+    value === undefined ||
+    typeof value === "string" ||
+    typeof value === "number" ||
+    typeof value === "boolean"
+  );
+}
+
+/** Keeps listed primitives; every other field keeps its key and loses its value. */
+function safeFields(obj: object): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(obj)) {
+    out[key] = MESH_LOG_FIELDS.has(key) && isPrimitive(value) ? value : UNLISTED;
+  }
+  return out;
+}
+
 /** Bound queued file writes so a slow filesystem cannot grow process memory. */
 const MAX_PENDING_FILE_LOG_WRITES = 1_024;
 
@@ -221,7 +294,8 @@ function wrap(
   bindings?: Record<string, unknown>,
   flush: () => Promise<void> = async () => {},
 ): MeshLogger {
-  const bound = bindings === undefined ? logger : logger.child(bindings);
+  const bound =
+    bindings === undefined ? logger : logger.child(safeFields(bindings));
   return {
     child: (childBindings) => wrap(bound, childBindings, flush),
     flush,
@@ -238,8 +312,9 @@ function emit(
   obj: object,
   msg: string | undefined,
 ): void {
-  if (msg === undefined) logger[level](obj);
-  else logger[level](obj, msg);
+  const fields = safeFields(obj);
+  if (msg === undefined) logger[level](fields);
+  else logger[level](fields, msg);
 }
 
 function toMarkdown(chunk: string): string {
