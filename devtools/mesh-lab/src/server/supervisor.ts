@@ -160,7 +160,10 @@ export class LabSupervisor {
         ...(peer?.running.baseUrl !== undefined
           ? { baseUrl: peer.running.baseUrl }
           : {}),
-        ...(peer !== undefined ? { healthy: true } : { healthy: false }),
+        // Liveness is a property of the peer, not of registry membership: a
+        // node whose restart failed stays in `nodes` with isRunning false and
+        // actor.status "down", and used to be reported healthy anyway.
+        ...{ healthy: peer?.isRunning === true },
       };
     });
   }
@@ -479,6 +482,9 @@ export class LabSupervisor {
       });
       managed.isRunning = true;
     } catch (error) {
+      // The restart failed: the node is not running, and everything derived
+      // from liveness must agree with that.
+      managed.isRunning = false;
       managed.actor = { ...managed.actor, status: "down" };
       throw error;
     }
@@ -580,7 +586,9 @@ export class LabSupervisor {
       at: Date.now(),
     });
 
-    const peerIds = gateway.peers.filter((id) => this.nodes.has(id));
+    const peerIds = gateway.peers.filter(
+      (id) => this.nodes.get(id)?.isRunning === true,
+    );
     const workerId = peerIds[0];
     const executeOn = workerId ?? client.gatewayId;
     const inference = this.inferences.get(

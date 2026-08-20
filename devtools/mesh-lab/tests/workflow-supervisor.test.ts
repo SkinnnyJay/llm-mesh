@@ -106,6 +106,17 @@ describe("LabSupervisor.runWorkflow", () => {
       expect.objectContaining({ id: gateway.id, status: "down" }),
     );
 
+    // A peer that is down must not be advertised as healthy in the same
+    // payload that marks it down. Liveness used to be derived from registry
+    // membership, so this said healthy: true.
+    const worker = await supervisor.createNode({ label: "Worker", peerIds: [gateway.id] });
+    const workerActor = supervisor
+      .topology()
+      .actors.find((actor) => actor.id === worker.id);
+    expect(
+      workerActor?.peers?.find((peer) => peer.labActorId === gateway.id)?.healthy,
+    ).toBe(false);
+
     await expect(supervisor.restartNode(gateway.id)).resolves.toMatchObject({
       id: gateway.id,
       restartCount: 1,
