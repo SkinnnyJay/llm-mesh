@@ -9,6 +9,7 @@ import {
 } from "@mesh/protocol";
 import { createMemorySessionStore } from "@mesh/sessions";
 import { describe, expect, it } from "vitest";
+import { describePeerTransportContract } from "../src/transport-contract.js";
 import { createFakeExecutor } from "../src/fake-executor.js";
 import { createInProcessTransport } from "../src/in-process-transport.js";
 
@@ -80,26 +81,6 @@ describe("createInProcessTransport", () => {
     await transport.close();
   });
 
-  it("routes PING! through transport and receives PONG!", async () => {
-    const node = await makeNode();
-    const transport = createInProcessTransport();
-    const { baseUrl } = await transport.listen((env, opts) => node.handle(env, opts));
-    const conn = await transport.dial(baseUrl);
-
-    const envelope = await buildEnvelope("PING!");
-    const events = await collect(conn.execute(envelope));
-
-    expect(events).toMatchObject([
-      { requestId: asRequestId("req_t1"), sequence: 0, type: "accepted" },
-      { requestId: asRequestId("req_t1"), sequence: 1, type: "token", text: "PONG!" },
-      { requestId: asRequestId("req_t1"), sequence: 2, type: "completed" },
-      { requestId: asRequestId("req_t1"), sequence: 3, type: "checkpoint" },
-    ]);
-
-    await conn.close();
-    await transport.close();
-  });
-
   it("resume: second execute with resumeFromSequence skips earlier events", async () => {
     const node = await makeNode();
     const transport = createInProcessTransport();
@@ -123,4 +104,13 @@ describe("createInProcessTransport", () => {
     await conn.close();
     await transport.close();
   });
+});
+
+// The in-process transport is the reference PeerTransport and lives in the same
+// package as the suite, yet was the one implementation never run against it.
+// It dials itself, which is exactly the self-dial case PeerTransportPair
+// documents.
+describePeerTransportContract("in-process", async () => {
+  const transport = createInProcessTransport();
+  return { listener: transport, dialer: transport };
 });
