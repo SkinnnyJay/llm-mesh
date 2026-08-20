@@ -10,20 +10,19 @@ const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
 const nodeCli = path.join(repoRoot, "apps/mesh-node/dist/cli.js");
 const clientCli = path.join(repoRoot, "apps/mesh-client/dist/cli.js");
 
-let nodeProcess: ChildProcessWithoutNullStreams | null = null;
-let dataDir: string | null = null;
 let streamingServer: Server | null = null;
 
+/**
+ * Teardown runs from afterEach, which vitest still executes when a test times
+ * out — unlike a test-body `finally`, which an abandoned body never reaches.
+ * Resources register here BEFORE anything that can block, so a node that is
+ * slow to print "listening" cannot be leaked.
+ */
+const cleanups: Array<() => Promise<void>> = [];
+
 afterEach(async () => {
-  if (nodeProcess !== null) {
-    const exited = new Promise<void>((resolve) => nodeProcess?.once("exit", () => resolve()));
-    nodeProcess.kill("SIGINT");
-    await exited;
-    nodeProcess = null;
-  }
-  if (dataDir !== null) {
-    await rm(dataDir, { recursive: true, force: true });
-    dataDir = null;
+  while (cleanups.length > 0) {
+    await cleanups.pop()!();
   }
   if (streamingServer !== null) {
     await new Promise<void>((resolve) => streamingServer?.close(() => resolve()));
@@ -31,35 +30,87 @@ afterEach(async () => {
   }
 });
 
-async function startNodeCli(extraArgs: string[] = []): Promise<string> {
-  dataDir = await mkdtemp(path.join(os.tmpdir(), "mesh-cli-"));
-  nodeProcess = spawn(process.execPath, [
+interface SpawnedNode {
+  url: string;
+  /** Idempotent: safe from a test body and again during teardown. */
+  stop(): Promise<void>;
+}
+
+const LISTENING_TIMEOUT_MS = 20_000;
+
+async function spawnNode(
+  extraArgs: string[] = [],
+  options: { dataDir?: string; label?: string } = {},
+): Promise<SpawnedNode> {
+  const owned = options.dataDir === undefined;
+  const dir = options.dataDir ?? (await mkdtemp(path.join(os.tmpdir(), "mesh-cli-")));
+  const label = options.label ?? "mesh-node";
+  const child = spawn(process.execPath, [
     nodeCli,
     "start",
     "--port",
     "0",
     "--data-dir",
-    dataDir,
+    dir,
     ...extraArgs,
   ]);
 
-  return new Promise<string>((resolve, reject) => {
-    let stdout = "";
-    let stderr = "";
-    nodeProcess?.stdout.on("data", (chunk: Buffer) => {
-      stdout += chunk.toString();
+  let stopped = false;
+  const stop = async (): Promise<void> => {
+    if (stopped) return;
+    stopped = true;
+    if (child.exitCode === null && child.signalCode === null) {
+      const exited = new Promise<void>((resolve) => child.once("exit", () => resolve()));
+      child.kill("SIGINT");
+      await exited;
+    }
+  };
+
+  // Registered before the await below, so a hang cannot strand the process.
+  cleanups.push(async () => {
+    await stop();
+    if (owned) await rm(dir, { recursive: true, force: true });
+  });
+
+  let stdout = "";
+  let stderr = "";
+  child.stdout.on("data", (chunk: Buffer) => {
+    stdout += chunk.toString();
+  });
+  child.stderr.on("data", (chunk: Buffer) => {
+    stderr += chunk.toString();
+  });
+
+  const url = await new Promise<string>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(
+        new Error(
+          `${label} never printed "listening" within ${LISTENING_TIMEOUT_MS}ms; stderr: ${stderr || "(empty)"}`,
+        ),
+      );
+    }, LISTENING_TIMEOUT_MS);
+    timer.unref?.();
+
+    const check = (): void => {
       const match = /^listening (\S+)$/m.exec(stdout);
       if (match?.[1] !== undefined) {
+        clearTimeout(timer);
         resolve(match[1]);
       }
-    });
-    nodeProcess?.stderr.on("data", (chunk: Buffer) => {
-      stderr += chunk.toString();
-    });
-    nodeProcess?.once("exit", (code) => {
-      reject(new Error(`mesh-node exited early with code ${code}: ${stderr}`));
+    };
+    child.stdout.on("data", check);
+    check();
+    child.once("exit", (code) => {
+      clearTimeout(timer);
+      reject(new Error(`${label} exited early with code ${code}: ${stderr}`));
     });
   });
+
+  return { url, stop };
+}
+
+async function startNodeCli(extraArgs: string[] = []): Promise<string> {
+  return (await spawnNode(extraArgs)).url;
 }
 
 function runClientCli(
@@ -345,7 +396,6 @@ describe("mesh-client checkpoint CLI", () => {
     const targetDir = await mkdtemp(path.join(os.tmpdir(), "mesh-cprehy-tgt-"));
     const cpFile = path.join(sourceDir, "checkpoint.json");
     // Use a second nodeProcess for the target node
-    let targetProcess: ChildProcessWithoutNullStreams | null = null;
     try {
       const sessionId = "session_rehydrate_cli";
 
@@ -374,25 +424,8 @@ describe("mesh-client checkpoint CLI", () => {
       ]);
 
       // Start a fresh target node
-      targetProcess = spawn(process.execPath, [
-        nodeCli,
-        "start",
-        "--port",
-        "0",
-        "--data-dir",
-        targetDir,
-      ]);
-      const targetUrl = await new Promise<string>((resolve, reject) => {
-        let stdout = "";
-        targetProcess?.stdout.on("data", (chunk: Buffer) => {
-          stdout += chunk.toString();
-          const m = /^listening (\S+)$/m.exec(stdout);
-          if (m?.[1]) resolve(m[1]);
-        });
-        targetProcess?.once("exit", (code) =>
-          reject(new Error(`target node exited with ${code}`)),
-        );
-      });
+      const target = await spawnNode([], { dataDir: targetDir, label: "target node" });
+      const targetUrl = target.url;
 
       const result = await runClientCli([
         "checkpoint",
@@ -419,11 +452,6 @@ describe("mesh-client checkpoint CLI", () => {
       const parsed = JSON.parse(getResult.stdout) as { sessionId: string };
       expect(parsed.sessionId).toBe(sessionId);
     } finally {
-      if (targetProcess !== null) {
-        const exited = new Promise<void>((resolve) => targetProcess?.once("exit", () => resolve()));
-        targetProcess.kill("SIGINT");
-        await exited;
-      }
       await rm(sourceDir, { recursive: true, force: true });
       await rm(targetDir, { recursive: true, force: true });
     }
@@ -433,7 +461,6 @@ describe("mesh-client checkpoint CLI", () => {
 describe("mesh-client failover CLI", () => {
   it("migrates a session and continues chat on the replacement node", async () => {
     const nodeADir = await mkdtemp(path.join(os.tmpdir(), "mesh-fo-a-"));
-    let nodeAProcess: ChildProcessWithoutNullStreams | null = null;
     try {
       // Start node B (source) — this uses afterEach's nodeProcess
       const nodeBUrl = await startNodeCli();
@@ -449,25 +476,8 @@ describe("mesh-client failover CLI", () => {
       ]);
 
       // Start node A (replacement)
-      nodeAProcess = spawn(process.execPath, [
-        nodeCli,
-        "start",
-        "--port",
-        "0",
-        "--data-dir",
-        nodeADir,
-      ]);
-      const nodeAUrl = await new Promise<string>((resolve, reject) => {
-        let stdout = "";
-        nodeAProcess?.stdout.on("data", (chunk: Buffer) => {
-          stdout += chunk.toString();
-          const m = /^listening (\S+)$/m.exec(stdout);
-          if (m?.[1]) resolve(m[1]);
-        });
-        nodeAProcess?.once("exit", (code) =>
-          reject(new Error(`node A exited with ${code}`)),
-        );
-      });
+      const nodeA = await spawnNode([], { dataDir: nodeADir, label: "node A" });
+      const nodeAUrl = nodeA.url;
 
       // Run failover: fetch from B, rehydrate onto A, continue chat
       const result = await runClientCli([
@@ -486,11 +496,6 @@ describe("mesh-client failover CLI", () => {
       expect(result.stderr).toContain("rehydrated session");
       expect(result.stdout.trim()).toBeTruthy();
     } finally {
-      if (nodeAProcess !== null) {
-        const exited = new Promise<void>((resolve) => nodeAProcess?.once("exit", () => resolve()));
-        nodeAProcess.kill("SIGINT");
-        await exited;
-      }
       await rm(nodeADir, { recursive: true, force: true });
     }
   }, 30_000);
@@ -498,11 +503,11 @@ describe("mesh-client failover CLI", () => {
   it("uses --checkpoint file when --from is omitted", async () => {
     const tmpDir = await mkdtemp(path.join(os.tmpdir(), "mesh-fo-cp-"));
     const cpFile = path.join(tmpDir, "cp.json");
-    let nodeAProcess: ChildProcessWithoutNullStreams | null = null;
     const nodeADir = await mkdtemp(path.join(os.tmpdir(), "mesh-fo-a2-"));
     try {
       // Start node B, chat, save checkpoint, kill B
-      const nodeBUrl = await startNodeCli();
+      const nodeB = await spawnNode();
+      const nodeBUrl = nodeB.url;
       const sessionId = "session_failover_file_cli";
       await runClientCli([
         "chat",
@@ -525,33 +530,11 @@ describe("mesh-client failover CLI", () => {
       ]);
 
       // Kill node B
-      if (nodeProcess !== null) {
-        const exited = new Promise<void>((resolve) => nodeProcess?.once("exit", () => resolve()));
-        nodeProcess.kill("SIGINT");
-        await exited;
-        nodeProcess = null;
-      }
+      await nodeB.stop();
 
       // Start node A (replacement)
-      nodeAProcess = spawn(process.execPath, [
-        nodeCli,
-        "start",
-        "--port",
-        "0",
-        "--data-dir",
-        nodeADir,
-      ]);
-      const nodeAUrl = await new Promise<string>((resolve, reject) => {
-        let stdout = "";
-        nodeAProcess?.stdout.on("data", (chunk: Buffer) => {
-          stdout += chunk.toString();
-          const m = /^listening (\S+)$/m.exec(stdout);
-          if (m?.[1]) resolve(m[1]);
-        });
-        nodeAProcess?.once("exit", (code) =>
-          reject(new Error(`node A exited with ${code}`)),
-        );
-      });
+      const nodeA = await spawnNode([], { dataDir: nodeADir, label: "node A" });
+      const nodeAUrl = nodeA.url;
 
       const result = await runClientCli([
         "failover",
@@ -569,11 +552,6 @@ describe("mesh-client failover CLI", () => {
       expect(result.stderr).toContain("rehydrated session");
       expect(result.stdout.trim()).toBeTruthy();
     } finally {
-      if (nodeAProcess !== null) {
-        const exited = new Promise<void>((resolve) => nodeAProcess?.once("exit", () => resolve()));
-        nodeAProcess.kill("SIGINT");
-        await exited;
-      }
       await rm(tmpDir, { recursive: true, force: true });
       await rm(nodeADir, { recursive: true, force: true });
     }
@@ -583,7 +561,6 @@ describe("mesh-client failover CLI", () => {
   // so the continued turn has to be able to stay private.
   it("keeps the turn private when --private is passed", async () => {
     const gatewayDir = await mkdtemp(path.join(os.tmpdir(), "mesh-fo-priv-"));
-    let gatewayProcess: ChildProcessWithoutNullStreams | null = null;
     try {
       const workerUrl = await startNodeCli();
       const sessionId = "session_failover_private_cli";
@@ -598,27 +575,8 @@ describe("mesh-client failover CLI", () => {
       ]);
 
       // The gateway's only peer is public, so private work must be denied.
-      gatewayProcess = spawn(process.execPath, [
-        nodeCli,
-        "start",
-        "--port",
-        "0",
-        "--data-dir",
-        gatewayDir,
-        "--public-peer",
-        workerUrl,
-      ]);
-      const gatewayUrl = await new Promise<string>((resolve, reject) => {
-        let stdout = "";
-        gatewayProcess?.stdout.on("data", (chunk: Buffer) => {
-          stdout += chunk.toString();
-          const m = /^listening (\S+)$/m.exec(stdout);
-          if (m?.[1]) resolve(m[1]);
-        });
-        gatewayProcess?.once("exit", (code) =>
-          reject(new Error(`gateway exited with ${code}`)),
-        );
-      });
+      const gateway = await spawnNode(["--public-peer", workerUrl], { dataDir: gatewayDir, label: "gateway" });
+      const gatewayUrl = gateway.url;
 
       const result = await runClientCli([
         "failover",
@@ -636,13 +594,6 @@ describe("mesh-client failover CLI", () => {
       expect(result.stderr).toContain("POLICY_DENY");
       expect(result.code).toBe(1);
     } finally {
-      if (gatewayProcess !== null) {
-        const exited = new Promise<void>((resolve) =>
-          gatewayProcess?.once("exit", () => resolve()),
-        );
-        gatewayProcess.kill("SIGINT");
-        await exited;
-      }
       await rm(gatewayDir, { recursive: true, force: true });
     }
   }, 30_000);
@@ -667,10 +618,10 @@ describe("mesh-client chat --fallback-url CLI (auto-failover)", () => {
   it("continues session on fallback node when primary dies between turns", async () => {
     const nodeADir = await mkdtemp(path.join(os.tmpdir(), "mesh-af-cli-a-"));
     const stateDir = await mkdtemp(path.join(os.tmpdir(), "mesh-af-cli-state-"));
-    let nodeAProcess: ChildProcessWithoutNullStreams | null = null;
     try {
       // Start node B (primary) and chat once to build a checkpoint in stateDir.
-      const nodeBUrl = await startNodeCli();
+      const nodeB = await spawnNode();
+      const nodeBUrl = nodeB.url;
       const sessionId = "session_af_cli";
 
       const firstResult = await runClientCli([
@@ -686,24 +637,11 @@ describe("mesh-client chat --fallback-url CLI (auto-failover)", () => {
 
       // Wait for async checkpoint write then kill node B.
       await new Promise((r) => setTimeout(r, 300));
-      if (nodeProcess !== null) {
-        const exited = new Promise<void>((resolve) => nodeProcess?.once("exit", () => resolve()));
-        nodeProcess.kill("SIGINT");
-        await exited;
-        nodeProcess = null;
-      }
+      await nodeB.stop();
 
       // Start fresh node A as the fallback.
-      nodeAProcess = spawn(process.execPath, [nodeCli, "start", "--port", "0", "--data-dir", nodeADir]);
-      const nodeAUrl = await new Promise<string>((resolve, reject) => {
-        let stdout = "";
-        nodeAProcess?.stdout.on("data", (chunk: Buffer) => {
-          stdout += chunk.toString();
-          const m = /^listening (\S+)$/m.exec(stdout);
-          if (m?.[1]) resolve(m[1]);
-        });
-        nodeAProcess?.once("exit", (code) => reject(new Error(`node A exited with ${code}`)));
-      });
+      const nodeA = await spawnNode([], { dataDir: nodeADir, label: "node A" });
+      const nodeAUrl = nodeA.url;
 
       // Second turn: primary B is dead, fallback A has the checkpoint from stateDir.
       const secondResult = await runClientCli([
@@ -718,11 +656,6 @@ describe("mesh-client chat --fallback-url CLI (auto-failover)", () => {
       expect(secondResult.code).toBe(0);
       expect(secondResult.stdout.trim()).toBeTruthy();
     } finally {
-      if (nodeAProcess !== null) {
-        const exited = new Promise<void>((resolve) => nodeAProcess?.once("exit", () => resolve()));
-        nodeAProcess.kill("SIGINT");
-        await exited;
-      }
       await rm(nodeADir, { recursive: true, force: true });
       await rm(stateDir, { recursive: true, force: true });
     }
