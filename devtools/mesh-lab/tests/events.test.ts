@@ -26,3 +26,39 @@ describe("LabEventBus", () => {
     expect(bus.onEvent(() => {})).toEqual(expect.any(Function));
   });
 });
+
+it("delivers once to a listener registered twice, and one unsubscribe removes it", () => {
+  const bus = new LabEventBus();
+  const seen: LabEvent[] = [];
+  const listener = (event: LabEvent): void => {
+    seen.push(event);
+  };
+
+  const first = bus.onEvent(listener);
+  const second = bus.onEvent(listener);
+  bus.emit({ kind: "hello", at: 1 });
+  expect(seen).toHaveLength(1);
+
+  first?.();
+  bus.emit({ kind: "hello", at: 2 });
+  expect(seen).toHaveLength(1);
+  second?.();
+});
+
+it("does not skip a sibling when a listener unsubscribes during dispatch", () => {
+  const bus = new LabEventBus();
+  const seen: string[] = [];
+  let removeFirst: (() => void) | null = null;
+
+  removeFirst = bus.onEvent(() => {
+    seen.push("first");
+    removeFirst?.();
+  });
+  bus.onEvent(() => {
+    seen.push("second");
+  });
+
+  bus.emit({ kind: "hello", at: 1 });
+
+  expect(seen).toEqual(["first", "second"]);
+});
