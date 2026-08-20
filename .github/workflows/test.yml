@@ -3,17 +3,15 @@ name: test
 # Unit/integration signal independent of the attest job, so billing or
 # Cosign/SLSA issues cannot hide ordinary test failures.
 #
-# DISABLED 2026-07-28 — a GitHub Actions billing / spending limit stopped jobs
-# before any step ran. The local gate stands in: npm run verify
-#
-# Actions minutes are free for public repositories, so publishing this repo
-# removes the reason. Re-enable by uncommenting the triggers below.
+# Re-enabled for publication: Actions minutes are free for public
+# repositories, which removes the billing limit that disabled this on
+# 2026-07-28. `npm run verify` remains the equivalent local gate.
 
 on:
   workflow_dispatch:
-  # push:
-  #   branches: [main]
-  # pull_request:
+  push:
+    branches: [main]
+  pull_request:
 
 jobs:
   test:

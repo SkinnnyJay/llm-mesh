@@ -11,14 +11,15 @@ name: release-attest
 #     supply-chain / operator-facing artifact with Cosign keyless.
 # See docs/adr/0003-release-attestation.md for the full two-layer design.
 #
-# DISABLED 2026-07-28 — a GitHub Actions billing / spending limit stopped jobs
-# before any step ran. Local Layer-1 gate: npm run verify.
-#
-# Actions minutes are free for public repositories, so publishing this repo
-# removes the reason. Re-enable by uncommenting the release trigger below.
+# Re-enabled for publication: Actions minutes are free for public
+# repositories, which removes the billing limit that disabled this on
+# 2026-07-28. Fires only on a published release, so it costs nothing until
+# there is one.
 
 on:
   workflow_dispatch:
+  release:
+    types: [published]
 
 permissions:
   id-token: write        # required for Cosign OIDC keyless signing
