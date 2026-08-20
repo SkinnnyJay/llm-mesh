@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { startNode } from "mesh-node";
 import { LabEventBus } from "../src/server/events.js";
 import { LabSupervisor } from "../src/server/supervisor.js";
+import type { LabNodeActor } from "../src/shared/lab-types.js";
 import { createWorkflowScenario } from "../src/shared/lab-types.js";
 
 const supervisors: LabSupervisor[] = [];
@@ -112,7 +113,10 @@ describe("LabSupervisor.runWorkflow", () => {
     const worker = await supervisor.createNode({ label: "Worker", peerIds: [gateway.id] });
     const workerActor = supervisor
       .topology()
-      .actors.find((actor) => actor.id === worker.id);
+      .actors.find(
+        (actor): actor is LabNodeActor =>
+          actor.id === worker.id && actor.role === "node",
+      );
     expect(
       workerActor?.peers?.find((peer) => peer.labActorId === gateway.id)?.healthy,
     ).toBe(false);

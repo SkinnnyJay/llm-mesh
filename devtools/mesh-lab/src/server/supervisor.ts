@@ -326,7 +326,7 @@ export class LabSupervisor {
     trustProfile?: "owned" | "public";
     executor?: "fake" | "ollama";
     peerIds?: string[];
-  } = {}): Promise<LabActor> {
+  } = {}): Promise<LabNodeActor> {
     const trustProfile = options.trustProfile ?? "owned";
     const executor = options.executor ?? "fake";
     const peerIds = options.peerIds ?? [];
@@ -458,7 +458,7 @@ export class LabSupervisor {
     });
   }
 
-  async restartNode(id: string): Promise<LabActor> {
+  async restartNode(id: string): Promise<LabNodeActor> {
     const managed = this.nodes.get(id);
     if (!managed) throw new Error(`unknown node: ${id}`);
     const port = Number(new URL(managed.running.baseUrl).port);
