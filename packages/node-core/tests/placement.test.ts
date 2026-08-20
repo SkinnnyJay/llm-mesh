@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { placeWork } from "../src/index.js";
+import { selectPeers } from "../src/index.js";
 
 const normal = { localOnly: false } as const;
 const priv = { localOnly: false, sensitivity: "private" } as const;
@@ -11,68 +11,38 @@ const publicPeer = {
   trustProfile: "public",
 } as const;
 
-describe("placeWork", () => {
-  it("runs locally when no peers are configured", () => {
-    expect(placeWork({ peers: [], policy: normal })).toEqual({ mode: "local" });
+describe("selectPeers", () => {
+  it("returns every peer for normal work, in configuration order", () => {
+    expect(selectPeers({ peers: [owned, publicPeer], policy: normal })).toEqual([
+      owned,
+      publicPeer,
+    ]);
   });
 
-  it("forwards to the only configured peer", () => {
-    expect(placeWork({ peers: [owned], policy: normal })).toEqual({
-      mode: "forward",
-      baseUrl: owned.baseUrl,
-    });
+  it("returns a copy rather than aliasing the caller's array", () => {
+    const peers = [owned, ownedTwo];
+    const selected = selectPeers({ peers, policy: normal });
+
+    expect(selected).not.toBe(peers);
+    selected.shift();
+    expect(peers).toHaveLength(2);
   });
 
-  it("forwards to the first peer when several are configured", () => {
-    expect(placeWork({ peers: [owned, ownedTwo], policy: normal })).toEqual({
-      mode: "forward",
-      baseUrl: owned.baseUrl,
-    });
+  it("drops public peers for private work", () => {
+    expect(selectPeers({ peers: [publicPeer], policy: priv })).toEqual([]);
   });
 
-  it("runs locally for local-only work even when peers are configured", () => {
-    expect(
-      placeWork({ peers: [owned], policy: { localOnly: true } }),
-    ).toEqual({ mode: "local" });
-  });
-
-  it("runs local-only private work locally instead of denying it", () => {
-    expect(
-      placeWork({
-        peers: [publicPeer],
-        policy: { localOnly: true, sensitivity: "private" },
-      }),
-    ).toEqual({ mode: "local" });
-  });
-
-  it("forwards normal work to a public peer", () => {
-    expect(placeWork({ peers: [publicPeer], policy: normal })).toEqual({
-      mode: "forward",
-      baseUrl: publicPeer.baseUrl,
-    });
-  });
-
-  it("denies private work when every configured peer is public", () => {
-    expect(placeWork({ peers: [publicPeer], policy: priv })).toEqual({
-      mode: "deny",
-    });
-  });
-
-  it("skips public peers and forwards private work to the first owned peer", () => {
-    expect(placeWork({ peers: [publicPeer, ownedTwo], policy: priv })).toEqual({
-      mode: "forward",
-      baseUrl: ownedTwo.baseUrl,
-    });
+  it("keeps owned peers in order when filtering private work", () => {
+    expect(selectPeers({ peers: [publicPeer, ownedTwo], policy: priv })).toEqual([
+      ownedTwo,
+    ]);
   });
 
   it("treats a peer without a trust profile as owned", () => {
-    expect(placeWork({ peers: [owned], policy: priv })).toEqual({
-      mode: "forward",
-      baseUrl: owned.baseUrl,
-    });
+    expect(selectPeers({ peers: [owned], policy: priv })).toEqual([owned]);
   });
 
-  it("runs private work locally when no peers are configured", () => {
-    expect(placeWork({ peers: [], policy: priv })).toEqual({ mode: "local" });
+  it("returns nothing when no peers are configured", () => {
+    expect(selectPeers({ peers: [], policy: priv })).toEqual([]);
   });
 });

@@ -686,6 +686,46 @@ describe("createInProcessNode with static peers", () => {
     ).toThrow(/dial/);
   });
 
+  // Guards in-process-node's `if (!policy.localOnly)` gate. Admission only
+  // accepts localOnly work from the local node, so the node shares the
+  // sender's identity here.
+  it("runs local-only work locally even when peers are configured", async () => {
+    const selfIdentity = await createIdentityFromSeed(
+      Uint8Array.from({ length: 32 }, (_, index) => index + 1),
+    );
+    const policy = { localOnly: true };
+    const envelope = await createSignedEnvelope("hello mesh", {
+      payload: { prompt: "hello mesh", policy },
+      policyDigest: await computePolicyDigest(policy),
+    });
+    let localExecutions = 0;
+    let dials = 0;
+
+    const node = createInProcessNode({
+      identity: selfIdentity,
+      executor: {
+        execute(request) {
+          localExecutions += 1;
+          return createWordExecutor().execute(request);
+        },
+      },
+      replayMemory: createMemoryReplayMemory(),
+      sessionStore: createMemorySessionStore(),
+      clock: () => 1_000,
+      peers: [{ baseUrl: "http://127.0.0.1:8788" }],
+      dial: async (): Promise<PeerConnection> => {
+        dials += 1;
+        throw new Error("must not dial for local-only work");
+      },
+    });
+
+    const events = await collect(node.handle(envelope));
+
+    expect(events.map((event) => event.type)).toContain("completed");
+    expect(localExecutions).toBe(1);
+    expect(dials).toBe(0);
+  });
+
   it("denies private work when every peer is public, without dialing or executing", async () => {
     const nodeIdentity = await createIdentityFromSeed(
       Uint8Array.from({ length: 32 }, (_, index) => index + 101),
