@@ -49,17 +49,27 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
-start_worker() {
+# Starts one mesh node and waits for it to answer.
+#
+#   start_node <label> <port> <data-dir> <pid-var> [extra mesh-node flags...]
+#
+# The gateway used to have its own copy of this, differing only in the peer
+# flags it passed — so the cli-agent block below and the wait/pid handling were
+# maintained three times over. Trailing "$@" is safe with no extra flags even on
+# bash 3.2 under `set -u`, which an array would not have been.
+start_node() {
   local label="$1" port="$2" dir="$3" pid_var="$4"
+  shift 4
   mkdir -p "$dir"
   local args=(
     start
     --port "$port"
     --data-dir "$dir"
     --log-dir "$LOG_DIR" --log-name "$label"
+    "$@"
   )
   if [[ "$IS_CLI_AGENT" -eq 1 ]]; then
-    # mesh-client / peer gateway identities ≠ this worker — owned-caller gate needs the hatch.
+    # mesh-client / peer gateway identities ≠ this node — owned-caller gate needs the hatch.
     args+=(
       --executor cli-agent
       --cli-agent-agent "$CLI_AGENT_NAME"
@@ -75,27 +85,10 @@ start_worker() {
 # $1 is how N2 is trusted: --peer for an all-owned mesh, --public-peer for the
 # mixed mesh C7 uses to prove private work is denied rather than sent out.
 start_gateway() {
-  local n2_flag="$1"
-  mkdir -p "$N1_DIR"
-  local args=(
-    start
-    --port "$N1_PORT"
-    --data-dir "$N1_DIR"
-    --peer "http://127.0.0.1:$N3_PORT"
-    "$n2_flag" "http://127.0.0.1:$N2_PORT"
-    --log-dir "$LOG_DIR" --log-name n1 --log-level debug
-  )
-  if [[ "$IS_CLI_AGENT" -eq 1 ]]; then
-    args+=(
-      --executor cli-agent
-      --cli-agent-agent "$CLI_AGENT_NAME"
-      --allow-cli-agent-public
-      --cli-agent-timeout-seconds 120
-    )
-  fi
-  "$NODE_BIN" "$NODE_CLI" "${args[@]}" >"$N1_DIR.log" 2>&1 &
-  N1_PID=$!
-  wait_for_node "$N1_PID" "$N1_PORT" "n1"
+  start_node n1 "$N1_PORT" "$N1_DIR" N1_PID \
+    --peer "http://127.0.0.1:$N3_PORT" \
+    "$1" "http://127.0.0.1:$N2_PORT" \
+    --log-level debug
 }
 
 stop_all_nodes() {
@@ -111,8 +104,8 @@ wipe_dirs() {
 
 start_owned_mesh() {
   wipe_dirs
-  start_worker n2 "$N2_PORT" "$N2_DIR" N2_PID
-  start_worker n3 "$N3_PORT" "$N3_DIR" N3_PID
+  start_node n2 "$N2_PORT" "$N2_DIR" N2_PID
+  start_node n3 "$N3_PORT" "$N3_DIR" N3_PID
   start_gateway --peer
 }
 
@@ -305,7 +298,7 @@ fi
 sleep_ms "$REVIVE_DELAY_MS"
 t_rev_start=$(epoch_ms)
 log ">>> REVIVING N3 (same data-dir) <<<"
-start_worker n3 "$N3_PORT" "$N3_DIR" N3_PID
+start_node n3 "$N3_PORT" "$N3_DIR" N3_PID
 recover_ms=$(( $(epoch_ms) - t_rev_start ))
 
 ANSWER=$(chat_out \
@@ -361,8 +354,8 @@ else
 fi
 
 # Revive workers for C5
-start_worker n2 "$N2_PORT" "$N2_DIR" N2_PID
-start_worker n3 "$N3_PORT" "$N3_DIR" N3_PID
+start_node n2 "$N2_PORT" "$N2_DIR" N2_PID
+start_node n3 "$N3_PORT" "$N3_DIR" N3_PID
 
 # ---------------------------------------------------------------------------
 # C5: kill gateway N1, then revive
@@ -411,8 +404,8 @@ stop_all_nodes
 log "=== C6: client --fallback-url after N3 kill ==="
 require_free_ports "$N1_PORT" "$N2_PORT" "$N3_PORT"
 wipe_dirs
-start_worker n2 "$N2_PORT" "$N2_DIR" N2_PID
-start_worker n3 "$N3_PORT" "$N3_DIR" N3_PID
+start_node n2 "$N2_PORT" "$N2_DIR" N2_PID
+start_node n3 "$N3_PORT" "$N3_DIR" N3_PID
 # No gateway — client dials workers directly.
 
 SESSION_C6="chaos-c6"
@@ -473,8 +466,8 @@ stop_all_nodes
 log "=== C7: private work never falls back to public peer ==="
 require_free_ports "$N1_PORT" "$N2_PORT" "$N3_PORT"
 wipe_dirs
-start_worker n2 "$N2_PORT" "$N2_DIR" N2_PID
-start_worker n3 "$N3_PORT" "$N3_DIR" N3_PID
+start_node n2 "$N2_PORT" "$N2_DIR" N2_PID
+start_node n3 "$N3_PORT" "$N3_DIR" N3_PID
 start_gateway --public-peer
 
 SESSION_C7="chaos-c7"
