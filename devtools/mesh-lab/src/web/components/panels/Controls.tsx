@@ -416,24 +416,33 @@ export function ActorPanel() {
   const select = useLabStore((s) => s.select);
   const setTopology = useLabStore((s) => s.setTopology);
   const events = useLabStore((s) => s.events);
-  const [actor, setActor] = useState<LabActor | null>(null);
+  // Derived, not a second copy. The panel used to hold its own LabActor beside
+  // selectedId and topology.actors, so all three could disagree — and after a
+  // node was stopped elsewhere the panel kept rendering the stale actor with
+  // live Restart/Stop buttons for an id the supervisor had already deleted.
+  // `find` returns the stored reference, so this selector is reference-stable.
+  const actor = useLabStore(
+    (s) => s.topology.actors.find((candidate) => candidate.id === s.selectedId) ?? null,
+  );
   const [message, setMessage] = useState("hello from mesh lab");
   const [reply, setReply] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (!selectedId) {
-      setActor(null);
-      return;
-    }
-    void api<{ actor: LabActor; topology?: Topology }>(
-      `/api/actors/${selectedId}`,
-    ).then((data) => {
-      setActor(data.actor);
-      if (data.topology) setTopology(data.topology);
-      setReply(null);
-    });
-  }, [selectedId, setTopology]);
+    if (!selectedId) return;
+    // The request is the refresh trigger — it makes the supervisor re-probe the
+    // node. Only its topology is stored; the actor comes from there.
+    void api<{ actor: LabActor; topology?: Topology }>(`/api/actors/${selectedId}`)
+      .then((data) => {
+        if (data.topology) setTopology(data.topology);
+        setReply(null);
+      })
+      .catch(() => {
+        // The actor is gone (404). setTopology will clear the selection on the
+        // next update; drop the stale detail request quietly.
+        select(null);
+      });
+  }, [selectedId, setTopology, select]);
 
   const related = events.filter((e): e is LabEvent => {
     if (e.kind === "hello") return false;
@@ -579,7 +588,6 @@ export function ActorPanel() {
                           actor: LabActor;
                           topology?: Topology;
                         }>(`/api/actors/${actor.id}`);
-                        setActor(data.actor);
                         if (data.topology) setTopology(data.topology);
                       } finally {
                         setBusy(false);
@@ -620,13 +628,6 @@ export function ActorPanel() {
                           });
                           setReply(data.reply);
                           setTopology(data.topology);
-                          if (data.actor) setActor(data.actor);
-                          else {
-                            const refreshed = await api<{ actor: LabActor }>(
-                              `/api/actors/${actor.id}`,
-                            );
-                            setActor(refreshed.actor);
-                          }
                         } catch (e) {
                           setReply(
                             e instanceof Error ? e.message : String(e),

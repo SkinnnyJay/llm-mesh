@@ -27,7 +27,18 @@ export const useLabStore = create<LabStore>((set, get) => ({
   events: [],
   selectedId: null,
   packets: [],
-  setTopology: (topology) => set({ topology }),
+  setTopology: (topology) =>
+    set((state) => ({
+      topology,
+      // A selection that no longer exists is not a selection. Without this the
+      // detail panel kept rendering a stopped actor, with live Restart/Stop
+      // buttons for an id the supervisor had already deleted.
+      selectedId:
+        state.selectedId !== null &&
+        topology.actors.some((actor) => actor.id === state.selectedId)
+          ? state.selectedId
+          : null,
+    })),
   select: (id) => set({ selectedId: id }),
   pushEvent: (event) => {
     const events = [...get().events, event].slice(-200);
@@ -42,10 +53,18 @@ export const useLabStore = create<LabStore>((set, get) => ({
         color,
         createdAt: event.at,
       };
+      // Age-guard the insert too, not just the existing entries. The server
+      // replays its whole backlog on SSE connect, so a minutes-old event was
+      // becoming a freshly animated "live" packet.
+      const fresh = Date.now() - packet.createdAt < PACKET_TTL_MS;
       set({
         events,
-        packets: [...get().packets.filter((p) => Date.now() - p.createdAt < PACKET_TTL_MS), packet]
-          .slice(-MAX_VISIBLE_PACKETS),
+        packets: fresh
+          ? [
+              ...get().packets.filter((p) => Date.now() - p.createdAt < PACKET_TTL_MS),
+              packet,
+            ].slice(-MAX_VISIBLE_PACKETS)
+          : get().packets.filter((p) => Date.now() - p.createdAt < PACKET_TTL_MS),
       });
     } else {
       set({ events });
