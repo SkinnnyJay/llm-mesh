@@ -72,38 +72,17 @@ start_worker() {
   wait_for_node "${!pid_var}" "$port" "$label"
 }
 
-start_gateway_owned() {
+# $1 is how N2 is trusted: --peer for an all-owned mesh, --public-peer for the
+# mixed mesh C7 uses to prove private work is denied rather than sent out.
+start_gateway() {
+  local n2_flag="$1"
   mkdir -p "$N1_DIR"
   local args=(
     start
     --port "$N1_PORT"
     --data-dir "$N1_DIR"
     --peer "http://127.0.0.1:$N3_PORT"
-    --peer "http://127.0.0.1:$N2_PORT"
-    --log-dir "$LOG_DIR" --log-name n1 --log-level debug
-  )
-  if [[ "$IS_CLI_AGENT" -eq 1 ]]; then
-    args+=(
-      --executor cli-agent
-      --cli-agent-agent "$CLI_AGENT_NAME"
-      --allow-cli-agent-public
-      --cli-agent-timeout-seconds 120
-    )
-  fi
-  "$NODE_BIN" "$NODE_CLI" "${args[@]}" >"$N1_DIR.log" 2>&1 &
-  N1_PID=$!
-  wait_for_node "$N1_PID" "$N1_PORT" "n1"
-}
-
-start_gateway_mixed() {
-  # N3 owned, N2 public — for C7 private deny.
-  mkdir -p "$N1_DIR"
-  local args=(
-    start
-    --port "$N1_PORT"
-    --data-dir "$N1_DIR"
-    --peer "http://127.0.0.1:$N3_PORT"
-    --public-peer "http://127.0.0.1:$N2_PORT"
+    "$n2_flag" "http://127.0.0.1:$N2_PORT"
     --log-dir "$LOG_DIR" --log-name n1 --log-level debug
   )
   if [[ "$IS_CLI_AGENT" -eq 1 ]]; then
@@ -134,7 +113,7 @@ start_owned_mesh() {
   wipe_dirs
   start_worker n2 "$N2_PORT" "$N2_DIR" N2_PID
   start_worker n3 "$N3_PORT" "$N3_DIR" N3_PID
-  start_gateway_owned
+  start_gateway --peer
 }
 
 chat_out() {
@@ -406,7 +385,7 @@ else
   if curl -sf "http://127.0.0.1:$N2_PORT/health" >/dev/null \
     && curl -sf "http://127.0.0.1:$N3_PORT/health" >/dev/null; then
     t_c5r=$(epoch_ms)
-    start_gateway_owned
+    start_gateway --peer
     recover_ms=$(( $(epoch_ms) - t_c5r ))
     ANSWER=$(chat_out \
       --url "http://127.0.0.1:$N1_PORT" \
@@ -496,7 +475,7 @@ require_free_ports "$N1_PORT" "$N2_PORT" "$N3_PORT"
 wipe_dirs
 start_worker n2 "$N2_PORT" "$N2_DIR" N2_PID
 start_worker n3 "$N3_PORT" "$N3_DIR" N3_PID
-start_gateway_mixed
+start_gateway --public-peer
 
 SESSION_C7="chaos-c7"
 ANSWER=$(chat_out \
