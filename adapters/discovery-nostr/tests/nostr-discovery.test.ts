@@ -505,8 +505,11 @@ describe("close()", () => {
     const { discovery } = await nodeDiscovery(pool, 41, "http://10.0.0.20:8787");
 
     await discovery.advertise();
-    discovery.browse()[Symbol.asyncIterator]().next();
+    const pending = discovery.browse()[Symbol.asyncIterator]().next();
     await discovery.close();
+
+    // close() must terminate a signal-less browse, not leave it hanging.
+    await expect(pending).resolves.toMatchObject({ done: true });
 
     expect(pool.destroyed).toBe(true);
     expect(pool.openSubscriptions).toBe(0);

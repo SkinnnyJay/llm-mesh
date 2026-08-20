@@ -119,7 +119,13 @@ export function createNostrDiscovery(options: NostrDiscoveryOptions): NostrDisco
 
   let pool: NostrRelayPool | null = null;
   let refreshTimer: ReturnType<typeof setInterval> | null = null;
-  const subscriptions = new Set<{ close(reason?: string): void }>();
+  /**
+   * Terminators for browses that are still running, not raw subscription
+   * handles. close() used to reach the relay subscription but never the
+   * iterator's finish(), so `done` stayed false and pending waiters were never
+   * resolved — a signal-less browse then hung forever after close().
+   */
+  const liveBrowses = new Set<() => void>();
   const decodeAnnouncement = _decodeAnnouncement ?? decodeAndVerifyNodeAnnouncement;
 
   function getPool(): NostrRelayPool {
@@ -231,13 +237,13 @@ export function createNostrDiscovery(options: NostrDiscoveryOptions): NostrDisco
           function finish(): void {
             if (done) return;
             done = true;
+            liveBrowses.delete(finish);
             verificationQueue.length = 0;
             if (abortListener !== null && signal !== undefined) {
               signal.removeEventListener("abort", abortListener);
               abortListener = null;
             }
             if (subscription !== null) {
-              subscriptions.delete(subscription);
               subscription.close();
               subscription = null;
             }
@@ -295,7 +301,7 @@ export function createNostrDiscovery(options: NostrDiscoveryOptions): NostrDisco
               startVerification();
             },
           });
-          subscriptions.add(subscription);
+          liveBrowses.add(finish);
 
           if (signal?.aborted === true) {
             finish();
@@ -329,10 +335,10 @@ export function createNostrDiscovery(options: NostrDiscoveryOptions): NostrDisco
         clearInterval(refreshTimer);
         refreshTimer = null;
       }
-      for (const subscription of subscriptions) {
-        subscription.close();
-      }
-      subscriptions.clear();
+      // Terminate live browses through their own finish(), so iterators resolve
+      // done: true instead of hanging on a destroyed pool.
+      for (const end of [...liveBrowses]) end();
+      liveBrowses.clear();
       if (pool !== null) {
         pool.destroy();
         pool = null;

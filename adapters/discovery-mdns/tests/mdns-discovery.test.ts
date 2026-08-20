@@ -371,3 +371,20 @@ describe.skipIf(process.env['MESH_MDNS_LIVE'] !== '1')('live mDNS (MESH_MDNS_LIV
     }
   }, 5000);
 });
+
+it('resolves a pending browse when close() runs', async () => {
+  const mock = makeBonjourMock();
+  const discovery = createMdnsDiscovery({
+    nodeId: 'node_close',
+    port: 8787,
+    _bonjourFactory: () => mock as never,
+  });
+
+  const pending = discovery.browse()[Symbol.asyncIterator]().next();
+  await discovery.close();
+
+  // Without a registry of live browses, close() destroyed the bonjour instance
+  // while this iterator still had done === false and a pending waiter.
+  await expect(pending).resolves.toMatchObject({ done: true });
+  expect(mock._browser.stop).toHaveBeenCalled();
+});

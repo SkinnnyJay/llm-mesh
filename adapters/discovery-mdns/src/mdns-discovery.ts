@@ -64,6 +64,14 @@ export function createMdnsDiscovery(options: MdnsDiscoveryOptions): MdnsDiscover
 
   let bonjour: InstanceType<typeof Bonjour> | null = null;
   let service: ServiceHandle | null = null;
+  /**
+   * Terminators for browses that are still running. Without this, close() could
+   * tear down the bonjour instance while an iterator still had done === false
+   * and pending waiters, so `for await (const peer of browse())` hung forever —
+   * and browse(signal?) makes the signal optional, so a signal-less browse had
+   * no termination path at all.
+   */
+  const liveBrowses = new Set<() => void>();
 
   function getInstance(): InstanceType<typeof Bonjour> {
     if (bonjour === null) {
@@ -117,6 +125,7 @@ export function createMdnsDiscovery(options: MdnsDiscoveryOptions): MdnsDiscover
           function finish(): void {
             if (done) return;
             done = true;
+            liveBrowses.delete(finish);
             browser?.stop();
             browser = null;
             if (abortListener !== null && signal !== undefined) {
@@ -134,15 +143,15 @@ export function createMdnsDiscovery(options: MdnsDiscoveryOptions): MdnsDiscover
             enqueue as Parameters<InstanceType<typeof Bonjour>['find']>[1],
           ) as BrowserHandle;
 
-          if (signal) {
-            if (signal.aborted) {
-              browser.stop();
-              browser = null;
-              done = true;
-            } else {
-              abortListener = finish;
-              signal.addEventListener('abort', abortListener, { once: true });
-            }
+          liveBrowses.add(finish);
+
+          if (signal?.aborted === true) {
+            // One teardown path: the inline copy this replaced omitted listener
+            // removal and waiter draining.
+            finish();
+          } else if (signal !== undefined) {
+            abortListener = finish;
+            signal.addEventListener('abort', abortListener, { once: true });
           }
 
           return {
@@ -167,6 +176,9 @@ export function createMdnsDiscovery(options: MdnsDiscoveryOptions): MdnsDiscover
     },
 
     async close(): Promise<void> {
+      // Terminate live browses before destroying the instance they are bound to.
+      for (const end of [...liveBrowses]) end();
+      liveBrowses.clear();
       if (service !== null) {
         const svc = service;
         service = null;
