@@ -86,25 +86,27 @@
 
       async function load(id, path) {
         const el = document.getElementById(id);
+        let ok = false;
         try {
-          const res = await fetch(path);
+          const res = await fetch(path, { signal: AbortSignal.timeout(4000) });
           const text = await res.text();
-          el.textContent = res.ok ? text : `HTTP ${res.status}: ${text}`;
-          if (!res.ok) el.classList.add("err");
+          ok = res.ok;
+          el.textContent = ok ? text : `HTTP ${res.status}: ${text}`;
         } catch (error) {
           el.textContent = String(error);
-          el.classList.add("err");
         }
+        // toggle, not add: a panel that recovers must stop rendering red.
+        el.classList.toggle("err", !ok);
       }
 
-      for (const [id, path] of Object.entries(PATHS)) {
-        void load(id, path);
+      // One cycle at a time. A plain setInterval overlapped with itself once a
+      // panel was slower than the interval, and a late reply could overwrite a
+      // newer one.
+      async function refreshAll() {
+        await Promise.all(Object.entries(PATHS).map(([id, path]) => load(id, path)));
+        setTimeout(refreshAll, 5000);
       }
-      setInterval(() => {
-        for (const [id, path] of Object.entries(PATHS)) {
-          void load(id, path);
-        }
-      }, 5000);
+      void refreshAll();
     </script>
   </body>
 </html>
