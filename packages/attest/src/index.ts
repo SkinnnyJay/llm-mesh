@@ -1,4 +1,8 @@
-import { deriveNodeIdFromPublicKey, type IdentityProvider } from "@mesh/identity";
+import {
+  deriveNodeIdFromPublicKey,
+  verifyEd25519,
+  type IdentityProvider,
+} from "@mesh/identity";
 import { canonicalBytes } from "@mesh/protocol";
 import {
   err,
@@ -110,21 +114,7 @@ export async function verifySignedManifest(
     );
   }
 
-  let valid: boolean;
-  try {
-    const verifyKey = await crypto.subtle.importKey(
-      "raw",
-      publicKey,
-      "Ed25519",
-      false,
-      ["verify"],
-    );
-    valid = await crypto.subtle.verify("Ed25519", verifyKey, signature, message);
-  } catch {
-    return err(publicError(MeshErrorCode.InvalidSignature, "signature verification failed"));
-  }
-
-  if (!valid) {
+  if (!(await verifyEd25519(publicKey, message, signature))) {
     return err(publicError(MeshErrorCode.InvalidSignature, "signature does not match manifest"));
   }
 

@@ -1,6 +1,5 @@
 import { randomBytes } from "node:crypto";
 import { createSoftwareAttestationProvider } from "@mesh/attest";
-import { createWebCryptoIdentity } from "@mesh/identity";
 import {
   AttestationEvidenceSchema,
   type AttestationEvidence,
@@ -60,10 +59,9 @@ export async function fetchAndVerifyAttestation(
   }
 
   const body = await readJsonWithLimit(response);
-  // Local identity is only a crypto vehicle; verify uses the evidence public key.
-  const provider = createSoftwareAttestationProvider({
-    identity: await createWebCryptoIdentity(),
-  });
+  // Verify-only: the check runs against the evidence's own public key, so no
+  // local identity is involved.
+  const provider = createSoftwareAttestationProvider({});
   const ok = await provider.verify(
     body,
     advisory

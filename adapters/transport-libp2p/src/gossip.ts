@@ -1,4 +1,8 @@
-import { deriveNodeIdFromPublicKey, type IdentityProvider } from "@mesh/identity";
+import {
+  deriveNodeIdFromPublicKey,
+  verifyEd25519,
+  type IdentityProvider,
+} from "@mesh/identity";
 import {
   err,
   MeshErrorCode,
@@ -81,15 +85,7 @@ export async function verifyCapabilityRecord(
     );
   }
 
-  let valid: boolean;
-  try {
-    const key = await crypto.subtle.importKey("raw", publicKeyBytes, "Ed25519", false, ["verify"]);
-    valid = await crypto.subtle.verify("Ed25519", key, signatureBytes, message);
-  } catch {
-    return err(publicError(MeshErrorCode.InvalidSignature, "signature verification failed"));
-  }
-
-  if (!valid) {
+  if (!(await verifyEd25519(publicKeyBytes, message, signatureBytes))) {
     return err(publicError(MeshErrorCode.InvalidSignature, "invalid capability record signature"));
   }
 

@@ -670,7 +670,7 @@ async function cachePeerCheckpoint(
     () => null,
   );
   if (checkpoint === null) return;
-  if (!(await verifyCheckpoint(context.node.identity, checkpoint))) return;
+  if (!(await verifyCheckpoint(checkpoint))) return;
 
   context.checkpointsBySessionId.set(context.sessionId, checkpoint);
   trimFifoMap(context.checkpointsBySessionId, context.maxCachedSessions);
@@ -826,7 +826,7 @@ async function rehydrateCheckpoint(
   }
 
   const checkpoint = parsed.data;
-  const verified = await verifyCheckpoint(options.identity, checkpoint);
+  const verified = await verifyCheckpoint(checkpoint);
   if (!verified) {
     return err(
       publicError(MeshErrorCode.InvalidSignature, "invalid checkpoint signature"),

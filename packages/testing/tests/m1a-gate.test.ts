@@ -2,8 +2,7 @@ import { ed25519 } from "@noble/curves/ed25519.js";
 import { MeshErrorCode, asRequestId, asSessionId } from "@mesh/domain";
 import {
   createIdentityFromSeed,
-  createWebCryptoIdentity,
-} from "@mesh/identity";
+  createWebCryptoIdentity, verifyEd25519 } from "@mesh/identity";
 import {
   createInProcessNode,
   createMemoryReplayMemory,
@@ -113,7 +112,7 @@ describe("M1a gate", () => {
       clock: () => 1_000,
     });
 
-    await expect(identity.verify(publicKey, message, signature)).resolves.toBe(true);
+    await expect(verifyEd25519(publicKey, message, signature)).resolves.toBe(true);
     await expect(
       collect(
         node.handle({
@@ -146,7 +145,7 @@ describe("M1a gate", () => {
     const nobleSignature = ed25519.sign(message, seed);
 
     expect(ed25519.verify(webcryptoSignature, message, publicKey)).toBe(true);
-    await expect(identity.verify(publicKey, message, nobleSignature)).resolves.toBe(true);
+    await expect(verifyEd25519(publicKey, message, nobleSignature)).resolves.toBe(true);
   });
 
   it("keeps fake executor order and emits CANCELLED on abort", async () => {

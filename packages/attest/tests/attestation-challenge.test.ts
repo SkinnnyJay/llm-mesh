@@ -134,3 +134,36 @@ describe("replay guard", () => {
     await expect(attestation.verify(evidence)).resolves.toBe(true);
   });
 });
+
+it("does not let a forged copy burn the (nodeId, challenge) pair", async () => {
+  const issuer = await createWebCryptoIdentity();
+  const verifier = createSoftwareAttestationProvider({ identity: issuer });
+  const challenge = "challenge-burn-test";
+
+  const genuine = await verifier.issue({ challenge });
+  // Same nodeId and challenge, tampered claim: authentic-looking, not authentic.
+  const forged = { ...genuine, claims: { ...genuine.claims, platform: "spoofed" } };
+
+  await expect(verifier.verify(forged, { expectedChallenge: challenge })).resolves.toBe(
+    false,
+  );
+  // The genuine evidence must still be accepted — the forgery must not have
+  // consumed the replay slot.
+  await expect(
+    verifier.verify(genuine, { expectedChallenge: challenge }),
+  ).resolves.toBe(true);
+});
+
+it("verifies without a local identity", async () => {
+  const issuer = await createWebCryptoIdentity();
+  const evidence = await createSoftwareAttestationProvider({ identity: issuer }).issue({
+    challenge: "no-identity-needed",
+  });
+
+  const verifyOnly = createSoftwareAttestationProvider({});
+
+  await expect(
+    verifyOnly.verify(evidence, { expectedChallenge: "no-identity-needed" }),
+  ).resolves.toBe(true);
+  await expect(verifyOnly.issue()).rejects.toThrow(/identity is required/);
+});

@@ -6,7 +6,11 @@ import {
   type PublicMeshError,
   type Result,
 } from "@mesh/domain";
-import { deriveNodeIdFromPublicKey, type IdentityProvider } from "@mesh/identity";
+import {
+  deriveNodeIdFromPublicKey,
+  verifyEd25519,
+  type IdentityProvider,
+} from "@mesh/identity";
 import {
   MESH_PROTOCOL,
   SignableNodeProfileSchema,
@@ -96,23 +100,7 @@ export async function verifyNodeProfile(
   const message = canonicalNodeProfileBytes(buildSignableNodeProfile(parsed.data));
   const signature = Buffer.from(parsed.data.signature, "hex");
 
-  let valid: boolean;
-  try {
-    const verifyKey = await crypto.subtle.importKey(
-      "raw",
-      publicKey,
-      "Ed25519",
-      false,
-      ["verify"],
-    );
-    valid = await crypto.subtle.verify("Ed25519", verifyKey, signature, message);
-  } catch {
-    return err(
-      publicError(MeshErrorCode.InvalidSignature, "signature verification failed"),
-    );
-  }
-
-  if (!valid) {
+  if (!(await verifyEd25519(publicKey, message, signature))) {
     return err(
       publicError(MeshErrorCode.InvalidSignature, "signature does not match profile"),
     );

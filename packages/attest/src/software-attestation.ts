@@ -1,4 +1,8 @@
-import { deriveNodeIdFromPublicKey, type IdentityProvider } from "@mesh/identity";
+import {
+  deriveNodeIdFromPublicKey,
+  verifyEd25519,
+  type IdentityProvider,
+} from "@mesh/identity";
 import {
   AttestationClaimsSchema,
   AttestationEvidenceSchema,
@@ -12,10 +16,16 @@ import { z } from "zod";
 
 const SoftwareAttestationOptionsSchema = z
   .object({
-    identity: z.custom<IdentityProvider>(
-      (value) => typeof value === "object" && value !== null,
-      "identity must be an IdentityProvider",
-    ),
+    /**
+     * Required to `issue()`. Verification needs no local key, so a verify-only
+     * caller may omit it rather than minting a keypair it never uses.
+     */
+    identity: z
+      .custom<IdentityProvider>(
+        (value) => typeof value === "object" && value !== null,
+        "identity must be an IdentityProvider",
+      )
+      .optional(),
     /** Merged over the platform claims this provider always reports. */
     claims: AttestationClaimsSchema.default({}),
     /** Bound replay records; requests fail closed when the guard is full. */
@@ -60,6 +70,11 @@ export function createSoftwareAttestationProvider(
 
   return {
     async issue(issueOptions) {
+      if (identity === undefined) {
+        throw new Error(
+          "software attestation: an identity is required to issue evidence",
+        );
+      }
       const challenge = issueOptions?.challenge;
       const signable = SignableAttestationEvidenceSchema.parse({
         protocol: MESH_PROTOCOL,
@@ -100,17 +115,20 @@ export function createSoftwareAttestationProvider(
         if (Date.now() - data.issuedAtMs > verifyOptions.maxAgeMs) return false;
       }
 
-      // Replay guard: a (nodeId, challenge) pair may only be verified once.
-      // Advisory evidence issued without a challenge is not replay-tracked.
-      if (data.challenge !== undefined) {
-        const nowMs = Date.now();
+      // Replay guard, cheap half: a (nodeId, challenge) pair may only PASS
+      // verification once. Advisory evidence carries no challenge and is not
+      // replay-tracked. The reject is cheap so it stays ahead of the signature
+      // check; the *record* happens only after the evidence authenticates, or a
+      // forged copy submitted first would burn the pair for the genuine one and
+      // 4096 forgeries would fail-closed every challenge for the TTL.
+      const nowMs = Date.now();
+      const replay =
+        data.challenge === undefined
+          ? undefined
+          : replayKey(data.nodeId, data.challenge);
+      if (replay !== undefined) {
         purgeExpired(nowMs);
-        const key = replayKey(data.nodeId, data.challenge);
-        if (seen.has(key)) return false;
-        if (seen.size >= maxReplayEntries) return false;
-        // Record with an expiry so the set does not grow unboundedly.
-        const ttl = verifyOptions?.maxAgeMs ?? 300_000;
-        seen.set(key, nowMs + ttl);
+        if (seen.has(replay)) return false;
       }
 
       const publicKey = Buffer.from(data.publicKey, "hex");
@@ -119,13 +137,22 @@ export function createSoftwareAttestationProvider(
         return false;
       }
 
-      return identity.verify(
+      const authentic = await verifyEd25519(
         publicKey,
         canonicalAttestationEvidenceBytes(
           buildSignableAttestationEvidence(data),
         ),
         Buffer.from(data.signature, "hex"),
       );
+      if (!authentic) return false;
+
+      if (replay !== undefined) {
+        if (seen.size >= maxReplayEntries) return false;
+        // Record with an expiry so the set does not grow unboundedly.
+        seen.set(replay, nowMs + (verifyOptions?.maxAgeMs ?? 300_000));
+      }
+
+      return true;
     },
   };
 }

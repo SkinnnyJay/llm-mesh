@@ -11,11 +11,6 @@ export interface IdentityProvider {
   getNodeId(): Promise<NodeId>;
   getPublicKey(): Promise<Uint8Array>;
   sign(message: Uint8Array): Promise<Uint8Array>;
-  verify(
-    publicKey: Uint8Array,
-    message: Uint8Array,
-    signature: Uint8Array,
-  ): Promise<boolean>;
 }
 
 type WebCryptoKey = webcrypto.CryptoKey;
@@ -27,6 +22,37 @@ const ED25519_PKCS8_PREFIX = Uint8Array.from([
 
 function bytesToHex(bytes: Uint8Array): string {
   return Buffer.from(bytes).toString("hex");
+}
+
+/**
+ * Checks an Ed25519 signature. Deliberately a free function, not a method on
+ * {@link IdentityProvider}: verifying a stranger's record needs no local key,
+ * and requiring one made four call sites re-inline crypto.subtle and one mint a
+ * throwaway keypair purely to reach a `.verify`.
+ *
+ * Total by contract — malformed key or signature material returns false rather
+ * than rejecting, so callers on the pre-authentication path (envelope
+ * admission, checkpoint verification) cannot have a promise rejection escape
+ * where they expect a boolean.
+ */
+export async function verifyEd25519(
+  publicKey: Uint8Array,
+  message: Uint8Array,
+  signature: Uint8Array,
+): Promise<boolean> {
+  if (publicKey.length !== 32) return false;
+  try {
+    const verifyKey = await crypto.subtle.importKey(
+      "raw",
+      publicKey,
+      "Ed25519",
+      false,
+      ["verify"],
+    );
+    return await crypto.subtle.verify("Ed25519", verifyKey, signature, message);
+  } catch {
+    return false;
+  }
 }
 
 export async function deriveNodeIdFromPublicKey(
@@ -57,17 +83,6 @@ async function createIdentityProvider(
     },
     async sign(message) {
       return new Uint8Array(await crypto.subtle.sign("Ed25519", privateKey, message));
-    },
-    async verify(candidatePublicKey, message, signature) {
-      const verifyKey = await crypto.subtle.importKey(
-        "raw",
-        candidatePublicKey,
-        "Ed25519",
-        true,
-        ["verify"],
-      );
-
-      return crypto.subtle.verify("Ed25519", verifyKey, signature, message);
     },
   };
 }

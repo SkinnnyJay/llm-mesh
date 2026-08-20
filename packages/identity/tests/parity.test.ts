@@ -2,7 +2,7 @@ import { ed25519 } from "@noble/curves/ed25519.js";
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 import { canonicalBytes } from "@mesh/protocol";
 import { describe, expect, it } from "vitest";
-import { createIdentityFromSeed } from "../src/index.js";
+import { createIdentityFromSeed, verifyEd25519 } from "../src/index.js";
 
 const seed = hexToBytes("0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20");
 const message = canonicalBytes({ type: "identity-parity", payload: { b: 2, a: 1 } });
@@ -36,6 +36,6 @@ describe("WebCrypto and Noble parity", () => {
     const publicKey = await identity.getPublicKey();
     const signature = ed25519.sign(message, seed);
 
-    await expect(identity.verify(publicKey, message, signature)).resolves.toBe(true);
+    await expect(verifyEd25519(publicKey, message, signature)).resolves.toBe(true);
   });
 });

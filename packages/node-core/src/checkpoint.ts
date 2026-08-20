@@ -1,5 +1,6 @@
 import {
   deriveNodeIdFromPublicKey,
+  verifyEd25519,
   type IdentityProvider,
 } from "@mesh/identity";
 import {
@@ -19,8 +20,11 @@ export async function signCheckpoint(
   return { ...checkpoint, signature: bytesToHex(signature) };
 }
 
+/**
+ * Checks a checkpoint's issuer binding and signature. Takes no identity: the
+ * issuer is a peer by definition, so the local key is never the right one.
+ */
 export async function verifyCheckpoint(
-  identity: IdentityProvider,
   checkpoint: SessionCheckpoint,
 ): Promise<boolean> {
   const publicKey = hexToBytes(checkpoint.issuerPublicKey);
@@ -34,7 +38,7 @@ export async function verifyCheckpoint(
     return false;
   }
 
-  return identity.verify(
+  return verifyEd25519(
     publicKey,
     canonicalCheckpointBytes(buildSignableCheckpoint(checkpoint)),
     signature,

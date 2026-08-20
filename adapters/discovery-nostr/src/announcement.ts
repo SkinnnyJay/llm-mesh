@@ -6,7 +6,11 @@ import {
   type PublicMeshError,
   type Result,
 } from "@mesh/domain";
-import { deriveNodeIdFromPublicKey, type IdentityProvider } from "@mesh/identity";
+import {
+  deriveNodeIdFromPublicKey,
+  verifyEd25519,
+  type IdentityProvider,
+} from "@mesh/identity";
 import { canonicalBytes } from "@mesh/protocol";
 import { z } from "zod";
 
@@ -175,22 +179,11 @@ export async function decodeAndVerifyNodeAnnouncement(
     );
   }
 
-  let valid: boolean;
-  try {
-    const key = await crypto.subtle.importKey("raw", publicKeyBytes, "Ed25519", false, [
-      "verify",
-    ]);
-    valid = await crypto.subtle.verify(
-      "Ed25519",
-      key,
-      Buffer.from(signature, "hex"),
-      canonicalBytes(signable),
-    );
-  } catch {
-    return err(
-      publicError(MeshErrorCode.InvalidSignature, "signature verification failed"),
-    );
-  }
+  const valid = await verifyEd25519(
+    publicKeyBytes,
+    canonicalBytes(signable),
+    Buffer.from(signature, "hex"),
+  );
 
   if (!valid) {
     return err(

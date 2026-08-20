@@ -17,6 +17,7 @@ import {
 } from "@mesh/protocol";
 import {
   deriveNodeIdFromPublicKey,
+  verifyEd25519,
   type IdentityProvider,
 } from "@mesh/identity";
 import { hexToBytes } from "./hex.js";
@@ -106,7 +107,7 @@ export async function admitEnvelope(
 
   // Signature and digest cover the envelope exactly as it arrived; parsing
   // fills in defaults (`sensitivity`) that the sender never signed or hashed.
-  const verified = await options.identity.verify(
+  const verified = await verifyEd25519(
     publicKey,
     canonicalBytes(buildSignableEnvelope(parsedEnvelope.data)),
     signature,

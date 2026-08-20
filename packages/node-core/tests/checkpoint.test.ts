@@ -131,7 +131,7 @@ describe("checkpoint export", () => {
         },
       ],
     });
-    await expect(verifyCheckpoint(identity, checkpoint)).resolves.toBe(true);
+    await expect(verifyCheckpoint(checkpoint)).resolves.toBe(true);
   });
 
   it("returns null for a session the node has never executed", async () => {
