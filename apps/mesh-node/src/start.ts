@@ -690,22 +690,18 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     throw error;
   }
 
-  // Advertise via mDNS after binding so the real port is known.
-  let discovery: Awaited<ReturnType<typeof createMdnsDiscovery>> | null = null;
-  // Nostr announces whatever address this node actually bound — an http url or
-  // a libp2p multiaddr — so it works for a node with no http listener at all.
-  let nostrDiscovery: ReturnType<typeof createNostrDiscovery> | null = null;
   let nostrRelaysAccepted: string[] = [];
   try {
     if (mdns && httpBaseUrl !== null) {
       const boundPort = Number(new URL(httpBaseUrl).port);
-      discovery = createMdnsDiscovery({
+      const mdnsDiscovery = createMdnsDiscovery({
         nodeId: nodeId as string,
         port: boundPort,
         host: mdnsHost ?? host,
       });
-      disposers.push(() => discovery!.close());
-      await discovery.advertise();
+      // Advertise via mDNS after binding so the real port is known.
+      disposers.push(() => mdnsDiscovery.close());
+      await mdnsDiscovery.advertise();
     }
 
     if (mdnsPeers) {
@@ -725,15 +721,17 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     const relayed = (libp2pTransport?.multiaddrs() ?? []).find((address) =>
       address.includes("/p2p-circuit"),
     );
-    nostrDiscovery = createNostrDiscovery({
+    const announcer = createNostrDiscovery({
       relays: nostrRelays,
       nodeId: nodeId as string,
       baseUrl: relayed ?? resolvedBaseUrl,
       identity,
     });
-    disposers.push(() => nostrDiscovery!.close());
+    // Nostr announces whatever address this node actually bound — an http url
+    // or a libp2p multiaddr — so it works for a node with no http listener.
+    disposers.push(() => announcer.close());
     try {
-      nostrRelaysAccepted = await nostrDiscovery.advertise();
+      nostrRelaysAccepted = await announcer.advertise();
     } catch (error) {
       // No relay is a required dependency (invariant 1): a node whose relays
       // are all down keeps running on its static peers and mDNS.

@@ -163,7 +163,7 @@ export class LabSupervisor {
         // Liveness is a property of the peer, not of registry membership: a
         // node whose restart failed stays in `nodes` with isRunning false and
         // actor.status "down", and used to be reported healthy anyway.
-        ...{ healthy: peer?.isRunning === true },
+        healthy: peer?.isRunning === true,
       };
     });
   }
