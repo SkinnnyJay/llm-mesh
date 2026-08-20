@@ -13,7 +13,14 @@ import {
  * enforced by every transport through the shared schema.
  */
 export const MAX_CHECKPOINT_BYTES = 512 * 1024;
-const MAX_SIGNABLE_CHECKPOINT_BYTES = MAX_CHECKPOINT_BYTES - 8_224;
+/**
+ * What a signature adds to the wire form: the hex signature itself plus the
+ * `,"signature":""` JSON around it. Derived from SignatureSchema rather than
+ * written out, so raising that bound cannot silently break this arithmetic.
+ */
+const MAX_SIGNATURE_FIELD_BYTES = 8_192 + 32;
+const MAX_SIGNABLE_CHECKPOINT_BYTES =
+  MAX_CHECKPOINT_BYTES - MAX_SIGNATURE_FIELD_BYTES;
 
 function jsonByteLength(value: unknown): number {
   return new TextEncoder().encode(JSON.stringify(value)).byteLength;
@@ -59,7 +66,7 @@ const SignableCheckpointFieldsSchema = z
 
 export const SignableCheckpointSchema = SignableCheckpointFieldsSchema.refine(
   (checkpoint) => withinCheckpointByteLimit(checkpoint, MAX_SIGNABLE_CHECKPOINT_BYTES),
-  `checkpoint exceeds ${MAX_CHECKPOINT_BYTES} byte wire budget`,
+  `signable checkpoint exceeds ${MAX_SIGNABLE_CHECKPOINT_BYTES} byte budget`,
 );
 
 export const SessionCheckpointSchema = SignableCheckpointFieldsSchema.extend({

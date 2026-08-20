@@ -23,6 +23,13 @@ const LIVE = process.env["MESH_CLI_AGENT_LIVE"] === "1";
 const AGENT = (process.env["MESH_CLI_AGENT_NAME"] ?? "claude") as "claude" | "codex" | "cursor";
 
 const FAILOVER_BUDGET_MS = 5_000;
+/**
+ * C3 and C5 time `start()` — identity load, SQLite open, attestation issuance,
+ * Fastify listen. That shares no code path with request-path failover, so a
+ * failover regression cannot fail them and a failure here should not send
+ * anyone reading the routing code. Same value; only the name is a claim.
+ */
+const NODE_BOOT_BUDGET_MS = 5_000;
 const UNAVAILABLE_BUDGET_MS = 5_000;
 
 const running: RunningNode[] = [];
@@ -162,9 +169,9 @@ describe("evals — resilience timing + revive (C2–C5)", () => {
 
       const t0 = performance.now();
       n3 = await start(executorOpts(dirN3));
-      const recoverMs = performance.now() - t0;
+      const bootMs = performance.now() - t0;
       if (!LIVE) {
-        expect(recoverMs).toBeLessThan(FAILOVER_BUDGET_MS);
+        expect(bootMs).toBeLessThan(NODE_BOOT_BUDGET_MS);
       }
       expect(n3.baseUrl).toMatch(/^http:/);
 
@@ -240,9 +247,9 @@ describe("evals — resilience timing + revive (C2–C5)", () => {
         ...executorOpts(dirN1),
         peers: [{ baseUrl: n3.baseUrl }, { baseUrl: n2.baseUrl }],
       });
-      const recoverMs = performance.now() - t0;
+      const bootMs = performance.now() - t0;
       if (!LIVE) {
-        expect(recoverMs).toBeLessThan(FAILOVER_BUDGET_MS);
+        expect(bootMs).toBeLessThan(NODE_BOOT_BUDGET_MS);
       }
 
       await expectAnswer(
