@@ -160,7 +160,6 @@ withLogOptions(
     .option(
       "--checkpoint-token <token>",
       "shared secret for nodes that guard their checkpoint export",
-      seeded.checkpointToken,
     )
     .option(
       "--require-attestation",
@@ -313,7 +312,6 @@ withConfigOption(
     .option(
       "--checkpoint-token <token>",
       "shared secret for a node that guards its checkpoint export",
-      seeded.checkpointToken,
     ),
 ).action(async (options: Record<string, unknown>, command: Command) => {
     const merged = resolveMerged(command, options);
@@ -377,7 +375,6 @@ withLogOptions(
     .option(
       "--checkpoint-token <token>",
       "shared secret for a node that guards its checkpoint export",
-      seeded.checkpointToken,
     )
     .option(
       "--require-attestation",

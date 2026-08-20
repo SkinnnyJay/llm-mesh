@@ -148,3 +148,34 @@ describe("mesh-node --config", () => {
     expect(result.stderr).toMatch(/checkpointToken cannot be set from config/);
   });
 });
+
+describe("mesh-node --help secrecy", () => {
+  function helpOutput(
+    args: string[],
+    envOverrides: Record<string, string | undefined>,
+  ): Promise<string> {
+    return new Promise((resolve, reject) => {
+      let stdout = "";
+      let stderr = "";
+      const child = spawn(process.execPath, [nodeCli, ...args, "--help"], {
+        env: childEnv(envOverrides),
+      });
+      child.stdout.on("data", (chunk: Buffer) => {
+        stdout += chunk.toString();
+      });
+      child.stderr.on("data", (chunk: Buffer) => {
+        stderr += chunk.toString();
+      });
+      child.once("error", reject);
+      child.once("exit", () => resolve(stdout + stderr));
+    });
+  }
+
+  it("never prints MESH_CHECKPOINT_TOKEN in start --help", { timeout: 20_000 }, async () => {
+    const secret = "s3cr3t-checkpoint-token-do-not-print";
+    const out = await helpOutput(["start"], { MESH_CHECKPOINT_TOKEN: secret });
+
+    expect(out).toContain("--checkpoint-token");
+    expect(out).not.toContain(secret);
+  });
+});

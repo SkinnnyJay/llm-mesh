@@ -728,3 +728,36 @@ describe("mesh-client chat --fallback-url CLI (auto-failover)", () => {
     }
   }, 30_000);
 });
+
+describe("mesh-client --help secrecy", () => {
+  function helpWithEnv(
+    args: string[],
+    envOverrides: Record<string, string>,
+  ): Promise<string> {
+    return new Promise((resolve) => {
+      const child = spawn(process.execPath, [clientCli, ...args, "--help"], {
+        env: { ...process.env, ...envOverrides },
+      });
+      let out = "";
+      child.stdout.on("data", (c: Buffer) => {
+        out += c.toString();
+      });
+      child.stderr.on("data", (c: Buffer) => {
+        out += c.toString();
+      });
+      child.once("exit", () => resolve(out));
+    });
+  }
+
+  const secret = "s3cr3t-checkpoint-token-do-not-print";
+
+  it.each([["chat"], ["checkpoint", "get"], ["failover"]])(
+    "never prints MESH_CHECKPOINT_TOKEN in %s --help",
+    async (...command: string[]) => {
+      const out = await helpWithEnv(command, { MESH_CHECKPOINT_TOKEN: secret });
+
+      expect(out).toContain("--checkpoint-token");
+      expect(out).not.toContain(secret);
+    },
+  );
+});

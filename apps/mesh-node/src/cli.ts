@@ -143,7 +143,6 @@ program
   .option(
     "--checkpoint-token <token>",
     "shared secret required to export a session checkpoint, and presented to peers",
-    env.checkpointToken,
   )
   .option(
     "--allow-open-checkpoints",
