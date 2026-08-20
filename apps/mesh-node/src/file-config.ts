@@ -266,47 +266,43 @@ export function parseMeshNodeYaml(text: string): MeshNodeFileConfig {
   return MeshNodeFileConfigSchema.parse(raw);
 }
 
+/**
+ * File keys the merged config carries as strings while the file schema also
+ * accepts a number (`port: 8787` and `port: "8787"` are both valid YAML).
+ *
+ * One list, deliberately. This used to be two hand-synced ones — a skip-list in
+ * the copy loop and a block of `String(...)` assignments below it — and the
+ * copy wrote through `(out as Record<string, unknown>)`, so a key added to the
+ * schema and forgotten in the skip-list would put a raw number where the rest
+ * of the code expects a string, with nothing to catch it.
+ *
+ * `mdnsPeersTimeoutMs` and `nostrPeersTimeoutMs` are absent on purpose: they
+ * are plain numbers in both the file and the merged config.
+ */
+const STRINGIFIED_FILE_KEYS: ReadonlySet<string> = new Set([
+  "port",
+  "libp2pPort",
+  "cliAgentTimeoutSeconds",
+  "relayDataLimitBytes",
+  "relayDurationLimitMs",
+  "relayMaxReservations",
+]);
+
+/** Exposed so a test can prove the set matches what the schema accepts. */
+export const STRINGIFIED_NODE_FILE_KEYS: readonly string[] = [
+  ...STRINGIFIED_FILE_KEYS,
+].sort();
+
 function fileToOverlay(file: MeshNodeFileConfig): NodeConfigOverlay {
   const out: NodeConfigOverlay = {};
-  const assign = <K extends keyof MeshNodeFileConfig>(key: K): void => {
-    const value = file[key];
-    if (value !== undefined) {
-      (out as Record<string, unknown>)[key] = value;
-    }
-  };
-  // fileToOverlay assigns most keys, but skip number-ish fields we stringify below
-  for (const key of Object.keys(file) as Array<keyof MeshNodeFileConfig>) {
-    if (
-      key === "port" ||
-      key === "libp2pPort" ||
-      key === "peers" ||
-      key === "relayDataLimitBytes" ||
-      key === "relayDurationLimitMs" ||
-      key === "relayMaxReservations" ||
-      key === "cliAgentTimeoutSeconds"
-    ) {
-      continue;
-    }
-    assign(key);
+  for (const [key, value] of Object.entries(file)) {
+    if (value === undefined || key === "peers") continue;
+    (out as Record<string, unknown>)[key] = STRINGIFIED_FILE_KEYS.has(key)
+      ? String(value)
+      : value;
   }
-  if (file.port !== undefined) {
-    out.port = String(file.port);
-  }
-  if (file.libp2pPort !== undefined) {
-    out.libp2pPort = String(file.libp2pPort);
-  }
-  if (file.cliAgentTimeoutSeconds !== undefined) {
-    out.cliAgentTimeoutSeconds = String(file.cliAgentTimeoutSeconds);
-  }
-  if (file.relayDataLimitBytes !== undefined) {
-    out.relayDataLimitBytes = String(file.relayDataLimitBytes);
-  }
-  if (file.relayDurationLimitMs !== undefined) {
-    out.relayDurationLimitMs = String(file.relayDurationLimitMs);
-  }
-  if (file.relayMaxReservations !== undefined) {
-    out.relayMaxReservations = String(file.relayMaxReservations);
-  }
+  // Rebuilt rather than copied: the overlay carries only the two fields the
+  // rest of the code reads, not whatever else the file's peer entry held.
   if (file.peers !== undefined) {
     out.peers = file.peers.map((peer) => ({
       baseUrl: peer.baseUrl,
