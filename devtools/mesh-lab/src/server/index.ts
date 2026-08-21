@@ -41,6 +41,9 @@ const WorkflowBody = z
   })
   .strict();
 
+/** Highest bindable TCP port. */
+const MAX_LAB_PORT = 65_535;
+
 export type LabServerOptions = {
   host: string;
   port: number;
@@ -287,7 +290,7 @@ export function resolveLabBind(): { host: string; port: number } {
       `refusing non-loopback bind ${host} without MESH_LAB_ALLOW_REMOTE=1`,
     );
   }
-  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+  if (!Number.isInteger(port) || port < 1 || port > MAX_LAB_PORT) {
     throw new Error(`invalid MESH_LAB_PORT: ${process.env["MESH_LAB_PORT"]}`);
   }
   return { host, port };

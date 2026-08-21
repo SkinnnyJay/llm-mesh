@@ -6,6 +6,7 @@ import {
   TimestampMsSchema,
 } from "./schemas.js";
 import { TrustProfileSchema } from "./schemas.js";
+import { SignatureHexSchema } from "./schemas.js";
 
 /**
  * What a node publishes about itself at `GET /v1/profile`: enough for an
@@ -47,9 +48,7 @@ export const SignableNodeProfileSchema = z
 export const SignedNodeProfileSchema = z
   .object({
     ...NodeProfileFields,
-    signature: z
-      .string()
-      .regex(/^[0-9a-f]{128}$/, "signature must be 128 lowercase hex chars"),
+    signature: SignatureHexSchema,
   })
   .strict()
   .refine(livesForwards, "expiresAtMs must be after issuedAtMs");

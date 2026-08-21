@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { canonicalBytes } from "./canonical.js";
 import {
+  MAX_TEXT_CHARS,
   NonEmptyStringSchema,
   ProtocolSchema,
   CheckpointRoleSchema,
@@ -38,7 +39,7 @@ function withinCheckpointByteLimit(value: unknown, limit: number): boolean {
 const CheckpointMessageSchema = z
   .object({
     role: CheckpointRoleSchema,
-    text: z.string().max(65536),
+    text: z.string().max(MAX_TEXT_CHARS),
   })
   .strict();
 

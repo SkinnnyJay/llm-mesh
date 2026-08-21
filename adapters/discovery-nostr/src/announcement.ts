@@ -15,6 +15,7 @@ import { canonicalBytes } from "@mesh/protocol";
 import { z } from "zod";
 import { TrustProfileSchema } from "@mesh/protocol";
 import type { TrustProfile } from "@mesh/protocol";
+import { SignatureHexSchema } from "@mesh/protocol";
 
 /**
  * What a node says about itself on a Nostr relay: who it is, where to reach it,
@@ -59,9 +60,7 @@ export const SignedNodeAnnouncementSchema = z
   .object({
     ...AnnouncementFields,
     ...SignedOnlyFields,
-    signature: z
-      .string()
-      .regex(/^[0-9a-f]{128}$/, "signature must be 128 lowercase hex chars"),
+    signature: SignatureHexSchema,
   })
   .strict()
   .refine(livesForwards, "expiresAtMs must be after issuedAtMs");

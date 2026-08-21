@@ -21,6 +21,9 @@ import { DEFAULT_TRUST_PROFILE, TrustProfileSchema } from "@mesh/protocol";
  */
 export const MESH_NOSTR_KIND = 30078;
 
+/** Nostr timestamps are unix seconds; mesh timestamps are milliseconds. */
+const MS_PER_SECOND = 1_000;
+
 /** Scopes the address to this protocol so mesh events do not collide with other apps. */
 export const MESH_NOSTR_D_TAG = "mesh/1/node";
 
@@ -175,11 +178,11 @@ export function createNostrDiscovery(options: NostrDiscoveryOptions): NostrDisco
 
     const template: EventTemplate = {
       kind: MESH_NOSTR_KIND,
-      created_at: Math.floor(nowMs / 1000),
+      created_at: Math.floor(nowMs / MS_PER_SECOND),
       tags: [
         ["d", MESH_NOSTR_D_TAG],
         // NIP-40: relays that honour it drop the event when the claim dies.
-        ["expiration", String(Math.floor(fields.expiresAtMs / 1000))],
+        ["expiration", String(Math.floor(fields.expiresAtMs / MS_PER_SECOND))],
       ],
       content: encodeNodeAnnouncement(announcement),
     };
@@ -224,7 +227,7 @@ export function createNostrDiscovery(options: NostrDiscoveryOptions): NostrDisco
           void publishToAnyRelay().catch(() => {
             // A relay that went away is not this node's problem to crash over.
           });
-        }, Math.max(1_000, Math.floor(ttlMs / 2)));
+        }, Math.max(MS_PER_SECOND, Math.floor(ttlMs / 2)));
         refreshTimer.unref?.();
       }
       return accepted;

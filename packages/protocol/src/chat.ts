@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MAX_TEXT_CHARS } from "./schemas.js";
 
 export const DataPolicySchema = z
   .object({
@@ -9,7 +10,7 @@ export const DataPolicySchema = z
 
 export const ChatRequestPayloadSchema = z
   .object({
-    prompt: z.string().min(1).max(65536),
+    prompt: z.string().min(1).max(MAX_TEXT_CHARS),
     policy: DataPolicySchema,
   })
   .strict();

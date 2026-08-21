@@ -15,6 +15,7 @@ import type { CheckpointExportPolicy } from "@mesh/protocol";
 import { isDialableAddress, isLoopback } from "./addresses.js";
 import type { BrowsePeers } from "./discovery.js";
 import { DEFAULT_TRUST_PROFILE, TrustProfileSchema } from "@mesh/protocol";
+import { MAX_PORT } from "@mesh/protocol";
 
 export const PeerOptionSchema = z
   .object({
@@ -28,7 +29,7 @@ export const PeerOptionSchema = z
 export const StartNodeOptionsSchema = z
   .object({
     host: z.string().min(1).default("127.0.0.1"),
-    port: z.number().int().min(0).max(65535).default(8787),
+    port: z.number().int().min(0).max(MAX_PORT).default(8787),
   insecure: z.boolean().default(false),
   dataDir: z.string().min(1),
   executor: z.enum(["fake", "ollama", "cli-agent"]).default("fake"),
@@ -43,7 +44,7 @@ export const StartNodeOptionsSchema = z
      */
     transport: z.enum(["http", "libp2p", "both"]).default("http"),
     /** TCP port for the libp2p listener. 0 (the default) picks a free one. */
-    libp2pPort: z.number().int().min(0).max(65535).default(0),
+    libp2pPort: z.number().int().min(0).max(MAX_PORT).default(0),
     /**
      * Addresses to advertise to peers instead of the bound ones: what a node
      * behind a port mapping, or one that peers reach by name, is dialable at.

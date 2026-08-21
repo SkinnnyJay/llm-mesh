@@ -10,6 +10,7 @@ import {
   type ExecutorKind,
   type TransportMode,
 } from "./options.js";
+import { MAX_PORT } from "@mesh/protocol";
 
 const CHECKPOINT_TOKEN_FILE_ERROR =
   "checkpointToken cannot be set from config; use MESH_CHECKPOINT_TOKEN or --checkpoint-token";
@@ -33,7 +34,7 @@ const PeerFileSchema = z
 export const MeshNodeFileConfigSchema = z
   .object({
     host: z.string().min(1).optional(),
-    port: z.union([z.number().int().min(0).max(65535), z.string().min(1)]).optional(),
+    port: z.union([z.number().int().min(0).max(MAX_PORT), z.string().min(1)]).optional(),
     dataDir: z.string().min(1).optional(),
     executor: ExecutorKindSchema.optional(),
     ollamaUrl: z.string().min(1).optional(),
@@ -47,7 +48,7 @@ export const MeshNodeFileConfigSchema = z
     cliAgentTimeoutSeconds: z.union([z.number().int().min(0), z.string().min(1)]).optional(),
     peers: z.array(PeerFileSchema).optional(),
     transport: TransportModeSchema.optional(),
-    libp2pPort: z.union([z.number().int().min(0).max(65535), z.string().min(1)]).optional(),
+    libp2pPort: z.union([z.number().int().min(0).max(MAX_PORT), z.string().min(1)]).optional(),
     announceAddresses: z.array(z.string().min(1)).optional(),
     relay: z.boolean().optional(),
     relayServer: z.boolean().optional(),

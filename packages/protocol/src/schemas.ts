@@ -5,6 +5,16 @@ export const MESH_PROTOCOL = "mesh/1" as const;
 
 export const ProtocolSchema = z.literal(MESH_PROTOCOL);
 
+/**
+ * The longest single piece of model-facing text the wire carries: a prompt, a
+ * token event's text, or one transcript turn. Shared so the three cannot drift
+ * apart and leave a turn that can be sent but not checkpointed.
+ */
+export const MAX_TEXT_CHARS = 65_536;
+
+/** Highest bindable TCP port. */
+export const MAX_PORT = 65_535;
+
 export const NonEmptyStringSchema = z.string().min(1).max(4096);
 
 export const TimestampMsSchema = z.number().int().nonnegative();
@@ -28,6 +38,32 @@ export const DEFAULT_TRUST_PROFILE: TrustProfile = "owned";
 export const CHECKPOINT_ROLES = ["user", "assistant"] as const;
 export const CheckpointRoleSchema = z.enum(CHECKPOINT_ROLES);
 export type CheckpointRole = (typeof CHECKPOINT_ROLES)[number];
+
+/**
+ * An Ed25519 signature as lowercase hex: exactly 64 bytes, so exactly 128
+ * characters. The exact length is load-bearing — `Buffer.from(value, "hex")`
+ * silently drops a trailing odd nibble, so a looser bound lets two different
+ * strings decode to the same signature.
+ */
+export const ED25519_SIGNATURE_HEX_CHARS = 128;
+export const SignatureHexSchema = z
+  .string()
+  .regex(
+    new RegExp(`^[0-9a-f]{${ED25519_SIGNATURE_HEX_CHARS}}$`),
+    `must be ${ED25519_SIGNATURE_HEX_CHARS} lowercase hex chars`,
+  );
+
+/**
+ * An Ed25519 public key as lowercase hex: 32 bytes, 64 characters. Same
+ * reasoning as the signature above.
+ */
+export const ED25519_PUBLIC_KEY_HEX_CHARS = 64;
+export const PublicKeyHexSchema = z
+  .string()
+  .regex(
+    new RegExp(`^[0-9a-f]{${ED25519_PUBLIC_KEY_HEX_CHARS}}$`),
+    `must be ${ED25519_PUBLIC_KEY_HEX_CHARS} lowercase hex chars`,
+  );
 
 /** Hex signature length cap; checkpoint's wire budget is derived from it. */
 export const MAX_SIGNATURE_HEX_CHARS = 8192;

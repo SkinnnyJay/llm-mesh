@@ -19,6 +19,7 @@ import {
 } from "@mesh/protocol";
 import { z } from "zod";
 import { TrustProfileSchema } from "@mesh/protocol";
+import { SignatureHexSchema } from "@mesh/protocol";
 
 /** GossipSub topic for mesh capability advertisements. Not for prompts. */
 export const GOSSIP_CAPABILITIES_TOPIC = "mesh/1/capabilities";
@@ -72,7 +73,7 @@ export type SignableCapabilityRecord = z.infer<typeof SignableCapabilityRecordSc
 export const CapabilityRecordSchema = z
   .object({
     ...capabilityRecordFields,
-    signatureHex: z.string().regex(/^[0-9a-f]{128}$/),
+    signatureHex: SignatureHexSchema,
   })
   .strict()
   .refine(livesForwards, "expiresAtMs must be after issuedAtMs");

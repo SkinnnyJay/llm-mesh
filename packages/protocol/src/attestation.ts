@@ -5,6 +5,7 @@ import {
   ProtocolSchema,
   TimestampMsSchema,
 } from "./schemas.js";
+import { SignatureHexSchema } from "./schemas.js";
 
 /**
  * How the evidence was produced. `software` is a self-report signed by the
@@ -38,9 +39,7 @@ export const SignableAttestationEvidenceSchema = z
   .strict();
 
 export const AttestationEvidenceSchema = SignableAttestationEvidenceSchema.extend({
-  signature: z
-    .string()
-    .regex(/^[0-9a-f]{128}$/, "signature must be 128 lowercase hex chars"),
+  signature: SignatureHexSchema,
 }).strict();
 
 export type AttestationKind = z.infer<typeof AttestationKindSchema>;

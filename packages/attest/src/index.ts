@@ -25,6 +25,7 @@ export {
   issueNodeProfile,
   verifyNodeProfile,
 } from "./node-profile.js";
+import { SignatureHexSchema } from "@mesh/protocol";
 export type { IssueNodeProfileOptions } from "./node-profile.js";
 
 const ReleaseManifestSchema = z
@@ -41,7 +42,7 @@ const SignedManifestSchema = z
     manifest: ReleaseManifestSchema,
     signerNodeId: z.string().min(1).max(256),
     signerPublicKeyHex: z.string().regex(/^[0-9a-f]{64}$/, "signerPublicKeyHex must be 64 lowercase hex chars"),
-    signatureHex: z.string().regex(/^[0-9a-f]{128}$/, "signatureHex must be 128 lowercase hex chars"),
+    signatureHex: SignatureHexSchema,
   })
   .strict();
 

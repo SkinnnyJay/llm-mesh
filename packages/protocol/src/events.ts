@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  MAX_TEXT_CHARS,
   NonEmptyStringSchema,
   PublicMeshErrorSchema,
   SequenceSchema,
@@ -19,7 +20,7 @@ const TokenEventSchema = z
     requestId: NonEmptyStringSchema,
     sequence: SequenceSchema,
     type: z.literal("token"),
-    text: z.string().max(65536),
+    text: z.string().max(MAX_TEXT_CHARS),
   })
   .strict();
 
