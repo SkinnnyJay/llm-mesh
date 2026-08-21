@@ -5,11 +5,6 @@ import { createSoftwareAttestationProvider, issueNodeProfile } from "@mesh/attes
 import { asSessionId } from "@mesh/domain";
 import { createMdnsDiscovery } from "@mesh/discovery-mdns";
 import { createNostrDiscovery } from "@mesh/discovery-nostr";
-import {
-  createCliAgentExecutor,
-  normalizeCliAgentName,
-} from "@mesh/executor-cli-agent";
-import { createOllamaExecutor, probeOllamaModelDigest } from "@mesh/executor-ollama";
 import { loadOrCreateIdentity } from "@mesh/identity";
 import { createSilentLogger } from "@mesh/logging";
 import { createInProcessNode, type InProcessNode } from "@mesh/node-core";
@@ -19,7 +14,6 @@ import type {
   SessionCheckpoint,
 } from "@mesh/protocol";
 import { createSqliteMeshStore } from "@mesh/session-sqlite";
-import { createFakeExecutor } from "@mesh/testing";
 import {
   createHttpPeerTransport,
   fetchCheckpointHttp,
@@ -50,6 +44,8 @@ import {
   type StartNodeOptions,
   type TransportMode,
 } from "./options.js";
+import { selectExecutor } from "./executor-factory.js";
+import { DEFAULT_TRUST_PROFILE } from "@mesh/protocol";
 
 /** Fast liveness probe budget used while choosing among configured HTTP peers. */
 
@@ -270,28 +266,28 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
   const getCapabilities = (): NodeCapabilities => ({
     protocol: "mesh/1",
     nodeId,
-    executors: [executor],
-    trustProfile: "owned",
-    ...(executor === "cli-agent" ? { toolExecuting: true } : {}),
+    executors: [selected.kind],
+    trustProfile: DEFAULT_TRUST_PROFILE,
+    ...(selected.toolExecuting ? { toolExecuting: true } : {}),
+  });
+
+  const selected = await selectExecutor({
+    kind: executor,
+    ollamaUrl,
+    model,
+    cliAgentBinary,
+    cliAgentAgent,
+    cliAgentWorkspaceRoot: cliAgentWorkspaceRoot ?? dataDir,
+    cliAgentTimeoutSeconds,
+    cliAgentAllowedEnv,
+    transport,
   });
 
   // Signed self-report served at GET /v1/attestation. It proves which node id
   // is speaking, not what that node actually runs (ADR 0004).
-  const ollamaModelDigest =
-    executor === "ollama"
-      ? await probeOllamaModelDigest({ baseUrl: ollamaUrl, model })
-      : undefined;
   const attestation = createSoftwareAttestationProvider({
     identity,
-    claims: {
-      executor,
-      transport,
-      ...(ollamaModelDigest !== undefined
-        ? { model: model, modelDigest: ollamaModelDigest }
-        : executor === "ollama"
-          ? { model }
-          : {}),
-    },
+    claims: selected.claims,
   });
 
   // Signed public profile served at GET /v1/profile: what this node says it
@@ -303,7 +299,7 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
       identity,
       trustProfile: capabilities.trustProfile,
       executors: capabilities.executors,
-      ...(executor === "ollama" ? { models: [model] } : {}),
+      ...(selected.models.length > 0 ? { models: [...selected.models] } : {}),
     });
   };
 
@@ -385,27 +381,14 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
   node = createInProcessNode({
     identity,
     logger: logger.child({ nodeId: nodeId as string }),
-    executor:
-      executor === "ollama"
-        ? createOllamaExecutor({ baseUrl: ollamaUrl, model })
-        : executor === "cli-agent"
-        ? createCliAgentExecutor({
-            binary: cliAgentBinary,
-            agent: normalizeCliAgentName(cliAgentAgent),
-            workspaceRoot: cliAgentWorkspaceRoot ?? dataDir,
-            timeoutSeconds: cliAgentTimeoutSeconds,
-            ...(cliAgentAllowedEnv.length > 0
-              ? { allowedEnv: cliAgentAllowedEnv }
-              : {}),
-          })
-        : createFakeExecutor(),
+    executor: selected.executor,
     replayMemory: meshStore.replayMemory,
     sessionStore: meshStore.sessionStore,
     peers,
     ...(allowedCheckpointIssuers.length > 0
       ? { allowedCheckpointIssuers }
       : {}),
-    ...(executor === "cli-agent"
+    ...(selected.toolExecuting
       ? { toolExecutingExecutor: true, allowCliAgentPublic }
       : {}),
     dial: (peerUrl) => {
