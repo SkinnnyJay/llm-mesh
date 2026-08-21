@@ -128,6 +128,11 @@ export function createCliAgentExecutor(options: CliAgentExecutorOptions): Execut
       if (signal !== undefined) {
         abortHandler = () => killTree(child.pid);
         signal.addEventListener("abort", abortHandler, { once: true });
+        // The signal can abort between the check above and this registration,
+        // and an already-aborted signal never emits "abort" — so without this
+        // the child, which runs in its own process group, outlives the request
+        // that cancelled it.
+        if (signal.aborted) abortHandler();
       }
 
       // Write prompt to stdin; close it so the subprocess knows input is done.

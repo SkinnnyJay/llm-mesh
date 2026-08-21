@@ -258,7 +258,17 @@ describe("createHttpPeerTransport", () => {
   it("aborts a stalled execution at its configured deadline", async () => {
     let aborted = false;
     const handler: IncomingExecuteHandler = async function* (envelope, options) {
+      // An already-aborted signal never emits "abort", and this handler is a
+      // lazy generator: with a 20ms deadline the timer can fire before the body
+      // runs at all. Checking `aborted` first is the contract for consuming an
+      // AbortSignal, and skipping it made this test fail as "expected false to
+      // be true" rather than catching anything about the transport.
       const abortedPromise = new Promise<void>((resolve) => {
+        if (options?.signal?.aborted === true) {
+          aborted = true;
+          resolve();
+          return;
+        }
         options?.signal?.addEventListener(
           "abort",
           () => {

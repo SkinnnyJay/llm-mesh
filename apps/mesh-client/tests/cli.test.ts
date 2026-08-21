@@ -4,7 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
 const nodeCli = path.join(repoRoot, "apps/mesh-node/dist/cli.js");
@@ -37,6 +37,18 @@ interface SpawnedNode {
 }
 
 const LISTENING_TIMEOUT_MS = 20_000;
+
+/**
+ * Every test here spawns a real mesh-node and waits up to LISTENING_TIMEOUT_MS
+ * for it to bind. The enclosing test budget has to exceed that or the helper's
+ * own timeout is unreachable — vitest's 5s default killed the test first, which
+ * showed up as an occasional whole-file failure under a loaded parallel suite
+ * rather than as the "never printed listening" message the helper would give.
+ *
+ * `cli-config.test.ts`, the other file that spawns nodes, sets 20s per test for
+ * the same reason.
+ */
+vi.setConfig({ testTimeout: LISTENING_TIMEOUT_MS + 15_000 });
 
 async function spawnNode(
   extraArgs: string[] = [],

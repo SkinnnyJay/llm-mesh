@@ -22,6 +22,13 @@ export default defineConfig({
           ],
           // e2e stays in default (npm test / test:e2e). Unit must not pull it in.
           exclude: ["tests/e2e/**", "tests/evals/**"],
+          // Not a pure unit project: it also holds the repo-scanning gates and
+          // the CLI tests that spawn real nodes, whose own budgets are already
+          // larger than vitest's 5s default. Leaving that default in place made
+          // the enclosing test die before its helper's timeout could report
+          // anything useful, which surfaced as a flake in whichever heavy test
+          // lost the scheduling race. Matches the e2e and evals projects below.
+          testTimeout: 30_000,
         },
       },
       {
