@@ -19,6 +19,7 @@
     "devtools/mesh-lab/src/server/**/*.ts",
     "devtools/mesh-lab/src/shared/**/*.ts",
     "devtools/mesh-lab/tests/events.test.ts",
+    "devtools/mesh-lab/tests/registries.test.ts",
     "devtools/mesh-lab/tests/workflow-api.test.ts",
     "devtools/mesh-lab/tests/workflow-scenarios.test.ts",
     "devtools/mesh-lab/tests/workflow-supervisor.test.ts"
