@@ -3,7 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import Fastify from "fastify";
 import { z } from "zod";
-import { LabEventBus } from "./events.js";
+import { LabEventBus, LAB_EXECUTORS, TRUST_PROFILES } from "./events.js";
 import { LabSupervisor } from "./supervisor.js";
 import { createWorkflowScenario } from "../shared/lab-types.js";
 
@@ -11,18 +11,40 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 const WEB_DIST = path.join(ROOT, "dist/web");
 const MAX_LAB_MESSAGE_CHARS = 8_192;
 
+/**
+ * Actor ids the lab mints itself — `node_<hex>`, `client_<hex>`,
+ * `inf_node_<hex>`. Bounded here because a path parameter is untrusted input
+ * even on a loopback devtool: the value is echoed into event payloads and back
+ * out to every connected browser.
+ */
+const MAX_ACTOR_ID_CHARS = 64;
+const ActorId = z.string().min(1).max(MAX_ACTOR_ID_CHARS).regex(/^[A-Za-z0-9_-]+$/);
+
+const ActorParams = z.object({ id: ActorId }).strict();
+
+/** Reads `:id` from a route, or answers 400 and returns null. */
+function actorIdOf(
+  request: { params: unknown },
+  reply: { code(status: number): { send(body: unknown): unknown } },
+): string | null {
+  const parsed = ActorParams.safeParse(request.params);
+  if (parsed.success) return parsed.data.id;
+  reply.code(400).send({ error: "invalid actor id" });
+  return null;
+}
+
 const CreateNodeBody = z
   .object({
     label: z.string().min(1).optional(),
-    trustProfile: z.enum(["owned", "public"]).optional(),
-    executor: z.enum(["fake", "ollama"]).optional(),
-    peerIds: z.array(z.string().min(1)).optional(),
+    trustProfile: z.enum(TRUST_PROFILES).optional(),
+    executor: z.enum(LAB_EXECUTORS).optional(),
+    peerIds: z.array(ActorId).optional(),
   })
   .strict();
 
 const CreateClientBody = z
   .object({
-    gatewayId: z.string().min(1).optional(),
+    gatewayId: ActorId.optional(),
     label: z.string().min(1).optional(),
   })
   .strict();
@@ -87,7 +109,9 @@ export async function startLabServer(options: LabServerOptions) {
   });
 
   app.get<{ Params: { id: string } }>("/api/actors/:id", async (request, reply) => {
-    const actor = await supervisor.refreshActor(request.params.id);
+    const id = actorIdOf(request, reply);
+    if (id === null) return reply;
+    const actor = await supervisor.refreshActor(id);
     if (!actor) {
       reply.code(404);
       return { error: "not_found" };
@@ -127,8 +151,10 @@ export async function startLabServer(options: LabServerOptions) {
   });
 
   app.delete<{ Params: { id: string } }>("/api/nodes/:id", async (request, reply) => {
+    const id = actorIdOf(request, reply);
+    if (id === null) return reply;
     try {
-      await supervisor.stopNode(request.params.id);
+      await supervisor.stopNode(id);
     } catch (error) {
       reply.code(404);
       return { error: error instanceof Error ? error.message : String(error) };
@@ -137,9 +163,11 @@ export async function startLabServer(options: LabServerOptions) {
   });
 
   app.post<{ Params: { id: string } }>("/api/nodes/:id/restart", async (request, reply) => {
+    const id = actorIdOf(request, reply);
+    if (id === null) return reply;
     let actor;
     try {
-      actor = await supervisor.restartNode(request.params.id);
+      actor = await supervisor.restartNode(id);
     } catch (error) {
       reply.code(404);
       return { error: error instanceof Error ? error.message : String(error) };
@@ -169,8 +197,10 @@ export async function startLabServer(options: LabServerOptions) {
   });
 
   app.delete<{ Params: { id: string } }>("/api/clients/:id", async (request, reply) => {
+    const id = actorIdOf(request, reply);
+    if (id === null) return reply;
     try {
-      supervisor.stopClient(request.params.id);
+      supervisor.stopClient(id);
     } catch (error) {
       reply.code(404);
       return { error: error instanceof Error ? error.message : String(error) };
@@ -181,13 +211,15 @@ export async function startLabServer(options: LabServerOptions) {
   app.post<{ Params: { id: string } }>(
     "/api/clients/:id/chat",
     async (request, reply) => {
+      const id = actorIdOf(request, reply);
+      if (id === null) return reply;
       const parsed = ChatBody.safeParse(request.body ?? {});
       if (!parsed.success) {
         reply.code(400);
         return { error: "invalid_chat_request" };
       }
       try {
-        const result = await supervisor.chat(request.params.id, parsed.data.message);
+        const result = await supervisor.chat(id, parsed.data.message);
         return { ...result, topology: supervisor.topology() };
       } catch (error) {
         reply.code(error instanceof Error && error.message.startsWith("unknown client:") ? 404 : 400);

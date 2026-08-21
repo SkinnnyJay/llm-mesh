@@ -2,14 +2,22 @@
 
 export type ActorRole = "client" | "node" | "inference";
 
-/** Mirrors the mesh's own trust profile; the lab does not depend on the protocol package. */
-export type TrustProfile = "owned" | "public";
+/**
+ * Mirrors the mesh's own trust profile. Declared here rather than imported so
+ * an off-by-default devtool does not put a package edge on @mesh/protocol for
+ * a two-value union; the lists are `as const` so the HTTP boundary can build
+ * its Zod enums from the same source as the types.
+ */
+export const TRUST_PROFILES = ["owned", "public"] as const;
+export type TrustProfile = (typeof TRUST_PROFILES)[number];
 
 /** Whether the lab believes an actor is currently running. */
-export type ActorStatus = "up" | "down";
+export const ACTOR_STATUSES = ["up", "down"] as const;
+export type ActorStatus = (typeof ACTOR_STATUSES)[number];
 
 /** Executors the lab is able to start. Narrower than what mesh-node supports. */
-export type LabExecutor = "fake" | "ollama";
+export const LAB_EXECUTORS = ["fake", "ollama"] as const;
+export type LabExecutor = (typeof LAB_EXECUTORS)[number];
 
 /** Executors a node may report, including ones the lab cannot start itself. */
 export type ReportedExecutor = "fake" | "ollama" | "cli-agent";

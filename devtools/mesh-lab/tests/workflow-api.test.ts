@@ -100,3 +100,30 @@ describe("POST /api/workflows/run", () => {
     expect(lab.supervisor.topology().actors.filter((actor) => actor.role === "client")).toHaveLength(1);
   });
 });
+
+describe("actor id path parameters", () => {
+  it("rejects an id that is not a lab actor id", async () => {
+    const lab = await startLabServer({ host: "127.0.0.1", port: 0 });
+    labs.push(lab);
+
+    const response = await lab.app.inject({
+      method: "GET",
+      url: "/api/actors/..%2F..%2Fetc%2Fpasswd",
+    });
+
+    expect(response.statusCode).toBe(400);
+    expect(response.json()).toEqual({ error: "invalid actor id" });
+  });
+
+  it("still answers 404 for a well-formed id nobody has", async () => {
+    const lab = await startLabServer({ host: "127.0.0.1", port: 0 });
+    labs.push(lab);
+
+    const response = await lab.app.inject({
+      method: "DELETE",
+      url: "/api/nodes/node_deadbeef",
+    });
+
+    expect(response.statusCode).toBe(404);
+  });
+});

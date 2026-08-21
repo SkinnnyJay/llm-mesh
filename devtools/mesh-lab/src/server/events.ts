@@ -23,7 +23,12 @@ export type {
   WorkflowScenario,
   WorkflowSource,
 } from "../shared/lab-types.js";
-export { colorForId, previewText } from "../shared/lab-types.js";
+export {
+  colorForId,
+  previewText,
+  LAB_EXECUTORS,
+  TRUST_PROFILES,
+} from "../shared/lab-types.js";
 
 export class LabEventBus {
   private readonly recent: LabEvent[] = [];
