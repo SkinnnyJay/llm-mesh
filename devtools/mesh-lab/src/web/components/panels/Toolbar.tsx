@@ -22,7 +22,7 @@ import {
 } from "@/components/ui/tooltip";
 import { api } from "@/lib/api";
 import { useLabStore } from "@/lib/store";
-import type { LabActor, Topology } from "@/lib/types";
+import type { LabActor, LabExecutor, Topology } from "@/lib/types";
 import { useState } from "react";
 
 export function Toolbar() {
@@ -30,7 +30,7 @@ export function Toolbar() {
   const topology = useLabStore((s) => s.topology);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [executor, setExecutor] = useState<"fake" | "ollama">("fake");
+  const [executor, setExecutor] = useState<LabExecutor>("fake");
   const nodes = topology.actors.filter((a) => a.role === "node");
 
   const run = async (fn: () => Promise<void>) => {
@@ -59,7 +59,7 @@ export function Toolbar() {
 
         <Select
           value={executor}
-          onValueChange={(v) => setExecutor(v as "fake" | "ollama")}
+          onValueChange={(v) => setExecutor(v as LabExecutor)}
         >
           <SelectTrigger className="w-[7.5rem]" aria-label="Executor">
             <SelectValue placeholder="Executor" />

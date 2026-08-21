@@ -5,6 +5,7 @@ import {
   ProtocolSchema,
   TimestampMsSchema,
 } from "./schemas.js";
+import { TrustProfileSchema } from "./schemas.js";
 
 /**
  * What a node publishes about itself at `GET /v1/profile`: enough for an
@@ -25,7 +26,7 @@ const NodeProfileFields = {
   publicKey: z
     .string()
     .regex(/^[0-9a-f]{64}$/, "publicKey must be 64 lowercase hex chars"),
-  trustProfile: z.enum(["owned", "public"]),
+  trustProfile: TrustProfileSchema,
   executors: z.array(z.string().min(1).max(64)).min(1).max(16),
   models: z.array(z.string().min(1).max(128)).max(32).optional(),
   issuedAtMs: TimestampMsSchema,

@@ -13,6 +13,8 @@ import {
 } from "@mesh/identity";
 import { canonicalBytes } from "@mesh/protocol";
 import { z } from "zod";
+import { TrustProfileSchema } from "@mesh/protocol";
+import type { TrustProfile } from "@mesh/protocol";
 
 /**
  * What a node says about itself on a Nostr relay: who it is, where to reach it,
@@ -29,7 +31,7 @@ const AnnouncementFields = {
   nodeId: z.string().min(1).max(128),
   /** HTTP(S) base url, or a libp2p multiaddr. Bounded: relays carry it. */
   baseUrl: z.string().min(1).max(512),
-  trustProfile: z.enum(["owned", "public"]),
+  trustProfile: TrustProfileSchema,
   issuedAtMs: z.number().int().positive(),
   expiresAtMs: z.number().int().positive(),
 };
@@ -88,7 +90,7 @@ export interface DiscoveredPeer {
   baseUrl: string;
   nodeId: string;
   /** The announcer's self-declared posture — never the reader's verdict. */
-  trustProfile: "owned" | "public";
+  trustProfile: TrustProfile;
   /** True only when an Ed25519 signature bound `nodeId` to the signing key. */
   verified: boolean;
 }

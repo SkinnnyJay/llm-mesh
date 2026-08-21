@@ -7,12 +7,13 @@ import {
   type Result,
   type SessionId,
 } from "@mesh/domain";
+import type { CheckpointRole } from "@mesh/protocol";
 
 export interface SessionRecord {
   sessionId: SessionId;
   version: number;
   policyDigest: string;
-  recentMessages: readonly { role: "user" | "assistant"; text: string }[];
+  recentMessages: readonly { role: CheckpointRole; text: string }[];
   updatedAtMs: number;
 }
 

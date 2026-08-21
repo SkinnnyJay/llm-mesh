@@ -3,6 +3,7 @@ import { MeshErrorCode, publicError } from "@mesh/domain";
 import type { MeshLogger } from "@mesh/logging";
 import { getMeshTracer } from "@mesh/observability";
 import {
+  DEFAULT_TRUST_PROFILE,
   transcriptContainsSecretLike,
   type PeerConnection,
   type Envelope,
@@ -113,7 +114,7 @@ export async function* forwardToEligiblePeers(
       requestId,
       sessionId,
       peer: peer.baseUrl,
-      trustProfile: peer.trustProfile ?? "owned",
+      trustProfile: peer.trustProfile ?? DEFAULT_TRUST_PROFILE,
     });
 
     const forwardSpan = getMeshTracer("mesh-node").startSpan("mesh.peer.forward", {
@@ -184,7 +185,7 @@ export async function handOverCheckpoint(
 
   if (
     requiresOwnedHandOver(context, cached) &&
-    (peer.trustProfile ?? "owned") === "public"
+    (peer.trustProfile ?? DEFAULT_TRUST_PROFILE) === "public"
   ) {
     return true;
   }

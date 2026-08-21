@@ -2,6 +2,21 @@
 
 export type ActorRole = "client" | "node" | "inference";
 
+/** Mirrors the mesh's own trust profile; the lab does not depend on the protocol package. */
+export type TrustProfile = "owned" | "public";
+
+/** Whether the lab believes an actor is currently running. */
+export type ActorStatus = "up" | "down";
+
+/** Executors the lab is able to start. Narrower than what mesh-node supports. */
+export type LabExecutor = "fake" | "ollama";
+
+/** Executors a node may report, including ones the lab cannot start itself. */
+export type ReportedExecutor = "fake" | "ollama" | "cli-agent";
+
+/** Transports a node may report binding. */
+export type LabTransport = "http" | "libp2p" | "both";
+
 export type WireStage =
   | "handshake"
   | "admit"
@@ -34,7 +49,7 @@ export type LabPeerRef = {
   labActorId: string;
   nodeId?: string;
   baseUrl?: string;
-  trustProfile: "owned" | "public";
+  trustProfile: TrustProfile;
   healthy?: boolean;
 };
 
@@ -43,7 +58,7 @@ type LabActorCommon = {
   id: string;
   label: string;
   color: string;
-  status: "up" | "down";
+  status: ActorStatus;
   createdAtMs: number;
 };
 
@@ -56,13 +71,13 @@ export type LabNodeActor = LabActorCommon & {
   dataDir?: string;
   nodeId?: string;
   publicKey?: string;
-  trustProfile?: "owned" | "public";
-  executor?: "fake" | "ollama" | "cli-agent";
+  trustProfile?: TrustProfile;
+  executor?: ReportedExecutor;
   executors?: string[];
   models?: string[];
   protocol?: string;
   toolExecuting?: boolean;
-  transport?: "http" | "libp2p" | "both";
+  transport?: LabTransport;
   startedAtMs?: number;
   uptimeMs?: number;
   sessionCount?: number;
@@ -105,7 +120,7 @@ export type LabClientActor = LabActorCommon & {
 /** The executor behind a node, drawn as its own actor. */
 export type LabInferenceActor = LabActorCommon & {
   role: "inference";
-  executor?: "fake" | "ollama" | "cli-agent";
+  executor?: ReportedExecutor;
 };
 
 /**

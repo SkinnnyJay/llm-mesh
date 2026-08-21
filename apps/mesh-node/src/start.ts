@@ -48,6 +48,7 @@ import {
   resolveCheckpointExport,
   StartNodeOptionsSchema,
   type StartNodeOptions,
+  type TransportMode,
 } from "./options.js";
 
 /** Fast liveness probe budget used while choosing among configured HTTP peers. */
@@ -74,7 +75,7 @@ export interface NodeStats {
   baseUrl: string;
   sessionCount: number;
   peerCount: number;
-  transport: "http" | "libp2p" | "both";
+  transport: TransportMode;
 }
 
 export async function startNode(options: StartNodeOptions): Promise<RunningNode> {

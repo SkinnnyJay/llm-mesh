@@ -1,5 +1,6 @@
 import type { RequestId } from "@mesh/domain";
 import type { ExecutionEvent } from "@mesh/protocol";
+import type { CheckpointRole } from "@mesh/protocol";
 
 export interface ExecutorRequest {
   requestId: RequestId;
@@ -9,7 +10,7 @@ export interface ExecutorRequest {
    * A rehydrated node continues a conversation by re-sending this window to the
    * model — no executor state is migrated (ADR 0001 §5).
    */
-  history?: readonly { role: "user" | "assistant"; text: string }[];
+  history?: readonly { role: CheckpointRole; text: string }[];
   signal?: AbortSignal;
 }
 

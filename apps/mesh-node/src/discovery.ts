@@ -3,6 +3,7 @@ import { createMdnsDiscovery } from "@mesh/discovery-mdns";
 import { createNostrDiscovery } from "@mesh/discovery-nostr";
 import { fetchWithTimeout } from "@mesh/transport-http";
 import { isLibp2pAddress } from "./addresses.js";
+import type { TrustProfile } from "@mesh/protocol";
 
 /** How long a peer has to answer /health before the merge drops it. */
 const HEALTH_PROBE_TIMEOUT_MS = 300;
@@ -77,7 +78,7 @@ export function realNostrBrowse(
  * Promoting one to `owned` is an explicit `--peer` decision.
  */
 export async function mergeDiscoveredPeers(
-  peers: Array<{ baseUrl: string; trustProfile: "owned" | "public" }>,
+  peers: Array<{ baseUrl: string; trustProfile: TrustProfile }>,
   options: {
     browse: BrowsePeers;
     timeoutMs: number;

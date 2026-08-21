@@ -20,6 +20,7 @@ import {
   type SignedNodeProfile,
 } from "@mesh/protocol";
 import { z } from "zod";
+import { TrustProfileSchema } from "@mesh/protocol";
 
 /** Matches the gossip capability record, so both paths age out together. */
 export const DEFAULT_PROFILE_TTL_MS = 300_000;
@@ -30,7 +31,7 @@ const IssueNodeProfileOptionsSchema = z
       (value) => typeof value === "object" && value !== null,
       "identity must be an IdentityProvider",
     ),
-    trustProfile: z.enum(["owned", "public"]),
+    trustProfile: TrustProfileSchema,
     executors: z.array(z.string().min(1).max(64)).min(1).max(16),
     models: z.array(z.string().min(1).max(128)).max(32).optional(),
     ttlMs: z.number().int().positive().default(DEFAULT_PROFILE_TTL_MS),

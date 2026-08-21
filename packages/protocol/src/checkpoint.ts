@@ -3,6 +3,7 @@ import { canonicalBytes } from "./canonical.js";
 import {
   NonEmptyStringSchema,
   ProtocolSchema,
+  CheckpointRoleSchema,
   MAX_SIGNATURE_HEX_CHARS,
   SignatureSchema,
   TimestampMsSchema,
@@ -36,7 +37,7 @@ function withinCheckpointByteLimit(value: unknown, limit: number): boolean {
 
 const CheckpointMessageSchema = z
   .object({
-    role: z.enum(["user", "assistant"]),
+    role: CheckpointRoleSchema,
     text: z.string().max(65536),
   })
   .strict();

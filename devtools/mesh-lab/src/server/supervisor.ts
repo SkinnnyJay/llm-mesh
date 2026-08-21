@@ -17,6 +17,8 @@ import {
   type LabNodeActor,
   type LabClientActor,
   type LabInferenceActor,
+  type LabExecutor,
+  type TrustProfile,
 } from "./events.js";
 import {
   type ManagedClient,
@@ -125,8 +127,8 @@ export class LabSupervisor {
 
   async createNode(options: {
     label?: string;
-    trustProfile?: "owned" | "public";
-    executor?: "fake" | "ollama";
+    trustProfile?: TrustProfile;
+    executor?: LabExecutor;
     peerIds?: string[];
   } = {}): Promise<LabNodeActor> {
     const trustProfile = options.trustProfile ?? "owned";

@@ -4,6 +4,7 @@ export type {
   LabEvent,
   LabPeerRef,
   LabActor,
+  LabExecutor,
   LabNodeActor,
   LabClientActor,
   LabInferenceActor,

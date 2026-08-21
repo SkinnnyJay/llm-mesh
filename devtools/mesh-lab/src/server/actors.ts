@@ -3,7 +3,9 @@ import { fetchNodeProfile } from "mesh-client";
 import {
   type LabClientActor,
   type LabNodeActor,
+  type ActorStatus,
   type LabPeerRef,
+  type LabTransport,
 } from "./events.js";
 import { fetchJson, type ManagedClient, type ManagedNode } from "./state.js";
 
@@ -71,7 +73,7 @@ export async function probeNodeActor(
       ? (stats["startedAtMs"] as number)
       : (managed.actor.startedAtMs ?? managed.createdAtMs);
 
-  const status: "up" | "down" =
+  const status: ActorStatus =
     health?.["ok"] === true || health?.["nodeId"] !== undefined ? "up" : "down";
 
   const next: LabNodeActor = {
@@ -104,7 +106,7 @@ export async function probeNodeActor(
       stats?.["transport"] === "http" ||
       stats?.["transport"] === "libp2p" ||
       stats?.["transport"] === "both"
-        ? (stats["transport"] as "http" | "libp2p" | "both")
+        ? (stats["transport"] as LabTransport)
         : "http",
     executors: Array.isArray(capabilities?.["executors"])
       ? (capabilities["executors"] as string[])

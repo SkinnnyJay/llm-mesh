@@ -1,5 +1,6 @@
 import { MeshErrorCode, publicError } from "@mesh/domain";
 import type { ExecutionEvent, Executor, ExecutorRequest } from "@mesh/node-core";
+import type { CheckpointRole } from "@mesh/protocol";
 
 const DEFAULT_BASE_URL = "http://127.0.0.1:11434";
 const DEFAULT_MODEL = "llama3.2";
@@ -162,7 +163,7 @@ export function createOllamaExecutor(options: OllamaExecutorOptions = {}): Execu
  */
 function chatMessages(
   request: ExecutorRequest,
-): readonly { role: "user" | "assistant"; content: string }[] {
+): readonly { role: CheckpointRole; content: string }[] {
   const prior = (request.history ?? []).map((message) => ({
     role: message.role,
     content: message.text,

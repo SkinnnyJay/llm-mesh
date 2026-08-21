@@ -1,16 +1,27 @@
 /** The `mesh-node start` option schema, and the two guards that read it. */
+
+/** Executors a node can be started with. */
+export const EXECUTOR_KINDS = ["fake", "ollama", "cli-agent"] as const;
+export const ExecutorKindSchema = z.enum(EXECUTOR_KINDS);
+export type ExecutorKind = (typeof EXECUTOR_KINDS)[number];
+
+/** Which transports a node binds. */
+export const TRANSPORT_MODES = ["http", "libp2p", "both"] as const;
+export const TransportModeSchema = z.enum(TRANSPORT_MODES);
+export type TransportMode = (typeof TRANSPORT_MODES)[number];
 import { z } from "zod";
 import type { MeshLogger } from "@mesh/logging";
 import type { CheckpointExportPolicy } from "@mesh/protocol";
 import { isDialableAddress, isLoopback } from "./addresses.js";
 import type { BrowsePeers } from "./discovery.js";
+import { DEFAULT_TRUST_PROFILE, TrustProfileSchema } from "@mesh/protocol";
 
 export const PeerOptionSchema = z
   .object({
     baseUrl: z
       .string()
       .refine(isDialableAddress, "peer must be an http url or a libp2p multiaddr"),
-    trustProfile: z.enum(["owned", "public"]).default("owned"),
+    trustProfile: TrustProfileSchema.default(DEFAULT_TRUST_PROFILE),
   })
   .strict();
 

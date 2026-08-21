@@ -11,12 +11,13 @@
     }
   },
   "scripts": {
-    "prebuild": "test \"${MESH_TOPO_BUILD:-}\" = 1 || npm run build --workspace @mesh/domain",
+    "prebuild": "test \"${MESH_TOPO_BUILD:-}\" = 1 || npm run build --workspace @mesh/domain --workspace @mesh/protocol",
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run"
   },
   "dependencies": {
-    "@mesh/domain": "0.0.0"
+    "@mesh/domain": "0.0.0",
+    "@mesh/protocol": "0.0.0"
   }
 }

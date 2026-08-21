@@ -18,6 +18,7 @@ import {
   TimestampMsSchema,
 } from "@mesh/protocol";
 import { z } from "zod";
+import { TrustProfileSchema } from "@mesh/protocol";
 
 /** GossipSub topic for mesh capability advertisements. Not for prompts. */
 export const GOSSIP_CAPABILITIES_TOPIC = "mesh/1/capabilities";
@@ -52,7 +53,7 @@ const capabilityRecordFields = {
   nodeId: NonEmptyStringSchema,
   peerId: z.string().min(1).max(128),
   executors: z.array(z.string().min(1).max(64)).min(1).max(16),
-  trustProfile: z.enum(["owned", "public"]),
+  trustProfile: TrustProfileSchema,
   issuedAtMs: TimestampMsSchema,
   expiresAtMs: TimestampMsSchema,
   publicKeyHex: z.string().regex(/^[0-9a-f]{64}$/),

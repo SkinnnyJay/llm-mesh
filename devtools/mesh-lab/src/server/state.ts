@@ -5,6 +5,8 @@ import type {
   LabClientActor,
   LabInferenceActor,
   LabNodeActor,
+  LabExecutor,
+  TrustProfile,
   WireStage,
 } from "./events.js";
 
@@ -13,8 +15,8 @@ export type ManagedNode = {
   running: RunningNode;
   dataDir: string;
   peers: string[];
-  trustProfile: "owned" | "public";
-  executor: "fake" | "ollama";
+  trustProfile: TrustProfile;
+  executor: LabExecutor;
   createdAtMs: number;
   restartCount: number;
   isRunning: boolean;

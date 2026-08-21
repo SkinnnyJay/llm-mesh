@@ -11,6 +11,7 @@ import {
   type DiscoveredPeer,
   type NodeAnnouncement,
 } from "./announcement.js";
+import { DEFAULT_TRUST_PROFILE, TrustProfileSchema } from "@mesh/protocol";
 
 /**
  * NIP-78 application-specific data, addressable by `d` tag. Addressable (not
@@ -66,7 +67,7 @@ const NostrDiscoveryOptionsSchema = z
       .custom<IdentityProvider>((value) => typeof value === "object" && value !== null)
       .optional(),
     /** Self-declared posture written into the announcement. */
-    trustProfile: z.enum(["owned", "public"]).default("owned"),
+    trustProfile: TrustProfileSchema.default(DEFAULT_TRUST_PROFILE),
     /** How long an announcement stays valid; it is republished at half this. */
     ttlMs: z.number().int().positive().default(600_000),
     /** Drop announcements that carry no Ed25519 signature while browsing. */

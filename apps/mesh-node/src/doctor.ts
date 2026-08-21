@@ -36,7 +36,10 @@ export interface DoctorResult {
   lines: string[];
 }
 
-function row(status: "ok" | "warn" | "fail", check: string, detail?: string): string {
+/** Every check reports one of these; `ok` is derived from the set below. */
+type CheckStatus = "ok" | "warn" | "fail";
+
+function row(status: CheckStatus, check: string, detail?: string): string {
   const tag = status.padEnd(4);
   return detail ? `${tag} ${check.padEnd(10)} ${detail}` : `${tag} ${check}`;
 }
@@ -58,9 +61,9 @@ export async function runDoctor(options: DoctorOptions): Promise<DoctorResult> {
    * missed update prints a failing check and still exits 0 — and the release
    * scripts read only the exit code.
    */
-  const checks: { status: "ok" | "warn" | "fail"; check: string; detail?: string }[] = [];
+  const checks: { status: CheckStatus; check: string; detail?: string }[] = [];
   const add = (
-    status: "ok" | "warn" | "fail",
+    status: CheckStatus,
     check: string,
     detail?: string,
   ): void => {

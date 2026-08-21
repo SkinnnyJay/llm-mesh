@@ -5,6 +5,11 @@ export const MAX_LAB_EVENT_SUBSCRIBERS = 32;
 
 export type {
   ActorRole,
+  ActorStatus,
+  LabExecutor,
+  LabTransport,
+  ReportedExecutor,
+  TrustProfile,
   WireStage,
   LabEvent,
   LabPeerRef,

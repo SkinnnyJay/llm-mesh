@@ -7,6 +7,7 @@ import {
 } from "@mesh/domain";
 import { getMeshTracer } from "@mesh/observability";
 import {
+  DEFAULT_TRUST_PROFILE,
   effectiveDataPolicy,
   type ExecutionEvent,
   type Envelope,
@@ -195,7 +196,7 @@ async function* handleEnvelope(
       }
       const hadPublicLeftovers =
         effectivePolicy.sensitivity === "private" &&
-        peers.some((peer) => (peer.trustProfile ?? "owned") === "public");
+        peers.some((peer) => (peer.trustProfile ?? DEFAULT_TRUST_PROFILE) === "public");
       yield* forwardToEligiblePeers({
         envelope,
         handleOptions,

@@ -6,6 +6,7 @@ import {
   MAX_SESSION_HISTORY_MESSAGES,
   type InProcessNodeOptions,
 } from "./types.js";
+import type { CheckpointRole } from "@mesh/protocol";
 
 /**
  * A session's digest only ever tightens. A turn signed `sensitivity: private`
@@ -49,8 +50,8 @@ export async function persistSession(
 }
 
 export function trimRecentMessages(
-  messages: readonly { role: "user" | "assistant"; text: string }[],
-): { role: "user" | "assistant"; text: string }[] {
+  messages: readonly { role: CheckpointRole; text: string }[],
+): { role: CheckpointRole; text: string }[] {
   const retained = [...messages];
   let byteLength = retained.reduce(
     (total, message) => total + new TextEncoder().encode(message.text).byteLength,

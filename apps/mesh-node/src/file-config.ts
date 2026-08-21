@@ -2,6 +2,14 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { parseAllDocuments } from "yaml";
 import { z } from "zod";
+import { TrustProfileSchema } from "@mesh/protocol";
+import type { TrustProfile } from "@mesh/protocol";
+import {
+  ExecutorKindSchema,
+  TransportModeSchema,
+  type ExecutorKind,
+  type TransportMode,
+} from "./options.js";
 
 const CHECKPOINT_TOKEN_FILE_ERROR =
   "checkpointToken cannot be set from config; use MESH_CHECKPOINT_TOKEN or --checkpoint-token";
@@ -17,7 +25,7 @@ const FORBIDDEN_FILE_KEYS = new Set([
 const PeerFileSchema = z
   .object({
     baseUrl: z.string().min(1),
-    trustProfile: z.enum(["owned", "public"]),
+    trustProfile: TrustProfileSchema,
   })
   .strict();
 
@@ -27,7 +35,7 @@ export const MeshNodeFileConfigSchema = z
     host: z.string().min(1).optional(),
     port: z.union([z.number().int().min(0).max(65535), z.string().min(1)]).optional(),
     dataDir: z.string().min(1).optional(),
-    executor: z.enum(["fake", "ollama", "cli-agent"]).optional(),
+    executor: ExecutorKindSchema.optional(),
     ollamaUrl: z.string().min(1).optional(),
     model: z.string().min(1).optional(),
     /** Absolute path or name of the cli-agent binary (default: acpx). */
@@ -38,7 +46,7 @@ export const MeshNodeFileConfigSchema = z
     cliAgentAllowedEnv: z.array(z.string().min(1)).optional(),
     cliAgentTimeoutSeconds: z.union([z.number().int().min(0), z.string().min(1)]).optional(),
     peers: z.array(PeerFileSchema).optional(),
-    transport: z.enum(["http", "libp2p", "both"]).optional(),
+    transport: TransportModeSchema.optional(),
     libp2pPort: z.union([z.number().int().min(0).max(65535), z.string().min(1)]).optional(),
     announceAddresses: z.array(z.string().min(1)).optional(),
     relay: z.boolean().optional(),
@@ -75,7 +83,7 @@ export type MeshNodeFileConfig = z.infer<typeof MeshNodeFileConfigSchema>;
 
 export interface NodePeerRef {
   baseUrl: string;
-  trustProfile: "owned" | "public";
+  trustProfile: TrustProfile;
 }
 
 /** Durable + flag-sourced fields the start action consumes after merge. */
@@ -83,7 +91,7 @@ export interface MergedNodeConfig {
   host: string;
   port: string;
   dataDir: string;
-  executor: "fake" | "ollama" | "cli-agent";
+  executor: ExecutorKind;
   ollamaUrl: string;
   model: string;
   cliAgentBinary?: string;
@@ -93,7 +101,7 @@ export interface MergedNodeConfig {
   cliAgentTimeoutSeconds?: string;
   allowCliAgentPublic: boolean;
   peers: NodePeerRef[];
-  transport: "http" | "libp2p" | "both";
+  transport: TransportMode;
   libp2pPort: string;
   announceAddresses: string[];
   relay: boolean;

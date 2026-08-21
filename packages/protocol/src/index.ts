@@ -53,8 +53,14 @@ export {
   PublicMeshErrorSchema,
   SequenceSchema,
   SignatureSchema,
+  TRUST_PROFILES,
+  TrustProfileSchema,
+  CHECKPOINT_ROLES,
+  CheckpointRoleSchema,
+  DEFAULT_TRUST_PROFILE,
   TimestampMsSchema,
 } from "./schemas.js";
+export type { CheckpointRole, TrustProfile } from "./schemas.js";
 export type {
   AttestationClaims,
   AttestationEvidence,
