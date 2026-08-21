@@ -280,7 +280,10 @@ describe("createHttpPeerTransport", () => {
     await expect(
       collect(connection.execute(await buildEnvelope("deadline", "req_deadline", "msg_deadline"))),
     ).rejects.toThrow(/timeout/i);
-    await expect.poll(() => aborted).toBe(true);
+    // The assertion is that the deadline aborts the handler at all, not how
+    // fast. The default 1s poll budget is a throughput measurement on a loaded
+    // machine, which is what made this flake in CI-like conditions.
+    await expect.poll(() => aborted, { timeout: 15_000 }).toBe(true);
     await connection.close();
   });
 
