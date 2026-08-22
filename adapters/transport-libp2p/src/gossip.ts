@@ -1,3 +1,4 @@
+import { peerIdFromPublicKeyBytes } from "./peer-ids.js";
 import {
   deriveNodeIdFromPublicKey,
   verifyEd25519,
@@ -114,6 +115,23 @@ export async function verifyCapabilityRecord(
   if ((await deriveNodeIdFromPublicKey(publicKeyBytes)) !== record.nodeId) {
     return err(
       publicError(MeshErrorCode.InvalidSignature, "nodeId does not match publicKey"),
+    );
+  }
+
+  // The peerId is the name a reader dials. Binding only the nodeId would let a
+  // signer bind its own name honestly while pointing traffic for it at another
+  // peer — a signed misdirection. ADR 0002 derives both from the same key.
+  let derivedPeerId: string;
+  try {
+    derivedPeerId = peerIdFromPublicKeyBytes(publicKeyBytes);
+  } catch {
+    return err(
+      publicError(MeshErrorCode.InvalidSignature, "publicKey is not a usable peer key"),
+    );
+  }
+  if (derivedPeerId !== record.peerId) {
+    return err(
+      publicError(MeshErrorCode.InvalidSignature, "peerId does not match publicKey"),
     );
   }
 

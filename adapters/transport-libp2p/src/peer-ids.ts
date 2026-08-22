@@ -1,7 +1,11 @@
 /** Peer identity: deriving a libp2p host key from a mesh seed, and naming peers. */
-import { generateKeyPairFromSeed } from "@libp2p/crypto/keys";
+import { generateKeyPairFromSeed, publicKeyFromRaw } from "@libp2p/crypto/keys";
 import type { ConnectionGater, PeerId, PrivateKey } from "@libp2p/interface";
-import { peerIdFromPrivateKey, peerIdFromString } from "@libp2p/peer-id";
+import {
+  peerIdFromPrivateKey,
+  peerIdFromPublicKey,
+  peerIdFromString,
+} from "@libp2p/peer-id";
 import { multiaddr } from "@multiformats/multiaddr";
 
 /** The libp2p host key derived from a mesh identity seed (ADR 0002). */
@@ -18,6 +22,18 @@ export async function createLibp2pPrivateKeyFromSeed(
 export async function peerIdFromSeed(seed: Uint8Array): Promise<string> {
   const privateKey = await createLibp2pPrivateKeyFromSeed(seed);
   return peerIdFromPrivateKey(privateKey).toString();
+}
+
+/**
+ * The peer id belonging to an Ed25519 public key.
+ *
+ * ADR 0002 makes both names deterministic functions of the same key, so a
+ * record that carries a nodeId and a peerId can be checked for agreeing about
+ * whose they are — a signer cannot honestly bind one and point the other at
+ * somebody else.
+ */
+export function peerIdFromPublicKeyBytes(publicKey: Uint8Array): string {
+  return peerIdFromPublicKey(publicKeyFromRaw(publicKey)).toString();
 }
 
 /** The peer id an allowlist entry names, whether written as an id or a multiaddr. */

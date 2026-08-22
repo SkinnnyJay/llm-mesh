@@ -10,6 +10,7 @@ import {
   type CapabilityRecord,
   type SignableCapabilityRecord,
 } from "../src/gossip.js";
+import { peerIdFromPublicKeyBytes } from "../src/peer-ids.js";
 
 const SEED_A = Uint8Array.from({ length: 32 }, (_, i) => i + 1);
 const SEED_B = Uint8Array.from({ length: 32 }, (_, i) => i + 51);
@@ -35,9 +36,11 @@ async function signableFor(
   identity: IdentityProvider,
   overrides?: Partial<SignableCapabilityRecord>,
 ): Promise<SignableCapabilityRecord> {
+  const publicKey = await identity.getPublicKey();
   return makeSignable({
     nodeId: await identity.getNodeId(),
-    publicKeyHex: Buffer.from(await identity.getPublicKey()).toString("hex"),
+    peerId: peerIdFromPublicKeyBytes(publicKey),
+    publicKeyHex: Buffer.from(publicKey).toString("hex"),
     ...overrides,
   });
 }
@@ -216,5 +219,45 @@ describe("CapabilityRecordSchema bounds", () => {
     const bytes = encodeCapabilityRecord(record);
 
     await expect(decodeAndVerifyCapabilityRecord(bytes, NOW_MS)).resolves.toBeNull();
+  });
+});
+
+/**
+ * A capability record carries two names for the same node: the mesh `nodeId`
+ * and the libp2p `peerId` a reader would dial. Only the first was bound to the
+ * signing key, so a record could bind its own nodeId honestly and point the
+ * peerId at somebody else — a signed instruction to send that node's work
+ * elsewhere. ADR 0002 makes both deterministic functions of the same key, so
+ * the second binding costs nothing to check.
+ */
+describe("capability record peerId binding", () => {
+  it("refuses a record whose peerId belongs to another key", async () => {
+    const identity = await createIdentityFromSeed(SEED_A);
+    const other = await createIdentityFromSeed(SEED_B);
+    const signable = await signableFor(identity, {
+      peerId: peerIdFromPublicKeyBytes(await other.getPublicKey()),
+    });
+
+    const record = await signCapabilityRecord(signable, identity);
+
+    const result = await verifyCapabilityRecord(record, NOW_MS);
+    expect(result.ok).toBe(false);
+  });
+
+  it("refuses a peerId that is not a peer id at all", async () => {
+    const identity = await createIdentityFromSeed(SEED_A);
+    const signable = await signableFor(identity, { peerId: "not-a-peer-id" });
+
+    const record = await signCapabilityRecord(signable, identity);
+
+    expect((await verifyCapabilityRecord(record, NOW_MS)).ok).toBe(false);
+  });
+
+  it("accepts the peerId that derives from the signing key", async () => {
+    const identity = await createIdentityFromSeed(SEED_A);
+
+    const record = await signCapabilityRecord(await signableFor(identity), identity);
+
+    expect((await verifyCapabilityRecord(record, NOW_MS)).ok).toBe(true);
   });
 });
