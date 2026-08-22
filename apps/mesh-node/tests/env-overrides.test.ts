@@ -16,6 +16,7 @@ import { presentNodeEnvOverrides } from "../src/file-config.js";
 const SCALARS: ReadonlyArray<readonly [envVar: string, key: string]> = [
   ["MESH_NODE_HOST", "host"],
   ["MESH_NODE_PORT", "port"],
+  ["MESH_MAX_CONCURRENT_PER_SENDER", "maxConcurrentPerSender"],
   ["MESH_DATA_DIR", "dataDir"],
   ["MESH_OLLAMA_URL", "ollamaUrl"],
   ["MESH_OLLAMA_MODEL", "model"],

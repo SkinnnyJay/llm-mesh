@@ -54,6 +54,7 @@ export function pickNodeCliOverrides(
   assign("allowedIssuer", "allowedIssuers");
   assign("grantRoot", "trustedGrantRoots");
   assign("denySender", "deniedSenders");
+  assign("maxConcurrentPerSender", "maxConcurrentPerSender");
   assign("requireAllowedIssuers", "requireAllowedIssuers");
   assign("allowOpenRehydrate", "allowOpenRehydrate");
   assign("checkpointToken", "checkpointToken");

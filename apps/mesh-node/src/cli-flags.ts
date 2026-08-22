@@ -136,6 +136,10 @@ export function defineStartCommand(program: Command): Command {
     [],
     )
     .option(
+    "--max-concurrent-per-sender <count>",
+    "requests one sender may have in flight here (0 disables)",
+    )
+    .option(
     "--require-allowed-issuers",
     "refuse to start unless --allowed-issuer is set",
     false,

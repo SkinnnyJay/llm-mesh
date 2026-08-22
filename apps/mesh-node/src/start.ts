@@ -108,6 +108,7 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     allowCliAgentPublic,
     trustedGrantRoots,
     deniedSenders,
+    maxConcurrentPerSender,
     cliAgentBinary,
     cliAgentAgent,
     cliAgentWorkspaceRoot,
@@ -433,6 +434,7 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
       ? { trustedGrantRoots, executorKind: selected.kind }
       : {}),
     ...(deniedSenders.length > 0 ? { deniedSenders } : {}),
+    maxConcurrentPerSender,
     dial: (peerUrl) => {
       if (!isLibp2pAddress(peerUrl)) return httpTransport.dial(peerUrl);
       return requireLibp2p(libp2p, peerUrl).transport.dial(toMultiaddr(peerUrl));

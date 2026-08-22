@@ -52,6 +52,14 @@ export interface InProcessNodeOptions {
   /** Node ids refused outright, ahead of any credential (invariant 3). */
   deniedSenders?: readonly string[];
   /**
+   * How many requests one sender may have in flight here at once. The
+   * transport's own cap is per node, so without this a single authorized
+   * principal can hold every slot and starve the rest of the fleet — grants
+   * decide *who* may spend this node, never *how much*. Defaults to
+   * {@link DEFAULT_MAX_CONCURRENT_PER_SENDER}; 0 disables the cap.
+   */
+  maxConcurrentPerSender?: number;
+  /**
    * Which executor this node actually runs. Required once `trustedGrantRoots`
    * is non-empty, because a grant's scopes name executor kinds and a node that
    * cannot say what it runs cannot enforce them.
@@ -92,6 +100,13 @@ export interface InProcessNodeOptions {
 }
 
 export const DEFAULT_MAX_CACHED_REQUESTS = 256;
+/**
+ * A quarter of the HTTP transport's 32-slot default: enough that one client
+ * streaming a handful of turns is never throttled, low enough that one
+ * principal cannot occupy the node.
+ */
+export const DEFAULT_MAX_CONCURRENT_PER_SENDER = 8;
+
 export const DEFAULT_MAX_CACHED_SESSIONS = 1024;
 export const MAX_SESSION_HISTORY_MESSAGES = 64;
 export const MAX_SESSION_HISTORY_BYTES = 256 * 1024;

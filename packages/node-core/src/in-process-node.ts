@@ -31,6 +31,7 @@ import { persistSession } from "./session-record.js";
 import {
   DEFAULT_MAX_CACHED_REQUESTS,
   DEFAULT_MAX_CACHED_SESSIONS,
+  DEFAULT_MAX_CONCURRENT_PER_SENDER,
   MAX_EXECUTION_EVENTS,
   MAX_EXECUTION_OUTPUT_BYTES,
   type HandleOptions,
@@ -65,6 +66,11 @@ export function createInProcessNode(
 
   const historyByRequestId = new Map<string, readonly ExecutionEvent[]>();
   const sessions = new Map<string, SessionCache>();
+  /**
+   * In-flight requests per sender. Entries are deleted at zero, so this is
+   * bounded by concurrent senders rather than by senders ever seen.
+   */
+  const inFlightBySender = new Map<string, number>();
   const maxCachedSessions = options.maxCachedSessions ?? DEFAULT_MAX_CACHED_SESSIONS;
 
   return {
@@ -76,6 +82,7 @@ export function createInProcessNode(
         historyByRequestId,
         sessions,
         maxCachedSessions,
+        inFlightBySender,
       );
     },
     exportCheckpoint(sessionId) {
@@ -156,6 +163,7 @@ async function* handleEnvelope(
   historyByRequestId: Map<string, readonly ExecutionEvent[]>,
   sessions: Map<string, SessionCache>,
   maxCachedSessions: number,
+  inFlightBySender: Map<string, number>,
 ): AsyncIterable<ExecutionEvent> {
   const skipReplay = isResumeWithCache(
     handleOptions.resumeFromSequence,
@@ -224,178 +232,213 @@ async function* handleEnvelope(
   );
   rememberConsumed(session, admitted.value, options.clock?.() ?? Date.now());
 
-  // Expiry is the only fleet-wide revocation there is, so a grant running out
-  // has to be visible while there is still time to reissue. Warning after the
-  // fact would just narrate an outage.
-  const presentedGrant = admitted.value.grant;
-  if (
-    presentedGrant !== undefined &&
-    session.grantExpiryWarned !== true &&
-    grantIsExpiring(presentedGrant, options.clock?.() ?? Date.now())
-  ) {
-    session.grantExpiryWarned = true;
-    log.warn({
-      event: "grant.expiring",
-      sessionId: admitted.value.sessionId as string,
-      sender: admitted.value.sender,
-      remainingMs:
-        presentedGrant.expiresAtMs - (options.clock?.() ?? Date.now()),
-    });
-  }
-
-  const peers = options.peers ?? [];
-  const policy = admitted.value.payload.policy;
-  const prompt = admitted.value.payload.prompt;
-  const effectivePolicy = effectiveDataPolicy(policy, prompt);
-  const sessionId = admitted.value.sessionId as string;
-  if (effectivePolicy.sensitivity === "private") {
-    session.ownedHandOverOnly = true;
-  }
-
-  if (!policy.localOnly) {
-    const eligible = selectPeers({ peers, policy: effectivePolicy });
-    if (eligible.length > 0) {
-      const preferred = session.preferredPeerBaseUrl;
-      if (preferred !== undefined) {
-        const preferredIdx = eligible.findIndex((p) => p.baseUrl === preferred);
-        if (preferredIdx > 0) {
-          eligible.unshift(...eligible.splice(preferredIdx, 1));
-        }
-      }
-      const hadPublicLeftovers =
-        effectivePolicy.sensitivity === "private" &&
-        peers.some((peer) => (peer.trustProfile ?? DEFAULT_TRUST_PROFILE) === "public");
-      yield* forwardToEligiblePeers({
-        envelope,
-        handleOptions,
-        peers: eligible,
-        node: options,
-        requestId: admitted.value.requestId,
-        sessionId,
-        session,
-        hadPublicLeftovers,
-      });
-      return;
-    }
-    if (peers.length > 0) {
-      yield* denyNoOwnedPeer(log, admitted.value.requestId, sessionId);
-      return;
-    }
-  }
-
-  session.preferredPeerBaseUrl = undefined;
-
-  // Only now is it settled that *this* node runs the work, which is the only
-  // point at which "may this sender reach this executor" is a question about
-  // the right executor. Checking before the routing decision made a gateway
-  // judge a grant against an executor it never runs — denying work scoped to
-  // the worker's executor, and admitting work scoped past its own.
-  //
-  // Credential validity is separate and already settled in admission: a
-  // gateway will not relay for a principal its roots never vouched for.
-  const scopeDenial = await executorScopeDenial(admitted.value, options);
-  if (scopeDenial !== null) {
+  // Claimed after admission, so an unauthenticated flood cannot consume a
+  // sender's allowance, and released in `finally` below so a thrown executor,
+  // an abandoned stream, or a peer that dies mid-forward all give the slot
+  // back. A leak here would be a slow, self-inflicted denial of service.
+  const senderId = admitted.value.sender;
+  const perSenderCap = options.maxConcurrentPerSender ?? DEFAULT_MAX_CONCURRENT_PER_SENDER;
+  const inFlight = inFlightBySender.get(senderId) ?? 0;
+  if (perSenderCap > 0 && inFlight >= perSenderCap) {
+    const denial = publicError(
+      MeshErrorCode.ResourceExceeded,
+      "sender has too many requests in flight",
+    );
     log.warn({
       event: "request.denied",
       requestId: envelope.requestId,
-      errorCode: scopeDenial.code,
-      message: scopeDenial.message,
-      reason: "scope.executor",
+      sessionId: admitted.value.sessionId as string,
+      sender: senderId,
+      errorCode: denial.code,
+      message: denial.message,
+      reason: "quota.sender",
     });
-    yield failureEvent(envelope.requestId, scopeDenial);
+    yield failureEvent(envelope.requestId, denial);
     return;
   }
+  inFlightBySender.set(senderId, inFlight + 1);
+  try {
 
-  // Continuation is re-sent chat history, not migrated executor state: whatever
-  // this node holds for the session — its own turns, or a rehydrated peer's
-  // checkpoint — is what the model gets as context (ADR 0001 §5).
-  const current = await options.sessionStore.get(
-    admitted.value.sessionId as SessionId,
-  );
-  const history = current?.recentMessages ?? [];
+    // Expiry is the only fleet-wide revocation there is, so a grant running out
+    // has to be visible while there is still time to reissue. Warning after the
+    // fact would just narrate an outage.
+    const presentedGrant = admitted.value.grant;
+    if (
+      presentedGrant !== undefined &&
+      session.grantExpiryWarned !== true &&
+      grantIsExpiring(presentedGrant, options.clock?.() ?? Date.now())
+    ) {
+      session.grantExpiryWarned = true;
+      log.warn({
+        event: "grant.expiring",
+        sessionId: admitted.value.sessionId as string,
+        sender: admitted.value.sender,
+        remainingMs:
+          presentedGrant.expiresAtMs - (options.clock?.() ?? Date.now()),
+      });
+    }
 
-  const events: ExecutionEvent[] = [];
-  const assistantTokens: string[] = [];
-  const outputController = new AbortController();
-  const executionSignal =
-    handleOptions.signal === undefined
-      ? outputController.signal
-      : AbortSignal.any([handleOptions.signal, outputController.signal]);
-  let outputBytes = 0;
-  for await (const event of options.executor.execute({
-    requestId: admitted.value.requestId as RequestId,
-    prompt: admitted.value.payload.prompt,
-    ...(history.length === 0 ? {} : { history }),
-    signal: executionSignal,
-  })) {
-    if (events.length >= MAX_EXECUTION_EVENTS) {
-      outputController.abort();
-      yield failureEvent(
-        admitted.value.requestId,
-        publicError(MeshErrorCode.ResourceExceeded, "executor response exceeded event budget"),
-        (events.at(-1)?.sequence ?? -1) + 1,
-      );
+    const peers = options.peers ?? [];
+    const policy = admitted.value.payload.policy;
+    const prompt = admitted.value.payload.prompt;
+    const effectivePolicy = effectiveDataPolicy(policy, prompt);
+    const sessionId = admitted.value.sessionId as string;
+    if (effectivePolicy.sensitivity === "private") {
+      session.ownedHandOverOnly = true;
+    }
+
+    if (!policy.localOnly) {
+      const eligible = selectPeers({ peers, policy: effectivePolicy });
+      if (eligible.length > 0) {
+        const preferred = session.preferredPeerBaseUrl;
+        if (preferred !== undefined) {
+          const preferredIdx = eligible.findIndex((p) => p.baseUrl === preferred);
+          if (preferredIdx > 0) {
+            eligible.unshift(...eligible.splice(preferredIdx, 1));
+          }
+        }
+        const hadPublicLeftovers =
+          effectivePolicy.sensitivity === "private" &&
+          peers.some((peer) => (peer.trustProfile ?? DEFAULT_TRUST_PROFILE) === "public");
+        yield* forwardToEligiblePeers({
+          envelope,
+          handleOptions,
+          peers: eligible,
+          node: options,
+          requestId: admitted.value.requestId,
+          sessionId,
+          session,
+          hadPublicLeftovers,
+        });
+        return;
+      }
+      if (peers.length > 0) {
+        yield* denyNoOwnedPeer(log, admitted.value.requestId, sessionId);
+        return;
+      }
+    }
+
+    session.preferredPeerBaseUrl = undefined;
+
+    // Only now is it settled that *this* node runs the work, which is the only
+    // point at which "may this sender reach this executor" is a question about
+    // the right executor. Checking before the routing decision made a gateway
+    // judge a grant against an executor it never runs — denying work scoped to
+    // the worker's executor, and admitting work scoped past its own.
+    //
+    // Credential validity is separate and already settled in admission: a
+    // gateway will not relay for a principal its roots never vouched for.
+    const scopeDenial = await executorScopeDenial(admitted.value, options);
+    if (scopeDenial !== null) {
+      log.warn({
+        event: "request.denied",
+        requestId: envelope.requestId,
+        errorCode: scopeDenial.code,
+        message: scopeDenial.message,
+        reason: "scope.executor",
+      });
+      yield failureEvent(envelope.requestId, scopeDenial);
       return;
     }
-    if (event.type === "token") {
-      outputBytes += new TextEncoder().encode(event.text).byteLength;
-      if (outputBytes > MAX_EXECUTION_OUTPUT_BYTES) {
+
+    // Continuation is re-sent chat history, not migrated executor state: whatever
+    // this node holds for the session — its own turns, or a rehydrated peer's
+    // checkpoint — is what the model gets as context (ADR 0001 §5).
+    const current = await options.sessionStore.get(
+      admitted.value.sessionId as SessionId,
+    );
+    const history = current?.recentMessages ?? [];
+
+    const events: ExecutionEvent[] = [];
+    const assistantTokens: string[] = [];
+    const outputController = new AbortController();
+    const executionSignal =
+      handleOptions.signal === undefined
+        ? outputController.signal
+        : AbortSignal.any([handleOptions.signal, outputController.signal]);
+    let outputBytes = 0;
+    for await (const event of options.executor.execute({
+      requestId: admitted.value.requestId as RequestId,
+      prompt: admitted.value.payload.prompt,
+      ...(history.length === 0 ? {} : { history }),
+      signal: executionSignal,
+    })) {
+      if (events.length >= MAX_EXECUTION_EVENTS) {
         outputController.abort();
         yield failureEvent(
           admitted.value.requestId,
-          publicError(MeshErrorCode.ResourceExceeded, "executor response exceeded byte budget"),
+          publicError(MeshErrorCode.ResourceExceeded, "executor response exceeded event budget"),
           (events.at(-1)?.sequence ?? -1) + 1,
         );
         return;
       }
-    }
-    events.push(event);
-    if (event.type === "token") {
-      assistantTokens.push(event.text);
+      if (event.type === "token") {
+        outputBytes += new TextEncoder().encode(event.text).byteLength;
+        if (outputBytes > MAX_EXECUTION_OUTPUT_BYTES) {
+          outputController.abort();
+          yield failureEvent(
+            admitted.value.requestId,
+            publicError(MeshErrorCode.ResourceExceeded, "executor response exceeded byte budget"),
+            (events.at(-1)?.sequence ?? -1) + 1,
+          );
+          return;
+        }
+      }
+      events.push(event);
+      if (event.type === "token") {
+        assistantTokens.push(event.text);
+      }
+
+      if (
+        handleOptions.resumeFromSequence === undefined ||
+        event.sequence > handleOptions.resumeFromSequence
+      ) {
+        yield event;
+      }
     }
 
-    if (
-      handleOptions.resumeFromSequence === undefined ||
-      event.sequence > handleOptions.resumeFromSequence
-    ) {
-      yield event;
-    }
-  }
-
-  rememberHistory(
-    historyByRequestId,
-    admitted.value.requestId,
-    events,
-    options.maxCachedRequests ?? DEFAULT_MAX_CACHED_REQUESTS,
-  );
-  const persisted = await persistSession(
-    admitted.value.sessionId as SessionId,
-    current,
-    admitted.value.payload.prompt,
-    assistantTokens.join(""),
-    admitted.value.policyDigest,
-    policy.sensitivity === "private",
-    options,
-  );
-  if (!persisted.ok) {
-    yield failureEvent(
+    rememberHistory(
+      historyByRequestId,
       admitted.value.requestId,
-      publicError(MeshErrorCode.Conflict, "session persistence failed"),
+      events,
+      options.maxCachedRequests ?? DEFAULT_MAX_CACHED_REQUESTS,
     );
-    return;
-  }
+    const persisted = await persistSession(
+      admitted.value.sessionId as SessionId,
+      current,
+      admitted.value.payload.prompt,
+      assistantTokens.join(""),
+      admitted.value.policyDigest,
+      policy.sensitivity === "private",
+      options,
+    );
+    if (!persisted.ok) {
+      yield failureEvent(
+        admitted.value.requestId,
+        publicError(MeshErrorCode.Conflict, "session persistence failed"),
+      );
+      return;
+    }
 
-  const lastEvent = events.at(-1);
-  if (lastEvent?.type === "failed") {
-    return;
-  }
+    const lastEvent = events.at(-1);
+    if (lastEvent?.type === "failed") {
+      return;
+    }
 
-  yield await issueCheckpoint(
-    admitted.value.requestId,
-    (lastEvent?.sequence ?? 0) + 1,
-    persisted.value,
-    options,
-    session,
-  );
+    yield await issueCheckpoint(
+      admitted.value.requestId,
+      (lastEvent?.sequence ?? 0) + 1,
+      persisted.value,
+      options,
+      session,
+    );
+  } finally {
+    // Release however this request ended — completed, denied, threw, or the
+    // consumer stopped reading. Deleting at zero keeps the map bounded by
+    // concurrent senders rather than by senders ever seen.
+    const remaining = (inFlightBySender.get(senderId) ?? 1) - 1;
+    if (remaining > 0) inFlightBySender.set(senderId, remaining);
+    else inFlightBySender.delete(senderId);
+  }
 }
 

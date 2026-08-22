@@ -9,6 +9,7 @@ export type ExecutorKind = (typeof EXECUTOR_KINDS)[number];
 export const TRANSPORT_MODES = ["http", "libp2p", "both"] as const;
 export const TransportModeSchema = z.enum(TRANSPORT_MODES);
 export type TransportMode = (typeof TRANSPORT_MODES)[number];
+import { DEFAULT_MAX_CONCURRENT_PER_SENDER } from "@mesh/node-core";
 import { z } from "zod";
 import type { MeshLogger } from "@mesh/logging";
 import type { CheckpointExportPolicy } from "@mesh/protocol";
@@ -161,6 +162,11 @@ export const StartNodeOptionsSchema = z
    * expiry as the only fleet-wide revocation, this is the immediate cutoff.
    */
   deniedSenders: z.array(z.string().min(1)).default([]),
+  /**
+   * How many requests one sender may have in flight here. The transport cap is
+   * per node, so without this one principal can hold every slot. 0 disables.
+   */
+  maxConcurrentPerSender: z.number().int().min(0).default(DEFAULT_MAX_CONCURRENT_PER_SENDER),
   /** Binary to spawn for the cli-agent executor. Defaults to "acpx" on PATH. */
   cliAgentBinary: z.string().min(1).default("acpx"),
   /**

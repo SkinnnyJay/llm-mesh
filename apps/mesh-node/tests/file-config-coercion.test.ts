@@ -40,6 +40,7 @@ describe("file config numeric coercion", () => {
         relayDataLimitBytes: 1024,
         relayDurationLimitMs: 2048,
         relayMaxReservations: 4,
+        maxConcurrentPerSender: 4,
       },
       fromEnvPresent: {},
       fromCli: {},

@@ -71,6 +71,7 @@ const STRINGIFIED_FILE_KEYS: ReadonlySet<string> = new Set([
   "relayDataLimitBytes",
   "relayDurationLimitMs",
   "relayMaxReservations",
+  "maxConcurrentPerSender",
 ]);
 
 /** Exposed so a test can prove the set matches what the schema accepts. */
