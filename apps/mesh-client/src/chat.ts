@@ -1,6 +1,11 @@
 import { randomUUID } from "node:crypto";
+import path from "node:path";
 import { asRequestId, asSessionId } from "@mesh/domain";
-import { createWebCryptoIdentity, type IdentityProvider } from "@mesh/identity";
+import {
+  createWebCryptoIdentity,
+  loadOrCreateIdentity,
+  type IdentityProvider,
+} from "@mesh/identity";
 import { createSilentLogger, type MeshLogger } from "@mesh/logging";
 import { getMeshTracer } from "@mesh/observability";
 import {
@@ -18,6 +23,14 @@ import { fetchAndVerifyAttestation } from "./attest.js";
 
 const EXPIRES_IN_MS = 60_000;
 
+/**
+ * Where a client keeps its signing key when it has somewhere to keep it.
+ * Beside the checkpoint cache rather than under `$HOME`, so a run with a
+ * throwaway state dir leaves nothing behind and the demo scripts stay
+ * hermetic.
+ */
+const CLIENT_IDENTITY_FILE = "client-identity.json";
+
 const ChatOptionsSchema = z
   .object({
     url: z.url(),
@@ -31,6 +44,13 @@ const ChatOptionsSchema = z
     requireAttestation: z.boolean().default(false),
     /** Optional pin checked after crypto verify. */
     expectedNodeId: z.string().min(1).optional(),
+    /**
+     * Where to persist this client's signing key. Without it the identity is
+     * per-invocation, which is the historical behaviour and fine for one-shot
+     * chats — but it means every request arrives from a different sender, so
+     * anything that names a client (a grant, a replay window) needs this set.
+     */
+    stateDir: z.string().min(1).optional(),
   })
   .strict();
 
@@ -79,6 +99,7 @@ export async function chat(
     private: isPrivate,
     requireAttestation,
     expectedNodeId,
+    stateDir,
   } = ChatOptionsSchema.parse(options);
   const baseUrl = url.replace(/\/+$/, "");
 
@@ -90,7 +111,10 @@ export async function chat(
     });
   }
 
-  const identity = await createWebCryptoIdentity();
+  const identity =
+    stateDir === undefined
+      ? await createWebCryptoIdentity()
+      : await loadOrCreateIdentity(path.join(stateDir, CLIENT_IDENTITY_FILE));
   const envelope = await signChatEnvelope(identity, message, sessionId, isPrivate);
 
   const log = logger.child({ component: "mesh-client" });

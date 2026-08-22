@@ -210,3 +210,116 @@ describe("chat", () => {
     }
   });
 });
+
+describe("chat identity persistence", () => {
+  /** Records the `sender` of every envelope it is given, then answers "ok". */
+  async function startSenderRecorder(): Promise<{
+    url: string;
+    senders: string[];
+    close: () => Promise<void>;
+  }> {
+    const senders: string[] = [];
+    const caps = JSON.stringify({
+      protocol: "mesh/1",
+      nodeId: "node_stub",
+      executors: ["fake"],
+      trustProfile: "owned",
+    });
+    const server = createServer((req, res) => {
+      if (req.url === "/v1/capabilities") {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(caps);
+        return;
+      }
+      if (req.method === "POST" && req.url === "/v1/execute") {
+        const chunks: Buffer[] = [];
+        req.on("data", (c: Buffer) => chunks.push(c));
+        req.on("end", () => {
+          const envelope = JSON.parse(Buffer.concat(chunks).toString("utf8")) as {
+            requestId: string;
+            sender: string;
+          };
+          senders.push(envelope.sender);
+          res.writeHead(200, { "content-type": "text/event-stream" });
+          res.write(
+            `data: ${JSON.stringify({
+              type: "token",
+              requestId: envelope.requestId,
+              sequence: 1,
+              text: "ok",
+            })}\n\n`,
+          );
+          res.write(
+            `data: ${JSON.stringify({
+              type: "completed",
+              requestId: envelope.requestId,
+              sequence: 2,
+            })}\n\n`,
+          );
+          res.end();
+        });
+        return;
+      }
+      res.writeHead(404).end();
+    });
+    const port = await new Promise<number>((resolve) =>
+      server.listen(0, "127.0.0.1", () =>
+        resolve((server.address() as { port: number }).port),
+      ),
+    );
+    return {
+      url: `http://127.0.0.1:${port}`,
+      senders,
+      close: () => new Promise<void>((resolve) => server.close(() => resolve())),
+    };
+  }
+
+  async function tempStateDir(): Promise<string> {
+    const dir = await mkdtemp(
+      path.join(os.tmpdir(), `mesh-client-state-${randomBytes(4).toString("hex")}-`),
+    );
+    dataDirs.push(dir);
+    return dir;
+  }
+
+  it("reuses one sender across invocations that share a state dir", async () => {
+    const recorder = await startSenderRecorder();
+    const stateDir = await tempStateDir();
+    try {
+      await chat({ url: recorder.url, message: "one", stateDir });
+      await chat({ url: recorder.url, message: "two", stateDir });
+    } finally {
+      await recorder.close();
+    }
+
+    expect(recorder.senders).toHaveLength(2);
+    expect(recorder.senders[0]).toBe(recorder.senders[1]);
+    expect(recorder.senders[0]).toMatch(/^node_[0-9a-f]{32}$/);
+  });
+
+  it("keeps a per-invocation sender when no state dir is given", async () => {
+    const recorder = await startSenderRecorder();
+    try {
+      await chat({ url: recorder.url, message: "one" });
+      await chat({ url: recorder.url, message: "two" });
+    } finally {
+      await recorder.close();
+    }
+
+    // The historical default is unchanged: without somewhere to keep a key,
+    // every request is a new principal.
+    expect(recorder.senders[0]).not.toBe(recorder.senders[1]);
+  });
+
+  it("gives different state dirs different senders", async () => {
+    const recorder = await startSenderRecorder();
+    try {
+      await chat({ url: recorder.url, message: "one", stateDir: await tempStateDir() });
+      await chat({ url: recorder.url, message: "two", stateDir: await tempStateDir() });
+    } finally {
+      await recorder.close();
+    }
+
+    expect(recorder.senders[0]).not.toBe(recorder.senders[1]);
+  });
+});

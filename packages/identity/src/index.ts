@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { chmod, readFile, rename, writeFile } from "node:fs/promises";
+import { chmod, link, mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { asNodeId, type NodeId } from "@mesh/domain";
@@ -139,27 +139,54 @@ const IdentityFileSchema = z
 export async function loadOrCreateIdentitySeed(
   identityPath: string,
 ): Promise<Uint8Array> {
+  const existing = await readSeedFile(identityPath);
+  if (existing !== null) return existing;
+
+  // The caller may name a directory that does not exist yet: `mesh-node`
+  // creates its data dir before calling here, but a client pointed at a fresh
+  // state dir has nothing to write into.
+  await mkdir(path.dirname(identityPath), { recursive: true, mode: 0o700 });
+
+  const seed = randomBytes(32);
+  const seedHex = seed.toString("hex");
+  const contents = JSON.stringify({ version: 1, algorithm: "ed25519", seedHex }, null, 2);
+
+  const tmpPath = path.join(
+    path.dirname(identityPath),
+    `.${path.basename(identityPath)}.${randomBytes(4).toString("hex")}.tmp`,
+  );
+  await writeFile(tmpPath, contents, { encoding: "utf8", mode: 0o600 });
+  if (os.platform() !== "win32") {
+    await chmod(tmpPath, 0o600);
+  }
+
+  try {
+    // `link` refuses an existing target; `rename` would overwrite it. That
+    // difference is the whole point: two processes that both miss the read
+    // race to publish, and with rename the loser returns a seed that is no
+    // longer on disk — it then signs with key material no verifier can look
+    // up. Losing the race must mean adopting the winner's seed. The temp file
+    // is a sibling, so this link can never cross a device.
+    await link(tmpPath, identityPath);
+    return seed;
+  } catch (err: unknown) {
+    if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
+    const winner = await readSeedFile(identityPath);
+    if (winner === null) throw err;
+    return winner;
+  } finally {
+    await unlink(tmpPath).catch(() => {});
+  }
+}
+
+/** Null when the file is absent; throws when it is present and unreadable. */
+async function readSeedFile(identityPath: string): Promise<Uint8Array | null> {
   let raw: string;
   try {
     raw = await readFile(identityPath, "utf8");
   } catch (err: unknown) {
-    if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
-
-    const seed = randomBytes(32);
-    const seedHex = seed.toString("hex");
-    const contents = JSON.stringify({ version: 1, algorithm: "ed25519", seedHex }, null, 2);
-
-    const tmpPath = path.join(
-      path.dirname(identityPath),
-      `.${path.basename(identityPath)}.${randomBytes(4).toString("hex")}.tmp`,
-    );
-    await writeFile(tmpPath, contents, { encoding: "utf8", mode: 0o600 });
-    if (os.platform() !== "win32") {
-      await chmod(tmpPath, 0o600);
-    }
-    await rename(tmpPath, identityPath);
-
-    return seed;
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw err;
   }
 
   const parsed = IdentityFileSchema.safeParse(JSON.parse(raw));

@@ -88,7 +88,14 @@ export async function chatWithFailover(
   // --- Happy path: try primary ---
   try {
     const answer = await chat(
-      { url: primaryUrl, message, sessionId, private: isPrivate, ...attestOpts },
+      {
+        url: primaryUrl,
+        message,
+        sessionId,
+        private: isPrivate,
+        ...attestOpts,
+        ...(stateDir === undefined ? {} : { stateDir }),
+      },
       logger,
     );
     await cacheCheckpoint(primaryUrl);
@@ -125,7 +132,14 @@ export async function chatWithFailover(
         checkpointVersion: checkpoint.version,
       });
       const answer = await chat(
-        { url, message, sessionId, private: isPrivate, ...attestOpts },
+        {
+          url,
+          message,
+          sessionId,
+          private: isPrivate,
+          ...attestOpts,
+          ...(stateDir === undefined ? {} : { stateDir }),
+        },
         logger,
       );
       await cacheCheckpoint(url);

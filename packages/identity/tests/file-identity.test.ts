@@ -1,9 +1,9 @@
 import { randomBytes } from "node:crypto";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { loadOrCreateIdentity } from "../src/index.js";
+import { loadOrCreateIdentity, loadOrCreateIdentitySeed } from "../src/index.js";
 
 const tmpDirs: string[] = [];
 
@@ -71,5 +71,53 @@ describe("loadOrCreateIdentity", () => {
     const idB = await loadOrCreateIdentity(pathB);
 
     expect(await idA.getNodeId()).not.toBe(await idB.getNodeId());
+  });
+});
+
+describe("loadOrCreateIdentitySeed concurrency and directories", () => {
+  it("converges on one seed when two callers create it at once", async () => {
+    const identityPath = await tempIdentityPath();
+
+    // Both readFile calls miss before either write lands — the same interleave
+    // two vitest forks hit on a shared path. Whoever loses the write must
+    // still return the seed that is actually on disk, or it signs with key
+    // material no verifier can look up.
+    const [first, second] = await Promise.all([
+      loadOrCreateIdentitySeed(identityPath),
+      loadOrCreateIdentitySeed(identityPath),
+    ]);
+
+    expect(Buffer.from(first).toString("hex")).toBe(
+      Buffer.from(second).toString("hex"),
+    );
+
+    const onDisk = await loadOrCreateIdentitySeed(identityPath);
+    expect(Buffer.from(onDisk).toString("hex")).toBe(
+      Buffer.from(first).toString("hex"),
+    );
+  });
+
+  it("creates the identity file's parent directory", async () => {
+    const dir = await mkdtemp(
+      path.join(os.tmpdir(), `mesh-id-${randomBytes(4).toString("hex")}-`),
+    );
+    tmpDirs.push(dir);
+    const identityPath = path.join(dir, "nested", "client-identity.json");
+
+    const seed = await loadOrCreateIdentitySeed(identityPath);
+
+    expect(seed).toHaveLength(32);
+    await expect(loadOrCreateIdentitySeed(identityPath)).resolves.toEqual(seed);
+  });
+
+  it("leaves no temporary files behind", async () => {
+    const identityPath = await tempIdentityPath();
+    await Promise.all([
+      loadOrCreateIdentitySeed(identityPath),
+      loadOrCreateIdentitySeed(identityPath),
+    ]);
+
+    const entries = await readdir(path.dirname(identityPath));
+    expect(entries).toEqual(["identity.json"]);
   });
 });
