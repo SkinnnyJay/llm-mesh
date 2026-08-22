@@ -33,7 +33,17 @@ export async function fetchCheckpoint(
     throw new Error(`mesh-client: checkpoint export failed with status ${response.status}`);
   }
 
-  return SessionCheckpointSchema.parse(await readJsonWithLimit(response));
+  const checkpoint = SessionCheckpointSchema.parse(await readJsonWithLimit(response));
+  // The node answers with whatever checkpoint it holds; nothing in the wire
+  // format ties the reply to the session in the URL. A client that cached a
+  // mismatched one would carry another session's transcript to the fallback
+  // node, which files it under the sessionId the checkpoint carries.
+  if (checkpoint.sessionId !== sessionId) {
+    throw new Error(
+      `mesh-client: node returned a checkpoint for session ${checkpoint.sessionId}, asked for ${sessionId}`,
+    );
+  }
+  return checkpoint;
 }
 
 /** Installs a signed checkpoint on a node so it can continue the session. */

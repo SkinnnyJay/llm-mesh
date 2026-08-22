@@ -253,6 +253,12 @@ export async function cachePeerCheckpoint(
   );
   if (checkpoint === null) return;
   if (!(await verifyCheckpoint(checkpoint))) return;
+  // The signature proves who wrote it, never that it answers the session that
+  // was asked for — verifyCheckpoint derives the issuer from the checkpoint's
+  // own key, so a peer signing its own reply always passes. The receiving side
+  // files a checkpoint under the sessionId it carries, so caching a mismatched
+  // one puts the peer's transcript into an unrelated session at failover.
+  if (checkpoint.sessionId !== context.sessionId) return;
 
   context.session.checkpoint = checkpoint;
   if (transcriptContainsSecretLike(checkpoint.recentMessages)) {
