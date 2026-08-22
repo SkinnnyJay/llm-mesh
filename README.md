@@ -100,6 +100,13 @@ It runs every milestone phase and cleans up all PIDs on exit.
 ./scripts/demo-local-mesh.sh
 ```
 
+It binds fixed ports from 8787 up and refuses to start if any are taken. Shift
+the whole block if something else on the machine already owns one:
+
+```bash
+MESH_DEMO_PORT_BASE=9200 ./scripts/demo-local-mesh.sh
+```
+
 Output is divided into four clearly labelled phases:
 
 ```
@@ -124,6 +131,7 @@ Timed scenarios **C1–C7** (happy path, kill N3→N2 hand-over, revive N3, both
 ```bash
 ./scripts/chaos-local-mesh.sh          # fake executor; writes .logs/chaos/report.md
 npm run test:evals                     # same scenarios as a Vitest project
+MESH_CHAOS_PORT_BASE=9500 ./scripts/chaos-local-mesh.sh   # if 9877+ is taken
 ```
 
 Optional live Claude (requires `acpx` on PATH + **`claude auth login`** — `claude auth status` must show `loggedIn: true`):

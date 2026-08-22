@@ -23,9 +23,13 @@ EXECUTOR="${MESH_CHAOS_EXECUTOR:-fake}"
 CLI_AGENT_NAME="${MESH_CLI_AGENT_NAME:-claude}"
 
 # Distinct from demo-local-mesh.sh ports.
-N1_PORT=9877
-N2_PORT=9890
-N3_PORT=9891
+# Same escape hatch as demo-local-mesh.sh: shift the block rather than edit
+# each port. MESH_CHAOS_PORT_BASE=9500 ./scripts/chaos-local-mesh.sh
+PORT_BASE="${MESH_CHAOS_PORT_BASE:-9877}"
+
+N1_PORT=$((PORT_BASE))
+N2_PORT=$((PORT_BASE + 13))
+N3_PORT=$((PORT_BASE + 14))
 N1_DIR=/tmp/mesh-chaos-n1
 N2_DIR=/tmp/mesh-chaos-n2
 N3_DIR=/tmp/mesh-chaos-n3

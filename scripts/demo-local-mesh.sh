@@ -20,18 +20,23 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$REPO_ROOT/scripts/lib/local-mesh.sh"
 LOG_DIR="${MESH_LOG_DIR:-$REPO_ROOT/.logs}"
 
-NODE_A_PORT=8787
-NODE_B_PORT=8788
-NODE_C_PORT=8789
+# Fixed ports keep the narration readable, but they collide with whatever else
+# the machine happens to be running. Shift the whole block instead of editing
+# six numbers: MESH_DEMO_PORT_BASE=9200 ./scripts/demo-local-mesh.sh
+PORT_BASE="${MESH_DEMO_PORT_BASE:-8787}"
+
+NODE_A_PORT=$((PORT_BASE))
+NODE_B_PORT=$((PORT_BASE + 1))
+NODE_C_PORT=$((PORT_BASE + 2))
 NODE_A_DIR=/tmp/mesh-demo-node-a
 NODE_B_DIR=/tmp/mesh-demo-node-b
 NODE_C_DIR=/tmp/mesh-demo-node-c
 CHECKPOINT_FILE=/tmp/mesh-demo-checkpoint.json
 
 # Phase 3 uses the operator layout: one gateway plus two workers.
-NODE_N1_PORT=8787
-NODE_N2_PORT=8790
-NODE_N3_PORT=8791
+NODE_N1_PORT=$((PORT_BASE))
+NODE_N2_PORT=$((PORT_BASE + 3))
+NODE_N3_PORT=$((PORT_BASE + 4))
 NODE_N1_DIR=/tmp/mesh-demo-node-n1
 NODE_N2_DIR=/tmp/mesh-demo-node-n2
 NODE_N3_DIR=/tmp/mesh-demo-node-n3
