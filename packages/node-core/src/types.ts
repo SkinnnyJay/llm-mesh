@@ -44,6 +44,20 @@ export interface InProcessNodeOptions {
   /** When non-empty, only these node ids may hand this node a checkpoint. */
   allowedCheckpointIssuers?: readonly string[];
   /**
+   * Fleet roots this node trusts, as 64-hex Ed25519 public keys. Empty means
+   * grants are ignored entirely; non-empty means every sender but this node
+   * must present one, and its scopes decide which executor it may reach.
+   */
+  trustedGrantRoots?: readonly string[];
+  /** Node ids refused outright, ahead of any credential (invariant 3). */
+  deniedSenders?: readonly string[];
+  /**
+   * Which executor this node actually runs. Required once `trustedGrantRoots`
+   * is non-empty, because a grant's scopes name executor kinds and a node that
+   * cannot say what it runs cannot enforce them.
+   */
+  executorKind?: string;
+  /**
    * When true, the configured executor has tool-executing capability (file
    * I/O, shell commands). Requests from senders other than the local node are
    * denied with PolicyDeny unless `allowCliAgentPublic` is also set.

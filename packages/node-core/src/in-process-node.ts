@@ -9,6 +9,7 @@ import { getMeshTracer } from "@mesh/observability";
 import {
   DEFAULT_TRUST_PROFILE,
   effectiveDataPolicy,
+  scopesAdmitExecutor,
   type ExecutionEvent,
   type Envelope,
 } from "@mesh/protocol";
@@ -45,6 +46,19 @@ export function createInProcessNode(
     options.dial === undefined
   ) {
     throw new TypeError("mesh node: peers configured without a dial function");
+  }
+
+  // A scope naming executor kinds cannot be enforced by a node that will not
+  // say which one it runs. Refusing at construction keeps the alternative —
+  // silently admitting everything the grants were meant to bound — impossible.
+  if (
+    options.trustedGrantRoots !== undefined &&
+    options.trustedGrantRoots.length > 0 &&
+    options.executorKind === undefined
+  ) {
+    throw new TypeError(
+      "mesh node: trustedGrantRoots configured without an executorKind",
+    );
   }
 
   const historyByRequestId = new Map<string, readonly ExecutionEvent[]>();
@@ -106,6 +120,12 @@ async function* handleEnvelope(
     replayMemory: options.replayMemory,
     skipReplay,
     ...(options.clock === undefined ? {} : { clock: options.clock }),
+    ...(options.trustedGrantRoots === undefined
+      ? {}
+      : { trustedGrantRoots: options.trustedGrantRoots }),
+    ...(options.deniedSenders === undefined
+      ? {}
+      : { deniedSenders: options.deniedSenders }),
   });
   if (!admitted.ok) {
     log.warn({
@@ -132,12 +152,45 @@ async function* handleEnvelope(
   });
   admitSpan.end();
 
-  // D0 tool-executing gate: only the local node (or an explicit operator
-  // override) may use an executor that has file/shell access. Checked after
-  // signature verification so the sender is cryptographically confirmed.
-  if (options.toolExecutingExecutor && !options.allowCliAgentPublic) {
-    const localNodeId = await options.identity.getNodeId();
-    if (admitted.value.sender !== localNodeId) {
+  // Which executor this sender may reach. Checked after signature verification
+  // so the sender is cryptographically confirmed, and here rather than in
+  // admission because admission is shared by both transports and knows nothing
+  // about what this node runs.
+  //
+  // With roots configured the answer comes from the grant's scopes; without
+  // them it falls back to the original gate, so a node that has not opted in
+  // behaves exactly as before. Local senders are exempt in both: `sender ===
+  // localNodeId` is a same-key proof, stronger than any delegated credential.
+  const grantRoots = options.trustedGrantRoots ?? [];
+  const localNodeId = await options.identity.getNodeId();
+  const isLocalSender = admitted.value.sender === localNodeId;
+
+  if (grantRoots.length > 0 && !isLocalSender) {
+    const scopes = admitted.value.grant?.scopes;
+    const admits =
+      scopes !== undefined &&
+      scopesAdmitExecutor(
+        scopes,
+        options.executorKind!,
+        options.toolExecutingExecutor === true,
+      );
+    if (!admits) {
+      const denial = publicError(
+        MeshErrorCode.PolicyDeny,
+        "executor not within grant scope",
+      );
+      log.warn({
+        event: "request.denied",
+        requestId: envelope.requestId,
+        errorCode: denial.code,
+        message: denial.message,
+        reason: "scope.executor",
+      });
+      yield failureEvent(envelope.requestId, denial);
+      return;
+    }
+  } else if (options.toolExecutingExecutor && !options.allowCliAgentPublic) {
+    if (!isLocalSender) {
       log.warn({
         event: "request.denied",
         requestId: envelope.requestId,

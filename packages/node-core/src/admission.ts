@@ -9,11 +9,16 @@ import {
 import {
   ChatRequestPayloadSchema,
   EnvelopeSchema,
+  GRANT_CLOCK_SKEW_MS,
+  MAX_GRANT_TTL_MS,
   buildSignableEnvelope,
+  buildSignableGrant,
   canonicalBytes,
+  canonicalGrantBytes,
   computePolicyDigest,
   type ChatRequestPayload,
   type Envelope,
+  type SignedGrant,
 } from "@mesh/protocol";
 import {
   deriveNodeIdFromPublicKey,
@@ -41,6 +46,69 @@ export interface AdmissionOptions {
    */
   skipReplay?: boolean;
   clock?: () => number;
+  /**
+   * Fleet roots this node trusts, as 64-hex Ed25519 public keys. Empty or
+   * absent means grants are ignored and admission behaves exactly as it did
+   * before they existed; non-empty means a sender other than this node must
+   * present one. Keys rather than node ids on purpose — see ADR 0014.
+   */
+  trustedGrantRoots?: readonly string[];
+  /**
+   * Node ids this operator refuses outright. Beats any valid grant, and
+   * applies whether or not grant enforcement is on (invariant 3).
+   */
+  deniedSenders?: readonly string[];
+}
+
+/**
+ * Why this grant may not be honoured, or null when it may. Split out so the
+ * ordering is readable: cheap structural checks first, the second Ed25519
+ * verification last, and the lifetime bound ahead of the expiry check so an
+ * over-long grant is refused as policy instead of reported as merely expired.
+ */
+async function refuseGrant(
+  grant: SignedGrant | undefined,
+  senderPublicKey: string,
+  trustedRoots: readonly string[],
+  now: number,
+): Promise<PublicMeshError | null> {
+  if (grant === undefined) {
+    return publicError(MeshErrorCode.PolicyDeny, "no grant presented");
+  }
+  if (!trustedRoots.includes(grant.issuerPublicKey)) {
+    return publicError(MeshErrorCode.PolicyDeny, "grant issuer is not a trusted root");
+  }
+  // The whole anti-theft property: a grant names the key that must have signed
+  // the envelope carrying it, and the envelope signature already proved the
+  // sender holds that key.
+  if (grant.subjectPublicKey !== senderPublicKey) {
+    return publicError(MeshErrorCode.PolicyDeny, "grant subject is not the sender");
+  }
+  if (grant.expiresAtMs - grant.issuedAtMs > MAX_GRANT_TTL_MS) {
+    return publicError(MeshErrorCode.PolicyDeny, "grant lifetime exceeds the maximum");
+  }
+  if (now >= grant.expiresAtMs) {
+    return publicError(MeshErrorCode.Expired, "grant expired");
+  }
+  // Not EXPIRED: a grant from the future is a clock problem, and calling it
+  // expiry sends an operator off to renew something that is already fresh.
+  if (now < grant.issuedAtMs - GRANT_CLOCK_SKEW_MS) {
+    return publicError(MeshErrorCode.PolicyDeny, "grant is not yet valid");
+  }
+
+  const issuerKey = hexToBytes(grant.issuerPublicKey);
+  const signature = hexToBytes(grant.signature);
+  if (issuerKey === null || signature === null) {
+    return publicError(MeshErrorCode.PolicyDeny, "invalid grant signature");
+  }
+  const verified = await verifyEd25519(
+    issuerKey,
+    canonicalGrantBytes(buildSignableGrant(grant)),
+    signature,
+  );
+  return verified
+    ? null
+    : publicError(MeshErrorCode.PolicyDeny, "invalid grant signature");
 }
 
 export async function admitEnvelope(
@@ -130,6 +198,29 @@ export async function admitEnvelope(
   }
 
   const localNodeId = await options.identity.getNodeId();
+
+  // Invariant 3: an operator's local deny outranks every credential, and is
+  // deliberately not conditional on grant enforcement being switched on — a
+  // deny that did nothing until then would be the decorative control ADR 0005
+  // refuses.
+  if (options.deniedSenders?.includes(envelope.sender) === true) {
+    return err(publicError(MeshErrorCode.PolicyDeny, "sender denied by local policy"));
+  }
+
+  // `sender === localNodeId` is a same-key proof — strictly stronger than a
+  // delegated credential — so the node never issues itself one. Without this,
+  // configuring roots would deny the operator's own CLI and every demo script.
+  const trustedRoots = options.trustedGrantRoots ?? [];
+  if (trustedRoots.length > 0 && envelope.sender !== localNodeId) {
+    const refusal = await refuseGrant(
+      envelope.grant,
+      envelope.senderPublicKey,
+      trustedRoots,
+      now,
+    );
+    if (refusal !== null) return err(refusal);
+  }
+
   if (envelope.payload.policy.localOnly && envelope.sender !== localNodeId) {
     return err(publicError(MeshErrorCode.PolicyDeny, "local-only policy denied"));
   }
