@@ -1,6 +1,10 @@
 import { asRequestId, asSessionId } from "@mesh/domain";
 import { createIdentityFromSeed } from "@mesh/identity";
-import { createInProcessNode, createMemoryReplayMemory } from "@mesh/node-core";
+import {
+  createInProcessNode,
+  createMemoryReplayMemory,
+  signCheckpointPushProof,
+} from "@mesh/node-core";
 import {
   canonicalBytes,
   computePolicyDigest,
@@ -23,6 +27,7 @@ import {
 const CLOCK = 1_000;
 const CLIENT_SEED = Uint8Array.from({ length: 32 }, (_, i) => i + 1);
 const NODE_A_SEED = Uint8Array.from({ length: 32 }, (_, i) => i + 101);
+const PUSHER_SEED = Uint8Array.from({ length: 32 }, (_, i) => i + 171);
 const NODE_B_SEED = Uint8Array.from({ length: 32 }, (_, i) => i + 201);
 const SESSION_ID = "session_p1";
 
@@ -66,13 +71,19 @@ async function buildEnvelope(prompt: string): Promise<Envelope> {
   return { ...base, signature: hex(signature) };
 }
 
-async function makeNode(seed: Uint8Array) {
+async function makeNode(
+  seed: Uint8Array,
+  options: { requireCheckpointProof?: boolean } = {},
+) {
   return createInProcessNode({
     identity: await createIdentityFromSeed(seed),
     executor: createFakeExecutor(),
     replayMemory: createMemoryReplayMemory(),
     sessionStore: createMemorySessionStore(),
     clock: () => CLOCK,
+    ...(options.requireCheckpointProof === true
+      ? { requireCheckpointProof: true }
+      : {}),
   });
 }
 
@@ -174,6 +185,48 @@ describe("checkpoint protocols", () => {
 
     await expect(
       rehydrateCheckpointLibp2p(dialer, addressB, checkpoint!),
+    ).resolves.toEqual({ ok: true, value: undefined });
+    expect(nodeB.exportCheckpoint(asSessionId(SESSION_ID))).toEqual(checkpoint);
+  });
+
+  it("carries a push proof over the real transport, and refuses a push without one", async () => {
+    // The HTTP half of this seam was where the proof got dropped between the
+    // transport hook and the node. The libp2p half had only a contract test,
+    // which does not run a node behind it — so it is asserted here against a
+    // real dial, a real stream, and a node that demands the proof.
+    const nodeA = await makeNode(NODE_A_SEED);
+    const nodeB = await makeNode(NODE_B_SEED, { requireCheckpointProof: true });
+
+    const listenerB = track(
+      createLibp2pPeerTransport({
+        seed: NODE_B_SEED,
+        rehydrateCheckpoint: (checkpoint, proof) =>
+          nodeB.rehydrateCheckpoint(checkpoint, proof),
+      }),
+    );
+    const dialer = track(createLibp2pPeerTransport());
+    const { baseUrl: addressB } = await listenerB.listen(async function* () {});
+
+    for await (const _event of nodeA.handle(await buildEnvelope("PING!"))) {
+      // drain so node A checkpoints the session
+    }
+    const checkpoint = nodeA.exportCheckpoint(asSessionId(SESSION_ID))!;
+    expect(checkpoint).not.toBeNull();
+
+    await expect(
+      rehydrateCheckpointLibp2p(dialer, addressB, checkpoint),
+    ).resolves.toMatchObject({ ok: false });
+
+    // The pusher is the dialing node, not the checkpoint's author — the shape
+    // a gateway actually uses when it hands on a dead worker's session.
+    const pusher = await createIdentityFromSeed(PUSHER_SEED);
+    const proof = await signCheckpointPushProof(pusher, checkpoint, {
+      nonce: "nonce_libp2p",
+      now: CLOCK,
+    });
+
+    await expect(
+      rehydrateCheckpointLibp2p(dialer, addressB, checkpoint, proof),
     ).resolves.toEqual({ ok: true, value: undefined });
     expect(nodeB.exportCheckpoint(asSessionId(SESSION_ID))).toEqual(checkpoint);
   });
