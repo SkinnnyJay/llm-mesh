@@ -43,8 +43,8 @@ export interface CliAgentExecutorOptions {
   timeoutSeconds?: number;
   /**
    * Process spawner. Defaults to `node:child_process`'s. Exists so tests can
-   * drive the window between the pre-spawn abort check and the listener
-   * registration below, which is not reachable from outside the executor.
+   * script the child's stdout, which is the only way to reach the NDJSON
+   * parser and the two wire shapes it handles.
    */
   spawn?: typeof spawn;
 }
@@ -135,11 +135,6 @@ export function createCliAgentExecutor(options: CliAgentExecutorOptions): Execut
       if (signal !== undefined) {
         abortHandler = () => killTree(child.pid);
         signal.addEventListener("abort", abortHandler, { once: true });
-        // The signal can abort between the check above and this registration,
-        // and an already-aborted signal never emits "abort" — so without this
-        // the child, which runs in its own process group, outlives the request
-        // that cancelled it.
-        if (signal.aborted) abortHandler();
       }
 
       // Write prompt to stdin; close it so the subprocess knows input is done.
