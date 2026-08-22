@@ -41,6 +41,12 @@ export interface CliAgentExecutorOptions {
   omitDefaultAgentEnv?: boolean;
   /** ACPX `--timeout` seconds; `0` omits the flag. AbortSignal still cancels. */
   timeoutSeconds?: number;
+  /**
+   * Process spawner. Defaults to `node:child_process`'s. Exists so tests can
+   * drive the window between the pre-spawn abort check and the listener
+   * registration below, which is not reachable from outside the executor.
+   */
+  spawn?: typeof spawn;
 }
 
 /**
@@ -82,6 +88,7 @@ export function createCliAgentExecutor(options: CliAgentExecutorOptions): Execut
     ...(options.allowedEnv ?? []),
   ]);
 
+  const spawnProcess = options.spawn ?? spawn;
   const timeoutSeconds = options.timeoutSeconds ?? DEFAULT_CLI_AGENT_TIMEOUT_SECONDS;
   if (!Number.isInteger(timeoutSeconds) || timeoutSeconds < 0) {
     throw new Error(
@@ -113,7 +120,7 @@ export function createCliAgentExecutor(options: CliAgentExecutorOptions): Execut
 
       const env = buildEnv(allowedEnvKeys);
 
-      const child = spawn(binary, argv, {
+      const child = spawnProcess(binary, argv, {
         cwd: workspaceRoot,
         env,
         // Stdout is the structured protocol. Diagnostics are neither part of
