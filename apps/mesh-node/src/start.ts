@@ -19,12 +19,9 @@ import {
   fetchCheckpointHttp,
   rehydrateCheckpointHttp,
 } from "@mesh/transport-http";
-import {
-  createLibp2pPeerTransport,
-  fetchCheckpointLibp2p,
-  rehydrateCheckpointLibp2p,
-  type Libp2pPeerTransport,
-} from "@mesh/transport-libp2p";
+// Type-only: erased at compile time. The module itself is ~0.4s to load and
+// only http is the default transport, so it is imported on demand below.
+import type { Libp2pPeerTransport } from "@mesh/transport-libp2p";
 import {
   isIpv4,
   isLibp2pAddress,
@@ -350,8 +347,8 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
       ? bootstrapPeers
       : peers.map((peer) => peer.baseUrl).filter(isLibp2pAddress);
 
-  const libp2pTransport: Libp2pPeerTransport | null = wantsLibp2p
-    ? createLibp2pPeerTransport({
+  const libp2p: Libp2pBundle | null = wantsLibp2p
+    ? await loadLibp2p({
         listenAddress: `/ip4/${isIpv4(host) ? host : "127.0.0.1"}/tcp/${libp2pPort}`,
         ...(announceAddresses.length > 0
           ? { announceAddresses: announceAddresses.map(toMultiaddr) }
@@ -376,7 +373,7 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
         rehydrateCheckpoint,
       })
     : null;
-  if (libp2pTransport !== null) disposers.push(() => libp2pTransport.close());
+  if (libp2p !== null) disposers.push(() => libp2p.transport.close());
 
   node = createInProcessNode({
     identity,
@@ -393,15 +390,14 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
       : {}),
     dial: (peerUrl) => {
       if (!isLibp2pAddress(peerUrl)) return httpTransport.dial(peerUrl);
-      return requireLibp2p(libp2pTransport, peerUrl).dial(toMultiaddr(peerUrl));
+      return requireLibp2p(libp2p, peerUrl).transport.dial(toMultiaddr(peerUrl));
     },
     probe: healthProbe,
     // Forwarding nodes cache the worker's checkpoint and install it on the
     // next worker, so a failover continues the transcript, not just the calls.
     fetchPeerCheckpoint: (peerUrl, sessionId) =>
       isLibp2pAddress(peerUrl)
-        ? fetchCheckpointLibp2p(
-            requireLibp2p(libp2pTransport, peerUrl),
+        ? requireLibp2p(libp2p, peerUrl).fetchCheckpoint(
             toMultiaddr(peerUrl),
             sessionId,
             peerCheckpointAuth,
@@ -409,8 +405,7 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
         : fetchCheckpointHttp(peerUrl, sessionId, peerCheckpointAuth),
     pushPeerCheckpoint: (peerUrl, checkpoint) =>
       isLibp2pAddress(peerUrl)
-        ? rehydrateCheckpointLibp2p(
-            requireLibp2p(libp2pTransport, peerUrl),
+        ? requireLibp2p(libp2p, peerUrl).rehydrateCheckpoint(
             toMultiaddr(peerUrl),
             checkpoint,
           )
@@ -427,8 +422,8 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
       ({ baseUrl: httpBaseUrl } = await httpTransport.listen(handle));
       resolvedBaseUrl = httpBaseUrl;
     }
-    if (libp2pTransport !== null) {
-      ({ baseUrl: libp2pUrl } = await libp2pTransport.listen(handle));
+    if (libp2p !== null) {
+      ({ baseUrl: libp2pUrl } = await libp2p.transport.listen(handle));
       if (httpBaseUrl === null) resolvedBaseUrl = libp2pUrl;
     }
   } catch (error) {
@@ -464,7 +459,7 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     // --relay-peer, and it asked because its direct address is not somewhere
     // a stranger can dial. An announcement carrying the direct address would
     // publish a location the readers of that relay cannot reach.
-    const relayed = (libp2pTransport?.multiaddrs() ?? []).find((address) =>
+    const relayed = (libp2p?.transport.multiaddrs() ?? []).find((address) =>
       address.includes("/p2p-circuit"),
     );
     const announcer = createNostrDiscovery({
@@ -521,7 +516,7 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     baseUrl: resolvedBaseUrl,
     ...(libp2pUrl === null
       ? {}
-      : { libp2pUrl, libp2pUrls: libp2pTransport!.multiaddrs() }),
+      : { libp2pUrl, libp2pUrls: libp2p!.transport.multiaddrs() }),
     ...(nostr ? { nostrRelaysAccepted } : {}),
     nodeId: nodeId as string,
     async stop() {
@@ -539,12 +534,49 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
   };
 }
 
-function requireLibp2p(
-  transport: Libp2pPeerTransport | null,
-  peerUrl: string,
-): Libp2pPeerTransport {
-  if (transport === null) {
+/**
+ * The libp2p transport plus the two checkpoint calls that only work over it,
+ * pre-bound to that transport so call sites do not have to thread it back in.
+ */
+interface Libp2pBundle {
+  transport: Libp2pPeerTransport;
+  fetchCheckpoint: (
+    address: ReturnType<typeof toMultiaddr>,
+    sessionId: Parameters<
+      typeof import("@mesh/transport-libp2p").fetchCheckpointLibp2p
+    >[2],
+    auth: Parameters<typeof import("@mesh/transport-libp2p").fetchCheckpointLibp2p>[3],
+  ) => ReturnType<typeof import("@mesh/transport-libp2p").fetchCheckpointLibp2p>;
+  rehydrateCheckpoint: (
+    address: ReturnType<typeof toMultiaddr>,
+    checkpoint: Parameters<
+      typeof import("@mesh/transport-libp2p").rehydrateCheckpointLibp2p
+    >[2],
+  ) => ReturnType<typeof import("@mesh/transport-libp2p").rehydrateCheckpointLibp2p>;
+}
+
+/**
+ * Loads the libp2p transport only when an operator asked for it. Importing it
+ * eagerly cost every http-only node — the default — the better part of a second
+ * of module loading it never used.
+ */
+async function loadLibp2p(
+  options: Parameters<typeof import("@mesh/transport-libp2p").createLibp2pPeerTransport>[0],
+): Promise<Libp2pBundle> {
+  const mod = await import("@mesh/transport-libp2p");
+  const transport = mod.createLibp2pPeerTransport(options);
+  return {
+    transport,
+    fetchCheckpoint: (address, sessionId, auth) =>
+      mod.fetchCheckpointLibp2p(transport, address, sessionId, auth),
+    rehydrateCheckpoint: (address, checkpoint) =>
+      mod.rehydrateCheckpointLibp2p(transport, address, checkpoint),
+  };
+}
+
+function requireLibp2p(bundle: Libp2pBundle | null, peerUrl: string): Libp2pBundle {
+  if (bundle === null) {
     throw new Error(`cannot dial ${peerUrl} without --transport libp2p|both`);
   }
-  return transport;
+  return bundle;
 }
