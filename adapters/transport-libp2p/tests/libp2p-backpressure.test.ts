@@ -82,8 +82,26 @@ describe("libp2p execute backpressure", () => {
     const { baseUrl } = await server.listen(async function* (_envelope, opts) {
       // Hold the stream open until aborted so slots stay occupied.
       await new Promise<void>((resolve) => {
-        opts?.signal?.addEventListener("abort", () => resolve(), { once: true });
-        setTimeout(resolve, 15_000);
+        // The handler is a lazy generator: its body runs on the first pull, by
+        // which point the signal may already have aborted. An aborted signal
+        // never emits "abort", so without this check the backstop below is the
+        // only thing that would ever resolve it.
+        if (opts?.signal?.aborted === true) {
+          resolve();
+          return;
+        }
+        // Backstop so a missed abort fails the test rather than hanging it.
+        // Cleared on the normal path, otherwise every occupied slot leaves a
+        // 15s timer holding the event loop open long after the test is done.
+        const backstop = setTimeout(resolve, 15_000);
+        opts?.signal?.addEventListener(
+          "abort",
+          () => {
+            clearTimeout(backstop);
+            resolve();
+          },
+          { once: true },
+        );
       });
       yield { requestId: "req_bp", sequence: 0, type: "completed" };
     });
