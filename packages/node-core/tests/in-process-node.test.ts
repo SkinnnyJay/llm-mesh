@@ -1595,6 +1595,47 @@ describe("gateway checkpoint hand-over", () => {
     expect(calls).toEqual([`push ${peerB}`, `dial ${peerB}`]);
   });
 
+  it("does not export a transcript a public peer authored", async () => {
+    // exportCheckpoint feeds the client's failover cache, and a client pushes
+    // what it holds to any --fallback-url, including an owned node. Serving a
+    // public peer's transcript here walks straight around the hand-over rule
+    // that refuses to install it on owned hardware directly.
+    const envelope = await createSignedEnvelope("hello public worker");
+    const checkpoint = await workerCheckpoint(envelope.policyDigest);
+    const calls: string[] = [];
+
+    const node = await createGateway(
+      {
+        peers: [{ baseUrl: peerB, trustProfile: "public" }],
+        fetchPeerCheckpoint: async () => checkpoint,
+      },
+      calls,
+    );
+
+    await collect(node.handle(envelope));
+
+    expect(node.exportCheckpoint(asSessionId("session_1"))).toBeNull();
+  });
+
+  it("exports a transcript an owned peer authored", async () => {
+    // The guard must be about origin, not a blanket refusal to export.
+    const envelope = await createSignedEnvelope("hello owned worker");
+    const checkpoint = await workerCheckpoint(envelope.policyDigest);
+    const calls: string[] = [];
+
+    const node = await createGateway(
+      {
+        peers: [{ baseUrl: peerA, trustProfile: "owned" }],
+        fetchPeerCheckpoint: async () => checkpoint,
+      },
+      calls,
+    );
+
+    await collect(node.handle(envelope));
+
+    expect(node.exportCheckpoint(asSessionId("session_1"))).toEqual(checkpoint);
+  });
+
   it("never hands a private-sensitivity transcript to a public peer on a later normal turn", async () => {
     const privatePolicy = { localOnly: false, sensitivity: "private" as const };
     const envelope1 = await createSignedEnvelope("confidential brief", {

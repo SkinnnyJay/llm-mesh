@@ -167,7 +167,7 @@ export async function* forwardToEligiblePeers(
     if (refusedBeforeStreaming) continue;
     if (streamSucceeded) {
       context.session.preferredPeerBaseUrl = peer.baseUrl;
-      await cachePeerCheckpoint(peer.baseUrl, context);
+      await cachePeerCheckpoint(peer, context);
     }
     return;
   }
@@ -215,6 +215,17 @@ export async function handOverCheckpoint(
     return true;
   }
 
+  // The mirror: a transcript a public peer authored must not become the
+  // history an owned node continues from. verifyCheckpoint cannot catch this —
+  // it derives the issuer from the checkpoint's own key, so a peer signing its
+  // own reply always passes.
+  if (
+    context.session.publicOriginCheckpoint &&
+    (peer.trustProfile ?? DEFAULT_TRUST_PROFILE) === "owned"
+  ) {
+    return true;
+  }
+
   try {
     const pushed = await push(peer.baseUrl, cached);
     if (pushed.ok) {
@@ -242,13 +253,13 @@ export function requiresOwnedHandOver(
 
 /** Keeps the worker's signed checkpoint so this node can pass it on. */
 export async function cachePeerCheckpoint(
-  baseUrl: string,
+  peer: PeerRef,
   context: ForwardContext,
 ): Promise<void> {
   const fetchPeerCheckpoint = context.node.fetchPeerCheckpoint;
   if (fetchPeerCheckpoint === undefined) return;
 
-  const checkpoint = await fetchPeerCheckpoint(baseUrl, context.sessionId).catch(
+  const checkpoint = await fetchPeerCheckpoint(peer.baseUrl, context.sessionId).catch(
     () => null,
   );
   if (checkpoint === null) return;
@@ -261,13 +272,18 @@ export async function cachePeerCheckpoint(
   if (checkpoint.sessionId !== context.sessionId) return;
 
   context.session.checkpoint = checkpoint;
+  // Who signed it is not who may be trusted to write this session's history.
+  // Recorded here rather than checked here: a public peer's transcript is
+  // still the right thing to continue on another public peer.
+  context.session.publicOriginCheckpoint =
+    (peer.trustProfile ?? DEFAULT_TRUST_PROFILE) === "public";
   if (transcriptContainsSecretLike(checkpoint.recentMessages)) {
     context.session.ownedHandOverOnly = true;
   }
   loggerFor(context.node).info({
     event: "checkpoint.cached",
     sessionId: context.sessionId,
-    peer: baseUrl,
+    peer: peer.baseUrl,
     version: checkpoint.version,
     issuerNodeId: checkpoint.issuerNodeId,
   });

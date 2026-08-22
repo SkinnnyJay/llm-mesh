@@ -77,7 +77,13 @@ export function createInProcessNode(
       );
     },
     exportCheckpoint(sessionId) {
-      return sessions.get(sessionId)?.checkpoint ?? null;
+      const session = sessions.get(sessionId);
+      if (session === undefined) return null;
+      // A transcript a public peer authored is not this node's to vouch for.
+      // Serving it would let a client carry it to an owned fallback and install
+      // it there, which is the hand-over rule this node just refused to break.
+      if (session.publicOriginCheckpoint) return null;
+      return session.checkpoint ?? null;
     },
     rehydrateCheckpoint(checkpoint) {
       return rehydrateCheckpoint(

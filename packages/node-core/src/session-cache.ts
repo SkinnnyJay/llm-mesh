@@ -17,6 +17,13 @@ export interface SessionCache {
   preferredPeerBaseUrl?: string | undefined;
   /** Transcript was produced under private sensitivity — owned peers only. */
   ownedHandOverOnly: boolean;
+  /**
+   * Transcript was authored by a public peer, so it may not be installed on an
+   * owned one. The mirror of `ownedHandOverOnly`: that keeps a private
+   * transcript away from an untrusted peer, this keeps an untrusted peer's
+   * transcript away from trusted hardware.
+   */
+  publicOriginCheckpoint: boolean;
 }
 
 /** Gets or creates this session's entry, trimming the cache once. */
@@ -27,7 +34,7 @@ export function touchSession(
 ): SessionCache {
   let entry = sessions.get(sessionId);
   if (entry === undefined) {
-    entry = { consumed: [], ownedHandOverOnly: false };
+    entry = { consumed: [], ownedHandOverOnly: false, publicOriginCheckpoint: false };
     sessions.set(sessionId, entry);
     trimFifoMap(sessions, maxCachedSessions);
   }
