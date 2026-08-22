@@ -1,4 +1,5 @@
 /** Choosing a peer, handing it the session, and what to do when none will take it. */
+import { randomUUID } from "node:crypto";
 import { MeshErrorCode, publicError } from "@mesh/domain";
 import type { MeshLogger } from "@mesh/logging";
 import { getMeshTracer } from "@mesh/observability";
@@ -11,7 +12,7 @@ import {
   type ExecutionEvent,
   type SessionCheckpoint,
 } from "@mesh/protocol";
-import { verifyCheckpoint } from "./checkpoint.js";
+import { signCheckpointPushProof, verifyCheckpoint } from "./checkpoint.js";
 import { failureEvent } from "./events.js";
 import { loggerFor } from "./logger.js";
 import type { PeerRef } from "./placement.js";
@@ -227,7 +228,13 @@ export async function handOverCheckpoint(
   }
 
   try {
-    const pushed = await push(peer.baseUrl, cached);
+    // Signed here rather than by the issuer: this node is the one delivering,
+    // and a gateway hands on a checkpoint a third node wrote (ADR 0015).
+    const proof = await signCheckpointPushProof(context.node.identity, cached, {
+      nonce: `push_${randomUUID()}`,
+      ...(context.node.clock === undefined ? {} : { now: context.node.clock() }),
+    });
+    const pushed = await push(peer.baseUrl, cached, proof);
     if (pushed.ok) {
       loggerFor(context.node).info({
         event: "checkpoint.handover",

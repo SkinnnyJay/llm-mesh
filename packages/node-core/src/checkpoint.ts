@@ -4,8 +4,14 @@ import {
   type IdentityProvider,
 } from "@mesh/identity";
 import {
+  CHECKPOINT_PUSH_PROOF_TTL_MS,
+  MESH_PROTOCOL,
   buildSignableCheckpoint,
   canonicalCheckpointBytes,
+  canonicalCheckpointPushProofBytes,
+  checkpointDigestHex,
+  type CheckpointPushProof,
+  type SignableCheckpointPushProof,
   type SessionCheckpoint,
   type SignableCheckpoint,
 } from "@mesh/protocol";
@@ -18,6 +24,34 @@ export async function signCheckpoint(
   const signature = await identity.sign(canonicalCheckpointBytes(checkpoint));
 
   return { ...checkpoint, signature: bytesToHex(signature) };
+}
+
+/**
+ * Signs "I am handing you this checkpoint, now" with the pusher's own key.
+ * Distinct from the checkpoint's signature, which says who wrote it — a
+ * gateway pushes a checkpoint it fetched from a third node, so requiring the
+ * two to be the same key would break failover (ADR 0015).
+ */
+export async function signCheckpointPushProof(
+  identity: IdentityProvider,
+  checkpoint: SessionCheckpoint,
+  options: { nonce: string; now?: number; ttlMs?: number },
+): Promise<CheckpointPushProof> {
+  const issuedAtMs = options.now ?? Date.now();
+  const signable: SignableCheckpointPushProof = {
+    protocol: MESH_PROTOCOL,
+    type: "checkpoint-push",
+    sessionId: checkpoint.sessionId,
+    checkpointDigest: await checkpointDigestHex(checkpoint),
+    pusherPublicKey: bytesToHex(await identity.getPublicKey()),
+    nonce: options.nonce,
+    issuedAtMs,
+    expiresAtMs: issuedAtMs + (options.ttlMs ?? CHECKPOINT_PUSH_PROOF_TTL_MS),
+  };
+  const signature = await identity.sign(
+    canonicalCheckpointPushProofBytes(signable),
+  );
+  return { ...signable, signature: bytesToHex(signature) };
 }
 
 /**

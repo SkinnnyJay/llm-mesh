@@ -1,12 +1,14 @@
 import { fastifySSE, type SSEMessage } from "@fastify/sse";
 import { MeshErrorCode, type PublicMeshError, type Result } from "@mesh/domain";
 import {
+  CheckpointPushProofSchema,
   EnvelopeSchema,
   SessionCheckpointSchema,
   decideCheckpointExport,
   parseBearerToken,
   type AttestationEvidence,
   type CheckpointExportPolicy,
+  type CheckpointPushProof,
   type ExecutionEvent,
   type IncomingExecuteHandler,
   type NodeCapabilities,
@@ -34,6 +36,7 @@ export interface CheckpointHooks {
   ) => SessionCheckpoint | null | Promise<SessionCheckpoint | null>;
   rehydrateCheckpoint?: (
     checkpoint: SessionCheckpoint,
+    proof?: CheckpointPushProof,
   ) => Promise<Result<void, PublicMeshError>>;
 }
 
@@ -167,10 +170,28 @@ export async function startHttpServer(
     );
   }
 
+  /**
+   * The wrapped form carries a push proof (ADR 0015); the bare checkpoint is
+   * what every node sent before it existed and still works, so a fleet can be
+   * upgraded a node at a time.
+   */
+  const RehydrateRequestSchema = z.union([
+    z
+      .object({
+        checkpoint: SessionCheckpointSchema,
+        proof: CheckpointPushProofSchema.optional(),
+      })
+      .strict(),
+    SessionCheckpointSchema.transform((checkpoint) => ({
+      checkpoint,
+      proof: undefined,
+    })),
+  ]);
+
   const rehydrateCheckpoint = options.rehydrateCheckpoint;
   if (rehydrateCheckpoint !== undefined) {
     app.post("/v1/sessions/rehydrate", async (request, reply) => {
-      const parsed = SessionCheckpointSchema.safeParse(request.body);
+      const parsed = RehydrateRequestSchema.safeParse(request.body);
       if (!parsed.success) {
         await reply.code(400).send({
           error: {
@@ -181,7 +202,8 @@ export async function startHttpServer(
         return;
       }
 
-      const result = await rehydrateCheckpoint(parsed.data);
+      const { checkpoint, proof } = parsed.data;
+      const result = await rehydrateCheckpoint(checkpoint, proof);
       if (!result.ok) {
         await reply.code(400).send({ error: result.error });
         return;

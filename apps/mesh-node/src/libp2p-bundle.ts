@@ -26,6 +26,9 @@ export interface Libp2pBundle {
     checkpoint: Parameters<
       typeof import("@mesh/transport-libp2p").rehydrateCheckpointLibp2p
     >[2],
+    proof?: Parameters<
+      typeof import("@mesh/transport-libp2p").rehydrateCheckpointLibp2p
+    >[3],
   ) => ReturnType<typeof import("@mesh/transport-libp2p").rehydrateCheckpointLibp2p>;
 }
 
@@ -43,7 +46,7 @@ export async function loadLibp2p(
     transport,
     fetchCheckpoint: (address, sessionId, auth) =>
       mod.fetchCheckpointLibp2p(transport, address, sessionId, auth),
-    rehydrateCheckpoint: (address, checkpoint) =>
-      mod.rehydrateCheckpointLibp2p(transport, address, checkpoint),
+    rehydrateCheckpoint: (address, checkpoint, proof) =>
+      mod.rehydrateCheckpointLibp2p(transport, address, checkpoint, proof),
   };
 }

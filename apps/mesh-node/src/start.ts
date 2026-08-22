@@ -9,6 +9,7 @@ import { loadOrCreateIdentity } from "@mesh/identity";
 import { createSilentLogger } from "@mesh/logging";
 import { createInProcessNode, type InProcessNode } from "@mesh/node-core";
 import type {
+  CheckpointPushProof,
   IncomingExecuteHandler,
   NodeCapabilities,
   SessionCheckpoint,
@@ -109,6 +110,7 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     trustedGrantRoots,
     deniedSenders,
     maxConcurrentPerSender,
+    requireCheckpointProof,
     cliAgentBinary,
     cliAgentAgent,
     cliAgentWorkspaceRoot,
@@ -347,8 +349,10 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
   let node: InProcessNode;
   const exportCheckpoint = (sessionId: string) =>
     node.exportCheckpoint(asSessionId(sessionId));
-  const rehydrateCheckpoint = (checkpoint: SessionCheckpoint) =>
-    node.rehydrateCheckpoint(checkpoint);
+  const rehydrateCheckpoint = (
+    checkpoint: SessionCheckpoint,
+    proof?: CheckpointPushProof,
+  ) => node.rehydrateCheckpoint(checkpoint, proof);
 
   const checkpointExport = resolveCheckpointExport(
     reachable,
@@ -435,6 +439,7 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
       : {}),
     ...(deniedSenders.length > 0 ? { deniedSenders } : {}),
     maxConcurrentPerSender,
+    ...(requireCheckpointProof ? { requireCheckpointProof } : {}),
     dial: (peerUrl) => {
       if (!isLibp2pAddress(peerUrl)) return httpTransport.dial(peerUrl);
       return requireLibp2p(libp2p, peerUrl).transport.dial(toMultiaddr(peerUrl));
@@ -450,13 +455,14 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
             peerCheckpointAuth,
           )
         : fetchCheckpointHttp(peerUrl, sessionId, peerCheckpointAuth),
-    pushPeerCheckpoint: (peerUrl, checkpoint) =>
+    pushPeerCheckpoint: (peerUrl, checkpoint, proof) =>
       isLibp2pAddress(peerUrl)
         ? requireLibp2p(libp2p, peerUrl).rehydrateCheckpoint(
             toMultiaddr(peerUrl),
             checkpoint,
+            proof,
           )
-        : rehydrateCheckpointHttp(peerUrl, checkpoint),
+        : rehydrateCheckpointHttp(peerUrl, checkpoint, proof),
   });
 
   const handle: IncomingExecuteHandler = (envelope, handleOptions) =>

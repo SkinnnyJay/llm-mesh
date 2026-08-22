@@ -3,6 +3,7 @@ import type { PrivateKey } from "@libp2p/interface";
 import type { PublicMeshError, Result } from "@mesh/domain";
 import type { IdentityProvider } from "@mesh/identity";
 import type {
+  CheckpointPushProof,
   CheckpointExportPolicy,
   NodeCapabilities,
   PeerTransport,
@@ -132,6 +133,7 @@ export interface Libp2pPeerTransportOptions {
   checkpointExport?: CheckpointExportPolicy;
   rehydrateCheckpoint?: (
     checkpoint: SessionCheckpoint,
+    proof?: CheckpointPushProof,
   ) => Promise<Result<void, PublicMeshError>>;
   /**
    * Max concurrent inbound `/mesh/1/execute` streams per connection.

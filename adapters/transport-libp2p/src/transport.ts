@@ -289,7 +289,10 @@ export function createLibp2pPeerTransport(
               "checkpoint failed schema validation",
             );
           }
-          const result = await options.rehydrateCheckpoint(request.data.checkpoint);
+          const result = await options.rehydrateCheckpoint(
+            request.data.checkpoint,
+            request.data.proof,
+          );
           return result.ok ? { ok: true } : { error: result.error };
         });
       }, OVER_RELAY);

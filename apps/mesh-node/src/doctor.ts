@@ -34,6 +34,8 @@ export const DoctorOptionsSchema = z
     trustedGrantRoots: z.array(z.string().min(1)).default([]),
     /** Optional grant file to check against those roots before an operator ships it. */
     grantFile: z.string().min(1).optional(),
+    /** Whether this node demands proof of who delivered a checkpoint (ADR 0015). */
+    requireCheckpointProof: z.boolean().default(false),
     /** Turn a missing or unverifiable attestation from a warning into a failure. */
     requireAttestation: z.boolean().default(false),
     /** When true, probe PATH for the cli-agent binary (default acpx) and report warn/ok. */
@@ -67,6 +69,7 @@ export async function runDoctor(options: DoctorOptions): Promise<DoctorResult> {
     allowedIssuers,
     trustedGrantRoots,
     grantFile,
+    requireCheckpointProof,
     requireAttestation,
     checkCliAgent,
     cliAgentBinary,
@@ -168,6 +171,19 @@ export async function runDoctor(options: DoctorOptions): Promise<DoctorResult> {
     } else {
       add("ok", "grants", `${trustedGrantRoots.length} fleet root(s) trusted`);
     }
+  }
+
+  // 5a. checkpoint push. An unproven push is how a captured checkpoint gets
+  // planted on a node that has never seen the session — where neither the
+  // version nor the policy-digest check applies.
+  if (requireCheckpointProof) {
+    add("ok", "push", "checkpoint pushes must prove who delivered them");
+  } else {
+    add(
+      "warn",
+      "push",
+      "rehydrate accepts an unproven push; set --require-checkpoint-proof",
+    );
   }
 
   // 5b. optional grant-file check. `grant verify` was folded in here rather

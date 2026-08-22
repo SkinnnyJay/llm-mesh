@@ -4,6 +4,7 @@ import type { IdentityProvider } from "@mesh/identity";
 import type { MeshLogger } from "@mesh/logging";
 import type { SessionStore } from "@mesh/sessions";
 import type {
+  CheckpointPushProof,
   Envelope,
   ExecutionEvent,
   PeerConnection,
@@ -40,6 +41,7 @@ export interface InProcessNodeOptions {
   pushPeerCheckpoint?: (
     baseUrl: string,
     checkpoint: SessionCheckpoint,
+    proof?: CheckpointPushProof,
   ) => Promise<Result<void, PublicMeshError>>;
   /** When non-empty, only these node ids may hand this node a checkpoint. */
   allowedCheckpointIssuers?: readonly string[];
@@ -51,6 +53,12 @@ export interface InProcessNodeOptions {
   trustedGrantRoots?: readonly string[];
   /** Node ids refused outright, ahead of any credential (invariant 3). */
   deniedSenders?: readonly string[];
+  /**
+   * Refuse a checkpoint push that carries no proof of who is delivering it
+   * (ADR 0015). Off by default so a mixed-version fleet keeps working; a proof
+   * that *is* present is verified either way.
+   */
+  requireCheckpointProof?: boolean;
   /**
    * How many requests one sender may have in flight here at once. The
    * transport's own cap is per node, so without this a single authorized
@@ -128,5 +136,6 @@ export interface InProcessNode {
   exportCheckpoint(sessionId: SessionId): SessionCheckpoint | null;
   rehydrateCheckpoint(
     checkpoint: SessionCheckpoint,
+    proof?: CheckpointPushProof,
   ): Promise<Result<void, PublicMeshError>>;
 }

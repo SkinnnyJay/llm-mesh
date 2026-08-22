@@ -45,6 +45,7 @@ const FLAGS: ReadonlyArray<readonly [envVar: string, key: string]> = [
   ["MESH_DCUTR", "dcutr"],
   ["MESH_DHT", "dht"],
   ["MESH_REQUIRE_CHECKPOINT_ISSUERS", "requireAllowedIssuers"],
+  ["MESH_REQUIRE_CHECKPOINT_PROOF", "requireCheckpointProof"],
 ];
 
 const overlay = (env: NodeJS.ProcessEnv): Record<string, unknown> =>

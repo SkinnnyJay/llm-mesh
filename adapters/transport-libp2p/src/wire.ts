@@ -1,5 +1,6 @@
 import { MeshErrorCode } from "@mesh/domain";
 import {
+  CheckpointPushProofSchema,
   EnvelopeSchema,
   ExecutionEventSchema,
   NodeCapabilitiesSchema,
@@ -34,9 +35,18 @@ export const CheckpointGetResponseSchema = z.union([
   ErrorFrameSchema,
 ]);
 
-export const CheckpointRehydrateRequestSchema = z.object({
-  checkpoint: SessionCheckpointSchema,
-});
+/**
+ * `.strict()` on purpose: this wrapper used to accept and silently drop unknown
+ * keys, so a push proof sent to a node that predates ADR 0015 would have been
+ * discarded rather than refused — the checkpoint installed anyway, minus the
+ * check the sender believed it had made. Failing closed is the honest answer.
+ */
+export const CheckpointRehydrateRequestSchema = z
+  .object({
+    checkpoint: SessionCheckpointSchema,
+    proof: CheckpointPushProofSchema.optional(),
+  })
+  .strict();
 
 export const CheckpointRehydrateResponseSchema = z.union([
   z.object({ ok: z.literal(true) }),

@@ -398,3 +398,83 @@ describe("failover does not weaken policy (invariant 8)", () => {
     expect(denialCode(refused)).toBe(MeshErrorCode.PolicyDeny);
   });
 });
+
+describe("checkpoint push proof (ADR 0015)", () => {
+  it("keeps failover working when every node demands proof of who pushed", async () => {
+    // The gateway signs the proof, because it is the one delivering — the
+    // checkpoint itself was written by the worker that died. If those two were
+    // required to be the same key, this is the test that would fail.
+    const worker3 = await startNode({
+      port: 0,
+      dataDir: await tempDir(),
+      requireCheckpointProof: true,
+    });
+    running.push(worker3);
+    const worker2 = await startNode({
+      port: 0,
+      dataDir: await tempDir(),
+      requireCheckpointProof: true,
+    });
+    running.push(worker2);
+    const gateway = await startNode({
+      port: 0,
+      dataDir: await tempDir(),
+      requireCheckpointProof: true,
+      peers: [{ baseUrl: worker3.baseUrl }, { baseUrl: worker2.baseUrl }],
+    });
+    running.push(gateway);
+
+    const client = await createIdentityFromSeed(
+      Uint8Array.from({ length: 32 }, (_, i) => i + 43),
+    );
+    const sessionId = "proof-failover";
+
+    expect(
+      denialCode(
+        await executeAgainst(gateway.baseUrl, await signEnvelope(client, undefined, sessionId)),
+      ),
+    ).toBeUndefined();
+
+    await worker3.stop();
+    running.splice(running.indexOf(worker3), 1);
+
+    const second = await executeAgainst(
+      gateway.baseUrl,
+      await signEnvelope(client, undefined, sessionId),
+    );
+
+    expect(denialCode(second)).toBeUndefined();
+    expect(
+      second.filter((event) => event.type === "token").map((event) => event.text),
+    ).toEqual(["PONG!"]);
+  });
+
+  it("refuses an unproven push once proof is required", async () => {
+    const node = await startNode({
+      port: 0,
+      dataDir: await tempDir(),
+      requireCheckpointProof: true,
+    });
+    running.push(node);
+
+    // A bare checkpoint is exactly what a captured one would be replayed as.
+    const response = await fetch(`${node.baseUrl}/v1/sessions/rehydrate`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        protocol: "mesh/1",
+        sessionId: "session_unproven",
+        version: 1,
+        policyDigest: "0".repeat(64),
+        updatedAtMs: Date.now(),
+        issuerNodeId: `node_${"0".repeat(32)}`,
+        issuerPublicKey: "0".repeat(64),
+        recentMessages: [],
+        consumedMessages: [],
+        signature: "0".repeat(128),
+      }),
+    });
+
+    expect(response.status).toBe(400);
+  });
+});

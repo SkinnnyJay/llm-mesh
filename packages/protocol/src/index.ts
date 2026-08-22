@@ -90,6 +90,19 @@ export type {
 } from "./transport.js";
 export { PeerRefusedError } from "./transport.js";
 export {
+  buildSignableCheckpointPushProof,
+  canonicalCheckpointPushProofBytes,
+  checkpointDigestHex,
+  CheckpointPushProofSchema,
+  SignableCheckpointPushProofSchema,
+  CHECKPOINT_PUSH_PROOF_TTL_MS,
+  CHECKPOINT_PUSH_REPLAY_SENDER,
+} from "./checkpoint-push.js";
+export type {
+  CheckpointPushProof,
+  SignableCheckpointPushProof,
+} from "./checkpoint-push.js";
+export {
   buildSignableGrant,
   canonicalGrantBytes,
   scopesAdmitExecutor,

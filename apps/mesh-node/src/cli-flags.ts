@@ -140,6 +140,11 @@ export function defineStartCommand(program: Command): Command {
     "requests one sender may have in flight here (0 disables)",
     )
     .option(
+    "--require-checkpoint-proof",
+    "refuse a checkpoint push that does not prove who is delivering it",
+    false,
+    )
+    .option(
     "--require-allowed-issuers",
     "refuse to start unless --allowed-issuer is set",
     false,

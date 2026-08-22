@@ -94,12 +94,13 @@ export function createInProcessNode(
       if (session.publicOriginCheckpoint) return null;
       return session.checkpoint ?? null;
     },
-    rehydrateCheckpoint(checkpoint) {
+    rehydrateCheckpoint(checkpoint, proof) {
       return rehydrateCheckpoint(
         checkpoint,
         options,
         sessions,
         maxCachedSessions,
+        proof,
       );
     },
   };

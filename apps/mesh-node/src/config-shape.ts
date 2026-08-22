@@ -71,6 +71,7 @@ export const MeshNodeFileConfigSchema = z
     trustedGrantRoots: z.array(z.string().min(1)).optional(),
     deniedSenders: z.array(z.string().min(1)).optional(),
     maxConcurrentPerSender: z.union([z.number().int().min(0), z.string().min(1)]).optional(),
+    requireCheckpointProof: z.boolean().optional(),
     tlsCert: z.string().min(1).optional(),
     tlsKey: z.string().min(1).optional(),
     mdns: z.boolean().optional(),
@@ -129,6 +130,7 @@ export interface MergedNodeConfig {
   trustedGrantRoots: string[];
   deniedSenders: string[];
   maxConcurrentPerSender: number | string;
+  requireCheckpointProof: boolean;
   insecure: boolean;
   allowOpenRehydrate: boolean;
   allowOpenCheckpoints: boolean;
@@ -176,6 +178,7 @@ export const NODE_BUILTINS: MergedNodeConfig = {
   trustedGrantRoots: [],
   deniedSenders: [],
   maxConcurrentPerSender: DEFAULT_MAX_CONCURRENT_PER_SENDER,
+  requireCheckpointProof: false,
   insecure: false,
   allowOpenRehydrate: false,
   allowOpenCheckpoints: false,

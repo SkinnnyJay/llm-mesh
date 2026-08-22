@@ -55,6 +55,9 @@ export function presentNodeEnvOverrides(
   if (grantRoots !== undefined) out.trustedGrantRoots = splitList(grantRoots);
   const deniedSenders = isPresent(env, "MESH_DENIED_SENDERS");
   if (deniedSenders !== undefined) out.deniedSenders = splitList(deniedSenders);
+  if (isPresent(env, "MESH_REQUIRE_CHECKPOINT_PROOF") !== undefined) {
+    out.requireCheckpointProof = env.MESH_REQUIRE_CHECKPOINT_PROOF === "1";
+  }
   const perSender = isPresent(env, "MESH_MAX_CONCURRENT_PER_SENDER");
   if (perSender !== undefined) out.maxConcurrentPerSender = perSender;
   if (isPresent(env, "MESH_REQUIRE_CHECKPOINT_ISSUERS") !== undefined) {

@@ -9,6 +9,7 @@ import {
   type Result,
 } from "@mesh/domain";
 import { PeerRefusedError } from "@mesh/protocol";
+import type { CheckpointPushProof } from "@mesh/protocol";
 import type {
   Envelope,
   ExecutionEvent,
@@ -74,9 +75,13 @@ export async function rehydrateCheckpointLibp2p(
   transport: Libp2pPeerTransport,
   address: string,
   checkpoint: SessionCheckpoint,
+  proof?: CheckpointPushProof,
 ): Promise<Result<void, PublicMeshError>> {
   const response = CheckpointRehydrateResponseSchema.parse(
-    await transport.request(address, CHECKPOINT_REHYDRATE_PROTOCOL, { checkpoint }),
+    await transport.request(address, CHECKPOINT_REHYDRATE_PROTOCOL, {
+      checkpoint,
+      ...(proof === undefined ? {} : { proof }),
+    }),
   );
   return "error" in response ? err(response.error) : ok(undefined);
 }

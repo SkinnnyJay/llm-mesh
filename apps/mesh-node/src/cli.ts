@@ -104,6 +104,7 @@ defineStartCommand(program)
         allowedCheckpointIssuers: merged.allowedIssuers,
         trustedGrantRoots: merged.trustedGrantRoots,
         deniedSenders: merged.deniedSenders,
+        requireCheckpointProof: merged.requireCheckpointProof,
         requireAllowedIssuers: merged.requireAllowedIssuers,
         allowOpenRehydrate: merged.allowOpenRehydrate,
         ...(merged.checkpointToken === undefined
@@ -245,6 +246,7 @@ program
       allowedIssuers: options.allowedIssuer,
       trustedGrantRoots,
       ...(options.grantFile !== undefined ? { grantFile: options.grantFile } : {}),
+      requireCheckpointProof: merged.requireCheckpointProof,
       requireAttestation: options.requireAttestation,
       checkCliAgent: options.checkCliAgent,
       ...(options.cliAgentBinary !== undefined

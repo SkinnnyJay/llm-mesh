@@ -15,6 +15,7 @@ import {
   type Envelope,
   type ExecutionEvent,
   type NodeCapabilities,
+  type CheckpointPushProof,
   type PeerConnection,
   type SessionCheckpoint,
 } from "@mesh/protocol";
@@ -150,11 +151,15 @@ export async function fetchCheckpointHttp(
 export async function rehydrateCheckpointHttp(
   baseUrl: string,
   checkpoint: SessionCheckpoint,
+  proof?: CheckpointPushProof,
 ): Promise<Result<void, PublicMeshError>> {
+  // The wrapped body is only sent when there is something to put in it, so a
+  // node that predates ADR 0015 still receives the shape it understands.
+  const requestBody = proof === undefined ? checkpoint : { checkpoint, proof };
   const response = await fetchWithTimeout(`${baseUrl}/v1/sessions/rehydrate`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify(checkpoint),
+    body: JSON.stringify(requestBody),
   });
   if (response.ok) {
     await response.body?.cancel();

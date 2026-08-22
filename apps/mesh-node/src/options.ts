@@ -167,6 +167,11 @@ export const StartNodeOptionsSchema = z
    * per node, so without this one principal can hold every slot. 0 disables.
    */
   maxConcurrentPerSender: z.number().int().min(0).default(DEFAULT_MAX_CONCURRENT_PER_SENDER),
+  /**
+   * Refuse a checkpoint push that does not prove who is delivering it
+   * (ADR 0015). Off by default so a mixed-version fleet keeps working.
+   */
+  requireCheckpointProof: z.boolean().default(false),
   /** Binary to spawn for the cli-agent executor. Defaults to "acpx" on PATH. */
   cliAgentBinary: z.string().min(1).default("acpx"),
   /**
