@@ -7,6 +7,7 @@ import {
   presentNodeEnvOverrides,
 } from "../apps/mesh-node/src/file-config.js";
 import {
+  MeshClientFileConfigSchema,
   parseMeshClientYaml,
   presentClientEnvOverrides,
 } from "../apps/mesh-client/src/file-config.js";
@@ -122,6 +123,24 @@ describe("YAML config spec §4.1", () => {
     expect(
       undocumented,
       "accepted from mesh-node.yaml but absent from the reviewed §4.1 allowlist",
+    ).toEqual([]);
+  });
+
+  it("lists every key the client file schema accepts", async () => {
+    // The node half of this table was gated and the client half was not, so it
+    // drifted: three accepted keys had no row. Same derivation, same spec.
+    const text = await readFile(SPEC_PATH, "utf8");
+    const documented = new Set(
+      Array.from(text.matchAll(/^\|\s*`([A-Za-z0-9]+)`\s*\|/gm), (match) => match[1]!),
+    );
+    const accepted = Object.keys(MeshClientFileConfigSchema.shape);
+
+    expect(accepted.length, "client schema shape read back empty").toBeGreaterThan(5);
+
+    const undocumented = accepted.filter((key) => !documented.has(key)).sort();
+    expect(
+      undocumented,
+      "accepted from mesh-client.yaml but absent from the reviewed §4.4 allowlist",
     ).toEqual([]);
   });
 });

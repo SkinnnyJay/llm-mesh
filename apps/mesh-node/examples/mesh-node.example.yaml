@@ -18,3 +18,16 @@ executor: fake
 # logDir: .logs
 # logName: mesh-node
 # logLevel: info
+
+# Capability grants (ADR 0014). Public keys, so unlike checkpointToken these
+# belong in a config file. Setting any root makes a grant REQUIRED from every
+# sender except this node; leaving it unset means grants are not enforced.
+# trustedGrantRoots:
+#   - e734ea6c2b6257de72355e472aa05a4c487e6b463c029ed306df2f01b5636b58
+# Refused outright, ahead of any grant — the immediate cutoff for a stolen key,
+# since revocation is otherwise expiry alone.
+# deniedSenders:
+#   - node_0123456789abcdef0123456789abcdef
+# Requests one sender may hold at once (default 8; 0 disables). The transport's
+# own cap is per node, so without this one principal can occupy every slot.
+# maxConcurrentPerSender: 8

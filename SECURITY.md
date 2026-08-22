@@ -65,6 +65,15 @@ These are documented, not hidden, and are not treated as vulnerabilities:
   discovery is tested against an in-memory relay, and the NAT services are
   exercised where there is no NAT. See the README's "Production P2P" section.
 - **No hardware-rooted attestation.** Reserved deliberately; see ADR 0004.
+- **Authorization is off by default.** With no `--grant-root`, a node executes
+  for any sender whose envelope verifies. Capability grants (ADR 0014) are what
+  turn that into "only principals a fleet root vouched for", and an operator has
+  to switch them on. `mesh-node doctor` reports which of the two a node is in.
+- **Grant revocation is expiry, not a feed.** A stolen principal key stays usable
+  until its grant expires (7 days by default) or an operator sets
+  `--deny-sender`, which is the immediate cutoff. Compromise of the fleet root
+  key is total until every node's trusted roots are edited. Both are accepted
+  costs of having no central service to revoke through (invariant 1).
 
 ## Supported versions
 

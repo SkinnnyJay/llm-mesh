@@ -12,3 +12,7 @@ url: http://127.0.0.1:8787
 # Opt-in: challenge–response before chat (software claims stay advisory).
 # requireAttestation: true
 # expectNodeId: node_abcdef...
+
+# Capability grant to present, from `mesh-node grant issue`. Needs stateDir:
+# a grant names a subject, and without a persistent key there is none to name.
+# grant: ./worker.grant.json

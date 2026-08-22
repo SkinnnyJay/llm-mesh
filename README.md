@@ -396,6 +396,57 @@ Placement ([`packages/node-core/src/placement.ts`](packages/node-core/src/placem
 
 A node may also pin `allowedCheckpointIssuers` (`--allowed-issuer <nodeId>`, repeatable, or `MESH_ALLOWED_ISSUERS`), refusing to rehydrate a session from any node id outside that list even when the checkpoint signature verifies. **The list is empty by default**, so a first run and the local demo work without ceremony — but then `POST /v1/sessions/rehydrate` will take session state from any node whose signature checks out. On loopback that only exposes the machine to itself; **a non-loopback bind refuses to start** until issuers are named or `--allow-open-rehydrate` says the risk is accepted. `mesh-node doctor` reports an empty list as `warn issuers`, and `--require-allowed-issuers` (or `MESH_REQUIRE_CHECKPOINT_ISSUERS=1`) turns the same refusal on for loopback too.
 
+## Who may spend a node (capability grants)
+
+Trust profiles decide *where* a prompt may run. Grants decide *who may run one here at all* —
+a question admission never asked before, so on any reachable bind address a stranger who could
+produce a well-formed signed envelope got inference. See
+[ADR 0014](docs/adr/0014-fleet-capability-grants.md).
+
+A grant is a root-signed, scoped, expiring credential. It rides **inside** the signed envelope,
+so it cannot be stripped in flight, and it names the public key that must have signed that
+envelope, so one lifted off someone else's request is inert. Verification is offline: no lookup,
+no round trip, and no issuer that has to be running.
+
+```bash
+# once per fleet — the private key never leaves this machine
+mesh-node grant root  --root-key ./fleet-root.json      # prints the public key
+
+# once per principal, offline; renew with a cron and a file copy
+mesh-node grant issue --root-key ./fleet-root.json \
+  --subject <client public key> --executors ollama > worker.grant.json
+
+mesh-node start  --grant-root <that public key>
+mesh-client chat --url http://127.0.0.1:8787 --state-dir ./.mesh-client \
+  --message "hi" --grant ./worker.grant.json
+```
+
+**Off by default.** With no `--grant-root`, admission behaves exactly as it did before. Set one
+and every sender but the node itself must present a grant — `mesh-node doctor` reports which of
+the two a node is in, and checks a grant file for you with `--grant-file`.
+
+| Knob | Effect |
+|---|---|
+| `--grant-root <hex>` | Trust grants signed by this fleet root (repeatable). Also `MESH_GRANT_ROOTS` |
+| `--deny-sender <nodeId>` | Refuse a sender outright, ahead of any grant. Also `MESH_DENIED_SENDERS` |
+| `--max-concurrent-per-sender <n>` | Requests one sender may hold at once (default 8, `0` disables) |
+| `mesh-client --grant <path>` | Present a grant; requires `--state-dir`. Also `MESH_GRANT` |
+
+Scopes name executor kinds. `"*"` means any kind that is **not** tool-executing — `cli-agent`
+has to be named literally, so a wildcard issued today can never reach a shell-capable executor
+added tomorrow. That replaces `--allow-cli-agent-public`, which opened that door for every
+sender at once.
+
+**Revocation is expiry** (7 days by default, `MESH_GRANT_TTL_SECONDS`). There is deliberately no
+revocation feed and no issuing service, because either would be the central dependency this
+project refuses. A node warns while a grant is in its final fifth so a lapse is not a surprise,
+and `--deny-sender` is the immediate cutoff for a stolen key — it beats any valid grant and
+applies whether or not grants are switched on.
+
+**What a grant is not:** it says nothing about honesty, capability, or what a node does with a
+prompt once admitted. Compromise of the fleet root is total until every node's roots are edited,
+and a stolen principal key is usable until its grant expires or the operator denies it.
+
 ### Before you bind beyond loopback
 
 Everything below is a startup refusal or a locked door now — none of it is advice you can forget:
