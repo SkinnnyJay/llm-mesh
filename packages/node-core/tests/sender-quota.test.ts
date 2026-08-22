@@ -160,3 +160,88 @@ describe("per-sender concurrency", () => {
     expect(b.some((event) => event.type === "failed")).toBe(false);
   });
 });
+
+describe("the slot is returned however the request ends", () => {
+  it("releases when the consumer abandons the stream early", async () => {
+    // A client that hangs up mid-stream is ordinary, not exceptional. If the
+    // slot leaked here, a node would throttle a sender for requests nobody is
+    // waiting on any more — a self-inflicted denial of service that only
+    // appears under real traffic.
+    const { executor, release } = blockingExecutor();
+    const node = await nodeWith(executor, 1);
+    const client = await createIdentityFromSeed(CLIENT_SEED);
+
+    const iterator = node.handle(await envelopeFrom(client, "m1"))[
+      Symbol.asyncIterator
+    ]();
+    await iterator.next();
+    await iterator.return?.(undefined);
+
+    release();
+    const after: ExecutionEvent[] = [];
+    for await (const event of node.handle(await envelopeFrom(client, "m2"))) {
+      after.push(event);
+    }
+
+    expect(after.some((event) => event.type === "failed")).toBe(false);
+  });
+
+  it("releases when the executor throws", async () => {
+    const exploding: Executor = {
+      // eslint-disable-next-line require-yield
+      async *execute() {
+        throw new Error("executor exploded");
+      },
+    };
+    const node = await nodeWith(exploding, 1);
+    const client = await createIdentityFromSeed(CLIENT_SEED);
+
+    await collectQuietly(node.handle(await envelopeFrom(client, "m1")));
+    const after = await collectQuietly(node.handle(await envelopeFrom(client, "m2")));
+
+    // Whatever the second request does, it must not be refused for capacity a
+    // failed request never gave back.
+    expect(
+      after.some(
+        (event) =>
+          event.type === "failed" &&
+          event.error.code === MeshErrorCode.ResourceExceeded,
+      ),
+    ).toBe(false);
+  });
+
+  it("releases when a denial happens after the slot is claimed", async () => {
+    const { executor, release } = blockingExecutor();
+    const node = await nodeWith(executor, 1);
+    const client = await createIdentityFromSeed(CLIENT_SEED);
+
+    // Same message id twice: the second is refused as a replay, from inside
+    // the window where a slot is held.
+    const envelope = await envelopeFrom(client, "m1");
+    const held = await startInFlight(node, envelope);
+    await collectQuietly(node.handle(envelope));
+    release();
+    await held.done;
+
+    const after = await collectQuietly(node.handle(await envelopeFrom(client, "m2")));
+    expect(
+      after.some(
+        (event) =>
+          event.type === "failed" &&
+          event.error.code === MeshErrorCode.ResourceExceeded,
+      ),
+    ).toBe(false);
+  });
+});
+
+async function collectQuietly(
+  source: AsyncIterable<ExecutionEvent>,
+): Promise<ExecutionEvent[]> {
+  const events: ExecutionEvent[] = [];
+  try {
+    for await (const event of source) events.push(event);
+  } catch {
+    // The node reports executor failure as an event; a throw is also fine.
+  }
+  return events;
+}

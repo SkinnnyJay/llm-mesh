@@ -65,6 +65,9 @@ These are documented, not hidden, and are not treated as vulnerabilities:
   discovery is tested against an in-memory relay, and the NAT services are
   exercised where there is no NAT. See the README's "Production P2P" section.
 - **No hardware-rooted attestation.** Reserved deliberately; see ADR 0004.
+- **Resume serves cached output only to the sender that produced it.** A
+  `requestId` is chosen by the sender, so the cache is keyed on both; before
+  that fix a caller naming someone else's request id was handed their tokens.
 - **Authorization is off by default.** With no `--grant-root`, a node executes
   for any sender whose envelope verifies. Capability grants (ADR 0014) are what
   turn that into "only principals a fleet root vouched for", and an operator has

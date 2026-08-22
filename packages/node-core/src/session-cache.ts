@@ -59,13 +59,25 @@ export function trimFifoMap<V>(map: Map<string, V>, maxSize: number): void {
  * once the bound is reached, so a long-lived node does not accumulate token
  * text in proportion to the traffic it has served.
  */
+/**
+ * Cached output, and whose it is. `requestId` is chosen by the sender, so it
+ * cannot be the only key: a stranger who names someone else's request would
+ * otherwise be handed their tokens, having proved only that it is *a* valid
+ * sender, never that it is *the* one.
+ */
+export interface CachedRequestHistory {
+  sender: string;
+  events: readonly ExecutionEvent[];
+}
+
 export function rememberHistory(
-  historyByRequestId: Map<string, readonly ExecutionEvent[]>,
+  historyByRequestId: Map<string, CachedRequestHistory>,
   requestId: string,
+  sender: string,
   events: readonly ExecutionEvent[],
   maxCachedRequests: number,
 ): void {
-  historyByRequestId.set(requestId, events);
+  historyByRequestId.set(requestId, { sender, events });
   for (const oldest of historyByRequestId.keys()) {
     if (historyByRequestId.size <= maxCachedRequests) break;
     historyByRequestId.delete(oldest);

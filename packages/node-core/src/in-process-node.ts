@@ -24,6 +24,7 @@ import {
   rememberConsumed,
   rememberHistory,
   touchSession,
+  type CachedRequestHistory,
   type SessionCache,
 } from "./session-cache.js";
 import { issueCheckpoint, rehydrateCheckpoint } from "./session-checkpoints.js";
@@ -64,7 +65,7 @@ export function createInProcessNode(
     );
   }
 
-  const historyByRequestId = new Map<string, readonly ExecutionEvent[]>();
+  const historyByRequestId = new Map<string, CachedRequestHistory>();
   const sessions = new Map<string, SessionCache>();
   /**
    * In-flight requests per sender. Entries are deleted at zero, so this is
@@ -148,12 +149,19 @@ async function executorScopeDenial(
   return null;
 }
 
+/**
+ * Whether this caller may be served from cache. The sender is compared as well
+ * as the request id, because the id is the sender's own choice — before
+ * admission it is a claim, and admission proves it before anything is served.
+ */
 function isResumeWithCache(
   resumeFromSequence: number | undefined,
   requestId: string,
-  historyByRequestId: Map<string, readonly ExecutionEvent[]>,
+  historyByRequestId: Map<string, CachedRequestHistory>,
+  sender: string,
 ): boolean {
-  return resumeFromSequence !== undefined && historyByRequestId.has(requestId);
+  if (resumeFromSequence === undefined) return false;
+  return historyByRequestId.get(requestId)?.sender === sender;
 }
 
 
@@ -161,7 +169,7 @@ async function* handleEnvelope(
   envelope: Envelope,
   handleOptions: HandleOptions,
   options: InProcessNodeOptions,
-  historyByRequestId: Map<string, readonly ExecutionEvent[]>,
+  historyByRequestId: Map<string, CachedRequestHistory>,
   sessions: Map<string, SessionCache>,
   maxCachedSessions: number,
   inFlightBySender: Map<string, number>,
@@ -170,6 +178,7 @@ async function* handleEnvelope(
     handleOptions.resumeFromSequence,
     envelope.requestId as string,
     historyByRequestId,
+    envelope.sender,
   );
 
   const log = loggerFor(options);
@@ -210,7 +219,14 @@ async function* handleEnvelope(
   });
   admitSpan.end();
 
-  if (isResumeWithCache(handleOptions.resumeFromSequence, admitted.value.requestId, historyByRequestId)) {
+  if (
+    isResumeWithCache(
+      handleOptions.resumeFromSequence,
+      admitted.value.requestId,
+      historyByRequestId,
+      admitted.value.sender,
+    )
+  ) {
     // Cached history exists only where this node executed locally — a
     // forwarding node returns before recording any — so the scope that
     // governed producing this output has to govern re-serving it. Without
@@ -228,7 +244,7 @@ async function* handleEnvelope(
       yield failureEvent(envelope.requestId, resumeDenial);
       return;
     }
-    const cachedEvents = historyByRequestId.get(admitted.value.requestId)!;
+    const cachedEvents = historyByRequestId.get(admitted.value.requestId)!.events;
     for (const event of cachedEvents) {
       if (event.sequence > handleOptions.resumeFromSequence!) {
         yield event;
@@ -418,6 +434,7 @@ async function* handleEnvelope(
     rememberHistory(
       historyByRequestId,
       admitted.value.requestId,
+      admitted.value.sender,
       events,
       options.maxCachedRequests ?? DEFAULT_MAX_CACHED_REQUESTS,
     );
