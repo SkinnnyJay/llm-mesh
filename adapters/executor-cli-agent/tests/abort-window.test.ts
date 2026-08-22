@@ -1,8 +1,9 @@
-import { Readable, Writable } from "node:stream";
+import type { Readable } from "node:stream";
 import { asRequestId } from "@mesh/domain";
 import type { ExecutionEvent } from "@mesh/node-core";
 import { describe, expect, it, vi } from "vitest";
 import { createCliAgentExecutor } from "../src/index.js";
+import { fakeChild, silentStdout } from "./fake-child.js";
 
 /**
  * The executor checks `signal.aborted` before spawning and registers its
@@ -22,22 +23,6 @@ import { createCliAgentExecutor } from "../src/index.js";
 
 const FAKE_PID = 424_242;
 
-/**
- * Minimal stand-in for the ChildProcess surface the executor touches. Its
- * stdout stays open — like a real agent that has produced nothing yet — so the
- * only way out of the loop is for something to kill the child.
- */
-function fakeChild(stdout: Readable) {
-  const self: Record<string, unknown> = {
-    pid: FAKE_PID,
-    stdin: new Writable({ write(_chunk, _enc, cb) { cb(); } }),
-    stdout,
-  };
-  self["once"] = () => self;
-  self["on"] = () => self;
-  return self;
-}
-
 async function collect(events: AsyncIterable<ExecutionEvent>): Promise<ExecutionEvent[]> {
   const out: ExecutionEvent[] = [];
   for await (const event of events) out.push(event);
@@ -47,7 +32,7 @@ async function collect(events: AsyncIterable<ExecutionEvent>): Promise<Execution
 describe("cli-agent executor — abort inside the spawn window", () => {
   it("cancels instead of hanging when the signal aborts during spawn", async () => {
     const controller = new AbortController();
-    const stdout = new Readable({ read() {} });
+    const stdout: Readable = silentStdout();
     const killed: Array<[number, string | number]> = [];
 
     // A real SIGKILL closes the child's stdout, which is what lets the loop
