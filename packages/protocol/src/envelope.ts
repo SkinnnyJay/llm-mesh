@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { SignedGrantSchema } from "./grant.js";
 import {
   NonEmptyStringSchema,
   ProtocolSchema,
@@ -24,6 +25,17 @@ export const SignableEnvelopeSchema = z
     sessionId: NonEmptyStringSchema,
     requestId: NonEmptyStringSchema,
     policyDigest: NonEmptyStringSchema,
+    /**
+     * The sender's capability grant, when it has one. Inside the signable
+     * fields deliberately: the envelope signature then covers it, so a grant
+     * cannot be stripped in flight, and admission's
+     * `subjectPublicKey === senderPublicKey` check means one lifted off another
+     * principal's envelope is inert.
+     *
+     * Optional, so JCS omits it for senders that carry none and the locked wire
+     * goldens stay byte-identical.
+     */
+    grant: SignedGrantSchema.optional(),
     payload: z.unknown(),
   })
   .strict();

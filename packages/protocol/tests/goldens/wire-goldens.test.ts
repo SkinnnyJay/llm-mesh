@@ -18,6 +18,9 @@ import {
   canonicalAttestationEvidenceBytes,
   canonicalCheckpointBytes,
   canonicalJson,
+  canonicalGrantBytes,
+  buildSignableGrant,
+  SignedGrantSchema,
 } from "../../src/index.js";
 
 /**
@@ -42,6 +45,8 @@ const fixture = JSON.parse(
   envelope: unknown;
   checkpoint: unknown;
   attestation: unknown;
+  grantCanonical: string;
+  grant: unknown;
 };
 
 describe("wire goldens v1", () => {
@@ -139,5 +144,51 @@ describe("wire goldens v1 — self-consistency", () => {
 
     await expect(computePolicyDigest(policy)).resolves.toBe(envelope.policyDigest);
     expect(envelope.policyDigest).toBe(fixture.policyDigest);
+  });
+});
+
+describe("wire goldens v1 — grant", () => {
+  it("locks canonical signable bytes and verifies the golden signature", async () => {
+    const grant = SignedGrantSchema.parse(fixture.grant);
+
+    expect(
+      new TextDecoder().decode(canonicalGrantBytes(buildSignableGrant(grant))),
+    ).toBe(fixture.grantCanonical);
+
+    expect(
+      await verifyEd25519(
+        Buffer.from(grant.issuerPublicKey, "hex"),
+        new TextEncoder().encode(fixture.grantCanonical),
+        Buffer.from(grant.signature, "hex"),
+      ),
+    ).toBe(true);
+  });
+
+  it("detects a widened scope as an invalid signature", async () => {
+    const grant = SignedGrantSchema.parse(fixture.grant);
+    const widened = {
+      ...grant,
+      scopes: { ...grant.scopes, executors: ["*", "cli-agent"] },
+    };
+
+    expect(
+      await verifyEd25519(
+        Buffer.from(grant.issuerPublicKey, "hex"),
+        canonicalGrantBytes(buildSignableGrant(widened)),
+        Buffer.from(grant.signature, "hex"),
+      ),
+    ).toBe(false);
+  });
+
+  it("leaves the envelope golden byte-identical when no grant is carried", () => {
+    const envelope = EnvelopeSchema.parse(fixture.envelope);
+
+    // The compatibility claim for adding an optional signed field is a test,
+    // not a comment: absent must canonicalize exactly as it did before.
+    expect(envelope.grant).toBeUndefined();
+    expect(canonicalJson(buildSignableEnvelope(envelope))).toBe(
+      fixture.envelopeCanonical,
+    );
+    expect(fixture.envelopeCanonical).not.toContain("grant");
   });
 });

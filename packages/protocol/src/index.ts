@@ -89,3 +89,15 @@ export type {
   PeerTransport,
 } from "./transport.js";
 export { PeerRefusedError } from "./transport.js";
+export {
+  buildSignableGrant,
+  canonicalGrantBytes,
+  scopesAdmitExecutor,
+  GrantScopesSchema,
+  SignableGrantSchema,
+  SignedGrantSchema,
+  GRANT_CLOCK_SKEW_MS,
+  GRANT_EXECUTOR_WILDCARD,
+  MAX_GRANT_TTL_MS,
+} from "./grant.js";
+export type { GrantScopes, SignableGrant, SignedGrant } from "./grant.js";

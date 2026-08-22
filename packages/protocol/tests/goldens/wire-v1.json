@@ -77,5 +77,22 @@
     },
     "challenge": "golden-challenge-1",
     "signature": "4206af7dbd5d12000981fd5e5930ca385a7460521fdaacd18312418298436aafc8d7f6907cbec10d615609fc1477b2c8c5402a24dd72076266149eadda171a08"
-  }
+  },
+  "grantRootSeedHex": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "grant": {
+    "protocol": "mesh/1",
+    "type": "grant",
+    "subjectPublicKey": "e734ea6c2b6257de72355e472aa05a4c487e6b463c029ed306df2f01b5636b58",
+    "scopes": {
+      "executors": [
+        "ollama"
+      ],
+      "checkpointPush": false
+    },
+    "issuerPublicKey": "7d59c5623dd40a74aa4d5a32ac645d3b3f95daeae4c22be25476dd6a486f7382",
+    "issuedAtMs": 1700000000000,
+    "expiresAtMs": 1700604800000,
+    "signature": "33c320e526331108a5cb0017e9f9ad91ff3752e34d9d033bf799a5c6829008ca262ef87faaa4e84da231abaab876f50fee38efe1dec9f21b2d701d804bb6130f"
+  },
+  "grantCanonical": "{\"expiresAtMs\":1700604800000,\"issuedAtMs\":1700000000000,\"issuerPublicKey\":\"7d59c5623dd40a74aa4d5a32ac645d3b3f95daeae4c22be25476dd6a486f7382\",\"protocol\":\"mesh/1\",\"scopes\":{\"checkpointPush\":false,\"executors\":[\"ollama\"]},\"subjectPublicKey\":\"e734ea6c2b6257de72355e472aa05a4c487e6b463c029ed306df2f01b5636b58\",\"type\":\"grant\"}"
 }

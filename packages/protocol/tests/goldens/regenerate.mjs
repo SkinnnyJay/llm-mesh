@@ -23,6 +23,8 @@ import {
   canonicalBytes,
   canonicalJson,
   computePolicyDigest,
+  buildSignableGrant,
+  canonicalGrantBytes,
 } from "@mesh/protocol";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -65,6 +67,21 @@ const signableAttestation = buildSignableAttestationEvidence(fixture.attestation
 fixture.attestationCanonical = canonicalJson(signableAttestation);
 fixture.attestation.signature = hex(
   await identity.sign(canonicalAttestationEvidenceBytes(signableAttestation)),
+);
+
+// --- grant ----------------------------------------------------------------
+// The subject is the same locked identity every other record uses; the issuer
+// is a second locked seed, because a grant is only meaningful when the signer
+// is somebody other than the subject.
+const rootIdentity = await createIdentityFromSeed(
+  Buffer.from(fixture.grantRootSeedHex, "hex"),
+);
+fixture.grant.subjectPublicKey = publicKey;
+fixture.grant.issuerPublicKey = hex(await rootIdentity.getPublicKey());
+const signableGrant = buildSignableGrant(fixture.grant);
+fixture.grantCanonical = canonicalJson(signableGrant);
+fixture.grant.signature = hex(
+  await rootIdentity.sign(canonicalGrantBytes(signableGrant)),
 );
 
 writeFileSync(file, `${JSON.stringify(fixture, null, 2)}\n`);
