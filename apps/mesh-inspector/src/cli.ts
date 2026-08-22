@@ -14,6 +14,9 @@ import { fetchWithTimeout, readResponseBytesWithLimit } from "@mesh/transport-ht
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const STATIC = path.join(ROOT, "static");
 
+/** Highest bindable TCP port. */
+const MAX_INSPECTOR_PORT = 65_535;
+
 const program = new Command();
 program
   .name("mesh-inspector")
@@ -24,6 +27,9 @@ program
   .action(async (options: { url: string; port: string; host: string }) => {
     const nodeUrl = options.url.replace(/\/$/, "");
     const port = Number(options.port);
+    if (!Number.isInteger(port) || port < 1 || port > MAX_INSPECTOR_PORT) {
+      throw new Error(`--port must be an integer from 1 to ${MAX_INSPECTOR_PORT}, got "${options.port}"`);
+    }
     const host = options.host;
 
     const server = createServer(async (req, res) => {
@@ -73,4 +79,10 @@ program
     );
   });
 
-await program.parseAsync(process.argv);
+try {
+  await program.parseAsync(process.argv);
+} catch (error) {
+  // Without this an operator typo surfaces as a Node stack trace.
+  process.stderr.write(`mesh-inspector: ${(error as Error).message}\n`);
+  process.exitCode = 1;
+}

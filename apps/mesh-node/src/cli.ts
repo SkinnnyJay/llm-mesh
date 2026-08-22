@@ -286,6 +286,12 @@ program
   .option("--timeout <ms>", "how long to listen for peers (milliseconds)", "2000")
   .action(async (options: { timeout: string }) => {
     const timeoutMs = Number(options.timeout);
+    // setTimeout treats NaN as 0, so an unparseable --timeout would abort the
+    // browse on the first tick and report "no mesh nodes found" — the same
+    // answer a healthy empty network gives.
+    if (!Number.isInteger(timeoutMs) || timeoutMs < 1) {
+      throw new Error(`--timeout must be a positive integer of milliseconds, got "${options.timeout}"`);
+    }
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     const discovery = createMdnsDiscovery({ nodeId: "discover-cli", port: 0 });
