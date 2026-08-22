@@ -210,6 +210,23 @@ async function* handleEnvelope(
   admitSpan.end();
 
   if (isResumeWithCache(handleOptions.resumeFromSequence, admitted.value.requestId, historyByRequestId)) {
+    // Cached history exists only where this node executed locally — a
+    // forwarding node returns before recording any — so the scope that
+    // governed producing this output has to govern re-serving it. Without
+    // this, anyone who learned a requestId could replay a tool-executing
+    // executor's output past the gate that denied them the executor itself.
+    const resumeDenial = await executorScopeDenial(admitted.value, options);
+    if (resumeDenial !== null) {
+      log.warn({
+        event: "request.denied",
+        requestId: envelope.requestId,
+        errorCode: resumeDenial.code,
+        message: resumeDenial.message,
+        reason: "scope.executor",
+      });
+      yield failureEvent(envelope.requestId, resumeDenial);
+      return;
+    }
     const cachedEvents = historyByRequestId.get(admitted.value.requestId)!;
     for (const event of cachedEvents) {
       if (event.sequence > handleOptions.resumeFromSequence!) {

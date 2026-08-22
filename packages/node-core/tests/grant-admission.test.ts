@@ -101,6 +101,14 @@ async function trustedRoots(): Promise<string[]> {
   return [hex(await (await createIdentityFromSeed(ROOT_SEED)).getPublicKey())];
 }
 
+async function collectEvents(
+  source: AsyncIterable<ExecutionEvent>,
+): Promise<ExecutionEvent[]> {
+  const events: ExecutionEvent[] = [];
+  for await (const event of source) events.push(event);
+  return events;
+}
+
 describe("grant admission", () => {
   it("ignores grants entirely when no roots are configured", async () => {
     const client = await createIdentityFromSeed(CLIENT_SEED);
@@ -430,5 +438,51 @@ describe("grant expiry warning", () => {
     });
 
     expect(await runWith(fresh, "msg_fresh")).toHaveLength(0);
+  });
+});
+
+describe("resume does not bypass the scope gate", () => {
+  it("refuses to re-serve cached output to a grant that no longer admits the executor", async () => {
+    // Cached history only exists where this node executed, so the scope that
+    // governed producing the output must govern re-serving it. Otherwise a
+    // narrower grant — or anyone who learned the requestId — could pull output
+    // past the check that denies them the executor.
+    const echo: Executor = {
+      async *execute(request) {
+        yield { requestId: request.requestId, sequence: 0, type: "accepted" };
+        yield { requestId: request.requestId, sequence: 1, type: "token", text: "PONG!" };
+        yield { requestId: request.requestId, sequence: 2, type: "completed" };
+      },
+    };
+    const node = createInProcessNode({
+      identity: await createIdentityFromSeed(NODE_SEED),
+      executor: echo,
+      replayMemory: createMemoryReplayMemory(),
+      sessionStore: createMemorySessionStore(),
+      clock: () => NOW,
+      trustedGrantRoots: await trustedRoots(),
+      executorKind: "fake",
+    });
+    const client = await createIdentityFromSeed(CLIENT_SEED);
+
+    const admitted = await collectEvents(
+      node.handle(
+        await signEnvelope(client, await issueGrant(client, { executors: ["fake"] }), "m1"),
+      ),
+    );
+    expect(admitted.some((event) => event.type === "failed")).toBe(false);
+
+    // Same requestId, so the cache is hit — but this grant names a different
+    // executor than the one that produced it.
+    const narrowed = await issueGrant(client, { executors: ["ollama"] });
+    const resumed = await collectEvents(
+      node.handle(await signEnvelope(client, narrowed, "m1"), { resumeFromSequence: 0 }),
+    );
+
+    expect(resumed.at(-1)).toMatchObject({
+      type: "failed",
+      error: { code: MeshErrorCode.PolicyDeny },
+    });
+    expect(resumed.some((event) => event.type === "token")).toBe(false);
   });
 });
