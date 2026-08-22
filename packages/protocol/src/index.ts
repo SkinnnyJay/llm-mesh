@@ -93,6 +93,8 @@ export {
   buildSignableGrant,
   canonicalGrantBytes,
   scopesAdmitExecutor,
+  grantIsExpiring,
+  GRANT_EXPIRY_WARN_FRACTION,
   GrantScopesSchema,
   SignableGrantSchema,
   SignedGrantSchema,

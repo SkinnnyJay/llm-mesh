@@ -184,6 +184,12 @@ program
     collectPeer,
     env.allowedIssuers,
   )
+  .option(
+    "--grant-root <publicKeyHex>",
+    "fleet roots this node would trust (repeatable); reports whether grants are enforced",
+    collectPeer,
+    env.grantRoots,
+  )
   .option("--require-attestation", "fail unless this node can issue and verify software attestation evidence", false)
   .option(
     "--check-cli-agent",
@@ -197,6 +203,7 @@ program
     requireManifest?: string;
     dist?: string;
     allowedIssuer: string[];
+    grantRoot: string[];
     requireAttestation: boolean;
     checkCliAgent: boolean;
     cliAgentBinary?: string;
@@ -212,6 +219,7 @@ program
       requireManifest: options.requireManifest,
       dist: options.dist,
       allowedIssuers: options.allowedIssuer,
+      trustedGrantRoots: options.grantRoot,
       requireAttestation: options.requireAttestation,
       checkCliAgent: options.checkCliAgent,
       ...(options.cliAgentBinary !== undefined

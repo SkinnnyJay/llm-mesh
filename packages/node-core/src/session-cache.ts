@@ -24,6 +24,12 @@ export interface SessionCache {
    * transcript away from trusted hardware.
    */
   publicOriginCheckpoint: boolean;
+  /**
+   * Whether this session already warned that its grant is near expiry. Warning
+   * once beats warning per request: a chatty client would otherwise drown the
+   * signal it is meant to raise.
+   */
+  grantExpiryWarned?: boolean;
 }
 
 /** Gets or creates this session's entry, trimming the cache once. */

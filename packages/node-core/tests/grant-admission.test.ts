@@ -11,6 +11,7 @@ import {
   type SignableGrant,
   type SignedGrant,
 } from "@mesh/protocol";
+import { createMemoryLogger } from "@mesh/logging";
 import { createMemorySessionStore } from "@mesh/sessions";
 import { describe, expect, it } from "vitest";
 import {
@@ -383,5 +384,51 @@ describe("grant scope gate", () => {
           trustedGrantRoots: await trustedRoots(),
         }))(),
     ).rejects.toThrow(/executorKind/);
+  });
+});
+
+describe("grant expiry warning", () => {
+  const echo: Executor = {
+    async *execute(request) {
+      yield { requestId: request.requestId, sequence: 0, type: "accepted" };
+      yield { requestId: request.requestId, sequence: 1, type: "completed" };
+    },
+  };
+
+  async function runWith(grant: SignedGrant, messageId: string) {
+    const { logger, entries } = createMemoryLogger();
+    const node = createInProcessNode({
+      identity: await createIdentityFromSeed(NODE_SEED),
+      executor: echo,
+      replayMemory: createMemoryReplayMemory(),
+      sessionStore: createMemorySessionStore(),
+      clock: () => NOW,
+      trustedGrantRoots: await trustedRoots(),
+      executorKind: "fake",
+      logger,
+    });
+    const client = await createIdentityFromSeed(CLIENT_SEED);
+    for await (const _event of node.handle(await signEnvelope(client, grant, messageId))) {
+      // drain
+    }
+    return entries.filter((entry) => entry.event === "grant.expiring");
+  }
+
+  it("warns while a grant is in its final fifth, when reissuing still helps", async () => {
+    const expiring = await issueGrant(await createIdentityFromSeed(CLIENT_SEED), {
+      issuedAtMs: NOW - 900,
+      expiresAtMs: NOW + 100,
+    });
+
+    expect(await runWith(expiring, "msg_expiring")).toHaveLength(1);
+  });
+
+  it("stays quiet for a grant with most of its life left", async () => {
+    const fresh = await issueGrant(await createIdentityFromSeed(CLIENT_SEED), {
+      issuedAtMs: NOW - 100,
+      expiresAtMs: NOW + 900,
+    });
+
+    expect(await runWith(fresh, "msg_fresh")).toHaveLength(0);
   });
 });

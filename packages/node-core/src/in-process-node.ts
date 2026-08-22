@@ -10,6 +10,7 @@ import { getMeshTracer } from "@mesh/observability";
 import {
   DEFAULT_TRUST_PROFILE,
   effectiveDataPolicy,
+  grantIsExpiring,
   scopesAdmitExecutor,
   type ExecutionEvent,
   type Envelope,
@@ -222,6 +223,25 @@ async function* handleEnvelope(
     maxCachedSessions,
   );
   rememberConsumed(session, admitted.value, options.clock?.() ?? Date.now());
+
+  // Expiry is the only fleet-wide revocation there is, so a grant running out
+  // has to be visible while there is still time to reissue. Warning after the
+  // fact would just narrate an outage.
+  const presentedGrant = admitted.value.grant;
+  if (
+    presentedGrant !== undefined &&
+    session.grantExpiryWarned !== true &&
+    grantIsExpiring(presentedGrant, options.clock?.() ?? Date.now())
+  ) {
+    session.grantExpiryWarned = true;
+    log.warn({
+      event: "grant.expiring",
+      sessionId: admitted.value.sessionId as string,
+      sender: admitted.value.sender,
+      remainingMs:
+        presentedGrant.expiresAtMs - (options.clock?.() ?? Date.now()),
+    });
+  }
 
   const peers = options.peers ?? [];
   const policy = admitted.value.payload.policy;

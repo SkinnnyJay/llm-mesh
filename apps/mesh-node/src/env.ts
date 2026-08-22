@@ -31,6 +31,10 @@ function splitList(value: string | undefined): string[] {
  */
 export function doctorEnvDefaults(env: NodeJS.ProcessEnv = process.env): {
   allowedIssuers: string[];
+  grantRoots: string[];
 } {
-  return { allowedIssuers: splitList(env.MESH_ALLOWED_ISSUERS) };
+  return {
+    allowedIssuers: splitList(env.MESH_ALLOWED_ISSUERS),
+    grantRoots: splitList(env.MESH_GRANT_ROOTS),
+  };
 }

@@ -128,6 +128,7 @@ const MESH_LOG_FIELDS = new Set([
   "private",
   "reason",
   "relayCount",
+  "remainingMs",
   "requestId",
   "sender",
   "sessionId",

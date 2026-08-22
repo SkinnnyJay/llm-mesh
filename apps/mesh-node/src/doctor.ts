@@ -20,6 +20,8 @@ export const DoctorOptionsSchema = z
     dist: z.string().min(1).optional(),
     /** Node ids this node would accept a checkpoint from; empty means anyone. */
     allowedIssuers: z.array(z.string().min(1)).default([]),
+    /** Fleet roots this node trusts; empty means grants are not enforced. */
+    trustedGrantRoots: z.array(z.string().min(1)).default([]),
     /** Turn a missing or unverifiable attestation from a warning into a failure. */
     requireAttestation: z.boolean().default(false),
     /** When true, probe PATH for the cli-agent binary (default acpx) and report warn/ok. */
@@ -51,6 +53,7 @@ export async function runDoctor(options: DoctorOptions): Promise<DoctorResult> {
     requireManifest,
     dist,
     allowedIssuers,
+    trustedGrantRoots,
     requireAttestation,
     checkCliAgent,
     cliAgentBinary,
@@ -134,7 +137,27 @@ export async function runDoctor(options: DoctorOptions): Promise<DoctorResult> {
     add("ok", "issuers", `${allowedIssuers.length} allowlisted`);
   }
 
-  // 5. optional health check
+  // 5. authorization: whether this node checks who may spend its executor.
+  // Reported because "off by default" is otherwise invisible — an operator has
+  // no other way to tell an unconfigured node from a configured one.
+  if (trustedGrantRoots.length === 0) {
+    add(
+      "warn",
+      "grants",
+      "no --grant-root: any signed sender may execute here; grants are not enforced",
+    );
+  } else {
+    const malformed = trustedGrantRoots.filter(
+      (root) => !/^[0-9a-f]{64}$/.test(root),
+    );
+    if (malformed.length > 0) {
+      add("fail", "grants", `${malformed.length} root(s) are not Ed25519 public keys`);
+    } else {
+      add("ok", "grants", `${trustedGrantRoots.length} fleet root(s) trusted`);
+    }
+  }
+
+  // 6. optional health check
   if (url !== undefined) {
     try {
       const response = await fetchWithTimeout(`${url}/health`);

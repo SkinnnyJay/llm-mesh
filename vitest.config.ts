@@ -55,6 +55,11 @@ export default defineConfig({
           // Adapter interchangeability gate (CLAUDE.md). Must fail loudly on an
           // empty selection, otherwise a renamed file silently empties it.
           passWithNoTests: false,
+          // Same 30s budget as every sibling project. This one was missed, so
+          // adapters that stand up real HTTP and libp2p servers were judged
+          // against vitest's 5s default — a budget that measures machine load,
+          // not interchangeability.
+          testTimeout: 30_000,
           include: [
             "packages/testing/tests/executor-contract.test.ts",
             "packages/testing/tests/in-process-transport.test.ts",

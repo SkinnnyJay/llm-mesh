@@ -32,6 +32,24 @@ export const GRANT_CLOCK_SKEW_MS = 60_000;
  */
 export const GRANT_EXECUTOR_WILDCARD = "*";
 
+/**
+ * How much of a grant's life must remain before a node stops warning about it.
+ * Expiry is the only fleet-wide revocation (ADR 0014), so a lapse has to be
+ * visible while there is still time to reissue — a seven-day default is only
+ * survivable if it does not end as a surprise.
+ */
+export const GRANT_EXPIRY_WARN_FRACTION = 0.2;
+
+/** True when `grant` is inside its final {@link GRANT_EXPIRY_WARN_FRACTION}. */
+export function grantIsExpiring(
+  grant: { issuedAtMs: number; expiresAtMs: number },
+  now: number,
+): boolean {
+  const lifetime = grant.expiresAtMs - grant.issuedAtMs;
+  if (lifetime <= 0) return false;
+  return grant.expiresAtMs - now <= lifetime * GRANT_EXPIRY_WARN_FRACTION;
+}
+
 export const GrantScopesSchema = z
   .object({
     executors: z.array(z.string().min(1).max(64)).min(1).max(16),
