@@ -1,13 +1,7 @@
-import { execFile } from "node:child_process";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
-import { promisify } from "node:util";
-import { beforeAll, describe, expect, it } from "vitest";
-import { pickNodeCliOverrides } from "../src/file-config.js";
-
-const run = promisify(execFile);
-const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
-const nodeCli = path.join(repoRoot, "apps/mesh-node/dist/cli.js");
+import { Command } from "commander";
+import { describe, expect, it } from "vitest";
+import { defineStartCommand } from "../src/cli-flags.js";
+import { pickNodeCliOverrides } from "../src/config-cli.js";
 
 /**
  * `pickNodeCliOverrides` is a flat table of ~60 hand-written entries mapping
@@ -16,8 +10,8 @@ const nodeCli = path.join(repoRoot, "apps/mesh-node/dist/cli.js");
  * silently ignores the operator — the flag parses, and its value is dropped on
  * the way into the merged config.
  *
- * Asking the built binary for its own flags keeps the two in step without
- * re-declaring the list a third time.
+ * Reading the declarations Commander itself holds keeps the two in step
+ * without re-declaring the list a third time.
  */
 
 /** Flags that are deliberately not merge keys, with the reason each is exempt. */
@@ -43,18 +37,13 @@ function attributeName(flag: string): string {
   return flag.replace(/^--/, "").replace(/-([a-z])/g, (_, c: string) => c.toUpperCase());
 }
 
-let flags: string[] = [];
-
-beforeAll(async () => {
-  const { stdout } = await run(process.execPath, [nodeCli, "start", "--help"]);
-  flags = [...new Set(stdout.match(/^\s{2}(--[a-z0-9-]+)/gm)?.map((m) => m.trim()) ?? [])];
-  // Printing help costs seconds: the CLI imports every adapter eagerly.
-}, 30_000);
+const flags = defineStartCommand(new Command())
+  .options.map((option) => option.long)
+  .filter((long): long is string => long !== null && long !== undefined);
 
 describe("mesh-node start flags", () => {
-  it("finds the flag list (guards the parse itself)", () => {
-    // If the help format ever changes shape, the case below would pass
-    // vacuously on an empty list.
+  it("finds the flag list (guards the read itself)", () => {
+    // Without this the case below would pass vacuously on an empty list.
     expect(flags.length).toBeGreaterThanOrEqual(40);
     expect(flags).toContain("--port");
   });
