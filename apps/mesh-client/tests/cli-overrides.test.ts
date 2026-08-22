@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { peekConfigPath, pickClientCliOverrides } from "../src/file-config.js";
+import {
+  parseMeshClientYaml,
+  peekConfigPath,
+  pickClientCliOverrides,
+  presentClientEnvOverrides,
+} from "../src/file-config.js";
 
 /**
  * `pickClientCliOverrides` is the only path by which a command-line flag
@@ -92,5 +97,79 @@ describe("peekConfigPath", () => {
 
   it("rejects an empty --config=", () => {
     expect(() => peekConfigPath(["node", "cli", "--config="])).toThrow(/--config requires a path/);
+  });
+});
+
+/** Variables the client reads, with the merge key each lands under. */
+const ENV_SCALARS: ReadonlyArray<readonly [envVar: string, key: string]> = [
+  ["MESH_NODE_URL", "url"],
+  ["MESH_CHECKPOINT_TOKEN", "checkpointToken"],
+  ["MESH_LOG_DIR", "logDir"],
+  ["MESH_LOG_NAME", "logName"],
+  ["MESH_LOG_LEVEL", "logLevel"],
+  ["MESH_EXPECT_NODE_ID", "expectNodeId"],
+];
+
+describe("presentClientEnvOverrides", () => {
+  it.each(ENV_SCALARS)("reads %s into %s", (envVar, key) => {
+    expect(presentClientEnvOverrides({ [envVar]: "value" })).toEqual({ [key]: "value" });
+  });
+
+  it("treats MESH_REQUIRE_ATTESTATION as on only when set to exactly 1", () => {
+    expect(presentClientEnvOverrides({ MESH_REQUIRE_ATTESTATION: "1" })).toEqual({
+      requireAttestation: true,
+    });
+    // A gate that turns itself off for "true" is confusing; one that turns
+    // itself on for anything non-empty is dangerous. Strict wins.
+    for (const value of ["true", "yes", "0", ""]) {
+      expect(presentClientEnvOverrides({ MESH_REQUIRE_ATTESTATION: value })).toEqual({
+        requireAttestation: false,
+      });
+    }
+  });
+
+  it("reads nothing from an empty environment", () => {
+    expect(presentClientEnvOverrides({})).toEqual({});
+  });
+
+  it("reads no variable the table above does not list", () => {
+    const declared = new Set([...ENV_SCALARS.map(([envVar]) => envVar), "MESH_REQUIRE_ATTESTATION"]);
+    const read = new Set<string>();
+    const spy = new Proxy(
+      {},
+      {
+        get(_target, key: string | symbol) {
+          if (typeof key === "string") read.add(key);
+          return undefined;
+        },
+      },
+    ) as NodeJS.ProcessEnv;
+
+    presentClientEnvOverrides(spy);
+
+    expect([...read].filter((key) => !declared.has(key))).toEqual([]);
+    expect(read.size).toBeGreaterThanOrEqual(declared.size);
+  });
+});
+
+describe("parseMeshClientYaml", () => {
+  it("rejects a multi-document file", () => {
+    // Only the first document would ever be read, so the rest would be config
+    // the operator wrote and the client silently ignored.
+    expect(() => parseMeshClientYaml("url: http://a\n---\nurl: http://b")).toThrow(
+      /single YAML document/,
+    );
+  });
+
+  it("rejects a top-level sequence", () => {
+    expect(() => parseMeshClientYaml("- url: http://a")).toThrow(/must be a YAML mapping/);
+  });
+
+  it("rejects an empty file", () => {
+    expect(() => parseMeshClientYaml("")).toThrow(/empty/);
+  });
+
+  it("rejects a scalar document", () => {
+    expect(() => parseMeshClientYaml("just-a-string")).toThrow(/must be a YAML mapping/);
   });
 });
