@@ -32,32 +32,34 @@ const PROBE_OVERRIDES: Record<string, unknown> = {
 
 const PROBE = ["probe"];
 
-/** Commander's kebab-case → camelCase attribute rule. */
-function attributeName(flag: string): string {
-  return flag.replace(/^--/, "").replace(/-([a-z])/g, (_, c: string) => c.toUpperCase());
-}
-
-const flags = defineStartCommand(new Command())
-  .options.map((option) => option.long)
-  .filter((long): long is string => long !== null && long !== undefined);
+/**
+ * Flag as the operator types it, paired with the property name Commander will
+ * hand the action. Asking Commander for the second rather than deriving it
+ * keeps this from drifting off its kebab-case rule.
+ */
+const flags = defineStartCommand(new Command()).options.map((option) => ({
+  flag: option.long ?? option.short ?? "",
+  name: option.attributeName(),
+}));
 
 describe("mesh-node start flags", () => {
   it("finds the flag list (guards the read itself)", () => {
     // Without this the case below would pass vacuously on an empty list.
     expect(flags.length).toBeGreaterThanOrEqual(40);
-    expect(flags).toContain("--port");
+    expect(flags.map((option) => option.flag)).toContain("--port");
   });
 
   it("each reach the merged config, or are listed as deliberately exempt", () => {
-    const unwired = flags.filter((flag) => {
-      const name = attributeName(flag);
-      if (NOT_MERGED.has(name)) return false;
-      const overlay = pickNodeCliOverrides(
-        (candidate) => (candidate === name ? "cli" : "default"),
-        { [name]: PROBE_OVERRIDES[name] ?? PROBE },
-      );
-      return Object.keys(overlay).length === 0;
-    });
+    const unwired = flags
+      .filter(({ name }) => !NOT_MERGED.has(name))
+      .filter(({ name }) => {
+        const overlay = pickNodeCliOverrides(
+          (candidate) => (candidate === name ? "cli" : "default"),
+          { [name]: PROBE_OVERRIDES[name] ?? PROBE },
+        );
+        return Object.keys(overlay).length === 0;
+      })
+      .map(({ flag }) => flag);
 
     expect(unwired).toEqual([]);
   });
