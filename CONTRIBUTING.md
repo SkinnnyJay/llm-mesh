@@ -77,6 +77,28 @@ npm run test:security
 Prefer deterministic tests: fake clock, seeded RNG, no fixed ports, cleanup on
 failure. Never dump prompt text in a trace.
 
+### Measuring coverage
+
+Coverage is a way to find untested paths, not a target to hit, so the provider
+is not a dependency — the repo keeps three devDependencies on purpose. Install
+it for the run and drop it again:
+
+```bash
+npm install --no-save @vitest/coverage-v8
+npx vitest run --project default --coverage.enabled --coverage.provider=v8 \
+  --coverage.all=false --coverage.reporter=text
+```
+
+Leave `--coverage.all=false` on and do not filter to `src/**`: cross-package
+imports resolve to each workspace's `dist/`, so restricting the include stops
+source maps remapping and reports whole packages as untested when they are not.
+
+Instrumentation slows every test down. The two suites that spawn real nodes
+(`mesh-client/tests/cli.test.ts`, `mesh-node/tests/cli-config.test.ts`) can
+exceed their 20s budget under it; exclude them rather than raising the budget,
+since they cover the binaries through subprocesses that coverage cannot see
+anyway.
+
 ## Commits and PRs
 
 One concern per commit, with a message that says *why* rather than restating
