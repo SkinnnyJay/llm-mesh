@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
+  MeshNodeFileConfigSchema,
   parseMeshNodeYaml,
   presentNodeEnvOverrides,
 } from "../apps/mesh-node/src/file-config.js";
@@ -87,5 +88,37 @@ describe("example YAML configs", () => {
     );
 
     expect(() => parseMeshClientYaml(text)).not.toThrow();
+  });
+});
+
+/**
+ * §4.1 of the YAML config spec is the reviewed list of keys the file layer
+ * accepts. That matters more than an ordinary doc table: the file is a
+ * lower-trust source than argv, which is why §4.2 keeps five keys off it
+ * entirely, so a key entering the schema without landing in this table is a
+ * trust decision nobody reviewed.
+ *
+ * It drifted exactly that way — the cli-agent keys reached the schema while the
+ * table still described `executor` as `fake | ollama`, quietly putting the
+ * choice of which binary the node executes into the file layer.
+ */
+const SPEC_PATH = `${repoRoot}docs/specs/2026-07-27-yaml-config-spec.md`;
+
+describe("YAML config spec §4.1", () => {
+  it("lists every key the node file schema accepts", async () => {
+    const text = await readFile(SPEC_PATH, "utf8");
+    // Rows look like: | `key` | `--flag` |
+    const documented = new Set(
+      Array.from(text.matchAll(/^\|\s*`([A-Za-z0-9]+)`\s*\|/gm), (match) => match[1]!),
+    );
+    const accepted = Object.keys(MeshNodeFileConfigSchema.shape);
+
+    expect(accepted.length, "schema shape read back empty").toBeGreaterThan(20);
+
+    const undocumented = accepted.filter((key) => !documented.has(key)).sort();
+    expect(
+      undocumented,
+      "accepted from mesh-node.yaml but absent from the reviewed §4.1 allowlist",
+    ).toEqual([]);
   });
 });
