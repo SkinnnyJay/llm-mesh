@@ -56,8 +56,26 @@ export function reachesBeyondLoopback(options: {
   host: string;
   relayPeers: readonly string[];
   announceAddresses: readonly string[];
+  transport: string;
+  peers: readonly string[];
+  bootstrapPeers: readonly string[];
+  dht: boolean;
 }): boolean {
   if (!isLoopback(options.host)) return true;
   if (options.relayPeers.length > 0) return true;
-  return options.announceAddresses.some((address) => !isLoopbackMultiaddr(address));
+  if (options.announceAddresses.some((address) => !isLoopbackMultiaddr(address))) return true;
+
+  // A libp2p connection is bidirectional and its protocol handlers are
+  // registered host-wide, so a peer this node *dials* can open a stream back
+  // down the same connection and reach them. Listening on loopback does not
+  // help: the handler serves whatever connection the host is holding.
+  //
+  // Only libp2p behaves this way. An http peer url is a place this node sends
+  // requests, never a way in.
+  if (!(options.transport === "libp2p" || options.transport === "both")) return false;
+  // The DHT dials peers nobody named, so its reach cannot be read off a list.
+  if (options.dht) return true;
+  return [...options.peers, ...options.bootstrapPeers]
+    .filter(isLibp2pAddress)
+    .some((address) => !isLoopbackMultiaddr(address));
 }

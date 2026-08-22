@@ -62,6 +62,9 @@ async function startDhtNode(
     transport: "libp2p",
     dht: true,
     bootstrapPeers,
+    // The DHT dials peers nobody named, so these nodes are reachable by
+    // strangers and must say what they accept before they will start.
+    allowOpenRehydrate: true,
   });
 }
 
@@ -148,6 +151,7 @@ describe("M7c gate — Kad-DHT peer routing", () => {
       dht: true,
       bootstrapPeers: [seed.libp2pUrl!],
       peers: [{ baseUrl: `/p2p/${workerPeerId}` }],
+      allowOpenRehydrate: true,
     });
 
     await expect(

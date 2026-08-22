@@ -693,11 +693,15 @@ describe("startNode transport selection", () => {
   });
 
   it("still forwards work to a libp2p peer with the dht on", async () => {
+    // The DHT dials peers nobody named, so both nodes are reachable by
+    // strangers and must say what they accept — the same refusal a
+    // --host 0.0.0.0 bind gets.
     const worker = await start({
       port: 0,
       dataDir: await tempDataDir(),
       transport: "libp2p",
       dht: true,
+      allowOpenRehydrate: true,
     });
     // No --bootstrap: the worker multiaddr passed as --peer seeds the table.
     const gateway = await start({
@@ -706,6 +710,7 @@ describe("startNode transport selection", () => {
       transport: "both",
       dht: true,
       peers: [{ baseUrl: worker.baseUrl }],
+      allowOpenRehydrate: true,
     });
 
     const events = await executeAgainst(gateway.baseUrl, "PING!", undefined, {

@@ -194,7 +194,15 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
   // Everything below asks "can strangers reach this node", which the bind host
   // alone does not answer: a relay reservation is dialable from anywhere while
   // the bind stays on loopback.
-  const reachable = reachesBeyondLoopback({ host, relayPeers, announceAddresses });
+  const reachable = reachesBeyondLoopback({
+    host,
+    relayPeers,
+    announceAddresses,
+    transport,
+    peers: peers.map((peer) => peer.baseUrl),
+    bootstrapPeers,
+    dht,
+  });
 
   // D0: cli-agent executor has tool-executing capability (file I/O, shell).
   // Refuse non-loopback binds unless the operator explicitly opts in with
