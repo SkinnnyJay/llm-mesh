@@ -4,6 +4,7 @@ import type { MeshLogger } from "@mesh/logging";
 import { getMeshTracer } from "@mesh/observability";
 import {
   DEFAULT_TRUST_PROFILE,
+  PeerRefusedError,
   transcriptContainsSecretLike,
   type PeerConnection,
   type Envelope,
@@ -54,9 +55,12 @@ export interface ForwardContext {
 }
 
 /**
- * Tries each eligible peer in order. On dial failure, moves to the next.
- * Once a connection is established, mid-stream failure yields
- * EXECUTOR_UNAVAILABLE without falling over to a further peer (documented).
+ * Tries each eligible peer in order. On dial failure, moves to the next; so
+ * does a `PeerRefusedError` raised before the first event, because a peer that
+ * answers "no" has not consumed the request and the next candidate can still
+ * serve it. Once any event has been yielded, failure yields
+ * EXECUTOR_UNAVAILABLE without falling over to a further peer (documented) —
+ * moving on there would duplicate acknowledged output.
  * If every peer fails to dial, yields EXECUTOR_UNAVAILABLE, or POLICY_DENY when
  * private work exhausted only owned peers but public peers remain configured.
  * On clean stream completion, records the successful peer as preferred for
@@ -123,23 +127,44 @@ export async function* forwardToEligiblePeers(
     });
 
     let streamSucceeded = false;
+    let yieldedAny = false;
+    let refusedBeforeStreaming = false;
     try {
-      yield* connection.execute(envelope, handleOptions);
+      for await (const event of connection.execute(envelope, handleOptions)) {
+        yieldedAny = true;
+        yield event;
+      }
       streamSucceeded = true;
-    } catch {
-      forwardSpan.setError(MeshErrorCode.ExecutorUnavailable);
-      log.warn({
-        event: "peer.unavailable",
-        requestId,
-        sessionId,
-        peer: peer.baseUrl,
-        reason: "stream failed mid-flight",
-      });
-      yield peerUnavailableEvent(requestId);
+    } catch (error) {
+      // A peer that refuses is not a peer that died: retire it and try the
+      // next candidate. Only before the first event, though — once output has
+      // been acknowledged downstream, another peer would duplicate it.
+      if (!yieldedAny && error instanceof PeerRefusedError) {
+        refusedBeforeStreaming = true;
+        log.warn({
+          event: "peer.skip",
+          requestId,
+          sessionId,
+          peer: peer.baseUrl,
+          reason: "peer refused the envelope",
+          errorCode: error.error.code,
+        });
+      } else {
+        forwardSpan.setError(MeshErrorCode.ExecutorUnavailable);
+        log.warn({
+          event: "peer.unavailable",
+          requestId,
+          sessionId,
+          peer: peer.baseUrl,
+          reason: "stream failed mid-flight",
+        });
+        yield peerUnavailableEvent(requestId);
+      }
     } finally {
       forwardSpan.end();
       await connection.close().catch(() => {});
     }
+    if (refusedBeforeStreaming) continue;
     if (streamSucceeded) {
       context.session.preferredPeerBaseUrl = peer.baseUrl;
       await cachePeerCheckpoint(peer.baseUrl, context);

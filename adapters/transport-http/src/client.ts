@@ -9,6 +9,7 @@ import {
 import {
   ExecutionEventSchema,
   NodeCapabilitiesSchema,
+  PeerRefusedError,
   PublicMeshErrorSchema,
   SessionCheckpointSchema,
   type Envelope,
@@ -231,9 +232,22 @@ async function* streamExecute(
   });
 
   if (!response.ok || response.body === null) {
+    // The peer's own code travels in the body, exactly as on the rehydrate
+    // route. Keeping it lets a forwarding node tell a refusal it should route
+    // around from a peer that died — discarding it made the two identical.
+    const body = (await readJsonWithLimit(response).catch(() => null)) as {
+      error?: unknown;
+    } | null;
     await response.body?.cancel();
-    throw new Error(
-      `mesh http transport: execute failed with status ${response.status}`,
+    const parsed = PublicMeshErrorSchema.safeParse(body?.error);
+    throw new PeerRefusedError(
+      parsed.success
+        ? publicError(parsed.data.code as MeshErrorCode, parsed.data.message)
+        : publicError(
+            MeshErrorCode.Internal,
+            `mesh http transport: execute failed with status ${response.status}`,
+          ),
+      response.status,
     );
   }
 

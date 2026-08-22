@@ -88,3 +88,4 @@ export type {
   PeerConnection,
   PeerTransport,
 } from "./transport.js";
+export { PeerRefusedError } from "./transport.js";

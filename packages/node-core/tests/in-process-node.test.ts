@@ -1,4 +1,4 @@
-import { MeshErrorCode, asRequestId, asSessionId } from "@mesh/domain";
+import { MeshErrorCode, asRequestId, asSessionId, publicError } from "@mesh/domain";
 import type { PeerRef } from "../src/index.js";
 import {
   canonicalBytes,
@@ -8,6 +8,7 @@ import {
   type ExecutionEvent,
   type PeerConnection,
   type SessionCheckpoint,
+  PeerRefusedError,
 } from "@mesh/protocol";
 import { createIdentityFromSeed, verifyEd25519 } from "@mesh/identity";
 import { createMemorySessionStore } from "@mesh/sessions";
@@ -633,6 +634,108 @@ describe("createInProcessNode with static peers", () => {
       },
     ]);
     expect(localExecutions).toBe(0);
+  });
+
+  it("skips a peer that refuses before streaming and forwards to the next", async () => {
+    const nodeIdentity = await createIdentityFromSeed(
+      Uint8Array.from({ length: 32 }, (_, index) => index + 101),
+    );
+    const envelope = await createSignedEnvelope("PING");
+    const served: ExecutionEvent[] = [
+      { requestId: envelope.requestId, sequence: 0, type: "accepted" as const },
+      { requestId: envelope.requestId, sequence: 1, type: "completed" as const },
+    ];
+    const dialedUrls: string[] = [];
+
+    const node = createInProcessNode({
+      identity: nodeIdentity,
+      executor: createWordExecutor(),
+      replayMemory: createMemoryReplayMemory(),
+      sessionStore: createMemorySessionStore(),
+      clock: () => 1_000,
+      peers: [
+        { baseUrl: "http://127.0.0.1:8788" },
+        { baseUrl: "http://127.0.0.1:8789" },
+      ],
+      dial: async (baseUrl): Promise<PeerConnection> => {
+        dialedUrls.push(baseUrl);
+        if (baseUrl === "http://127.0.0.1:8788") {
+          return {
+            // eslint-disable-next-line require-yield
+            async *execute() {
+              throw new PeerRefusedError(
+                publicError(MeshErrorCode.SchemaInvalid, "invalid envelope"),
+              );
+            },
+            async close() {},
+          };
+        }
+        return {
+          async *execute() {
+            yield* served;
+          },
+          async close() {},
+        };
+      },
+    });
+
+    await expect(collect(node.handle(envelope))).resolves.toEqual(served);
+    expect(dialedUrls).toEqual([
+      "http://127.0.0.1:8788",
+      "http://127.0.0.1:8789",
+    ]);
+  });
+
+  it("does not fail over when a peer refuses after events were already yielded", async () => {
+    const nodeIdentity = await createIdentityFromSeed(
+      Uint8Array.from({ length: 32 }, (_, index) => index + 101),
+    );
+    const envelope = await createSignedEnvelope("PING");
+    const dialedUrls: string[] = [];
+
+    const node = createInProcessNode({
+      identity: nodeIdentity,
+      executor: createWordExecutor(),
+      replayMemory: createMemoryReplayMemory(),
+      sessionStore: createMemorySessionStore(),
+      clock: () => 1_000,
+      peers: [
+        { baseUrl: "http://127.0.0.1:8788" },
+        { baseUrl: "http://127.0.0.1:8789" },
+      ],
+      dial: async (baseUrl): Promise<PeerConnection> => {
+        dialedUrls.push(baseUrl);
+        return {
+          async *execute() {
+            yield {
+              requestId: envelope.requestId,
+              sequence: 0,
+              type: "accepted" as const,
+            };
+            throw new PeerRefusedError(
+              publicError(MeshErrorCode.PolicyDeny, "denied mid-stream"),
+            );
+          },
+          async close() {},
+        };
+      },
+    });
+
+    // Acknowledged output must never be duplicated on another peer, so a
+    // refusal that arrives after the first event retires the request.
+    await expect(collect(node.handle(envelope))).resolves.toEqual([
+      { requestId: envelope.requestId, sequence: 0, type: "accepted" },
+      {
+        requestId: envelope.requestId,
+        sequence: 0,
+        type: "failed",
+        error: {
+          code: MeshErrorCode.ExecutorUnavailable,
+          message: "peer unavailable",
+        },
+      },
+    ]);
+    expect(dialedUrls).toEqual(["http://127.0.0.1:8788"]);
   });
 
   it("fails with EXECUTOR_UNAVAILABLE when the peer stream breaks mid-flight", async () => {

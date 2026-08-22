@@ -4,9 +4,11 @@ import {
   err,
   MeshErrorCode,
   ok,
+  publicError,
   type PublicMeshError,
   type Result,
 } from "@mesh/domain";
+import { PeerRefusedError } from "@mesh/protocol";
 import type {
   Envelope,
   ExecutionEvent,
@@ -108,8 +110,10 @@ export async function* streamExecute(
     for await (const line of readLines(stream)) {
       const frame = ExecuteResponseSchema.parse(JSON.parse(line));
       if ("error" in frame) {
-        throw new Error(
-          `mesh libp2p transport: execute failed with ${frame.error.code}`,
+        // Same distinction the HTTP transport draws: a peer that refuses is
+        // routable-around, a peer that broke is not.
+        throw new PeerRefusedError(
+          publicError(frame.error.code as MeshErrorCode, frame.error.message),
         );
       }
       yield frame.event;

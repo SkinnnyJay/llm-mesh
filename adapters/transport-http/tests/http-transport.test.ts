@@ -1,4 +1,4 @@
-import { asRequestId, asSessionId } from "@mesh/domain";
+import { asRequestId, asSessionId, MeshErrorCode } from "@mesh/domain";
 import { createServer } from "node:http";
 import { createIdentityFromSeed } from "@mesh/identity";
 import { createInProcessNode, createMemoryReplayMemory } from "@mesh/node-core";
@@ -10,6 +10,7 @@ import {
   type ExecutionEvent,
   type IncomingExecuteHandler,
   type PeerTransport,
+  PeerRefusedError,
   PublicMeshErrorSchema,
 } from "@mesh/protocol";
 import { createMemorySessionStore } from "@mesh/sessions";
@@ -174,9 +175,20 @@ describe("createHttpPeerTransport", () => {
     expect(PublicMeshErrorSchema.safeParse(rejection.error).success).toBe(true);
 
     const connection = await transport.dial(baseUrl);
-    await expect(
-      collect(connection.execute({ protocol: "mesh/1" } as unknown as Envelope)),
-    ).rejects.toThrow(/400/);
+    // A refusal must reach the caller as the peer's own code, not an opaque
+    // status: a forwarding node routes around a refusal and gives up on a
+    // dead peer, and it can only tell them apart from this.
+    const refusal = await collect(
+      connection.execute({ protocol: "mesh/1" } as unknown as Envelope),
+    ).then(
+      () => null,
+      (error: unknown) => error,
+    );
+    expect(refusal).toBeInstanceOf(PeerRefusedError);
+    expect((refusal as PeerRefusedError).error.code).toBe(
+      MeshErrorCode.SchemaInvalid,
+    );
+    expect((refusal as PeerRefusedError).status).toBe(400);
 
     expect(called).toBe(false);
     await connection.close();
