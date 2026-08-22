@@ -52,6 +52,8 @@ describe("GET /v1/sessions/:sessionId/checkpoint", () => {
   it("returns the signed checkpoint the node exported", async () => {
     const checkpoint = await buildCheckpoint();
     const baseUrl = await listen({
+      // About the route, not the door: an absent policy now shuts it.
+      checkpointExport: { mode: "open" },
       exportCheckpoint: (sessionId) =>
         sessionId === checkpoint.sessionId ? checkpoint : null,
     });
@@ -63,7 +65,10 @@ describe("GET /v1/sessions/:sessionId/checkpoint", () => {
   });
 
   it("returns 404 when the node has no checkpoint for the session", async () => {
-    const baseUrl = await listen({ exportCheckpoint: () => null });
+    const baseUrl = await listen({
+      checkpointExport: { mode: "open" },
+      exportCheckpoint: () => null,
+    });
 
     const response = await fetch(`${baseUrl}/v1/sessions/session_missing/checkpoint`);
 
@@ -149,14 +154,16 @@ describe("GET /v1/sessions/:sessionId/checkpoint under a token policy", () => {
     });
   });
 
-  it("stays open when no policy is configured", async () => {
+  it("shuts when no policy is configured", async () => {
+    // A transport wired without a policy used to serve the transcript to
+    // anyone who asked. Forwarding this field is a spread, so a refactor that
+    // dropped it would have opened the route silently; now it closes it.
     const checkpoint = await buildCheckpoint();
     const baseUrl = await listenGuarded(undefined, checkpoint);
 
     const response = await fetch(`${baseUrl}/v1/sessions/session_c1/checkpoint`);
 
-    expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toEqual(checkpoint);
+    expect(response.status).toBe(403);
   });
 
   it("fetchCheckpointHttp carries the token it is given", async () => {

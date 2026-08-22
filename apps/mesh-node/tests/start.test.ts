@@ -1103,7 +1103,7 @@ describe("startNode — cli-agent D0 startup gate", () => {
         dataDir: await tempDataDir(),
         executor: "cli-agent",
       }),
-    ).rejects.toThrow(/refusing cli-agent executor on non-loopback/);
+    ).rejects.toThrow(/refusing cli-agent executor on a node reachable beyond loopback/);
   });
 
   it("starts cli-agent executor on loopback without --allow-cli-agent-public", async () => {

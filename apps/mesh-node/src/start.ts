@@ -23,7 +23,7 @@ import { loadLibp2p, type Libp2pBundle } from "./libp2p-bundle.js";
 import {
   isIpv4,
   isLibp2pAddress,
-  isLoopback,
+  reachesBeyondLoopback,
   toMultiaddr,
 } from "./addresses.js";
 import {
@@ -186,23 +186,30 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
   }
 
   // TLS listener does not require --insecure for non-loopback; cleartext does.
-  // libp2p links are Noise-encrypted and never need the gate.
+  // libp2p links are Noise-encrypted and never need the gate. This one stays
+  // keyed to the bind host on purpose: it is about cleartext on the wire, not
+  // about who can reach the node.
   if (wantsHttp) assertBindAllowed(host, insecure, hasTls);
+
+  // Everything below asks "can strangers reach this node", which the bind host
+  // alone does not answer: a relay reservation is dialable from anywhere while
+  // the bind stays on loopback.
+  const reachable = reachesBeyondLoopback({ host, relayPeers, announceAddresses });
 
   // D0: cli-agent executor has tool-executing capability (file I/O, shell).
   // Refuse non-loopback binds unless the operator explicitly opts in with
   // --allow-cli-agent-public. On loopback, only local processes can reach the
   // node so the risk is bounded; beyond loopback the escape hatch is required.
-  if (executor === "cli-agent" && !isLoopback(host) && !allowCliAgentPublic) {
+  if (executor === "cli-agent" && reachable && !allowCliAgentPublic) {
     throw new Error(
-      "refusing cli-agent executor on non-loopback bind; pass --allow-cli-agent-public or bind to 127.0.0.1",
+      "refusing cli-agent executor on a node reachable beyond loopback; pass --allow-cli-agent-public, or drop --relay-peer/--announce and bind to 127.0.0.1",
     );
   }
 
   // On loopback an empty issuer list only exposes this machine to itself. Once
   // the node is reachable, "any valid signature" means any stranger's session
   // state, so the operator names the issuers or accepts the risk out loud.
-  if (!isLoopback(host) && allowedCheckpointIssuers.length === 0 && !allowOpenRehydrate) {
+  if (reachable && allowedCheckpointIssuers.length === 0 && !allowOpenRehydrate) {
     throw new Error(
       "refusing to start beyond loopback with an open rehydrate door; pass --allowed-issuer <nodeId> (or MESH_ALLOWED_ISSUERS), or --allow-open-rehydrate to accept the risk",
     );
@@ -307,7 +314,7 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     node.rehydrateCheckpoint(checkpoint);
 
   const checkpointExport = resolveCheckpointExport(
-    host,
+    reachable,
     checkpointToken,
     allowOpenCheckpoints,
   );

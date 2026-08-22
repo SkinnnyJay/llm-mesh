@@ -136,6 +136,9 @@ describe("checkpoint protocols", () => {
     const listenerA = track(
       createLibp2pPeerTransport({
         seed: NODE_A_SEED,
+        // These cases are about the protocol, not the door. An absent policy
+        // now shuts the export route.
+        checkpointExport: { mode: "open" },
         exportCheckpoint: (sessionId) =>
           nodeA.exportCheckpoint(asSessionId(sessionId)),
       }),
@@ -177,7 +180,10 @@ describe("checkpoint protocols", () => {
 
   it("reports null for a session the peer has no checkpoint for", async () => {
     const listener = track(
-      createLibp2pPeerTransport({ exportCheckpoint: () => null }),
+      createLibp2pPeerTransport({
+        checkpointExport: { mode: "open" },
+        exportCheckpoint: () => null,
+      }),
     );
     const dialer = track(createLibp2pPeerTransport());
     const { baseUrl } = await listener.listen(async function* () {});
@@ -243,6 +249,7 @@ describe("checkpoint protocols", () => {
     const nodeB = await makeNode(NODE_B_SEED);
     const listenerA = track(
       createLibp2pPeerTransport({
+        checkpointExport: { mode: "open" },
         exportCheckpoint: (sessionId) =>
           nodeA.exportCheckpoint(asSessionId(sessionId)),
       }),

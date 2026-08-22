@@ -3,8 +3,9 @@
  * the transcript, so an export route reachable beyond loopback hands the
  * conversation to anyone who can guess a session id.
  *
- * The operator layer resolves the policy from the bind host and its flags;
- * every transport enforces the same decision.
+ * The operator layer resolves the policy from how far the node can be reached
+ * and its flags; every transport enforces the same decision. An absent policy
+ * fails shut.
  */
 export type CheckpointExportPolicy =
   | { mode: "open" }
@@ -21,11 +22,14 @@ export function decideCheckpointExport(
   policy: CheckpointExportPolicy | undefined,
   presented: string | undefined,
 ): CheckpointExportDecision {
-  if (policy === undefined || policy.mode === "open") {
-    return "allow";
-  }
-  if (policy.mode === "closed") {
+  // No policy means a caller wired a transport without one. Treating that as
+  // "open" hands the transcript to whoever asks, which is the failure the
+  // route exists to prevent, so an absent policy is the shut one.
+  if (policy === undefined || policy.mode === "closed") {
     return "closed";
+  }
+  if (policy.mode === "open") {
+    return "allow";
   }
   return presented !== undefined && secretsMatch(policy.token, presented)
     ? "allow"

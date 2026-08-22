@@ -176,6 +176,9 @@ describe("M7 gate — libp2p end to end", () => {
     ).resolves.toBe("allowed through");
   });
 
+  /** Shared by the relayed worker and its gateway; see P5. */
+  const RELAY_CHECKPOINT_TOKEN = "relay-checkpoint-secret";
+
   /**
    * The relay case an operator actually has: a worker whose direct address the
    * gateway is never given. On loopback the direct address would have worked,
@@ -198,6 +201,13 @@ describe("M7 gate — libp2p end to end", () => {
       transport: "libp2p",
       relay: true,
       relayPeers: [relay.libp2pUrl!],
+      // A reservation is a public address, so this worker gets exactly the
+      // treatment a --host 0.0.0.0 bind gets: it refuses to start with an open
+      // rehydrate door, and it shuts its checkpoint export unless a secret
+      // names who may pull the transcript. A real deployment names its issuers;
+      // this test takes the explicit opt-out and shares the token.
+      allowOpenRehydrate: true,
+      checkpointToken: RELAY_CHECKPOINT_TOKEN,
     });
     const relayed = worker.libp2pUrls!.find((address) => address.includes("/p2p-circuit"));
     expect(relayed).toBeDefined();
@@ -208,6 +218,8 @@ describe("M7 gate — libp2p end to end", () => {
       transport: "both",
       relay: true,
       peers: [{ baseUrl: relayed! }],
+      // The same secret authenticates this node to the peer that guards its own.
+      checkpointToken: RELAY_CHECKPOINT_TOKEN,
     });
 
     const sessionId = "e2e-m7-relayed";
@@ -215,10 +227,21 @@ describe("M7 gate — libp2p end to end", () => {
       chat({ url: gateway.baseUrl, message: "hello through a relay", sessionId }),
     ).resolves.toBe("hello through a relay");
 
-    // The relay carried the stream; it did not run it. The worker owns the
-    // session, and says so over its own checkpoint protocol.
+    // A reservation is dialable by anyone who can reach the relay, so an
+    // unauthenticated stranger must not be able to pull the transcript. This is
+    // the whole point of keying the export policy on reach rather than on the
+    // bind host, which a relayed node leaves on loopback.
     await expect(
       fetchCheckpointLibp2p(dialer(), worker.libp2pUrl!, sessionId),
+    ).rejects.toThrow(/POLICY_DENY/);
+
+    // The relay carried the stream; it did not run it. The worker owns the
+    // session, and says so over its own checkpoint protocol — to a caller that
+    // presents the secret.
+    await expect(
+      fetchCheckpointLibp2p(dialer(), worker.libp2pUrl!, sessionId, {
+        token: RELAY_CHECKPOINT_TOKEN,
+      }),
     ).resolves.toMatchObject({
       sessionId,
       issuerNodeId: worker.nodeId,

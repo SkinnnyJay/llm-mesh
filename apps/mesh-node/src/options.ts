@@ -199,16 +199,19 @@ export const StartNodeOptionsSchema = z
 
 /**
  * A checkpoint is the session transcript, so the export route follows the
- * reach of the node: open on loopback, secret-gated when a token is set, and
- * shut on a reachable node that named neither.
+ * reach of the node: open when nothing but this machine can reach it,
+ * secret-gated when a token is set, and shut on a reachable node that named
+ * neither.
+ *
+ * `reachable` is deliberately not the bind host — see reachesBeyondLoopback.
  */
 export function resolveCheckpointExport(
-  host: string,
+  reachable: boolean,
   token: string | undefined,
   allowOpen: boolean,
 ): CheckpointExportPolicy {
   if (token !== undefined) return { mode: "token", token };
-  return isLoopback(host) || allowOpen ? { mode: "open" } : { mode: "closed" };
+  return !reachable || allowOpen ? { mode: "open" } : { mode: "closed" };
 }
 
 export function assertBindAllowed(host: string, insecure: boolean, hasTls: boolean): void {

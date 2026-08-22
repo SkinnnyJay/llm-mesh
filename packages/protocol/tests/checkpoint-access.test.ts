@@ -2,9 +2,16 @@ import { describe, expect, it } from "vitest";
 import { decideCheckpointExport, parseBearerToken } from "../src/checkpoint-access.js";
 
 describe("decideCheckpointExport", () => {
-  it("allows anyone when no policy is configured", () => {
-    expect(decideCheckpointExport(undefined, undefined)).toBe("allow");
+  it("allows anyone when the policy is open", () => {
     expect(decideCheckpointExport({ mode: "open" }, undefined)).toBe("allow");
+  });
+
+  it("shuts when no policy was configured at all", () => {
+    // A transport wired without a policy used to serve the transcript to
+    // anyone who asked — the exact failure this route guards against, and one
+    // that a dropped field during a refactor would reintroduce silently.
+    expect(decideCheckpointExport(undefined, undefined)).toBe("closed");
+    expect(decideCheckpointExport(undefined, "any-token")).toBe("closed");
   });
 
   it("allows the matching token and refuses everything else", () => {
