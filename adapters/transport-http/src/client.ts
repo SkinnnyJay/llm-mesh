@@ -180,6 +180,7 @@ export async function rehydrateCheckpointHttp(
 export function createHttpPeerConnection(
   baseUrl: string,
   executionTimeoutMs = DEFAULT_EXECUTION_TIMEOUT_MS,
+  fetchImpl: typeof globalThis.fetch = globalThis.fetch,
 ): PeerConnection {
   if (!Number.isInteger(executionTimeoutMs) || executionTimeoutMs < 1) {
     throw new TypeError("executionTimeoutMs must be a positive integer");
@@ -193,6 +194,7 @@ export function createHttpPeerConnection(
         envelope,
         connection.signal,
         executionTimeoutMs,
+        fetchImpl,
         options,
       );
     },
@@ -207,6 +209,7 @@ async function* streamExecute(
   envelope: Envelope,
   connectionSignal: AbortSignal,
   executionTimeoutMs: number,
+  fetchImpl: typeof globalThis.fetch,
   options?: { resumeFromSequence?: number; signal?: AbortSignal },
 ): AsyncIterable<ExecutionEvent> {
   const timeoutSignal = AbortSignal.timeout(executionTimeoutMs);
@@ -224,7 +227,7 @@ async function* streamExecute(
     headers["last-event-id"] = String(options.resumeFromSequence);
   }
 
-  const response = await fetch(`${baseUrl}/v1/execute`, {
+  const response = await fetchImpl(`${baseUrl}/v1/execute`, {
     method: "POST",
     headers,
     body: JSON.stringify(envelope),

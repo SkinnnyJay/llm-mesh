@@ -27,6 +27,12 @@ export {
 export interface HttpPeerTransportOptions extends NodeRouteHooks {
   host?: string;
   port?: number;
+  /**
+   * Dispatcher for every outbound request, so peer traffic can be routed
+   * through a proxy — SOCKS5, a corporate egress, a Tor daemon — without this
+   * adapter depending on any of them. Defaults to the global fetch.
+   */
+  fetch?: typeof globalThis.fetch;
 }
 
 export function createHttpPeerTransport(
@@ -47,7 +53,11 @@ export function createHttpPeerTransport(
     },
 
     async dial(baseUrl) {
-      const connection = createHttpPeerConnection(baseUrl, options.executionTimeoutMs);
+      const connection = createHttpPeerConnection(
+        baseUrl,
+        options.executionTimeoutMs,
+        options.fetch,
+      );
       connections.push(connection);
       return connection;
     },
