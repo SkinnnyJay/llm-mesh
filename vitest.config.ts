@@ -1,7 +1,24 @@
+import { cpus } from "node:os";
 import { defineConfig } from "vitest/config";
+
+/**
+ * Six test files spawn real `mesh-node` / `mesh-client` processes, and each one
+ * costs about 1.9s of module loading before it can bind. Vitest sizes its pool
+ * from the core count and knows nothing about those children, so one fork per
+ * core plus one-to-three spawned servers each oversubscribes the machine
+ * several times over. Startup then misses budgets that are generous on an idle
+ * machine, and a suite that fails differently on every run cannot tell anyone
+ * whether their change broke something.
+ *
+ * Halving the fork count leaves room for the processes the tests themselves
+ * start. The point is not that 20s is too short — it is that timeouts only
+ * measure anything when the machine is not thrashing.
+ */
+const maxForks = Math.max(2, Math.floor(cpus().length / 2));
 
 const shared = {
   pool: "forks" as const,
+  poolOptions: { forks: { maxForks } },
   passWithNoTests: true,
 };
 
