@@ -22,8 +22,11 @@ import {
  */
 const repoRoot = fileURLToPath(new URL("../", import.meta.url));
 
-/** Vars read outside the four resolver functions (OTel bootstrap). */
-const EXTRA_RUNTIME_VARS = ["MESH_OTEL_ENDPOINT"];
+/**
+ * Vars read outside the four resolver functions: the OTel bootstrap, and the
+ * grant-issuing CLI, which stamps a lifetime rather than merging node config.
+ */
+const EXTRA_RUNTIME_VARS = ["MESH_OTEL_ENDPOINT", "MESH_GRANT_TTL_SECONDS"];
 
 /** Records every MESH_* key the resolvers ask for. */
 function recordingEnv(seen: Set<string>): NodeJS.ProcessEnv {

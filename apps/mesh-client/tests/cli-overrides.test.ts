@@ -108,6 +108,7 @@ const ENV_SCALARS: ReadonlyArray<readonly [envVar: string, key: string]> = [
   ["MESH_LOG_NAME", "logName"],
   ["MESH_LOG_LEVEL", "logLevel"],
   ["MESH_EXPECT_NODE_ID", "expectNodeId"],
+  ["MESH_GRANT", "grant"],
 ];
 
 describe("presentClientEnvOverrides", () => {

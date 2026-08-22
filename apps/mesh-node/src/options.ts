@@ -150,6 +150,17 @@ export const StartNodeOptionsSchema = z
    * so the default is safe for any bind address.
    */
   allowCliAgentPublic: z.boolean().default(false),
+  /**
+   * Fleet roots this node trusts, as 64-hex Ed25519 public keys (ADR 0014).
+   * Empty means grants are ignored and admission behaves exactly as before;
+   * non-empty means every sender but this node must present one.
+   */
+  trustedGrantRoots: z.array(z.string().min(1)).default([]),
+  /**
+   * Node ids refused outright, ahead of any credential (invariant 3). With
+   * expiry as the only fleet-wide revocation, this is the immediate cutoff.
+   */
+  deniedSenders: z.array(z.string().min(1)).default([]),
   /** Binary to spawn for the cli-agent executor. Defaults to "acpx" on PATH. */
   cliAgentBinary: z.string().min(1).default("acpx"),
   /**

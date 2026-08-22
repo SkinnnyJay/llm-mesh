@@ -124,6 +124,18 @@ export function defineStartCommand(program: Command): Command {
     [],
     )
     .option(
+    "--grant-root <publicKeyHex>",
+    "trust grants signed by this fleet root (repeatable); enabling any makes a grant required",
+    collectPeer,
+    [],
+    )
+    .option(
+    "--deny-sender <nodeId>",
+    "refuse this sender outright, ahead of any grant (repeatable)",
+    collectPeer,
+    [],
+    )
+    .option(
     "--require-allowed-issuers",
     "refuse to start unless --allowed-issuer is set",
     false,

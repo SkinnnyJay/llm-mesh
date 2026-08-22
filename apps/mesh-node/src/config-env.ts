@@ -51,6 +51,10 @@ export function presentNodeEnvOverrides(
   if (nostrRelays !== undefined) out.nostrRelays = splitList(nostrRelays);
   const allowedIssuers = isPresent(env, "MESH_ALLOWED_ISSUERS");
   if (allowedIssuers !== undefined) out.allowedIssuers = splitList(allowedIssuers);
+  const grantRoots = isPresent(env, "MESH_GRANT_ROOTS");
+  if (grantRoots !== undefined) out.trustedGrantRoots = splitList(grantRoots);
+  const deniedSenders = isPresent(env, "MESH_DENIED_SENDERS");
+  if (deniedSenders !== undefined) out.deniedSenders = splitList(deniedSenders);
   if (isPresent(env, "MESH_REQUIRE_CHECKPOINT_ISSUERS") !== undefined) {
     out.requireAllowedIssuers = env.MESH_REQUIRE_CHECKPOINT_ISSUERS === "1";
   }

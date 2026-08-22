@@ -3,8 +3,11 @@ import { createIdentityFromSeed } from "@mesh/identity";
 import { createInProcessNode, createMemoryReplayMemory } from "@mesh/node-core";
 import {
   canonicalBytes,
+  canonicalGrantBytes,
   computePolicyDigest,
   type Envelope,
+  type SignableGrant,
+  type SignedGrant,
   type SignableEnvelope,
   type ExecutionEvent,
   type IncomingExecuteHandler,
@@ -15,6 +18,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createFakeExecutor } from "./fake-executor.js";
 
 const CLOCK = 1_000;
+const GRANT_ROOT_SEED = Uint8Array.from({ length: 32 }, (_, i) => i + 201);
 const CLIENT_SEED = Uint8Array.from({ length: 32 }, (_, i) => i + 1);
 const NODE_SEED = Uint8Array.from({ length: 32 }, (_, i) => i + 101);
 
@@ -32,7 +36,26 @@ function hex(bytes: Uint8Array): string {
   return Buffer.from(bytes).toString("hex");
 }
 
-async function buildEnvelope(prompt: string, suffix: string): Promise<Envelope> {
+async function buildGrant(): Promise<SignedGrant> {
+  const root = await createIdentityFromSeed(GRANT_ROOT_SEED);
+  const subject = await createIdentityFromSeed(CLIENT_SEED);
+  const signable: SignableGrant = {
+    protocol: "mesh/1",
+    type: "grant",
+    subjectPublicKey: hex(await subject.getPublicKey()),
+    scopes: { executors: ["fake"], checkpointPush: false },
+    issuerPublicKey: hex(await root.getPublicKey()),
+    issuedAtMs: CLOCK,
+    expiresAtMs: CLOCK + 3_600_000,
+  };
+  return { ...signable, signature: hex(await root.sign(canonicalGrantBytes(signable))) };
+}
+
+async function buildEnvelope(
+  prompt: string,
+  suffix: string,
+  grant?: SignedGrant,
+): Promise<Envelope> {
   const senderIdentity = await createIdentityFromSeed(CLIENT_SEED);
   const policy = { localOnly: false };
   const base: SignableEnvelope = {
@@ -47,6 +70,7 @@ async function buildEnvelope(prompt: string, suffix: string): Promise<Envelope> 
     sessionId: asSessionId("session_contract"),
     requestId: asRequestId(`req_${suffix}`),
     policyDigest: await computePolicyDigest(policy),
+    ...(grant === undefined ? {} : { grant }),
     payload: { prompt, policy },
   };
   const signature = await senderIdentity.sign(
@@ -112,6 +136,30 @@ export function describePeerTransportContract(
         { requestId: "req_contract_ping", sequence: 3, type: "checkpoint" },
       ]);
 
+      await connection.close();
+    });
+
+    it("carries a capability grant to the handler byte-for-byte", async () => {
+      // A grant lives inside the signed envelope, so any transport that
+      // reorders, drops, or re-encodes a field breaks every signature on the
+      // wire. Asserting the handler sees the exact grant is how an adapter
+      // proves it did not.
+      const grant = await buildGrant();
+      let seen: SignedGrant | undefined;
+      const handler: IncomingExecuteHandler = async function* (envelope) {
+        seen = envelope.grant;
+        yield { requestId: envelope.requestId, sequence: 0, type: "completed" };
+      };
+
+      const { listener, dialer } = await pair();
+      const { baseUrl } = await listener.listen(handler);
+      const connection = await dialer.dial(baseUrl);
+
+      await collect(
+        connection.execute(await buildEnvelope("PING!", "contract_grant", grant)),
+      );
+
+      expect(seen).toEqual(grant);
       await connection.close();
     });
 

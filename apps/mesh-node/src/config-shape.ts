@@ -66,6 +66,9 @@ export const MeshNodeFileConfigSchema = z
     allowedPeers: z.array(z.string().min(1)).optional(),
     allowedIssuers: z.array(z.string().min(1)).optional(),
     requireAllowedIssuers: z.boolean().optional(),
+    /** Public keys, so unlike checkpointToken these belong in a config file. */
+    trustedGrantRoots: z.array(z.string().min(1)).optional(),
+    deniedSenders: z.array(z.string().min(1)).optional(),
     tlsCert: z.string().min(1).optional(),
     tlsKey: z.string().min(1).optional(),
     mdns: z.boolean().optional(),
@@ -121,6 +124,8 @@ export interface MergedNodeConfig {
   allowedPeers: string[];
   allowedIssuers: string[];
   requireAllowedIssuers: boolean;
+  trustedGrantRoots: string[];
+  deniedSenders: string[];
   insecure: boolean;
   allowOpenRehydrate: boolean;
   allowOpenCheckpoints: boolean;
@@ -165,6 +170,8 @@ export const NODE_BUILTINS: MergedNodeConfig = {
   allowedPeers: [],
   allowedIssuers: [],
   requireAllowedIssuers: false,
+  trustedGrantRoots: [],
+  deniedSenders: [],
   insecure: false,
   allowOpenRehydrate: false,
   allowOpenCheckpoints: false,

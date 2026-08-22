@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { asRequestId, asSessionId } from "@mesh/domain";
 import {
@@ -12,7 +13,9 @@ import {
   canonicalBytes,
   computePolicyDigest,
   effectiveDataPolicy,
+  SignedGrantSchema,
   type DataPolicy,
+  type SignedGrant,
   type Envelope,
   type SignableEnvelope,
   type ExecutionEvent,
@@ -51,6 +54,12 @@ const ChatOptionsSchema = z
      * anything that names a client (a grant, a replay window) needs this set.
      */
     stateDir: z.string().min(1).optional(),
+    /**
+     * Path to a grant file minted by `mesh-node grant issue`. Requires
+     * `stateDir`: a grant names a subject, and without a persistent key there
+     * is no stable subject to name.
+     */
+    grantPath: z.string().min(1).optional(),
   })
   .strict();
 
@@ -100,7 +109,14 @@ export async function chat(
     requireAttestation,
     expectedNodeId,
     stateDir,
+    grantPath,
   } = ChatOptionsSchema.parse(options);
+
+  if (grantPath !== undefined && stateDir === undefined) {
+    throw new Error(
+      "mesh-client: --grant requires --state-dir; a grant names a subject, and without a persistent key there is no stable subject to name",
+    );
+  }
   const baseUrl = url.replace(/\/+$/, "");
 
   // Policy before plaintext: when opted in, prove speaker+freshness before
@@ -115,7 +131,15 @@ export async function chat(
     stateDir === undefined
       ? await createWebCryptoIdentity()
       : await loadOrCreateIdentity(path.join(stateDir, CLIENT_IDENTITY_FILE));
-  const envelope = await signChatEnvelope(identity, message, sessionId, isPrivate);
+  const grant =
+    grantPath === undefined ? undefined : await readGrantFile(grantPath);
+  const envelope = await signChatEnvelope(
+    identity,
+    message,
+    sessionId,
+    isPrivate,
+    grant,
+  );
 
   const log = logger.child({ component: "mesh-client" });
   log.info({
@@ -161,11 +185,31 @@ export async function chat(
   }
 }
 
+/**
+ * Reads and validates a grant before any prompt bytes leave the process, so a
+ * typo in the path or a truncated file is a clear local error rather than a
+ * policy denial from a peer.
+ */
+async function readGrantFile(grantPath: string): Promise<SignedGrant> {
+  let raw: string;
+  try {
+    raw = await readFile(grantPath, "utf8");
+  } catch {
+    throw new Error(`mesh-client: cannot read grant file at ${grantPath}`);
+  }
+  const parsed = SignedGrantSchema.safeParse(JSON.parse(raw));
+  if (!parsed.success) {
+    throw new Error(`mesh-client: ${grantPath} is not a valid grant`);
+  }
+  return parsed.data;
+}
+
 async function signChatEnvelope(
   identity: IdentityProvider,
   prompt: string,
   sessionId: string | undefined,
   isPrivate: boolean,
+  grant: SignedGrant | undefined,
 ): Promise<Envelope> {
   // Secret-like prompts are signed as private so policyDigest matches placement.
   const policy: DataPolicy = effectiveDataPolicy(
@@ -187,6 +231,7 @@ async function signChatEnvelope(
     sessionId: asSessionId(sessionId ?? `session_${randomUUID()}`),
     requestId: asRequestId(`req_${randomUUID()}`),
     policyDigest: await computePolicyDigest(policy),
+    ...(grant === undefined ? {} : { grant }),
     payload: { prompt, policy },
   };
   const signature = await identity.sign(

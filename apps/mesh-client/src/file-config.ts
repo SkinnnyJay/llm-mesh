@@ -11,6 +11,7 @@ export const MeshClientFileConfigSchema = z
     url: z.string().min(1).optional(),
     fallbackUrls: z.array(z.string().min(1)).optional(),
     stateDir: z.string().min(1).optional(),
+    grant: z.string().min(1).optional(),
     logDir: z.string().min(1).optional(),
     logName: z.string().min(1).optional(),
     logLevel: z.enum(["error", "warn", "info", "debug"]).optional(),
@@ -25,6 +26,8 @@ export interface MergedClientConfig {
   url?: string;
   fallbackUrls: string[];
   stateDir?: string;
+  /** Path to a grant file. A path, not a secret — the grant itself is public. */
+  grant?: string;
   checkpointToken?: string;
   logDir?: string;
   logName?: string;
@@ -51,6 +54,8 @@ export function presentClientEnvOverrides(
   const out: ClientConfigOverlay = {};
   const url = isPresent(env, "MESH_NODE_URL");
   if (url !== undefined) out.url = url;
+  const grant = isPresent(env, "MESH_GRANT");
+  if (grant !== undefined) out.grant = grant;
   const checkpointToken = isPresent(env, "MESH_CHECKPOINT_TOKEN");
   if (checkpointToken !== undefined) out.checkpointToken = checkpointToken;
   const logDir = isPresent(env, "MESH_LOG_DIR");
@@ -155,6 +160,7 @@ export function mergeClientConfig(layers: {
   };
   if (merged.url !== undefined) out.url = merged.url;
   if (merged.stateDir !== undefined) out.stateDir = merged.stateDir;
+  if (merged.grant !== undefined) out.grant = merged.grant;
   if (merged.checkpointToken !== undefined) out.checkpointToken = merged.checkpointToken;
   if (merged.logDir !== undefined) out.logDir = merged.logDir;
   if (merged.logName !== undefined) out.logName = merged.logName;
@@ -173,6 +179,9 @@ export function pickClientCliOverrides(
   }
   if (getSource("stateDir") === "cli" && typeof options.stateDir === "string") {
     out.stateDir = options.stateDir;
+  }
+  if (getSource("grant") === "cli" && typeof options.grant === "string") {
+    out.grant = options.grant;
   }
   if (getSource("checkpointToken") === "cli" && typeof options.checkpointToken === "string") {
     out.checkpointToken = options.checkpointToken;

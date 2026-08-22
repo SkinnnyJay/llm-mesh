@@ -106,6 +106,8 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     requireAllowedIssuers,
     allowOpenRehydrate,
     allowCliAgentPublic,
+    trustedGrantRoots,
+    deniedSenders,
     cliAgentBinary,
     cliAgentAgent,
     cliAgentWorkspaceRoot,
@@ -203,6 +205,19 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     bootstrapPeers,
     dht,
   });
+
+  // A root that is not a public key can never match a grant's issuer, so it
+  // would sit in the config looking like a security control while admitting
+  // nothing and denying everything. Same stance as --allowed-peer: a control
+  // that quietly does nothing is worse than an absent one.
+  const malformedRoot = trustedGrantRoots.find(
+    (root) => !/^[0-9a-f]{64}$/.test(root),
+  );
+  if (malformedRoot !== undefined) {
+    throw new Error(
+      `--grant-root must be 64 lowercase hex chars (an Ed25519 public key); got "${malformedRoot}"`,
+    );
+  }
 
   // D0: cli-agent executor has tool-executing capability (file I/O, shell).
   // Refuse non-loopback binds unless the operator explicitly opts in with
@@ -401,6 +416,10 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     ...(selected.toolExecuting
       ? { toolExecutingExecutor: true, allowCliAgentPublic }
       : {}),
+    ...(trustedGrantRoots.length > 0
+      ? { trustedGrantRoots, executorKind: selected.kind }
+      : {}),
+    ...(deniedSenders.length > 0 ? { deniedSenders } : {}),
     dial: (peerUrl) => {
       if (!isLibp2pAddress(peerUrl)) return httpTransport.dial(peerUrl);
       return requireLibp2p(libp2p, peerUrl).transport.dial(toMultiaddr(peerUrl));

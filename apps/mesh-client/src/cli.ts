@@ -160,6 +160,10 @@ withLogOptions(
     .option("--fallback-url <url>", "fallback node URL (repeatable); enables auto-failover", collect, [])
     .option("--state-dir <dir>", "directory for caching checkpoints; enables auto-failover")
     .option(
+      "--grant <path>",
+      "capability grant to present (from `mesh-node grant issue`); requires --state-dir",
+    )
+    .option(
       "--checkpoint-token <token>",
       "shared secret for nodes that guard their checkpoint export",
     )
@@ -203,6 +207,7 @@ withLogOptions(
         private: options.private === true,
         ...attestOpts,
         ...(merged.stateDir !== undefined ? { stateDir: merged.stateDir } : {}),
+        ...(merged.grant !== undefined ? { grantPath: merged.grant } : {}),
         ...(merged.checkpointToken !== undefined
           ? { checkpointToken: merged.checkpointToken }
           : {}),
@@ -221,6 +226,7 @@ withLogOptions(
           sessionId,
           private: options.private === true,
           ...attestOpts,
+          ...(merged.grant !== undefined ? { grantPath: merged.grant } : {}),
         },
         logger,
         {

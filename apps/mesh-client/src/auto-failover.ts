@@ -16,6 +16,8 @@ export interface ChatWithFailoverOptions {
   private?: boolean;
   /** When set, last checkpoint per sessionId is cached here as checkpoints/{sessionId}.json */
   stateDir?: string;
+  /** Path to a grant file; presented on every attempt, primary and fallback. */
+  grantPath?: string;
   /** Shared secret for nodes that guard their checkpoint export. */
   checkpointToken?: string;
   /** Opt-in challenge–response before each URL's chat(). */
@@ -47,7 +49,7 @@ export async function chatWithFailover(
   options: ChatWithFailoverOptions,
   logger: MeshLogger = createSilentLogger(),
 ): Promise<string> {
-  const { urls, message, sessionId, stateDir } = options;
+  const { urls, message, sessionId, stateDir, grantPath } = options;
   const isPrivate = options.private ?? false;
   const requireAttestation = options.requireAttestation ?? false;
   const expectedNodeId = options.expectedNodeId;
@@ -95,6 +97,7 @@ export async function chatWithFailover(
         private: isPrivate,
         ...attestOpts,
         ...(stateDir === undefined ? {} : { stateDir }),
+        ...(grantPath === undefined ? {} : { grantPath }),
       },
       logger,
     );
@@ -139,6 +142,7 @@ export async function chatWithFailover(
           private: isPrivate,
           ...attestOpts,
           ...(stateDir === undefined ? {} : { stateDir }),
+          ...(grantPath === undefined ? {} : { grantPath }),
         },
         logger,
       );

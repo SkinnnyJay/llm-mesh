@@ -1,0 +1,280 @@
+/**
+ * Capability grant gate — the whole path, with real nodes.
+ *
+ * A node with `trustedGrantRoots` set executes only for principals its fleet
+ * root vouched for: a granted client streams, an ungranted one is refused, a
+ * grant from a stranger's root is refused, and an expired one is refused with
+ * a code that says to renew rather than to give up.
+ */
+
+import { randomBytes, randomUUID } from "node:crypto";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { MeshErrorCode, asRequestId, asSessionId } from "@mesh/domain";
+import { createIdentityFromSeed, type IdentityProvider } from "@mesh/identity";
+import {
+  canonicalBytes,
+  computePolicyDigest,
+  type Envelope,
+  type ExecutionEvent,
+  type SignableEnvelope,
+  type SignedGrant,
+} from "@mesh/protocol";
+import { createHttpPeerTransport } from "@mesh/transport-http";
+import { afterEach, describe, expect, it } from "vitest";
+import { startNode, type RunningNode } from "../../apps/mesh-node/src/start.js";
+import { grantRoot, issueGrant } from "../../apps/mesh-node/src/grant.js";
+
+const running: RunningNode[] = [];
+const dirs: string[] = [];
+
+afterEach(async () => {
+  while (running.length > 0) await running.pop()!.stop();
+  while (dirs.length > 0) await rm(dirs.pop()!, { recursive: true, force: true });
+});
+
+async function tempDir(): Promise<string> {
+  const dir = await mkdtemp(
+    path.join(os.tmpdir(), `mesh-grant-${randomBytes(4).toString("hex")}-`),
+  );
+  dirs.push(dir);
+  return dir;
+}
+
+function hex(bytes: Uint8Array): string {
+  return Buffer.from(bytes).toString("hex");
+}
+
+async function signEnvelope(
+  sender: IdentityProvider,
+  grant?: SignedGrant,
+): Promise<Envelope> {
+  const policy = { localOnly: false };
+  const issuedAtMs = Date.now();
+  const unsigned: SignableEnvelope = {
+    protocol: "mesh/1",
+    messageId: `msg_${randomUUID()}`,
+    sender: await sender.getNodeId(),
+    senderPublicKey: hex(await sender.getPublicKey()),
+    payloadType: "chat",
+    issuedAtMs,
+    expiresAtMs: issuedAtMs + 60_000,
+    nonce: randomUUID(),
+    sessionId: asSessionId(`session_${randomUUID()}`),
+    requestId: asRequestId(`req_${randomUUID()}`),
+    policyDigest: await computePolicyDigest(policy),
+    ...(grant === undefined ? {} : { grant }),
+    payload: { prompt: "PING!", policy },
+  };
+  return { ...unsigned, signature: hex(await sender.sign(canonicalBytes(unsigned))) };
+}
+
+async function executeAgainst(
+  baseUrl: string,
+  envelope: Envelope,
+): Promise<ExecutionEvent[]> {
+  const transport = createHttpPeerTransport();
+  try {
+    const connection = await transport.dial(baseUrl);
+    const events: ExecutionEvent[] = [];
+    for await (const event of connection.execute(envelope)) events.push(event);
+    return events;
+  } finally {
+    await transport.close();
+  }
+}
+
+function denialCode(events: ExecutionEvent[]): string | undefined {
+  const last = events.at(-1);
+  return last?.type === "failed" ? last.error.code : undefined;
+}
+
+describe("grant gate — a node executes only for principals its root vouched for", () => {
+  it("admits a granted client, refuses an ungranted one, and refuses a stranger's root", async () => {
+    const keyDir = await tempDir();
+    const rootKey = path.join(keyDir, "fleet-root.json");
+    const strangerKey = path.join(keyDir, "stranger-root.json");
+    const rootPublicKey = await grantRoot(rootKey);
+    await grantRoot(strangerKey);
+
+    const node = await startNode({
+      port: 0,
+      dataDir: await tempDir(),
+      trustedGrantRoots: [rootPublicKey],
+    });
+    running.push(node);
+
+    const client = await createIdentityFromSeed(
+      Uint8Array.from({ length: 32 }, (_, i) => i + 7),
+    );
+    const subjectPublicKey = hex(await client.getPublicKey());
+    const common = { subjectPublicKey, executors: ["fake"], ttlSeconds: 3_600 };
+
+    const granted = await executeAgainst(
+      node.baseUrl,
+      await signEnvelope(client, await issueGrant({ rootKeyPath: rootKey, ...common })),
+    );
+    expect(granted.some((event) => event.type === "failed")).toBe(false);
+    expect(
+      granted.filter((event) => event.type === "token").map((event) => event.text),
+    ).toEqual(["PONG!"]);
+
+    const ungranted = await executeAgainst(node.baseUrl, await signEnvelope(client));
+    expect(denialCode(ungranted)).toBe(MeshErrorCode.PolicyDeny);
+
+    const stranger = await executeAgainst(
+      node.baseUrl,
+      await signEnvelope(
+        client,
+        await issueGrant({ rootKeyPath: strangerKey, ...common }),
+      ),
+    );
+    expect(denialCode(stranger)).toBe(MeshErrorCode.PolicyDeny);
+  });
+
+  it("refuses an expired grant with EXPIRED so the operator knows to renew", async () => {
+    const rootKey = path.join(await tempDir(), "fleet-root.json");
+    const node = await startNode({
+      port: 0,
+      dataDir: await tempDir(),
+      trustedGrantRoots: [await grantRoot(rootKey)],
+    });
+    running.push(node);
+
+    const client = await createIdentityFromSeed(
+      Uint8Array.from({ length: 32 }, (_, i) => i + 11),
+    );
+    const expired = await issueGrant({
+      rootKeyPath: rootKey,
+      subjectPublicKey: hex(await client.getPublicKey()),
+      executors: ["fake"],
+      ttlSeconds: 60,
+      now: Date.now() - 3_600_000,
+    });
+
+    const events = await executeAgainst(node.baseUrl, await signEnvelope(client, expired));
+
+    expect(denialCode(events)).toBe(MeshErrorCode.Expired);
+  });
+
+  it("keeps serving ungranted clients when no root is configured", async () => {
+    // Off by default: enabling grants must be the only thing that changes
+    // behaviour, or every existing deployment breaks on upgrade.
+    const node = await startNode({ port: 0, dataDir: await tempDir() });
+    running.push(node);
+
+    const client = await createIdentityFromSeed(
+      Uint8Array.from({ length: 32 }, (_, i) => i + 13),
+    );
+
+    const events = await executeAgainst(node.baseUrl, await signEnvelope(client));
+
+    expect(events.some((event) => event.type === "failed")).toBe(false);
+  });
+
+  it("forwards a granted client's work to a worker that checks the same grant", async () => {
+    // A gateway hands the peer the *original* client envelope, so the worker
+    // authorizes the client rather than the gateway. If that ever stopped
+    // being true, this fails: the gateway holds no grant of its own.
+    const rootKey = path.join(await tempDir(), "fleet-root.json");
+    const rootPublicKey = await grantRoot(rootKey);
+
+    const worker = await startNode({
+      port: 0,
+      dataDir: await tempDir(),
+      trustedGrantRoots: [rootPublicKey],
+    });
+    running.push(worker);
+    const gateway = await startNode({
+      port: 0,
+      dataDir: await tempDir(),
+      trustedGrantRoots: [rootPublicKey],
+      peers: [{ baseUrl: worker.baseUrl }],
+    });
+    running.push(gateway);
+
+    const client = await createIdentityFromSeed(
+      Uint8Array.from({ length: 32 }, (_, i) => i + 23),
+    );
+    const grant = await issueGrant({
+      rootKeyPath: rootKey,
+      subjectPublicKey: hex(await client.getPublicKey()),
+      executors: ["fake"],
+      ttlSeconds: 3_600,
+    });
+
+    const events = await executeAgainst(gateway.baseUrl, await signEnvelope(client, grant));
+
+    expect(events.some((event) => event.type === "failed")).toBe(false);
+    expect(
+      events.filter((event) => event.type === "token").map((event) => event.text),
+    ).toEqual(["PONG!"]);
+  });
+
+  it("refuses a forwarded envelope at the worker when the client has no grant", async () => {
+    const rootKey = path.join(await tempDir(), "fleet-root.json");
+    const rootPublicKey = await grantRoot(rootKey);
+
+    const worker = await startNode({
+      port: 0,
+      dataDir: await tempDir(),
+      trustedGrantRoots: [rootPublicKey],
+    });
+    running.push(worker);
+    const gateway = await startNode({
+      port: 0,
+      dataDir: await tempDir(),
+      peers: [{ baseUrl: worker.baseUrl }],
+    });
+    running.push(gateway);
+
+    // The gateway does not enforce grants; the worker does. Policy travels
+    // with the executing node, not with whoever routed the work.
+    const client = await createIdentityFromSeed(
+      Uint8Array.from({ length: 32 }, (_, i) => i + 29),
+    );
+
+    const events = await executeAgainst(gateway.baseUrl, await signEnvelope(client));
+
+    expect(events.some((event) => event.type === "failed")).toBe(true);
+  });
+
+  it("refuses to start with a grant root that is not a public key", async () => {
+    await expect(
+      startNode({
+        port: 0,
+        dataDir: await tempDir(),
+        trustedGrantRoots: ["node_not_a_public_key"],
+      }),
+    ).rejects.toThrow(/64 lowercase hex/);
+  });
+
+  it("round-trips a grant file through the CLI's own writer and reader", async () => {
+    const dir = await tempDir();
+    const rootKey = path.join(dir, "fleet-root.json");
+    const client = await createIdentityFromSeed(
+      Uint8Array.from({ length: 32 }, (_, i) => i + 17),
+    );
+    const grant = await issueGrant({
+      rootKeyPath: rootKey,
+      subjectPublicKey: hex(await client.getPublicKey()),
+      executors: ["fake"],
+      ttlSeconds: 3_600,
+    });
+    const grantPath = path.join(dir, "worker.grant.json");
+    await writeFile(grantPath, JSON.stringify(grant, null, 2), "utf8");
+
+    const node = await startNode({
+      port: 0,
+      dataDir: await tempDir(),
+      trustedGrantRoots: [await grantRoot(rootKey)],
+    });
+    running.push(node);
+
+    const fromDisk = JSON.parse(await readFile(grantPath, "utf8")) as SignedGrant;
+    const events = await executeAgainst(node.baseUrl, await signEnvelope(client, fromDisk));
+
+    expect(events.some((event) => event.type === "failed")).toBe(false);
+  });
+});

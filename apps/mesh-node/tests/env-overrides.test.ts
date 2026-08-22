@@ -34,6 +34,8 @@ const LISTS: ReadonlyArray<readonly [envVar: string, key: string]> = [
   ["MESH_BOOTSTRAP_PEERS", "bootstrapPeers"],
   ["MESH_NOSTR_RELAYS", "nostrRelays"],
   ["MESH_ALLOWED_ISSUERS", "allowedIssuers"],
+  ["MESH_GRANT_ROOTS", "trustedGrantRoots"],
+  ["MESH_DENIED_SENDERS", "deniedSenders"],
 ];
 
 /** Variables read as exactly "1", never as general truthiness. */
