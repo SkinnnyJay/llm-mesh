@@ -190,6 +190,14 @@ withLogOptions(
     if (typeof options.sessionId !== "string") {
       process.stderr.write(`sessionId=${sessionId}\n`);
     }
+    // Checked here, not only in chat(): with --fallback-url the failover path
+    // classifies chat()'s throw as retryable, reports the primary node as
+    // unreachable, and buries a local flag mistake behind a network story.
+    if (merged.grant !== undefined && merged.stateDir === undefined) {
+      throw new Error(
+        "mesh-client: --grant requires --state-dir; a grant names a subject, and without a persistent key there is no stable subject to name",
+      );
+    }
     const logger = buildLogger(merged);
     try {
       const useFailover =
@@ -370,6 +378,11 @@ withLogOptions(
     .requiredOption("--session-id <id>", "session id to migrate")
     .requiredOption("--message <text>", "next message to send after failover")
     .option("--private", "mark the continued turn private so it never reaches a public peer")
+    .option("--state-dir <dir>", "directory holding this client's identity and checkpoints")
+    .option(
+      "--grant <path>",
+      "capability grant to present on the continued turn; requires --state-dir",
+    )
     .option("--from <url>", "base url of the original node to pull checkpoint from")
     .option("--checkpoint <file>", "use a saved checkpoint file instead of fetching from --from")
     .option(
@@ -440,6 +453,11 @@ withLogOptions(
           ...(merged.expectNodeId !== undefined
             ? { expectedNodeId: merged.expectNodeId }
             : {}),
+          // A continued turn is admitted like any other, so it needs the same
+          // credential. Without this, enabling grants broke `failover`
+          // outright, with no flag to fix it.
+          ...(merged.stateDir !== undefined ? { stateDir: merged.stateDir } : {}),
+          ...(merged.grant !== undefined ? { grantPath: merged.grant } : {}),
         },
         logger,
       );

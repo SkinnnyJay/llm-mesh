@@ -2,6 +2,7 @@
 import {
   MeshErrorCode,
   publicError,
+  type PublicMeshError,
   type RequestId,
   type SessionId,
 } from "@mesh/domain";
@@ -13,7 +14,7 @@ import {
   type ExecutionEvent,
   type Envelope,
 } from "@mesh/protocol";
-import { admitEnvelope } from "./admission.js";
+import { admitEnvelope, type AdmittedEnvelope } from "./admission.js";
 import { failureEvent } from "./events.js";
 import { denyNoOwnedPeer, forwardToEligiblePeers } from "./forwarding.js";
 import { loggerFor } from "./logger.js";
@@ -97,6 +98,47 @@ export function createInProcessNode(
 }
 
 
+/**
+ * Why this sender may not reach the executor this node is about to run, or
+ * null when it may.
+ *
+ * With roots configured the answer comes from the grant's scopes; without them
+ * it falls back to the original tool-executing gate, so a node that has not
+ * opted in behaves exactly as before. A local sender is exempt from both:
+ * `sender === localNodeId` is a same-key proof, stronger than any delegated
+ * credential this node would issue itself.
+ */
+async function executorScopeDenial(
+  admitted: AdmittedEnvelope,
+  options: InProcessNodeOptions,
+): Promise<PublicMeshError | null> {
+  const isLocalSender = admitted.sender === (await options.identity.getNodeId());
+  if (isLocalSender) return null;
+
+  const grantRoots = options.trustedGrantRoots ?? [];
+  if (grantRoots.length > 0) {
+    const scopes = admitted.grant?.scopes;
+    const admits =
+      scopes !== undefined &&
+      scopesAdmitExecutor(
+        scopes,
+        options.executorKind!,
+        options.toolExecutingExecutor === true,
+      );
+    return admits
+      ? null
+      : publicError(MeshErrorCode.PolicyDeny, "executor not within grant scope");
+  }
+
+  if (options.toolExecutingExecutor === true && options.allowCliAgentPublic !== true) {
+    return publicError(
+      MeshErrorCode.PolicyDeny,
+      "tool-executing executor requires owned caller",
+    );
+  }
+  return null;
+}
+
 function isResumeWithCache(
   resumeFromSequence: number | undefined,
   requestId: string,
@@ -157,59 +199,6 @@ async function* handleEnvelope(
     sessionId: admitted.value.sessionId as string,
   });
   admitSpan.end();
-
-  // Which executor this sender may reach. Checked after signature verification
-  // so the sender is cryptographically confirmed, and here rather than in
-  // admission because admission is shared by both transports and knows nothing
-  // about what this node runs.
-  //
-  // With roots configured the answer comes from the grant's scopes; without
-  // them it falls back to the original gate, so a node that has not opted in
-  // behaves exactly as before. Local senders are exempt in both: `sender ===
-  // localNodeId` is a same-key proof, stronger than any delegated credential.
-  const grantRoots = options.trustedGrantRoots ?? [];
-  const localNodeId = await options.identity.getNodeId();
-  const isLocalSender = admitted.value.sender === localNodeId;
-
-  if (grantRoots.length > 0 && !isLocalSender) {
-    const scopes = admitted.value.grant?.scopes;
-    const admits =
-      scopes !== undefined &&
-      scopesAdmitExecutor(
-        scopes,
-        options.executorKind!,
-        options.toolExecutingExecutor === true,
-      );
-    if (!admits) {
-      const denial = publicError(
-        MeshErrorCode.PolicyDeny,
-        "executor not within grant scope",
-      );
-      log.warn({
-        event: "request.denied",
-        requestId: envelope.requestId,
-        errorCode: denial.code,
-        message: denial.message,
-        reason: "scope.executor",
-      });
-      yield failureEvent(envelope.requestId, denial);
-      return;
-    }
-  } else if (options.toolExecutingExecutor && !options.allowCliAgentPublic) {
-    if (!isLocalSender) {
-      log.warn({
-        event: "request.denied",
-        requestId: envelope.requestId,
-        errorCode: MeshErrorCode.PolicyDeny,
-        message: "tool-executing executor requires owned caller",
-      });
-      yield failureEvent(
-        envelope.requestId,
-        publicError(MeshErrorCode.PolicyDeny, "tool-executing executor requires owned caller"),
-      );
-      return;
-    }
-  }
 
   if (isResumeWithCache(handleOptions.resumeFromSequence, admitted.value.requestId, historyByRequestId)) {
     const cachedEvents = historyByRequestId.get(admitted.value.requestId)!;
@@ -275,6 +264,27 @@ async function* handleEnvelope(
   }
 
   session.preferredPeerBaseUrl = undefined;
+
+  // Only now is it settled that *this* node runs the work, which is the only
+  // point at which "may this sender reach this executor" is a question about
+  // the right executor. Checking before the routing decision made a gateway
+  // judge a grant against an executor it never runs — denying work scoped to
+  // the worker's executor, and admitting work scoped past its own.
+  //
+  // Credential validity is separate and already settled in admission: a
+  // gateway will not relay for a principal its roots never vouched for.
+  const scopeDenial = await executorScopeDenial(admitted.value, options);
+  if (scopeDenial !== null) {
+    log.warn({
+      event: "request.denied",
+      requestId: envelope.requestId,
+      errorCode: scopeDenial.code,
+      message: scopeDenial.message,
+      reason: "scope.executor",
+    });
+    yield failureEvent(envelope.requestId, scopeDenial);
+    return;
+  }
 
   // Continuation is re-sent chat history, not migrated executor state: whatever
   // this node holds for the session — its own turns, or a rehydrated peer's

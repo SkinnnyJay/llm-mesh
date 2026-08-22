@@ -197,7 +197,15 @@ async function readGrantFile(grantPath: string): Promise<SignedGrant> {
   } catch {
     throw new Error(`mesh-client: cannot read grant file at ${grantPath}`);
   }
-  const parsed = SignedGrantSchema.safeParse(JSON.parse(raw));
+  // JSON.parse belongs inside the guard: a truncated file is exactly the case
+  // this function promises to report clearly, and letting a SyntaxError escape
+  // made the promise false.
+  let parsed;
+  try {
+    parsed = SignedGrantSchema.safeParse(JSON.parse(raw));
+  } catch {
+    throw new Error(`mesh-client: ${grantPath} is not valid JSON`);
+  }
   if (!parsed.success) {
     throw new Error(`mesh-client: ${grantPath} is not a valid grant`);
   }

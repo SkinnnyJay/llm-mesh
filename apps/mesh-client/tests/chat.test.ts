@@ -1,6 +1,6 @@
 import { createServer } from "node:http";
 import { randomBytes } from "node:crypto";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { startNode, type RunningNode } from "mesh-node";
@@ -321,5 +321,51 @@ describe("chat identity persistence", () => {
     }
 
     expect(recorder.senders[0]).not.toBe(recorder.senders[1]);
+  });
+});
+
+describe("chat grant handling", () => {
+  it("refuses a grant with no state dir, naming the real cause", async () => {
+    // Without a persistent key the sender changes every run, so a grant could
+    // never name it. Saying so beats a policy denial from the far end.
+    await expect(
+      chat({ url: "http://127.0.0.1:1", message: "hi", grantPath: "/nope.json" }),
+    ).rejects.toThrow(/--grant requires --state-dir/);
+  });
+
+  it("reports a truncated grant file as bad JSON, not a raw SyntaxError", async () => {
+    const dir = await mkdtemp(
+      path.join(os.tmpdir(), `mesh-grant-${randomBytes(4).toString("hex")}-`),
+    );
+    dataDirs.push(dir);
+    const grantPath = path.join(dir, "truncated.grant.json");
+    await writeFile(grantPath, '{"protocol":"mesh/1"', "utf8");
+
+    await expect(
+      chat({
+        url: "http://127.0.0.1:1",
+        message: "hi",
+        stateDir: dir,
+        grantPath,
+      }),
+    ).rejects.toThrow(/is not valid JSON/);
+  });
+
+  it("reports a well-formed but invalid grant as not a grant", async () => {
+    const dir = await mkdtemp(
+      path.join(os.tmpdir(), `mesh-grant-${randomBytes(4).toString("hex")}-`),
+    );
+    dataDirs.push(dir);
+    const grantPath = path.join(dir, "wrong.grant.json");
+    await writeFile(grantPath, JSON.stringify({ protocol: "mesh/1" }), "utf8");
+
+    await expect(
+      chat({
+        url: "http://127.0.0.1:1",
+        message: "hi",
+        stateDir: dir,
+        grantPath,
+      }),
+    ).rejects.toThrow(/is not a valid grant/);
   });
 });

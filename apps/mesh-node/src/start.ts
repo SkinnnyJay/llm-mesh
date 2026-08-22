@@ -219,6 +219,19 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     );
   }
 
+  // Same reasoning as the root check above, and the stakes are higher: with
+  // expiry as the only fleet-wide revocation, this list is the immediate
+  // cutoff for a stolen key. A mistyped id is compared verbatim against
+  // `envelope.sender`, matches nothing, and says nothing.
+  const malformedDeny = deniedSenders.find(
+    (sender) => !/^node_[0-9a-f]{32}$/.test(sender),
+  );
+  if (malformedDeny !== undefined) {
+    throw new Error(
+      `--deny-sender must be a node id ("node_" + 32 lowercase hex chars); got "${malformedDeny}"`,
+    );
+  }
+
   // D0: cli-agent executor has tool-executing capability (file I/O, shell).
   // Refuse non-loopback binds unless the operator explicitly opts in with
   // --allow-cli-agent-public. On loopback, only local processes can reach the

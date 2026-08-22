@@ -240,6 +240,45 @@ describe("grant gate — a node executes only for principals its root vouched fo
     expect(events.some((event) => event.type === "failed")).toBe(true);
   });
 
+  it("lets a gateway forward work scoped to the worker's executor, not its own", async () => {
+    // The gateway runs `fake` and the grant names only `ollama`. The gateway
+    // executes nothing, so its own executor must not be what the scope is
+    // judged against — otherwise routing a request through a node changes
+    // whether it is allowed, which is not what the scope means.
+    const rootKey = path.join(await tempDir(), "fleet-root.json");
+    const rootPublicKey = await grantRoot(rootKey);
+
+    const worker = await startNode({
+      port: 0,
+      dataDir: await tempDir(),
+      trustedGrantRoots: [rootPublicKey],
+    });
+    running.push(worker);
+    const gateway = await startNode({
+      port: 0,
+      dataDir: await tempDir(),
+      trustedGrantRoots: [rootPublicKey],
+      peers: [{ baseUrl: worker.baseUrl }],
+    });
+    running.push(gateway);
+
+    const client = await createIdentityFromSeed(
+      Uint8Array.from({ length: 32 }, (_, i) => i + 31),
+    );
+    const grant = await issueGrant({
+      rootKeyPath: rootKey,
+      subjectPublicKey: hex(await client.getPublicKey()),
+      executors: ["fake"],
+      ttlSeconds: 3_600,
+    });
+
+    const events = await executeAgainst(gateway.baseUrl, await signEnvelope(client, grant));
+
+    // The worker runs `fake` and the grant names `fake`, so the request is
+    // served; the gateway never gets to veto it on its own executor.
+    expect(denialCode(events)).toBeUndefined();
+  });
+
   it("refuses to start with a grant root that is not a public key", async () => {
     await expect(
       startNode({
@@ -276,5 +315,20 @@ describe("grant gate — a node executes only for principals its root vouched fo
     const events = await executeAgainst(node.baseUrl, await signEnvelope(client, fromDisk));
 
     expect(events.some((event) => event.type === "failed")).toBe(false);
+  });
+});
+
+describe("grant configuration is never decorative", () => {
+  it("refuses to start with a deny-sender that is not a node id", async () => {
+    // The list is compared verbatim against envelope.sender, so a typo is a
+    // cutoff that matches nothing — and it is the *only* immediate cutoff a
+    // fleet has, since revocation is otherwise expiry alone.
+    await expect(
+      startNode({
+        port: 0,
+        dataDir: await tempDir(),
+        deniedSenders: ["NODE_ABC"],
+      }),
+    ).rejects.toThrow(/must be a node id/);
   });
 });
