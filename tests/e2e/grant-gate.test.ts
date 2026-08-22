@@ -49,6 +49,7 @@ function hex(bytes: Uint8Array): string {
 async function signEnvelope(
   sender: IdentityProvider,
   grant?: SignedGrant,
+  sessionId = `session_${randomUUID()}`,
 ): Promise<Envelope> {
   const policy = { localOnly: false };
   const issuedAtMs = Date.now();
@@ -61,7 +62,7 @@ async function signEnvelope(
     issuedAtMs,
     expiresAtMs: issuedAtMs + 60_000,
     nonce: randomUUID(),
-    sessionId: asSessionId(`session_${randomUUID()}`),
+    sessionId: asSessionId(sessionId),
     requestId: asRequestId(`req_${randomUUID()}`),
     policyDigest: await computePolicyDigest(policy),
     ...(grant === undefined ? {} : { grant }),
@@ -330,5 +331,70 @@ describe("grant configuration is never decorative", () => {
         deniedSenders: ["NODE_ABC"],
       }),
     ).rejects.toThrow(/must be a node id/);
+  });
+});
+
+describe("failover does not weaken policy (invariant 8)", () => {
+  it("continues a granted session on a replacement worker, and still refuses an ungranted one", async () => {
+    const rootKey = path.join(await tempDir(), "fleet-root.json");
+    const rootPublicKey = await grantRoot(rootKey);
+    const withRoots = async () => ({
+      port: 0 as const,
+      dataDir: await tempDir(),
+      trustedGrantRoots: [rootPublicKey],
+    });
+
+    const worker3 = await startNode(await withRoots());
+    running.push(worker3);
+    const worker2 = await startNode(await withRoots());
+    running.push(worker2);
+    const gateway = await startNode({
+      ...(await withRoots()),
+      peers: [{ baseUrl: worker3.baseUrl }, { baseUrl: worker2.baseUrl }],
+    });
+    running.push(gateway);
+
+    const client = await createIdentityFromSeed(
+      Uint8Array.from({ length: 32 }, (_, i) => i + 37),
+    );
+    const grant = await issueGrant({
+      rootKeyPath: rootKey,
+      subjectPublicKey: hex(await client.getPublicKey()),
+      executors: ["fake"],
+      ttlSeconds: 3_600,
+    });
+    const sessionId = "grant-failover";
+
+    const first = await executeAgainst(
+      gateway.baseUrl,
+      await signEnvelope(client, grant, sessionId),
+    );
+    expect(denialCode(first)).toBeUndefined();
+
+    // The worker holding the session dies; the gateway must install its cached
+    // checkpoint on the replacement and carry the same grant there.
+    await worker3.stop();
+    running.splice(running.indexOf(worker3), 1);
+
+    const second = await executeAgainst(
+      gateway.baseUrl,
+      await signEnvelope(client, grant, sessionId),
+    );
+    expect(denialCode(second)).toBeUndefined();
+    expect(
+      second.filter((event) => event.type === "token").map((event) => event.text),
+    ).toEqual(["PONG!"]);
+
+    // And the replacement is not a softer door than the one that died: an
+    // ungranted sender is refused there too. Failover that widened admission
+    // would be the silent policy downgrade the design forbids.
+    const stranger = await createIdentityFromSeed(
+      Uint8Array.from({ length: 32 }, (_, i) => i + 41),
+    );
+    const refused = await executeAgainst(
+      gateway.baseUrl,
+      await signEnvelope(stranger, undefined, sessionId),
+    );
+    expect(denialCode(refused)).toBe(MeshErrorCode.PolicyDeny);
   });
 });
