@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
+import { ed25519 } from "@noble/curves/ed25519.js";
 import { createServer, type Server } from "node:http";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, readFile, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -123,6 +124,11 @@ async function spawnNode(
 
 async function startNodeCli(extraArgs: string[] = []): Promise<string> {
   return (await spawnNode(extraArgs)).url;
+}
+
+/** Derives the Ed25519 public key the client will sign with from its seed. */
+function subjectPublicKeyFrom(seedHex: string): string {
+  return Buffer.from(ed25519.getPublicKey(Buffer.from(seedHex, "hex"))).toString("hex");
 }
 
 function runClientCli(
@@ -766,5 +772,81 @@ describe("mesh-client --url resolution", () => {
 
     expect(result.code).not.toBe(0);
     expect(result.stderr).toMatch(/--url/);
+  });
+});
+
+describe("capability grants through the real binaries", () => {
+  /** Runs a `mesh-node` subcommand to completion and returns its stdout. */
+  function runNodeCli(args: string[]): Promise<{ code: number | null; stdout: string }> {
+    return new Promise((resolve) => {
+      const child = spawn(process.execPath, [nodeCli, ...args]);
+      let stdout = "";
+      child.stdout.on("data", (chunk: Buffer) => {
+        stdout += chunk.toString();
+      });
+      child.once("exit", (code) => resolve({ code, stdout }));
+    });
+  }
+
+  it("denies an ungranted client and serves a granted one", async () => {
+    // Drives the flags, not startNode(): the whole feature was once parsed,
+    // validated, merged and then dropped before reaching the node, and only a
+    // test that goes through the CLI could see it.
+    const dir = await mkdtemp(path.join(os.tmpdir(), "mesh-cli-grant-"));
+    cleanups.push(async () => {
+      await rm(dir, { recursive: true, force: true });
+    });
+    const rootKey = path.join(dir, "fleet-root.json");
+    const root = await runNodeCli(["grant", "root", "--root-key", rootKey]);
+    expect(root.code).toBe(0);
+    const rootPublicKey = root.stdout.trim();
+    expect(rootPublicKey).toMatch(/^[0-9a-f]{64}$/);
+
+    const baseUrl = await startNodeCli(["--grant-root", rootPublicKey]);
+    const stateDir = path.join(dir, "client-state");
+
+    const denied = await runClientCli([
+      "chat",
+      "--url",
+      baseUrl,
+      "--message",
+      "hello",
+      "--state-dir",
+      stateDir,
+    ]);
+    expect(denied.code).not.toBe(0);
+    expect(denied.stderr).toMatch(/no grant presented/);
+
+    // The client's key exists now, so it can be named as a grant's subject.
+    const identity = JSON.parse(
+      await readFile(path.join(stateDir, "client-identity.json"), "utf8"),
+    ) as { seedHex: string };
+    const subject = await runNodeCli([
+      "grant",
+      "issue",
+      "--root-key",
+      rootKey,
+      "--subject",
+      subjectPublicKeyFrom(identity.seedHex),
+      "--executors",
+      "fake",
+    ]);
+    expect(subject.code).toBe(0);
+    const grantPath = path.join(dir, "worker.grant.json");
+    await writeFile(grantPath, subject.stdout, "utf8");
+
+    const granted = await runClientCli([
+      "chat",
+      "--url",
+      baseUrl,
+      "--message",
+      "hello",
+      "--state-dir",
+      stateDir,
+      "--grant",
+      grantPath,
+    ]);
+    expect(granted.code).toBe(0);
+    expect(granted.stdout).toContain("hello");
   });
 });

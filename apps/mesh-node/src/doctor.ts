@@ -1,12 +1,22 @@
 import { access, constants, mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { loadOrCreateIdentity, type IdentityProvider } from "@mesh/identity";
+import {
+  loadOrCreateIdentity,
+  verifyEd25519,
+  type IdentityProvider,
+} from "@mesh/identity";
 import {
   createSoftwareAttestationProvider,
   issueNodeProfile,
   verifyNodeProfile,
 } from "@mesh/attest";
 import { assertManifestMatchesDist, verifySignedManifest } from "@mesh/attest";
+import {
+  buildSignableGrant,
+  canonicalGrantBytes,
+  grantIsExpiring,
+  SignedGrantSchema,
+} from "@mesh/protocol";
 import { createSqliteMeshStore } from "@mesh/session-sqlite";
 import { fetchWithTimeout, readJsonWithLimit } from "@mesh/transport-http";
 import { z } from "zod";
@@ -22,6 +32,8 @@ export const DoctorOptionsSchema = z
     allowedIssuers: z.array(z.string().min(1)).default([]),
     /** Fleet roots this node trusts; empty means grants are not enforced. */
     trustedGrantRoots: z.array(z.string().min(1)).default([]),
+    /** Optional grant file to check against those roots before an operator ships it. */
+    grantFile: z.string().min(1).optional(),
     /** Turn a missing or unverifiable attestation from a warning into a failure. */
     requireAttestation: z.boolean().default(false),
     /** When true, probe PATH for the cli-agent binary (default acpx) and report warn/ok. */
@@ -54,6 +66,7 @@ export async function runDoctor(options: DoctorOptions): Promise<DoctorResult> {
     dist,
     allowedIssuers,
     trustedGrantRoots,
+    grantFile,
     requireAttestation,
     checkCliAgent,
     cliAgentBinary,
@@ -154,6 +167,44 @@ export async function runDoctor(options: DoctorOptions): Promise<DoctorResult> {
       add("fail", "grants", `${malformed.length} root(s) are not Ed25519 public keys`);
     } else {
       add("ok", "grants", `${trustedGrantRoots.length} fleet root(s) trusted`);
+    }
+  }
+
+  // 5b. optional grant-file check. `grant verify` was folded in here rather
+  // than shipped as its own subcommand, so this is where an operator finds out
+  // a grant is malformed, expired, or signed by a root this node does not
+  // trust — before a peer tells them with a policy denial.
+  if (grantFile !== undefined) {
+    try {
+      const parsed = SignedGrantSchema.safeParse(
+        JSON.parse(await readFile(grantFile, "utf8")),
+      );
+      if (!parsed.success) {
+        add("fail", "grant", `${grantFile} is not a valid grant`);
+      } else {
+        const grant = parsed.data;
+        const now = Date.now();
+        const trusted = trustedGrantRoots.includes(grant.issuerPublicKey);
+        const verified = await verifyEd25519(
+          Buffer.from(grant.issuerPublicKey, "hex"),
+          canonicalGrantBytes(buildSignableGrant(grant)),
+          Buffer.from(grant.signature, "hex"),
+        );
+        if (!verified) {
+          add("fail", "grant", "signature does not verify");
+        } else if (now >= grant.expiresAtMs) {
+          add("fail", "grant", "expired; reissue with `mesh-node grant issue`");
+        } else if (trustedGrantRoots.length > 0 && !trusted) {
+          add("fail", "grant", "signed by a root this node does not trust");
+        } else if (grantIsExpiring(grant, now)) {
+          const days = Math.max(0, Math.round((grant.expiresAtMs - now) / 86_400_000));
+          add("warn", "grant", `valid, but expires in ~${days}d; reissue soon`);
+        } else {
+          add("ok", "grant", `valid for ${grant.scopes.executors.join(", ")}`);
+        }
+      }
+    } catch {
+      add("fail", "grant", `cannot read ${grantFile}`);
     }
   }
 

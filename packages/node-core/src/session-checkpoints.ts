@@ -97,6 +97,17 @@ export async function rehydrateCheckpoint(
     );
   }
 
+  // Invariant 3, on the other door. A denied sender was refused execution but
+  // could still install a transcript here and seed this node's replay memory
+  // from its own `consumedMessages` — which is the more valuable of the two
+  // for a stolen key, not the lesser. The deny list has to cover both or it is
+  // not the cutoff its own documentation claims.
+  if (options.deniedSenders?.includes(checkpoint.issuerNodeId) === true) {
+    return err(
+      publicError(MeshErrorCode.PolicyDeny, "checkpoint issuer denied by local policy"),
+    );
+  }
+
   const allowedIssuers = options.allowedCheckpointIssuers ?? [];
   if (allowedIssuers.length > 0 && !allowedIssuers.includes(checkpoint.issuerNodeId)) {
     return err(

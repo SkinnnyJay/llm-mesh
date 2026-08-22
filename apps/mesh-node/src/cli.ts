@@ -102,6 +102,8 @@ defineStartCommand(program)
         bootstrapPeers: merged.bootstrapPeers,
         allowedPeers: merged.allowedPeers,
         allowedCheckpointIssuers: merged.allowedIssuers,
+        trustedGrantRoots: merged.trustedGrantRoots,
+        deniedSenders: merged.deniedSenders,
         requireAllowedIssuers: merged.requireAllowedIssuers,
         allowOpenRehydrate: merged.allowOpenRehydrate,
         ...(merged.checkpointToken === undefined
@@ -191,6 +193,10 @@ program
     collectPeer,
     env.grantRoots,
   )
+  .option(
+    "--grant-file <path>",
+    "check a grant file against this node's trusted roots (expiry, signature, scope)",
+  )
   .option("--require-attestation", "fail unless this node can issue and verify software attestation evidence", false)
   .option(
     "--check-cli-agent",
@@ -205,6 +211,7 @@ program
     dist?: string;
     allowedIssuer: string[];
     grantRoot: string[];
+    grantFile?: string;
     requireAttestation: boolean;
     checkCliAgent: boolean;
     cliAgentBinary?: string;
@@ -214,13 +221,30 @@ program
       process.exitCode = 1;
       return;
     }
+    // Reads the config file too, not just env and flags. Reporting "grants are
+    // not enforced" for a node whose mesh-node.yaml trusts a root would be
+    // worse than saying nothing: it is a wrong answer to the one question this
+    // check exists to answer.
+    const loaded = await loadMeshNodeFileConfig({});
+    const merged = mergeNodeConfig({
+      builtIns: NODE_BUILTINS,
+      fromFile: loaded.value,
+      fromEnvPresent: presentNodeEnvOverrides(process.env),
+      // No Command handle in this action, so CLI sources cannot be consulted.
+      // `--grant-root` is applied on top explicitly below instead.
+      fromCli: {},
+    });
+    const trustedGrantRoots =
+      options.grantRoot.length > 0 ? options.grantRoot : merged.trustedGrantRoots;
+
     const result = await runDoctor({
       dataDir: options.dataDir,
       url: options.url,
       requireManifest: options.requireManifest,
       dist: options.dist,
       allowedIssuers: options.allowedIssuer,
-      trustedGrantRoots: options.grantRoot,
+      trustedGrantRoots,
+      ...(options.grantFile !== undefined ? { grantFile: options.grantFile } : {}),
       requireAttestation: options.requireAttestation,
       checkCliAgent: options.checkCliAgent,
       ...(options.cliAgentBinary !== undefined
