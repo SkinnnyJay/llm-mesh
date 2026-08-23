@@ -122,7 +122,7 @@ environment variables win over the file, and flags win over both.
 - **Root scripts:** `build`, `typecheck`, `test`, `test:unit`/`e2e`/`contract`/`integration`/`security`, `test:evals`, `lint` (= typecheck), `verify`, `mesh-node`, `mesh-client`, `mesh-inspector`, `lab` / `lab:build`  
 - **CI:** `.github/workflows/test.yml` + `attest.yml` + `release-attest.yml` — **auto-runs disabled** (2026-07-28) while GitHub Actions billing/spending limit blocks job starts; use `npm run verify` locally. Manual: Actions → workflow → Run workflow.  
 - **Next:** hardware attestation backends; home-router NAT proof (`MESH_NAT_LIVE`); see `TODOS.md`  
-- **Docs:** goal (`docs/GOAL.md`), roadmap (`docs/ROADMAP.md`), libraries (`docs/LIBRARIES.md`), agent guide (`docs/AGENTS.md`), historical notes (`docs/archive/`)
+- **Docs:** goal (`docs/GOAL.md`), roadmap (`docs/ROADMAP.md`), libraries (`docs/LIBRARIES.md`), agent guide (`AGENTS.md`), historical notes (`docs/archive/`)
 
 ## Security defaults for setup
 

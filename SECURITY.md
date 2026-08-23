@@ -25,7 +25,7 @@ This project is a **proof of concept**, and the README's status section is
 deliberately explicit about what is unproven. Findings in unproven areas are
 still welcome, but see "Known limitations" below before filing.
 
-In scope — these map to the invariants in [`docs/AGENTS.md`](docs/AGENTS.md):
+In scope — these map to the invariants in [`AGENTS.md`](AGENTS.md):
 
 - Prompt or model output reaching a peer that local policy did not admit
   (invariants 4, 5).

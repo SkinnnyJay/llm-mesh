@@ -10,7 +10,7 @@ A recurring and reasonable-sounding proposal: have nodes record who they connect
 
 It is worth writing down why the answer is no, because the idea will be proposed again, and because each time it arrives it looks like a different feature: a peer scoreboard, a relay health list, a "nodes I have seen" gossip topic, a reputation score, a shared denylist.
 
-They are the same thing. A record of third-party behaviour that travels between nodes is a **global reputation system**, and [the agent guide](../AGENTS.md) forbids one before the M4 demo. More importantly it is forbidden for reasons that do not expire when M4 lands.
+They are the same thing. A record of third-party behaviour that travels between nodes is a **global reputation system**, and [the agent guide](../../AGENTS.md) forbids one before the M4 demo. More importantly it is forbidden for reasons that do not expire when M4 lands.
 
 ## Decision
 

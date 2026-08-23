@@ -13,7 +13,7 @@ the only evidence there is. Please say what you actually ran.
 
 - [ ] `npm run verify` passes
 - [ ] New behaviour has a test that fails without the change
-- [ ] Touched an invariant in `docs/AGENTS.md`? Say which, and why it still holds
+- [ ] Touched an invariant in `AGENTS.md`? Say which, and why it still holds
 
 <!--
 If a test was hard to write, or you removed one, say so here. That is more

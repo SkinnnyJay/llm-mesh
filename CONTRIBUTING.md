@@ -6,7 +6,7 @@ a rewrite.
 
 ## Read first
 
-1. [`docs/AGENTS.md`](docs/AGENTS.md) — the operating manual. Non-negotiable invariants,
+1. [`AGENTS.md`](AGENTS.md) — the operating manual. Non-negotiable invariants,
    milestone order, forbidden shortcuts. It applies to humans and agents alike.
 2. [`docs/GOAL.md`](docs/GOAL.md) — the one-sentence goal and success criteria.
 3. [`docs/LIBRARIES.md`](docs/LIBRARIES.md) — the dependency adopt matrix. A new
@@ -27,10 +27,9 @@ npm test
 `npm run verify` is the full gate — clean, install from the lockfile, build,
 typecheck, test, and an attestation smoke test. Run it before opening a PR.
 
-Working with an AI assistant? [`docs/AGENTS.md`](docs/AGENTS.md) states the
-invariants and conventions it needs. Point your assistant at that path — there
-is no root `CLAUDE.md`, because a root symlink made the same document resolve
-against two different directories and broke half its relative links.
+Working with an AI assistant? [`AGENTS.md`](AGENTS.md) states the
+invariants and conventions it needs. Point your assistant at that path — `CLAUDE.md` and `.cursor/rules/` point there too, so
+whichever tool you use finds the same conventions.
 
 **`npm run verify` is also the only gate.** GitHub Actions is configured but has never run:
 every dispatch is refused before starting because the account's Actions billing

@@ -89,7 +89,7 @@ Two ideas carry most of the design:
 
 Two more shape the protocol itself — claims are never treated as facts, and no
 prompt leaves a node before policy has admitted the destination. Both are spelled
-out in [the agent guide](docs/AGENTS.md#non-negotiable-invariants), which is the
+out in [the agent guide](AGENTS.md#non-negotiable-invariants), which is the
 closest thing to a design rationale.
 
 ## Security

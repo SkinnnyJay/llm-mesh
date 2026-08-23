@@ -1,13 +1,14 @@
 # Agent guide
 
 Conventions for AI coding assistants working in this repository. Human
-contributors want [`../CONTRIBUTING.md`](../CONTRIBUTING.md) instead; this file
+contributors want [`CONTRIBUTING.md`](CONTRIBUTING.md) instead; this file
 exists because agents need the invariants stated explicitly rather than
 inferred, and because a tool that reads one file should read the right one.
 
-This file lives in `docs/` rather than at the repository root on purpose: a
-root symlink made the same document resolve against two different directories,
-so half its relative links were wrong depending on which path you opened.
+It sits at the repository root because that is where coding agents look for it:
+`AGENTS.md` is the convention Codex and a growing number of tools read, and
+`CLAUDE.md` alongside it points here for Claude Code. Cursor reads
+`.cursor/rules/` instead, which carries a condensed copy of the invariants.
 
 This repository builds a **decentralized AI compute mesh**: protocol + TypeScript runtime for discovering AI nodes, admitting work under local policy, routing inference, streaming results, and recovering sessions — with **no required central service**.
 
