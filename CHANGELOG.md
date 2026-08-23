@@ -4,6 +4,49 @@ Notable changes to this project. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] — 2026-08-23
+
+### Added
+
+- **A node may run several executors, and a request names the one it wants**
+  ([ADR 0019](docs/adr/0019-multiple-executors-per-node.md)). `--executor` now
+  repeats, and the requested kind travels inside the signed payload where the
+  envelope signature already covers it. `NodeCapabilities` and grant scopes have
+  always described executors as a set; a node that matched at most one element
+  made the wire format a description of a machine that could not exist.
+- **Placement prefers a peer that runs the requested executor**
+  ([ADR 0020](docs/adr/0020-executor-aware-placement.md)). A gateway asks each
+  candidate `/v1/capabilities` — once per peer, eight at a time, and only when a
+  request names a kind — then ranks: peers that run it first, peers it could not
+  reach behind them, peers that answered without it dropped. Trust still runs
+  first and unchanged, and an advertised set stays a claim: it orders and skips,
+  it never vouches. When capability empties the list the denial says so instead
+  of blaming trust.
+- **A per-sender rate limit**, a token bucket refilling continuously over a
+  minute (default 120). The concurrency cap bounds requests in flight and says
+  nothing about volume: a sender that waits for each answer before sending the
+  next never trips it, however many it sends. Continuous rather than windowed,
+  because a window boundary lets a sender spend a full allowance twice in
+  quick succession.
+- **The `checkpointPush` grant scope is enforced** where an operator has set
+  `--require-checkpoint-proof`. [ADR 0014](docs/adr/0014-fleet-capability-grants.md)
+  cut this scope because a credential on an unauthenticated route is a bearer
+  token; [ADR 0017](docs/adr/0017-checkpoint-push-proof.md) supplied the missing
+  half. A principal trusted to run work is now separable from one trusted to
+  install a transcript. Gateways carry their own credential via `--grant`.
+
+### Fixed
+
+- `check-test-coverage` enumerated test files with plain `git ls-files`, so an
+  uncommitted test — the one most likely to be missing from a project — was
+  invisible and the gate passed while ignoring it.
+
+### Documented
+
+- [ADR 0018](docs/adr/0018-replay-memory-is-per-node.md) records that replay
+  memory is per node, so an envelope can execute once *per node* within its
+  expiry window. A decision with a stated blast radius, not an oversight.
+
 ## [1.0.1] — 2026-08-23
 
 ### Fixed
