@@ -248,7 +248,7 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
   // Refuse non-loopback binds unless the operator explicitly opts in with
   // --allow-cli-agent-public. On loopback, only local processes can reach the
   // node so the risk is bounded; beyond loopback the escape hatch is required.
-  if (executor === "cli-agent" && reachable && !allowCliAgentPublic) {
+  if (executor.includes("cli-agent") && reachable && !allowCliAgentPublic) {
     throw new Error(
       "refusing cli-agent executor on a node reachable beyond loopback; pass --allow-cli-agent-public, or drop --relay-peer/--announce and bind to 127.0.0.1",
     );
@@ -316,22 +316,31 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
   const getCapabilities = (): NodeCapabilities => ({
     protocol: "mesh/1",
     nodeId,
-    executors: [selected.kind],
+    executors: selectedAll.map((entry) => entry.kind),
     trustProfile: DEFAULT_TRUST_PROFILE,
-    ...(selected.toolExecuting ? { toolExecuting: true } : {}),
+    ...(selectedAll.some((entry) => entry.toolExecuting) ? { toolExecuting: true } : {}),
   });
 
-  const selected = await selectExecutor({
-    kind: executor,
-    ollamaUrl,
+  // One selection per kind: a node offering several builds several adapters,
+  // and the request path decides which one a prompt reaches (ADR 0019).
+  const selectedAll = await Promise.all(
+    executor.map((kind) =>
+      selectExecutor({
+        kind,
+        ollamaUrl,
     model,
     cliAgentBinary,
     cliAgentAgent,
-    cliAgentWorkspaceRoot: cliAgentWorkspaceRoot ?? dataDir,
-    cliAgentTimeoutSeconds,
-    cliAgentAllowedEnv,
-    transport,
-  });
+        cliAgentWorkspaceRoot: cliAgentWorkspaceRoot ?? dataDir,
+        cliAgentTimeoutSeconds,
+        cliAgentAllowedEnv,
+        transport,
+      }),
+    ),
+  );
+  // The first that is not tool-executing is what an unqualified request gets,
+  // and the one whose claims describe this node in its signed profile.
+  const selected = selectedAll.find((entry) => !entry.toolExecuting) ?? selectedAll[0]!;
 
   // Signed self-report served at GET /v1/attestation. It proves which node id
   // is speaking, not what that node actually runs (ADR 0004).
@@ -434,14 +443,18 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
   node = createInProcessNode({
     identity,
     logger: logger.child({ nodeId: nodeId as string }),
-    executor: selected.executor,
+    executors: selectedAll.map((entry) => ({
+      kind: entry.kind,
+      executor: entry.executor,
+      ...(entry.toolExecuting ? { toolExecuting: true } : {}),
+    })),
     replayMemory: meshStore.replayMemory,
     sessionStore: meshStore.sessionStore,
     peers,
     ...(allowedCheckpointIssuers.length > 0
       ? { allowedCheckpointIssuers }
       : {}),
-    ...(selected.toolExecuting
+    ...(selectedAll.some((entry) => entry.toolExecuting)
       ? { toolExecutingExecutor: true, allowCliAgentPublic }
       : {}),
     ...(trustedGrantRoots.length > 0

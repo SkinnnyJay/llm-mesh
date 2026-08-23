@@ -72,3 +72,27 @@ describe("mesh-node start flags", () => {
     expect(overlay).toEqual({});
   });
 });
+
+describe("repeatable --executor", () => {
+  const fromCli = (executor: unknown) =>
+    pickNodeCliOverrides((name) => (name === "executor" ? "cli" : undefined), {
+      executor,
+    });
+
+  it("carries several kinds through to the merge", () => {
+    // A guard written for a single name silently discarded every list, so a
+    // node started with two executors quietly ran one.
+    expect(fromCli(["fake", "cli-agent"])).toEqual({ executor: ["fake", "cli-agent"] });
+  });
+
+  it("still accepts one kind", () => {
+    expect(fromCli(["ollama"])).toEqual({ executor: ["ollama"] });
+  });
+
+  it("drops the whole value when any name is unknown", () => {
+    // Partially honouring a mistyped list would start a node the operator did
+    // not ask for.
+    expect(fromCli(["fake", "nope"])).toEqual({});
+    expect(fromCli([])).toEqual({});
+  });
+});

@@ -42,7 +42,7 @@ export const MeshNodeFileConfigSchema = z
     host: z.string().min(1).optional(),
     port: z.union([z.number().int().min(0).max(MAX_PORT), z.string().min(1)]).optional(),
     dataDir: z.string().min(1).optional(),
-    executor: ExecutorKindSchema.optional(),
+    executor: z.union([ExecutorKindSchema, z.array(ExecutorKindSchema).min(1)]).optional(),
     ollamaUrl: z.string().min(1).optional(),
     model: z.string().min(1).optional(),
     /** Absolute path or name of the cli-agent binary (default: acpx). */
@@ -105,7 +105,7 @@ export interface MergedNodeConfig {
   host: string;
   port: string;
   dataDir: string;
-  executor: ExecutorKind;
+  executor: ExecutorKind | ExecutorKind[];
   ollamaUrl: string;
   model: string;
   cliAgentBinary?: string;
@@ -163,7 +163,7 @@ export const NODE_BUILTINS: MergedNodeConfig = {
   host: "127.0.0.1",
   port: "8787",
   dataDir: "./.mesh-data",
-  executor: "fake",
+  executor: ["fake"],
   ollamaUrl: "http://127.0.0.1:11434",
   model: "llama3.2",
   allowCliAgentPublic: false,

@@ -17,6 +17,7 @@ import {
 } from "@mesh/protocol";
 import { admitEnvelope, type AdmittedEnvelope } from "./admission.js";
 import { createSenderRateLimiter, type SenderRateLimiter } from "./rate-limit.js";
+import { resolveExecutors, type ResolvedExecutors } from "./executors.js";
 import { failureEvent } from "./events.js";
 import { denyNoOwnedPeer, forwardToEligiblePeers } from "./forwarding.js";
 import { loggerFor } from "./logger.js";
@@ -54,13 +55,19 @@ export function createInProcessNode(
     throw new TypeError("mesh node: peers configured without a dial function");
   }
 
+  // Throws when the set is empty, names a kind twice, or has no default —
+  // each of which is an operator finding out at startup rather than a user
+  // finding out from a refusal.
+  const executors = resolveExecutors(options);
+
   // A scope naming executor kinds cannot be enforced by a node that will not
   // say which one it runs. Refusing at construction keeps the alternative —
   // silently admitting everything the grants were meant to bound — impossible.
   if (
     options.trustedGrantRoots !== undefined &&
     options.trustedGrantRoots.length > 0 &&
-    options.executorKind === undefined
+    options.executorKind === undefined &&
+    options.executors === undefined
   ) {
     throw new TypeError(
       "mesh node: trustedGrantRoots configured without an executorKind",
@@ -90,6 +97,7 @@ export function createInProcessNode(
         maxCachedSessions,
         inFlightBySender,
         rateLimiter,
+        executors,
       );
     },
     exportCheckpoint(sessionId) {
@@ -128,6 +136,7 @@ export function createInProcessNode(
 async function executorScopeDenial(
   admitted: AdmittedEnvelope,
   options: InProcessNodeOptions,
+  chosen: { kind: string; toolExecuting?: boolean },
 ): Promise<PublicMeshError | null> {
   const isLocalSender = admitted.sender === (await options.identity.getNodeId());
   if (isLocalSender) return null;
@@ -137,17 +146,13 @@ async function executorScopeDenial(
     const scopes = admitted.grant?.scopes;
     const admits =
       scopes !== undefined &&
-      scopesAdmitExecutor(
-        scopes,
-        options.executorKind!,
-        options.toolExecutingExecutor === true,
-      );
+      scopesAdmitExecutor(scopes, chosen.kind, chosen.toolExecuting === true);
     return admits
       ? null
       : publicError(MeshErrorCode.PolicyDeny, "executor not within grant scope");
   }
 
-  if (options.toolExecutingExecutor === true && options.allowCliAgentPublic !== true) {
+  if (chosen.toolExecuting === true && options.allowCliAgentPublic !== true) {
     return publicError(
       MeshErrorCode.PolicyDeny,
       "tool-executing executor requires owned caller",
@@ -181,6 +186,7 @@ async function* handleEnvelope(
   maxCachedSessions: number,
   inFlightBySender: Map<string, number>,
   rateLimiter: SenderRateLimiter,
+  executors: ResolvedExecutors,
 ): AsyncIterable<ExecutionEvent> {
   const skipReplay = isResumeWithCache(
     handleOptions.resumeFromSequence,
@@ -240,7 +246,12 @@ async function* handleEnvelope(
     // governed producing this output has to govern re-serving it. Without
     // this, anyone who learned a requestId could replay a tool-executing
     // executor's output past the gate that denied them the executor itself.
-    const resumeDenial = await executorScopeDenial(admitted.value, options);
+    const resumeKind = admitted.value.payload.executor ?? executors.defaultKind;
+    const resumeChosen = executors.byKind(resumeKind);
+    const resumeDenial =
+      resumeChosen === undefined
+        ? publicError(MeshErrorCode.PolicyDeny, `node does not run executor "${resumeKind}"`)
+        : await executorScopeDenial(admitted.value, options, resumeChosen);
     if (resumeDenial !== null) {
       log.warn({
         event: "request.denied",
@@ -391,7 +402,28 @@ async function* handleEnvelope(
     //
     // Credential validity is separate and already settled in admission: a
     // gateway will not relay for a principal its roots never vouched for.
-    const scopeDenial = await executorScopeDenial(admitted.value, options);
+    // Which executor this request reaches, decided before the gate that governs
+  // it. A named kind this node does not run is refused rather than swapped for
+  // one it does — a caller has to be able to tell what ran their prompt.
+  const requestedKind = admitted.value.payload.executor ?? executors.defaultKind;
+  const chosen = executors.byKind(requestedKind);
+  if (chosen === undefined) {
+    const denial = publicError(
+      MeshErrorCode.PolicyDeny,
+      `node does not run executor "${requestedKind}"`,
+    );
+    log.warn({
+      event: "request.denied",
+      requestId: envelope.requestId,
+      errorCode: denial.code,
+      message: denial.message,
+      reason: "executor.unknown",
+    });
+    yield failureEvent(envelope.requestId, denial);
+    return;
+  }
+
+  const scopeDenial = await executorScopeDenial(admitted.value, options, chosen);
     if (scopeDenial !== null) {
       log.warn({
         event: "request.denied",
@@ -420,7 +452,7 @@ async function* handleEnvelope(
         ? outputController.signal
         : AbortSignal.any([handleOptions.signal, outputController.signal]);
     let outputBytes = 0;
-    for await (const event of options.executor.execute({
+    for await (const event of chosen.executor.execute({
       requestId: admitted.value.requestId as RequestId,
       prompt: admitted.value.payload.prompt,
       ...(history.length === 0 ? {} : { history }),

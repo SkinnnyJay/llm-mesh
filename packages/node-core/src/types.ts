@@ -18,7 +18,18 @@ import type { ReplayMemory } from "./replay-memory.js";
 
 export interface InProcessNodeOptions {
   identity: IdentityProvider;
-  executor: Executor;
+  /**
+   * The single executor this node runs. Mutually exclusive with `executors`,
+   * and kept because one executor is the ordinary case and does not deserve a
+   * list.
+   */
+  executor?: Executor;
+  /**
+   * Several executors, when a node offers more than one (ADR 0019). The first
+   * entry that is not tool-executing is the default; a request naming a kind
+   * gets that kind or a refusal, never a substitute.
+   */
+  executors?: readonly NodeExecutor[];
   replayMemory: ReplayMemory;
   sessionStore: SessionStore;
   clock?: () => number;
@@ -137,6 +148,18 @@ export const DEFAULT_MAX_CONCURRENT_PER_SENDER = 8;
  * operator running a busier client lowers or lifts it deliberately.
  */
 export const DEFAULT_MAX_REQUESTS_PER_MINUTE_PER_SENDER = 120;
+
+/** One executor a node offers, and what the node knows about it. */
+export interface NodeExecutor {
+  /** Wire name a request may ask for: `fake`, `ollama`, `cli-agent`. */
+  kind: string;
+  executor: Executor;
+  /**
+   * Can invoke tools — file I/O, shell. Never the default, and reachable only
+   * when a request names it, so shell access is always deliberate.
+   */
+  toolExecuting?: boolean;
+}
 
 export const DEFAULT_MAX_CACHED_SESSIONS = 1024;
 export const MAX_SESSION_HISTORY_MESSAGES = 64;

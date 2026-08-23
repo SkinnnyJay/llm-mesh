@@ -36,7 +36,15 @@ export const StartNodeOptionsSchema = z
     port: z.number().int().min(0).max(MAX_PORT).default(8787),
   insecure: z.boolean().default(false),
   dataDir: z.string().min(1),
-  executor: z.enum(["fake", "ollama", "cli-agent"]).default("fake"),
+  /**
+   * Executor kinds this node runs (ADR 0019). One name is the ordinary case;
+   * several make a node that offers a choice, and a request names which it
+   * wants. Normalised to a list so the rest of startup has one shape.
+   */
+  executor: z
+    .union([ExecutorKindSchema, z.array(ExecutorKindSchema).min(1)])
+    .default("fake")
+    .transform((value) => (Array.isArray(value) ? value : [value])),
   ollamaUrl: z.url().default("http://127.0.0.1:11434"),
   // Defaults here are frozen at import time, which is before the CLI reads
   // `.env`; MESH_* resolution belongs in `nodeEnvDefaults`.

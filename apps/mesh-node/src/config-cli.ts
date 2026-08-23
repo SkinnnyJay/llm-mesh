@@ -99,13 +99,17 @@ export function pickNodeCliOverrides(
   }
 
   if (out.port !== undefined) out.port = String(out.port);
-  if (
-    out.executor !== undefined &&
-    out.executor !== "fake" &&
-    out.executor !== "ollama" &&
-    out.executor !== "cli-agent"
-  ) {
-    delete out.executor;
+
+  // `--executor` is repeatable (ADR 0019), so this drops the whole value when
+  // *any* name is unknown rather than when the value is not one known name.
+  // Written as a scalar check it silently discarded every list, which is a
+  // guard rejecting the shape it was meant to validate.
+  if (out.executor !== undefined) {
+    const named = Array.isArray(out.executor) ? out.executor : [out.executor];
+    const known = new Set(["fake", "ollama", "cli-agent"]);
+    if (named.length === 0 || named.some((kind) => !known.has(kind))) {
+      delete out.executor;
+    }
   }
   return out;
 }

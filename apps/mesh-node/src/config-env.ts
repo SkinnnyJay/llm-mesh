@@ -58,6 +58,8 @@ export function presentNodeEnvOverrides(
   if (isPresent(env, "MESH_REQUIRE_CHECKPOINT_PROOF") !== undefined) {
     out.requireCheckpointProof = env.MESH_REQUIRE_CHECKPOINT_PROOF === "1";
   }
+  const executor = isPresent(env, "MESH_EXECUTOR");
+  if (executor !== undefined) out.executor = splitList(executor) as never;
   const nodeGrant = isPresent(env, "MESH_NODE_GRANT");
   if (nodeGrant !== undefined) out.grant = nodeGrant;
   const perMinute = isPresent(env, "MESH_MAX_REQUESTS_PER_MINUTE_PER_SENDER");

@@ -23,7 +23,12 @@ export function defineStartCommand(program: Command): Command {
     .option("--host <host>", "bind address", "127.0.0.1")
     .option("--port <port>", "bind port (0 picks a free port)", "8787")
     .option("--data-dir <path>", "directory for node state", "./.mesh-data")
-    .option("--executor <name>", "executor to run: fake, ollama, or cli-agent", "fake")
+    .option(
+    "--executor <name>",
+    "executor to run: fake, ollama, or cli-agent (repeatable; a request names which it wants)",
+    collectPeer,
+    [],
+    )
     .option("--ollama-url <url>", "base url of the Ollama daemon", "http://127.0.0.1:11434")
     .option("--model <name>", "model name for the ollama executor", "llama3.2")
     .option(
