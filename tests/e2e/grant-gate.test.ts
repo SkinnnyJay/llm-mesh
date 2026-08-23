@@ -399,7 +399,7 @@ describe("failover does not weaken policy (invariant 8)", () => {
   });
 });
 
-describe("checkpoint push proof (ADR 0015)", () => {
+describe("checkpoint push proof (ADR 0017)", () => {
   it("keeps failover working when every node demands proof of who pushed", async () => {
     // The gateway signs the proof, because it is the one delivering — the
     // checkpoint itself was written by the worker that died. If those two were

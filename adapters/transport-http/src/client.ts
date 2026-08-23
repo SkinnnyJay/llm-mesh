@@ -154,7 +154,7 @@ export async function rehydrateCheckpointHttp(
   proof?: CheckpointPushProof,
 ): Promise<Result<void, PublicMeshError>> {
   // The wrapped body is only sent when there is something to put in it, so a
-  // node that predates ADR 0015 still receives the shape it understands.
+  // node that predates ADR 0017 still receives the shape it understands.
   const requestBody = proof === undefined ? checkpoint : { checkpoint, proof };
   const response = await fetchWithTimeout(`${baseUrl}/v1/sessions/rehydrate`, {
     method: "POST",

@@ -30,7 +30,7 @@ export async function signCheckpoint(
  * Signs "I am handing you this checkpoint, now" with the pusher's own key.
  * Distinct from the checkpoint's signature, which says who wrote it — a
  * gateway pushes a checkpoint it fetched from a third node, so requiring the
- * two to be the same key would break failover (ADR 0015).
+ * two to be the same key would break failover (ADR 0017).
  */
 export async function signCheckpointPushProof(
   identity: IdentityProvider,

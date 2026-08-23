@@ -6,7 +6,7 @@ a rewrite.
 
 ## Read first
 
-1. [`CLAUDE.md`](CLAUDE.md) — the operating manual. Non-negotiable invariants,
+1. [`docs/AGENTS.md`](docs/AGENTS.md) — the operating manual. Non-negotiable invariants,
    milestone order, forbidden shortcuts. It applies to humans and agents alike.
 2. [`docs/GOAL.md`](docs/GOAL.md) — the one-sentence goal and success criteria.
 3. [`docs/LIBRARIES.md`](docs/LIBRARIES.md) — the dependency adopt matrix. A new
@@ -27,11 +27,25 @@ npm test
 `npm run verify` is the full gate — clean, install from the lockfile, build,
 typecheck, test, and an attestation smoke test. Run it before opening a PR.
 
-**It is also the only gate.** GitHub Actions is configured but has never run:
+Working with an AI assistant? [`docs/AGENTS.md`](docs/AGENTS.md) states the
+invariants and conventions it needs; the root `CLAUDE.md` and `AGENTS.md` are
+symlinks to it.
+
+**`npm run verify` is also the only gate.** GitHub Actions is configured but has never run:
 every dispatch is refused before starting because the account's Actions billing
 is unsettled, so the red ticks on `main` are not code failures and a green one
 would not be evidence. Until that changes, a PR is reviewed against a local
 `npm run verify`, and saying you ran it is part of the review.
+
+A faster gate runs before each commit once you opt in:
+
+```bash
+git config core.hooksPath .githooks
+```
+
+That runs typecheck, the unit tests, and the documentation gates — a few
+seconds, not the full `verify`. `git commit --no-verify` skips it.
+See [`scripts/README.md`](scripts/README.md) for what every script is for.
 
 Two scripts prove the system end to end without Docker:
 

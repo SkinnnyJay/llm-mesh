@@ -1,4 +1,4 @@
-# ADR 0015 — Proving who pushed a checkpoint
+# ADR 0017 — Proving who pushed a checkpoint
 
 **Status:** Accepted
 **Date:** 2026-08-22

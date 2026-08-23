@@ -151,7 +151,6 @@ describe("rehydrate properties", () => {
     return createInProcessNode({
       identity: await createIdentityFromSeed(NODE_SEED),
       executor: {
-        // eslint-disable-next-line require-yield
         async *execute() {
           throw new Error("not used");
         },

@@ -16,7 +16,6 @@ interface PubSubHandle {
   removeEventListener(event: string, listener: (event: CustomEvent) => void): void;
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function getPubSub(libp2p: Libp2p): PubSubHandle | null {
   const service = libp2p.services.pubsub;
   return isPubSubHandle(service) ? service : null;

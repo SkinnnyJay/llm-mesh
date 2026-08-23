@@ -171,7 +171,7 @@ export async function startHttpServer(
   }
 
   /**
-   * The wrapped form carries a push proof (ADR 0015); the bare checkpoint is
+   * The wrapped form carries a push proof (ADR 0017); the bare checkpoint is
    * what every node sent before it existed and still works, so a fleet can be
    * upgraded a node at a time.
    */

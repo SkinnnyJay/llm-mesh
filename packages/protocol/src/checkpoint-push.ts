@@ -14,7 +14,7 @@ import {
  * How long a push proof is worth capturing. Short because it has no job beyond
  * covering one request: the pusher signs it immediately before sending, and a
  * receiver that has not been handed the checkpoint by then can be handed a
- * fresh one. See ADR 0015.
+ * fresh one. See ADR 0017.
  */
 export const CHECKPOINT_PUSH_PROOF_TTL_MS = 60_000;
 

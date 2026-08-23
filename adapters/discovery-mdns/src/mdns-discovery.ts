@@ -113,7 +113,6 @@ export function createMdnsDiscovery(options: MdnsDiscoveryOptions): MdnsDiscover
               ...(rawId !== undefined ? { nodeId: rawId } : {}),
             };
             if (waiters.length > 0) {
-              // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
               waiters.shift()!({ value: peer, done: false });
             } else if (queue.length < MAX_BUFFERED_DISCOVERED_PEERS) {
               // mDNS replies are untrusted LAN input. A stalled consumer must

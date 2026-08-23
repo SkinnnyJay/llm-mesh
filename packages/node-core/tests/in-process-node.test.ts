@@ -661,7 +661,6 @@ describe("createInProcessNode with static peers", () => {
         dialedUrls.push(baseUrl);
         if (baseUrl === "http://127.0.0.1:8788") {
           return {
-            // eslint-disable-next-line require-yield
             async *execute() {
               throw new PeerRefusedError(
                 publicError(MeshErrorCode.SchemaInvalid, "invalid envelope"),

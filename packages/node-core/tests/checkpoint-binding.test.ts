@@ -48,7 +48,7 @@ async function signedCheckpoint(sessionId: string, text: string): Promise<Sessio
   return { ...body, signature };
 }
 
-/** The node doing the handing over; it signs the push proof (ADR 0015). */
+/** The node doing the handing over; it signs the push proof (ADR 0017). */
 const pusherIdentity = await createIdentityFromSeed(new Uint8Array(32).fill(9));
 
 function contextFor(
@@ -60,7 +60,7 @@ function contextFor(
     sessionId,
     session: { checkpoint: null, consumed: [], ownedHandOverOnly: false },
     peers: [{ baseUrl: "http://peer.test", trustProfile }],
-    // handOverCheckpoint signs a push proof with this node's key (ADR 0015),
+    // handOverCheckpoint signs a push proof with this node's key (ADR 0017),
     // so a context without an identity is not one production can produce.
     node: { fetchPeerCheckpoint: async () => fetched, identity: pusherIdentity },
   } as unknown as ForwardContext;

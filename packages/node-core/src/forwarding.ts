@@ -229,7 +229,7 @@ export async function handOverCheckpoint(
 
   try {
     // Signed here rather than by the issuer: this node is the one delivering,
-    // and a gateway hands on a checkpoint a third node wrote (ADR 0015).
+    // and a gateway hands on a checkpoint a third node wrote (ADR 0017).
     const proof = await signCheckpointPushProof(context.node.identity, cached, {
       nonce: `push_${randomUUID()}`,
       ...(context.node.clock === undefined ? {} : { now: context.node.clock() }),

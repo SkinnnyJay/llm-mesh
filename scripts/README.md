@@ -1,0 +1,42 @@
+# scripts
+
+Every script assumes the repository root and a completed `npm ci && npm run build`.
+
+## Gates
+
+Run before committing. `pre-commit.sh` runs the first four; `npm run verify`
+runs everything plus a clean install and an attestation smoke test.
+
+| Script | Checks |
+|---|---|
+| `pre-commit.sh` | The fast gate — typecheck, unit tests, doc gates. Enable with `git config core.hooksPath .githooks` |
+| `typecheck.sh` | Every workspace and the test tree |
+| `check-doc-links.mjs` | Every relative link in Markdown resolves |
+| `check-test-count.mjs` | The test count the docs advertise matches reality |
+| `check-test-coverage.mjs` | Every test file is type-checked by exactly one project |
+| `verify-fresh.sh` | `npm run verify` — clean, install from the lockfile, build, typecheck, test, attest |
+
+## Demos and proofs
+
+Runnable evidence. The first two need nothing but Node; the last needs Docker.
+
+| Script | Proves |
+|---|---|
+| `demo-local-mesh.sh` | The north-star demo: two nodes, a kill, a continued session |
+| `demo-libp2p-mesh.sh` | The same path over libp2p instead of HTTP |
+| `chaos-local-mesh.sh` | Timed kill and revive, seven scenarios, writes a report |
+| `prove-m7-multihost.sh` | Routing across Docker networks that cannot see each other |
+| `prove-m7-nat.sh` | NAT traversal, manual — see `../docs/archive/prove-m7-nat.md` |
+
+## Build and release
+
+| Script | Purpose |
+|---|---|
+| `build.sh`, `build-topo.mjs` | Workspace build in dependency order |
+| `clean.sh` | Remove `dist/` and build info |
+| `verify-release-manifest.mjs`, `cosign-verify-blob.sh` | Verify a signed release manifest |
+| `nostr-relay-mock.mjs` | In-memory relay for the discovery tests |
+
+## Shared
+
+`lib/local-mesh.sh` is sourced by the demo and chaos scripts, never run directly.

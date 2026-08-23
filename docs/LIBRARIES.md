@@ -4,7 +4,7 @@ Living catalog of libraries for LLM Mesh. Each section is researched **one at a 
 
 **Package manager:** npm workspaces  
 **Design spec:** [2026-07-25-llm-mesh-design.md](specs/2026-07-25-llm-mesh-design.md)  
-**Full thesis:** [research-02.md](research/research-02.md)
+**Full thesis:** [research-02.md](archive/research/research-02.md)
 
 ## How to read this doc
 
@@ -718,7 +718,7 @@ Human-facing node/client config. Parse YAML → unknown → Zod `.strict()` sche
 | Decision | **Adopt** `@opentelemetry/api@1.9.1` (in `@mesh/observability`); **Planned/Adopt carefully** SDK (`@opentelemetry/sdk-trace-node@2.10.0`, `@opentelemetry/exporter-trace-otlp-http@0.221.0`) — app-edge only |
 | Port | `MeshTracer` in `packages/observability` — noop default, OTel-backed via global registry |
 | ADR | [ADR 0012](adr/0012-opentelemetry-tracing.md) |
-| Deferred spec | [2026-07-27-opentelemetry-deferred-spec.md](specs/2026-07-27-opentelemetry-deferred-spec.md) — shipped; see header |
+| Deferred spec | [2026-07-27-opentelemetry-deferred-spec.md](archive/specs/2026-07-27-opentelemetry-deferred-spec.md) — shipped; see header |
 
 ### What shipped
 
@@ -775,7 +775,7 @@ Human-facing node/client config. Parse YAML → unknown → Zod `.strict()` sche
 | Decision | **Adopted** — subprocess+NDJSON adapter; `acpx` optional on PATH; fake binary in CI |
 | Package | `acpx` (npm, OpenClaw, **alpha** — wired by PATH; no lockfile pin yet; optional peerDep) |
 | Port | `Executor` — `adapters/executor-cli-agent` (`@mesh/executor-cli-agent`) |
-| Full research | [`docs/research/2026-07-27-acpx-cli-agent-executor.md`](research/2026-07-27-acpx-cli-agent-executor.md) |
+| Full research | [`docs/research/2026-07-27-acpx-cli-agent-executor.md`](archive/research/2026-07-27-acpx-cli-agent-executor.md) |
 | ADR | [`docs/adr/0011-cli-agent-executor.md`](adr/0011-cli-agent-executor.md) |
 
 ### Role in mesh (shipped)

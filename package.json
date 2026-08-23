@@ -3,6 +3,26 @@
   "version": "1.0.0",
   "private": true,
   "description": "Local-first decentralized AI compute mesh \u2014 protocol, node runtime, and client SDK",
+  "keywords": [
+    "llm",
+    "inference",
+    "mesh",
+    "decentralized",
+    "p2p",
+    "libp2p",
+    "local-first",
+    "zero-trust",
+    "ollama",
+    "failover"
+  ],
+  "homepage": "https://github.com/SkinnnyJay/llm-mesh#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SkinnnyJay/llm-mesh.git"
+  },
+  "bugs": {
+    "url": "https://github.com/SkinnnyJay/llm-mesh/issues"
+  },
   "license": "Apache-2.0",
   "type": "module",
   "workspaces": [

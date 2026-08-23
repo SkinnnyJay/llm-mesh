@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 
 /**
  * The `contract` vitest project is the adapter-interchangeability gate named in
- * CLAUDE.md. Its `include` list is hand-maintained, so this test proves it
+ * docs/AGENTS.md. Its `include` list is hand-maintained, so this test proves it
  * still selects every file that actually runs a shared contract suite.
  *
  * Before this existed, `test:contract` was a path glob that matched 1 of the 5

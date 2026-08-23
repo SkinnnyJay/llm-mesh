@@ -91,7 +91,7 @@ export async function issueCheckpoint(
  * signed document can be copied, and on a session this node has never seen
  * nothing else stands between a copied one and being adopted whole — including
  * its `consumedMessages`, which would pre-consume message ids and suppress the
- * legitimate traffic carrying them. See ADR 0015.
+ * legitimate traffic carrying them. See ADR 0017.
  */
 async function refusePush(
   checkpoint: SessionCheckpoint,

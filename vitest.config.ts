@@ -56,7 +56,7 @@ export default defineConfig({
         test: {
           name: "contract",
           ...shared,
-          // Adapter interchangeability gate (CLAUDE.md). Must fail loudly on an
+          // Adapter interchangeability gate (docs/AGENTS.md). Must fail loudly on an
           // empty selection, otherwise a renamed file silently empties it.
           passWithNoTests: false,
           // Same 30s budget as every sibling project. This one was missed, so

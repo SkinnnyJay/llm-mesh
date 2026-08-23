@@ -34,7 +34,7 @@ export const DoctorOptionsSchema = z
     trustedGrantRoots: z.array(z.string().min(1)).default([]),
     /** Optional grant file to check against those roots before an operator ships it. */
     grantFile: z.string().min(1).optional(),
-    /** Whether this node demands proof of who delivered a checkpoint (ADR 0015). */
+    /** Whether this node demands proof of who delivered a checkpoint (ADR 0017). */
     requireCheckpointProof: z.boolean().default(false),
     /** Turn a missing or unverifiable attestation from a warning into a failure. */
     requireAttestation: z.boolean().default(false),

@@ -2,7 +2,7 @@
 /**
  * Keeps the test count the docs advertise honest.
  *
- * README.md and docs/SETUP.md quote a number as evidence of what is covered,
+ * docs/STATUS.md and docs/SETUP.md quote a number as evidence of what is covered,
  * and it drifted 300 tests behind before anyone noticed — the same class as the
  * config tables, which are gated, and the doc links, which are gated. This is
  * a script rather than a vitest test because it enumerates the suite, and a
@@ -13,7 +13,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
-const DOCS = ["README.md", "docs/SETUP.md"];
+const DOCS = ["docs/STATUS.md", "docs/SETUP.md"];
 const CLAIM = /([\d,]+) tests/g;
 
 const listed = execFileSync("npx", ["vitest", "list"], {

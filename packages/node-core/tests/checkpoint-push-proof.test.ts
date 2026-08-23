@@ -1,5 +1,5 @@
 /**
- * Who handed this node a checkpoint (ADR 0015). `verifyCheckpoint` answers who
+ * Who handed this node a checkpoint (ADR 0017). `verifyCheckpoint` answers who
  * wrote one; a signed document can be copied, and on a session this node has
  * never seen nothing else stands between a copy and being adopted whole.
  */
@@ -22,7 +22,6 @@ const PUSHER_SEED = Uint8Array.from({ length: 32 }, (_, i) => i + 101);
 const NOW = 1_000_000;
 
 const noopExecutor: Executor = {
-  // eslint-disable-next-line require-yield
   async *execute() {
     throw new Error("not used");
   },

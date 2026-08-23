@@ -11,10 +11,11 @@ name: test
 # actually runs, and a red tick here is not a code failure.
 
 on:
+  # Manual only. Actions does not run on this repository — every dispatch is
+  # refused before starting while the account's billing is unsettled — so a
+  # push trigger would only produce red ticks that are not code failures.
+  # `npm run verify`, and the pre-commit hook in scripts/, are the real gates.
   workflow_dispatch:
-  push:
-    branches: [main]
-  pull_request:
 
 jobs:
   test:

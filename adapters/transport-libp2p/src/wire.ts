@@ -37,7 +37,7 @@ export const CheckpointGetResponseSchema = z.union([
 
 /**
  * `.strict()` on purpose: this wrapper used to accept and silently drop unknown
- * keys, so a push proof sent to a node that predates ADR 0015 would have been
+ * keys, so a push proof sent to a node that predates ADR 0017 would have been
  * discarded rather than refused — the checkpoint installed anyway, minus the
  * check the sender believed it had made. Failing closed is the honest answer.
  */

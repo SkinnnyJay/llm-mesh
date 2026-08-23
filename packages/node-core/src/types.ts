@@ -55,7 +55,7 @@ export interface InProcessNodeOptions {
   deniedSenders?: readonly string[];
   /**
    * Refuse a checkpoint push that carries no proof of who is delivering it
-   * (ADR 0015). Off by default so a mixed-version fleet keeps working; a proof
+   * (ADR 0017). Off by default so a mixed-version fleet keeps working; a proof
    * that *is* present is verified either way.
    */
   requireCheckpointProof?: boolean;
