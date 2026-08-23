@@ -220,3 +220,71 @@ export async function checkInvariants(
 
   return violations;
 }
+
+/** A fault the harness can inject, chosen per turn. */
+export type FaultKind =
+  | "none"
+  | "executor-throws"
+  | "executor-stalls-then-throws"
+  | "store-write-fails"
+  | "consumer-hangs-up";
+
+export const FAULT_KINDS: readonly FaultKind[] = [
+  "none",
+  "executor-throws",
+  "executor-stalls-then-throws",
+  "store-write-fails",
+  "consumer-hangs-up",
+];
+
+export interface FaultPlan {
+  kind: FaultKind;
+  /** Which event index the fault lands on, when the fault has a position. */
+  atEvent: number;
+}
+
+export function planFault(random: () => number, streamLength: number): FaultPlan {
+  const kind = FAULT_KINDS[Math.floor(random() * FAULT_KINDS.length)]!;
+  return { kind, atEvent: Math.floor(random() * streamLength) };
+}
+
+/**
+ * Runs a turn, hanging up early when the plan says to. A consumer that stops
+ * reading mid-stream is ordinary — a closed tab, a dropped connection — and it
+ * is the path where a node's per-request bookkeeping is most likely to leak.
+ */
+export async function runTurnWithHangup(
+  handle: (envelope: Envelope) => AsyncIterable<ExecutionEvent>,
+  envelope: Envelope,
+  prompt: string,
+  hangUpAfter: number | null,
+): Promise<TurnOutcome> {
+  const events: ExecutionEvent[] = [];
+  const iterator = handle(envelope)[Symbol.asyncIterator]();
+  try {
+    for (;;) {
+      const next = await iterator.next();
+      if (next.done) break;
+      events.push(next.value);
+      if (hangUpAfter !== null && events.length > hangUpAfter) {
+        await iterator.return?.(undefined);
+        break;
+      }
+    }
+  } catch {
+    // Under fault injection a thrown stream is an outcome, not a test failure.
+  }
+  const failed = events.some((event) => event.type === "failed");
+  const hungUp = hangUpAfter !== null && events.length > hangUpAfter;
+  return {
+    sessionId: envelope.sessionId as string,
+    requestId: envelope.requestId as string,
+    messageId: envelope.messageId,
+    prompt,
+    events,
+    // A turn the client walked away from was never acknowledged to anyone.
+    acknowledged:
+      !failed && !hungUp && events.some((event) => event.type === "completed"),
+    tokens: events.flatMap((event) => (event.type === "token" ? [event.text] : [])),
+  };
+}
