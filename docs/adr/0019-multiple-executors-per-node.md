@@ -61,6 +61,9 @@ name the kind it wants.
    the set, so a gateway could one day prefer a peer that runs the requested
    kind; that is a separate change and this one does not need it.
 
+   *Superseded by [ADR 0020](0020-executor-aware-placement.md), which made that
+   separate change.*
+
 ## Consequences
 
 - A node can be started with `--executor ollama --executor cli-agent`. The first
