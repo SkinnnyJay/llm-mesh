@@ -30,7 +30,16 @@ function loadedFiles(project) {
   );
 }
 
-const tracked = execFileSync("git", ["ls-files", "*.test.ts"], {
+// `--others --exclude-standard` alongside `--cached`: a test file that is not
+// committed yet is exactly the one most likely to be missing from a project,
+// and checking only tracked files reported "ok" while ignoring it.
+const tracked = execFileSync("git", [
+  "ls-files",
+  "--cached",
+  "--others",
+  "--exclude-standard",
+  "*.test.ts",
+], {
   cwd: repoRoot,
   encoding: "utf8",
 })
