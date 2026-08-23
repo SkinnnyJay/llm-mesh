@@ -28,8 +28,9 @@ npm test
 typecheck, test, and an attestation smoke test. Run it before opening a PR.
 
 Working with an AI assistant? [`docs/AGENTS.md`](docs/AGENTS.md) states the
-invariants and conventions it needs; the root `CLAUDE.md` and `AGENTS.md` are
-symlinks to it.
+invariants and conventions it needs. Point your assistant at that path — there
+is no root `CLAUDE.md`, because a root symlink made the same document resolve
+against two different directories and broke half its relative links.
 
 **`npm run verify` is also the only gate.** GitHub Actions is configured but has never run:
 every dispatch is refused before starting because the account's Actions billing

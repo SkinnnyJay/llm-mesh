@@ -29,7 +29,6 @@ llm-mesh/
 ├── docs/               # GOAL, SETUP, LIBRARIES, adr, specs, plans,
 │                       # backlog, research
 ├── .env.example        # documented MESH_* defaults; copy to .env
-├── CLAUDE.md            -> docs/AGENTS.md (symlink)
 ├── CONTRIBUTING.md
 ├── SECURITY.md
 ├── LICENSE             # Apache-2.0 (copyright line in NOTICE)

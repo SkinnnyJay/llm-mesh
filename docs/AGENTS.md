@@ -5,8 +5,9 @@ contributors want [`../CONTRIBUTING.md`](../CONTRIBUTING.md) instead; this file
 exists because agents need the invariants stated explicitly rather than
 inferred, and because a tool that reads one file should read the right one.
 
-Some assistants look for `CLAUDE.md` or `AGENTS.md` at the repository root. A
-symlink at the root points here.
+This file lives in `docs/` rather than at the repository root on purpose: a
+root symlink made the same document resolve against two different directories,
+so half its relative links were wrong depending on which path you opened.
 
 This repository builds a **decentralized AI compute mesh**: protocol + TypeScript runtime for discovering AI nodes, admitting work under local policy, routing inference, streaming results, and recovering sessions — with **no required central service**.
 

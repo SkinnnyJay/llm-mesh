@@ -15,7 +15,10 @@ import { fileURLToPath } from "node:url";
 const repoRoot = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const LINK = /\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
 
-const files = execFileSync("git", ["ls-files", "*.md"], {
+// `--others --exclude-standard` as well as tracked files: checking only what
+// is committed means a new document cannot fail this gate until after it has
+// landed, which is exactly when it stops being cheap to fix.
+const files = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "*.md"], {
   cwd: repoRoot,
   encoding: "utf8",
 })
