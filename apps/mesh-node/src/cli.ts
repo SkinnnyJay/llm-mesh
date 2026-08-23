@@ -62,6 +62,7 @@ defineStartCommand(program)
         host: merged.host,
         port: Number(merged.port),
         maxConcurrentPerSender: Number(merged.maxConcurrentPerSender),
+        maxRequestsPerMinutePerSender: Number(merged.maxRequestsPerMinutePerSender),
         insecure: merged.insecure,
         ...(merged.tlsCert !== undefined ? { tlsCertPath: merged.tlsCert } : {}),
         ...(merged.tlsKey !== undefined ? { tlsKeyPath: merged.tlsKey } : {}),

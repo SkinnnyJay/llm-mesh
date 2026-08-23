@@ -140,6 +140,10 @@ export function defineStartCommand(program: Command): Command {
     "requests one sender may have in flight here (0 disables)",
     )
     .option(
+    "--max-requests-per-minute-per-sender <count>",
+    "requests one sender may make per minute here (0 disables)",
+    )
+    .option(
     "--require-checkpoint-proof",
     "refuse a checkpoint push that does not prove who is delivering it",
     false,

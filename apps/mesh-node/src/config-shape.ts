@@ -3,7 +3,10 @@
  * merged record the start action consumes, and the built-in defaults that sit
  * underneath all three sources.
  */
-import { DEFAULT_MAX_CONCURRENT_PER_SENDER } from "@mesh/node-core";
+import {
+  DEFAULT_MAX_CONCURRENT_PER_SENDER,
+  DEFAULT_MAX_REQUESTS_PER_MINUTE_PER_SENDER,
+} from "@mesh/node-core";
 import { z } from "zod";
 import { TrustProfileSchema } from "@mesh/protocol";
 import type { TrustProfile } from "@mesh/protocol";
@@ -71,6 +74,7 @@ export const MeshNodeFileConfigSchema = z
     trustedGrantRoots: z.array(z.string().min(1)).optional(),
     deniedSenders: z.array(z.string().min(1)).optional(),
     maxConcurrentPerSender: z.union([z.number().int().min(0), z.string().min(1)]).optional(),
+    maxRequestsPerMinutePerSender: z.union([z.number().int().min(0), z.string().min(1)]).optional(),
     requireCheckpointProof: z.boolean().optional(),
     tlsCert: z.string().min(1).optional(),
     tlsKey: z.string().min(1).optional(),
@@ -130,6 +134,7 @@ export interface MergedNodeConfig {
   trustedGrantRoots: string[];
   deniedSenders: string[];
   maxConcurrentPerSender: number | string;
+  maxRequestsPerMinutePerSender: number | string;
   requireCheckpointProof: boolean;
   insecure: boolean;
   allowOpenRehydrate: boolean;
@@ -178,6 +183,7 @@ export const NODE_BUILTINS: MergedNodeConfig = {
   trustedGrantRoots: [],
   deniedSenders: [],
   maxConcurrentPerSender: DEFAULT_MAX_CONCURRENT_PER_SENDER,
+  maxRequestsPerMinutePerSender: DEFAULT_MAX_REQUESTS_PER_MINUTE_PER_SENDER,
   requireCheckpointProof: false,
   insecure: false,
   allowOpenRehydrate: false,

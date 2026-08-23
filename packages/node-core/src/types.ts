@@ -68,6 +68,13 @@ export interface InProcessNodeOptions {
    */
   maxConcurrentPerSender?: number;
   /**
+   * How many requests one sender may make per minute. The concurrency cap
+   * bounds work in flight and says nothing about volume — a sender that waits
+   * for each answer never trips it, however many it sends. Defaults to
+   * {@link DEFAULT_MAX_REQUESTS_PER_MINUTE_PER_SENDER}; 0 disables the bound.
+   */
+  maxRequestsPerMinutePerSender?: number;
+  /**
    * Which executor this node actually runs. Required once `trustedGrantRoots`
    * is non-empty, because a grant's scopes name executor kinds and a node that
    * cannot say what it runs cannot enforce them.
@@ -114,6 +121,13 @@ export const DEFAULT_MAX_CACHED_REQUESTS = 256;
  * principal cannot occupy the node.
  */
 export const DEFAULT_MAX_CONCURRENT_PER_SENDER = 8;
+
+/**
+ * Generous on purpose: a person chatting sends a handful of turns a minute, so
+ * the default has to be invisible to them while still bounding a flood. An
+ * operator running a busier client lowers or lifts it deliberately.
+ */
+export const DEFAULT_MAX_REQUESTS_PER_MINUTE_PER_SENDER = 120;
 
 export const DEFAULT_MAX_CACHED_SESSIONS = 1024;
 export const MAX_SESSION_HISTORY_MESSAGES = 64;

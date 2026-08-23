@@ -16,6 +16,7 @@ import {
   type Envelope,
 } from "@mesh/protocol";
 import { admitEnvelope, type AdmittedEnvelope } from "./admission.js";
+import { createSenderRateLimiter, type SenderRateLimiter } from "./rate-limit.js";
 import { failureEvent } from "./events.js";
 import { denyNoOwnedPeer, forwardToEligiblePeers } from "./forwarding.js";
 import { loggerFor } from "./logger.js";
@@ -33,6 +34,7 @@ import {
   DEFAULT_MAX_CACHED_REQUESTS,
   DEFAULT_MAX_CACHED_SESSIONS,
   DEFAULT_MAX_CONCURRENT_PER_SENDER,
+  DEFAULT_MAX_REQUESTS_PER_MINUTE_PER_SENDER,
   MAX_EXECUTION_EVENTS,
   MAX_EXECUTION_OUTPUT_BYTES,
   type HandleOptions,
@@ -72,6 +74,9 @@ export function createInProcessNode(
    * bounded by concurrent senders rather than by senders ever seen.
    */
   const inFlightBySender = new Map<string, number>();
+  const rateLimiter = createSenderRateLimiter(
+    options.maxRequestsPerMinutePerSender ?? DEFAULT_MAX_REQUESTS_PER_MINUTE_PER_SENDER,
+  );
   const maxCachedSessions = options.maxCachedSessions ?? DEFAULT_MAX_CACHED_SESSIONS;
 
   return {
@@ -84,6 +89,7 @@ export function createInProcessNode(
         sessions,
         maxCachedSessions,
         inFlightBySender,
+        rateLimiter,
       );
     },
     exportCheckpoint(sessionId) {
@@ -173,6 +179,7 @@ async function* handleEnvelope(
   sessions: Map<string, SessionCache>,
   maxCachedSessions: number,
   inFlightBySender: Map<string, number>,
+  rateLimiter: SenderRateLimiter,
 ): AsyncIterable<ExecutionEvent> {
   const skipReplay = isResumeWithCache(
     handleOptions.resumeFromSequence,
@@ -271,6 +278,27 @@ async function* handleEnvelope(
   // an abandoned stream, or a peer that dies mid-forward all give the slot
   // back. A leak here would be a slow, self-inflicted denial of service.
   const senderId = admitted.value.sender;
+
+  // Volume before parallelism: a sender over its rate is refused whether or
+  // not it has anything in flight, and the check is cheaper than the one below.
+  if (!rateLimiter.admit(senderId, options.clock?.() ?? Date.now())) {
+    const denial = publicError(
+      MeshErrorCode.ResourceExceeded,
+      "sender is sending too fast",
+    );
+    log.warn({
+      event: "request.denied",
+      requestId: envelope.requestId,
+      sessionId: admitted.value.sessionId as string,
+      sender: senderId,
+      errorCode: denial.code,
+      message: denial.message,
+      reason: "quota.rate",
+    });
+    yield failureEvent(envelope.requestId, denial);
+    return;
+  }
+
   const perSenderCap = options.maxConcurrentPerSender ?? DEFAULT_MAX_CONCURRENT_PER_SENDER;
   const inFlight = inFlightBySender.get(senderId) ?? 0;
   if (perSenderCap > 0 && inFlight >= perSenderCap) {

@@ -52,6 +52,13 @@ export function grantIsExpiring(
 
 export const GrantScopesSchema = z
   .object({
+    /**
+     * Executor kinds this principal may reach. An array although a node runs
+     * exactly one executor: a grant is written once and presented to every
+     * node in a fleet, which need not all run the same one. So the array is
+     * the set a principal is allowed *across* the mesh, and any given node
+     * matches at most one element of it.
+     */
     executors: z.array(z.string().min(1).max(64)).min(1).max(16),
     /**
      * Reserved, always written, never read. Checkpoint push needs
@@ -124,6 +131,9 @@ export function canonicalGrantBytes(grant: SignableGrant): Uint8Array {
  * can invoke tools. The wildcard deliberately fails closed: it is resolved
  * against what the *node* reports about the executor, not against what the
  * grant's author could guess when they signed it.
+ *
+ * One kind is checked, not the set: a node runs a single executor, so the
+ * question is only ever whether *this* node's executor is in the grant.
  */
 export function scopesAdmitExecutor(
   scopes: GrantScopes,

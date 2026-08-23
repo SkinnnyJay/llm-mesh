@@ -16,14 +16,14 @@ is in [`adr/`](adr/).
 | Durable sessions | SQLite by default, memory for tests; compare-and-set writes under a shared contract |
 | Portable checkpoints | Signed, transferable session state; a replacement node continues a conversation without replaying acknowledged turns |
 | Placement and trust | Peers carry a trust profile, prompts carry a sensitivity, and private work never reaches a public peer |
-| Authorization | Root-signed [capability grants](adr/0014-fleet-capability-grants.md), a per-sender concurrency cap, and [proof of who delivered a checkpoint](adr/0017-checkpoint-push-proof.md) — all off by default |
+| Authorization | Root-signed [capability grants](adr/0014-fleet-capability-grants.md), per-sender concurrency and rate limits, and [proof of who delivered a checkpoint](adr/0017-checkpoint-push-proof.md) |
 | Attestation | Software self-report plus challenge–response, kept explicitly advisory ([ADR 0004](adr/0004-pluggable-attestation.md)) |
 | Observability | Content-free structured logs and optional OpenTelemetry spans ([ADR 0012](adr/0012-opentelemetry-tracing.md)) |
 
 ## Next
 
 - **Read the `checkpointPush` grant scope.** Proof of possession ([ADR 0017](adr/0017-checkpoint-push-proof.md)) made the route safe to authorize; deciding to authorize it is a separate change.
-- **Per-sender rate limiting.** The concurrency cap bounds parallel work; it does not bound work over time.
+- **Multiple executors on one node.** Today a node runs exactly one, so a grant's executor array is the set a principal may reach across a fleet rather than a choice within a node. A node offering both a text model and a tool-executing agent would need placement to choose between them.
 - **Hostile-relay testing for Nostr discovery.** [ADR 0009](adr/0009-nostr-discovery.md) is explicit that the adapter has never faced a real relay's rate limits, moderation, or an adversary.
 
 ## Deliberately not built
@@ -33,6 +33,7 @@ These are refusals with reasons, not omissions.
 - **A required central service.** Static peers and direct links must always work. Relays and registries may exist; none may be mandatory.
 - **Hardware-rooted attestation.** Interfaces exist, backends do not ([ADR 0004](adr/0004-pluggable-attestation.md)).
 - **A shared ledger of connections or peer behaviour** ([ADR 0016](adr/0016-no-connection-ledger.md)).
+- **A shared replay store.** Replay memory stays per node; an envelope can be replayed once per node inside its expiry window, which is documented rather than solved ([ADR 0018](adr/0018-replay-memory-is-per-node.md)).
 - **Tor as a transport** — deferred, and it would buy anonymity rather than confidentiality ([ADR 0015](adr/0015-tor-as-a-transport-adapter.md)).
 - **Marketplaces, tokens, and global reputation.** Out of scope for this project.
 

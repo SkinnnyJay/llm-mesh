@@ -9,7 +9,10 @@ export type ExecutorKind = (typeof EXECUTOR_KINDS)[number];
 export const TRANSPORT_MODES = ["http", "libp2p", "both"] as const;
 export const TransportModeSchema = z.enum(TRANSPORT_MODES);
 export type TransportMode = (typeof TRANSPORT_MODES)[number];
-import { DEFAULT_MAX_CONCURRENT_PER_SENDER } from "@mesh/node-core";
+import {
+  DEFAULT_MAX_CONCURRENT_PER_SENDER,
+  DEFAULT_MAX_REQUESTS_PER_MINUTE_PER_SENDER,
+} from "@mesh/node-core";
 import { z } from "zod";
 import type { MeshLogger } from "@mesh/logging";
 import type { CheckpointExportPolicy } from "@mesh/protocol";
@@ -167,6 +170,12 @@ export const StartNodeOptionsSchema = z
    * per node, so without this one principal can hold every slot. 0 disables.
    */
   maxConcurrentPerSender: z.number().int().min(0).default(DEFAULT_MAX_CONCURRENT_PER_SENDER),
+  /** Requests one sender may make per minute. 0 disables the bound. */
+  maxRequestsPerMinutePerSender: z
+    .number()
+    .int()
+    .min(0)
+    .default(DEFAULT_MAX_REQUESTS_PER_MINUTE_PER_SENDER),
   /**
    * Refuse a checkpoint push that does not prove who is delivering it
    * (ADR 0017). Off by default so a mixed-version fleet keeps working.

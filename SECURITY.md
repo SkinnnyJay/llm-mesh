@@ -68,6 +68,11 @@ These are documented, not hidden, and are not treated as vulnerabilities:
 - **Resume serves cached output only to the sender that produced it.** A
   `requestId` is chosen by the sender, so the cache is keyed on both; before
   that fix a caller naming someone else's request id was handed their tokens.
+- **An envelope can be replayed across nodes.** Replay memory is per node, so
+  the same signed envelope can be executed once on each node in a mesh while it
+  is still fresh. Every node is behaving correctly; the bound is the envelope's
+  expiry window, not a shared record. See
+  [ADR 0018](docs/adr/0018-replay-memory-is-per-node.md).
 - **Authorization is off by default.** With no `--grant-root`, a node executes
   for any sender whose envelope verifies. Capability grants (ADR 0014) are what
   turn that into "only principals a fleet root vouched for", and an operator has

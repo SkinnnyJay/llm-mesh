@@ -110,6 +110,7 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     trustedGrantRoots,
     deniedSenders,
     maxConcurrentPerSender,
+    maxRequestsPerMinutePerSender,
     requireCheckpointProof,
     cliAgentBinary,
     cliAgentAgent,
@@ -439,6 +440,7 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
       : {}),
     ...(deniedSenders.length > 0 ? { deniedSenders } : {}),
     maxConcurrentPerSender,
+    maxRequestsPerMinutePerSender,
     ...(requireCheckpointProof ? { requireCheckpointProof } : {}),
     dial: (peerUrl) => {
       if (!isLibp2pAddress(peerUrl)) return httpTransport.dial(peerUrl);

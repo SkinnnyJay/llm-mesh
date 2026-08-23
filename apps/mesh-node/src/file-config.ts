@@ -72,6 +72,7 @@ const STRINGIFIED_FILE_KEYS: ReadonlySet<string> = new Set([
   "relayDurationLimitMs",
   "relayMaxReservations",
   "maxConcurrentPerSender",
+  "maxRequestsPerMinutePerSender",
 ]);
 
 /** Exposed so a test can prove the set matches what the schema accepts. */

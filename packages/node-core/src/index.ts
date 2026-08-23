@@ -17,5 +17,8 @@ export {
   transcriptContainsSecretLike,
 } from "@mesh/protocol";
 export type { InProcessNode } from "./types.js";
-export { DEFAULT_MAX_CONCURRENT_PER_SENDER } from "./types.js";
+export {
+  DEFAULT_MAX_CONCURRENT_PER_SENDER,
+  DEFAULT_MAX_REQUESTS_PER_MINUTE_PER_SENDER,
+} from "./types.js";
 export type { ReplayMemory } from "./replay-memory.js";

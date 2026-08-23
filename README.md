@@ -106,7 +106,7 @@ exactly what it did before; turning either on is an operator's decision:
 | Control | What it decides |
 |---|---|
 | [Capability grants](docs/adr/0014-fleet-capability-grants.md) | Which principals may spend this node, and which executors they may reach |
-| Per-sender concurrency cap | How much of a node one principal may occupy (defaults to 8; `0` disables) |
+| Per-sender caps | How much of a node one principal may occupy at once (8) and how fast it may spend it (120/min); `0` disables either |
 | [Checkpoint push proof](docs/adr/0017-checkpoint-push-proof.md) | Who may hand this node session state |
 
 `mesh-node doctor` reports which of them a node has enabled. Known limitations

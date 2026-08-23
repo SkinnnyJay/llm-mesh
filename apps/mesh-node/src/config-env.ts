@@ -58,6 +58,8 @@ export function presentNodeEnvOverrides(
   if (isPresent(env, "MESH_REQUIRE_CHECKPOINT_PROOF") !== undefined) {
     out.requireCheckpointProof = env.MESH_REQUIRE_CHECKPOINT_PROOF === "1";
   }
+  const perMinute = isPresent(env, "MESH_MAX_REQUESTS_PER_MINUTE_PER_SENDER");
+  if (perMinute !== undefined) out.maxRequestsPerMinutePerSender = perMinute;
   const perSender = isPresent(env, "MESH_MAX_CONCURRENT_PER_SENDER");
   if (perSender !== undefined) out.maxConcurrentPerSender = perSender;
   if (isPresent(env, "MESH_REQUIRE_CHECKPOINT_ISSUERS") !== undefined) {

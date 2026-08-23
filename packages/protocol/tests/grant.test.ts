@@ -130,3 +130,24 @@ describe("scopesAdmitExecutor", () => {
     );
   });
 });
+
+describe("executor scopes across a fleet", () => {
+  const scopes = (executors: string[]) => ({ executors, checkpointPush: false });
+
+  it("admits a principal at each node running a kind the grant names", () => {
+    // The reason the scope is an array while a node runs one executor: one
+    // grant is presented to a whole fleet, and the fleet is not uniform.
+    const grant = scopes(["ollama", "fake"]);
+
+    expect(scopesAdmitExecutor(grant, "ollama", false)).toBe(true);
+    expect(scopesAdmitExecutor(grant, "fake", false)).toBe(true);
+    expect(scopesAdmitExecutor(grant, "cli-agent", true)).toBe(false);
+  });
+
+  it("still refuses a tool-executing kind the grant does not name outright", () => {
+    // Naming several kinds must not become a way to smuggle in shell access.
+    expect(scopesAdmitExecutor(scopes(["ollama", "fake", "*"]), "cli-agent", true)).toBe(
+      false,
+    );
+  });
+});
