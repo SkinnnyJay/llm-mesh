@@ -99,10 +99,19 @@ async function refusePush(
   options: InProcessNodeOptions,
   now: number,
 ): Promise<PublicMeshError | null> {
-  if (proof === undefined) {
+  // `null` as well as `undefined`: this is a package-public entry point on the
+  // one route reachable without authentication, and the same discipline
+  // `verifyEd25519` states applies — a caller here expects a decision, never a
+  // thrown TypeError. The transport schema refuses `null` before this, which
+  // is exactly why relying on that alone would be relying on someone else's
+  // door being shut.
+  if (proof === undefined || proof === null) {
     return options.requireCheckpointProof === true
       ? publicError(MeshErrorCode.PolicyDeny, "checkpoint push requires a proof")
       : null;
+  }
+  if (typeof proof !== "object") {
+    return publicError(MeshErrorCode.PolicyDeny, "invalid push proof");
   }
 
   // A proof that is present is always checked, configured or not: presenting a

@@ -439,8 +439,8 @@ export interface SessionStore {
 | Field | Value |
 |---|---|
 | Phase | **M1** (harness-first) |
-| Decision | **Adopt** `vitest`; **Planned** `fast-check` / `@fast-check/vitest` until first property suite needs them |
-| Packages | `vitest@4.1.10` (installed); `fast-check@4.9.0`, `@fast-check/vitest@0.4.1` (planned) |
+| Decision | **Adopt** `vitest` and `fast-check`; **Planned** `@fast-check/vitest` (plain `fast-check` inside a vitest `it` needs no adapter) |
+| Packages | `vitest@4.1.10`, `fast-check@4.9.0` (installed, pinned exact); `@fast-check/vitest@0.4.1` (planned) |
 | Port | Contract suite helpers in `@mesh/testing` (not a third-party port) |
 
 ### Role
