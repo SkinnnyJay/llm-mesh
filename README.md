@@ -1,20 +1,28 @@
 # LLM Mesh
 
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+[![Node](https://img.shields.io/badge/node-%E2%89%A5%2020.19.3-brightgreen.svg)](package.json)
+[![Status](https://img.shields.io/badge/status-proof%20of%20concept-orange.svg)](docs/STATUS.md)
+
 Run AI inference across machines you own, and keep the conversation alive when
 one of them dies.
 
-A node-to-node protocol and TypeScript runtime for discovering peers, admitting
-work under local policy, routing inference, streaming results, and moving a
-live session between machines — **with no required central service**. Static
-peers and a direct link always work; every registry, relay, and discovery
+You have a desktop with a GPU and a laptop you actually work from. You want to
+chat from the laptop, have the desktop do the work, and keep talking when the
+desktop sleeps, reboots, or falls off the wifi — without renting a server or
+handing your prompts to anyone.
+
+That is what this does. Nodes find each other, decide locally what work they
+will accept, stream results back, and hand a live session to another machine
+when one goes away. **No part of it requires a central service:** static peers
+and a direct link always work, and every registry, relay, and discovery
 mechanism is optional.
 
 > **The demo it was built for:** start a streamed chat on one node, kill that
 > node, and watch another pick the same conversation up from a signed portable
 > checkpoint — with no duplicated output and no weakening of policy.
 
-Apache-2.0 · Node.js ≥ 20.19.3 · a proof of concept, not a product ([what that
-means](docs/GOAL.md#what-this-is-not-yet))
+A proof of concept, not a product — [what that means](docs/GOAL.md#what-this-is-not-yet).
 
 ## Install
 
@@ -33,9 +41,12 @@ needed to see the whole path work:
 ```bash
 # terminal 1 — a node
 npm run mesh-node -- start --port 8787
+# listening http://127.0.0.1:8787
 
 # terminal 2 — a signed request
 npm run mesh-client -- chat --url http://127.0.0.1:8787 --message "hello mesh"
+# sessionId=session_9f2c…    (stderr — reuse it with --session-id)
+# hello mesh                 (stdout — the fake executor echoes)
 ```
 
 For a real model, point it at [Ollama](https://ollama.com):
@@ -68,18 +79,18 @@ A request is a signed envelope. Every node runs the same admission and placement
 logic locally — there is no scheduler, and nodes are allowed to disagree.
 Correctness comes from admission and retry rather than from consensus.
 
-Four ideas do most of the work:
+Two ideas carry most of the design:
 
-- **Claims are not facts.** What a node says about itself, what a peer observed,
-  what a signature proves, and what hardware attests are kept separate and never
-  collapsed into one `trusted` flag.
-- **Trust is local.** Allow and deny lists are per node. Bundles and relays are
-  advice; local policy decides.
-- **Policy before plaintext.** No prompt leaves a node until policy has admitted
-  the destination.
+- **Trust is local.** Allow and deny lists live on each node. Relays, registries,
+  and trust bundles are advice — the node in front of the work decides.
 - **Privacy is a placement constraint.** Transport encryption does not hide a
-  prompt from whoever executes it, so private work simply does not go to nodes
+  prompt from whoever runs it, so private work simply never goes to a machine
   you do not own.
+
+Two more shape the protocol itself — claims are never treated as facts, and no
+prompt leaves a node before policy has admitted the destination. Both are spelled
+out in [the agent guide](docs/AGENTS.md#non-negotiable-invariants), which is the
+closest thing to a design rationale.
 
 ## Security
 
@@ -88,12 +99,14 @@ are no bearer tokens between nodes. Envelopes are signed over RFC 8785
 canonical JSON and checked for expiry, replay, and policy-digest agreement
 before anything executes.
 
-Three controls are **off by default** and each has to be turned on deliberately:
+Three further controls decide who may use a node and how much of it. Grants and
+push proofs are **off by default**, so a node upgrading into this release admits
+exactly what it did before; turning either on is an operator's decision:
 
 | Control | What it decides |
 |---|---|
 | [Capability grants](docs/adr/0014-fleet-capability-grants.md) | Which principals may spend this node, and which executors they may reach |
-| Per-sender concurrency cap | How much of a node one principal may occupy |
+| Per-sender concurrency cap | How much of a node one principal may occupy (defaults to 8; `0` disables) |
 | [Checkpoint push proof](docs/adr/0017-checkpoint-push-proof.md) | Who may hand this node session state |
 
 `mesh-node doctor` reports which of them a node has enabled. Known limitations
@@ -114,9 +127,13 @@ built and why.
 
 ## Contributing
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md). The short version: `npm run verify` is
-the gate, and it is the only one — CI is configured but does not run, so a green
-tick is not available and a red one is not a code failure.
+Issues and pull requests are welcome — [CONTRIBUTING.md](CONTRIBUTING.md) covers
+the workspace layout, how to run the gates, and the invariants a change is
+expected to hold.
+
+One thing worth knowing before you look for a green tick: `npm run verify` is the
+gate, and it is the only one. CI is configured but does not run on this
+repository, so there is no tick to read either way.
 
 ## License
 
