@@ -30,6 +30,9 @@ export interface Libp2pBundle {
       typeof import("@mesh/transport-libp2p").rehydrateCheckpointLibp2p
     >[3],
   ) => ReturnType<typeof import("@mesh/transport-libp2p").rehydrateCheckpointLibp2p>;
+  fetchCapabilities: (
+    address: ReturnType<typeof toMultiaddr>,
+  ) => ReturnType<typeof import("@mesh/transport-libp2p").fetchCapabilitiesLibp2p>;
 }
 
 /**
@@ -48,5 +51,6 @@ export async function loadLibp2p(
       mod.fetchCheckpointLibp2p(transport, address, sessionId, auth),
     rehydrateCheckpoint: (address, checkpoint, proof) =>
       mod.rehydrateCheckpointLibp2p(transport, address, checkpoint, proof),
+    fetchCapabilities: (address) => mod.fetchCapabilitiesLibp2p(transport, address),
   };
 }

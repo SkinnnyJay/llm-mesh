@@ -18,6 +18,7 @@ import type {
 import { createSqliteMeshStore } from "@mesh/session-sqlite";
 import {
   createHttpPeerTransport,
+  fetchCapabilities,
   fetchCheckpointHttp,
   rehydrateCheckpointHttp,
 } from "@mesh/transport-http";
@@ -470,6 +471,14 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
       return requireLibp2p(libp2p, peerUrl).transport.dial(toMultiaddr(peerUrl));
     },
     probe: healthProbe,
+    // What a peer says it runs, so placement can prefer one that serves the
+    // executor a request named (ADR 0019). A claim, not a fact — the node it
+    // reaches still enforces its own scopes.
+    peerExecutors: async (peerUrl) =>
+      (isLibp2pAddress(peerUrl)
+        ? await requireLibp2p(libp2p, peerUrl).fetchCapabilities(toMultiaddr(peerUrl))
+        : await fetchCapabilities(peerUrl)
+      ).executors,
     // Forwarding nodes cache the worker's checkpoint and install it on the
     // next worker, so a failover continues the transcript, not just the calls.
     fetchPeerCheckpoint: (peerUrl, sessionId) =>
