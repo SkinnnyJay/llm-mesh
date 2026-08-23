@@ -33,6 +33,10 @@ attestation smoke test — passes, and is the only gate that runs (see
   cannot see each other, five scenarios.
 - Live gates, verified 2026-08-22: session continuity against `llama3.2:3b`
   (`MESH_OLLAMA_LIVE=1`), and capability grants against that same model.
+- `MESH_PRESSURE_LIVE=1` — real nodes killed with SIGKILL mid-answer, checking
+  that a half-delivered stream is never restarted and that SQLite still holds
+  the session afterwards. Opt-in because it spawns processes and is sensitive
+  to a loaded machine.
 
 ## What is not proven
 

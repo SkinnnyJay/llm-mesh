@@ -28,6 +28,10 @@ Runnable evidence. The first two need nothing but Node; the last needs Docker.
 | `prove-m7-multihost.sh` | Routing across Docker networks that cannot see each other |
 | `prove-m7-nat.sh` | NAT traversal, manual — see `../docs/archive/prove-m7-nat.md` |
 
+Two suites carry their own opt-in flags rather than a script:
+`MESH_OLLAMA_LIVE=1` runs continuity against a real model, and
+`MESH_PRESSURE_LIVE=1` kills real nodes mid-answer.
+
 ## Build and release
 
 | Script | Purpose |
