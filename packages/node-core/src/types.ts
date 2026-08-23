@@ -49,6 +49,12 @@ export interface InProcessNodeOptions {
     baseUrl: string,
     sessionId: string,
   ) => Promise<SessionCheckpoint | null>;
+  /**
+   * Asks a peer which executor kinds it runs, so placement can prefer one that
+   * serves the requested kind (ADR 0019). Omitted leaves every peer unprobed,
+   * which is how a node behaved before executors could be named.
+   */
+  peerExecutors?: (baseUrl: string) => Promise<readonly string[] | undefined>;
   /** Installs a cached checkpoint on a peer before forwarding work to it. */
   pushPeerCheckpoint?: (
     baseUrl: string,

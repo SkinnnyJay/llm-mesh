@@ -21,7 +21,7 @@ import { resolveExecutors, type ResolvedExecutors } from "./executors.js";
 import { failureEvent } from "./events.js";
 import { denyNoOwnedPeer, forwardToEligiblePeers } from "./forwarding.js";
 import { loggerFor } from "./logger.js";
-import { selectPeers } from "./placement.js";
+import { selectPeers, type PeerRef } from "./placement.js";
 import {
   rememberConsumed,
   rememberHistory,
@@ -85,6 +85,7 @@ export function createInProcessNode(
     options.maxRequestsPerMinutePerSender ?? DEFAULT_MAX_REQUESTS_PER_MINUTE_PER_SENDER,
   );
   const maxCachedSessions = options.maxCachedSessions ?? DEFAULT_MAX_CACHED_SESSIONS;
+  const knownExecutors = createPeerExecutorLookup(options);
 
   return {
     handle(envelope, handleOptions = {}) {
@@ -98,6 +99,7 @@ export function createInProcessNode(
         inFlightBySender,
         rateLimiter,
         executors,
+        knownExecutors,
       );
     },
     exportCheckpoint(sessionId) {
@@ -161,6 +163,59 @@ async function executorScopeDenial(
   return null;
 }
 
+/** How many peers a node asks about executors at once. See ADR 0020. */
+const MAX_CONCURRENT_PEER_PROBES = 8;
+
+type PeerExecutorLookup = (peers: readonly PeerRef[]) => Promise<PeerRef[]>;
+
+/**
+ * Fills in what each peer says it runs, where the node has a way to ask.
+ *
+ * Answers are cached for the life of the node, including the in-flight promise
+ * so concurrent requests share one round trip. A peer's executor set changes
+ * when it restarts, and paying a probe per forward to learn something that
+ * rarely changes would cost more than the routing it buys.
+ *
+ * A probe that fails is remembered as unknown, which placement treats as
+ * "might serve it" — so a peer this node could not reach is routed to exactly
+ * as it was before placement knew about executors, never dropped.
+ */
+function createPeerExecutorLookup(options: InProcessNodeOptions): PeerExecutorLookup {
+  const ask = options.peerExecutors;
+  if (ask === undefined) return async (peers) => [...peers];
+
+  const cache = new Map<string, Promise<readonly string[] | undefined>>();
+  const probe = async (peer: PeerRef): Promise<PeerRef> => {
+    if (peer.executors !== undefined) return peer;
+    let pending = cache.get(peer.baseUrl);
+    if (pending === undefined) {
+      pending = ask(peer.baseUrl).catch(() => undefined);
+      cache.set(peer.baseUrl, pending);
+    }
+    const executors = await pending;
+    return executors === undefined ? peer : { ...peer, executors };
+  };
+
+  return async (peers) => {
+    // Bounded rather than a `Promise.all` over the whole list: with discovery
+    // on, the peer list is as large as the mesh, and fanning out one socket
+    // per peer to answer one routing question is the exhaustion the project
+    // refuses to build. Cached peers cost nothing, so this only paces the
+    // first sighting of each.
+    const probed: PeerRef[] = new Array<PeerRef>(peers.length);
+    let next = 0;
+    const worker = async (): Promise<void> => {
+      for (let i = next++; i < peers.length; i = next++) {
+        probed[i] = await probe(peers[i]!);
+      }
+    };
+    await Promise.all(
+      Array.from({ length: Math.min(MAX_CONCURRENT_PEER_PROBES, peers.length) }, worker),
+    );
+    return probed;
+  };
+}
+
 /**
  * Whether this caller may be served from cache. The sender is compared as well
  * as the request id, because the id is the sender's own choice — before
@@ -187,6 +242,7 @@ async function* handleEnvelope(
   inFlightBySender: Map<string, number>,
   rateLimiter: SenderRateLimiter,
   executors: ResolvedExecutors,
+  knownExecutors: PeerExecutorLookup,
 ): AsyncIterable<ExecutionEvent> {
   const skipReplay = isResumeWithCache(
     handleOptions.resumeFromSequence,
@@ -362,7 +418,14 @@ async function* handleEnvelope(
     }
 
     if (!policy.localOnly) {
-      const eligible = selectPeers({ peers, policy: effectivePolicy });
+      const wanted = admitted.value.payload.executor;
+      const eligible = selectPeers({
+        // Only worth a round trip when the answer can change the routing: a
+        // request that names no executor is placed the same either way.
+        peers: wanted === undefined ? peers : await knownExecutors(peers),
+        policy: effectivePolicy,
+        executor: wanted,
+      });
       if (eligible.length > 0) {
         const preferred = session.preferredPeerBaseUrl;
         if (preferred !== undefined) {
@@ -387,7 +450,17 @@ async function* handleEnvelope(
         return;
       }
       if (peers.length > 0) {
-        yield* denyNoOwnedPeer(log, admitted.value.requestId, sessionId);
+        // Which reason emptied the list matters to whoever reads the log: a
+        // trust filter and a capability filter want opposite fixes.
+        const capabilityMiss =
+          wanted !== undefined &&
+          selectPeers({ peers, policy: effectivePolicy }).length > 0;
+        yield* denyNoOwnedPeer(
+          log,
+          admitted.value.requestId,
+          sessionId,
+          capabilityMiss ? wanted : undefined,
+        );
         return;
       }
     }
