@@ -76,6 +76,7 @@ export const MeshNodeFileConfigSchema = z
     maxConcurrentPerSender: z.union([z.number().int().min(0), z.string().min(1)]).optional(),
     maxRequestsPerMinutePerSender: z.union([z.number().int().min(0), z.string().min(1)]).optional(),
     requireCheckpointProof: z.boolean().optional(),
+    grant: z.string().min(1).optional(),
     tlsCert: z.string().min(1).optional(),
     tlsKey: z.string().min(1).optional(),
     mdns: z.boolean().optional(),
@@ -136,6 +137,7 @@ export interface MergedNodeConfig {
   maxConcurrentPerSender: number | string;
   maxRequestsPerMinutePerSender: number | string;
   requireCheckpointProof: boolean;
+  grant?: string;
   insecure: boolean;
   allowOpenRehydrate: boolean;
   allowOpenCheckpoints: boolean;

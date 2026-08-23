@@ -181,6 +181,8 @@ export const StartNodeOptionsSchema = z
    * (ADR 0017). Off by default so a mixed-version fleet keeps working.
    */
   requireCheckpointProof: z.boolean().default(false),
+  /** Path to this node's own grant, presented when it pushes a checkpoint. */
+  grant: z.string().min(1).optional(),
   /** Binary to spawn for the cli-agent executor. Defaults to "acpx" on PATH. */
   cliAgentBinary: z.string().min(1).default("acpx"),
   /**

@@ -144,6 +144,10 @@ export function defineStartCommand(program: Command): Command {
     "requests one sender may make per minute here (0 disables)",
     )
     .option(
+    "--grant <path>",
+    "this node's own grant, presented when it pushes a checkpoint to a peer",
+    )
+    .option(
     "--require-checkpoint-proof",
     "refuse a checkpoint push that does not prove who is delivering it",
     false,

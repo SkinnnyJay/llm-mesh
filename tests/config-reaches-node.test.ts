@@ -45,6 +45,55 @@ async function startCallSource(): Promise<string> {
   return source.slice(start, start + 6_000);
 }
 
+/**
+ * The other half of the same seam. Three times now a value has been threaded
+ * through the protocol, the transports, and node-core, and then dropped by the
+ * one-line lambda in `start.ts` that hands a transport's callback to the node:
+ * first the capability grant on execute, then the push proof, then the grant on
+ * checkpoint push. Each time everything below was right and the arity of a
+ * forwarding lambda was not.
+ */
+describe("transport hooks forward every argument", () => {
+  it("passes each parameter of the node's rehydrate signature straight through", async () => {
+    const startSource = await readFile(
+      new URL("apps/mesh-node/src/start.ts", repoRoot),
+      "utf8",
+    );
+    const types = await readFile(
+      new URL("packages/node-core/src/types.ts", repoRoot),
+      "utf8",
+    );
+
+    // What the node accepts…
+    const signature = /rehydrateCheckpoint\(\s*([^)]*)\)/.exec(types);
+    expect(signature, "rehydrateCheckpoint in InProcessNode").not.toBeNull();
+    const params = signature![1]!
+      .split(",")
+      .map((part) => part.trim().split(/[?:]/)[0]!.trim())
+      .filter(Boolean);
+    expect(params.length).toBeGreaterThan(1);
+
+    // …must all appear in the call that forwards to it.
+    const call = /node\.rehydrateCheckpoint\(([^)]*)\)/.exec(startSource);
+    expect(call, "node.rehydrateCheckpoint call in start.ts").not.toBeNull();
+    for (const param of params) {
+      expect(call![1], `rehydrate hook drops "${param}"`).toContain(param);
+    }
+  });
+
+  it("passes each parameter of pushPeerCheckpoint straight through", async () => {
+    const startSource = await readFile(
+      new URL("apps/mesh-node/src/start.ts", repoRoot),
+      "utf8",
+    );
+    const call = /pushPeerCheckpoint:\s*\(([^)]*)\)/.exec(startSource);
+    expect(call, "pushPeerCheckpoint hook in start.ts").not.toBeNull();
+    for (const param of ["checkpoint", "proof"]) {
+      expect(call![1], `push hook drops "${param}"`).toContain(param);
+    }
+  });
+});
+
 describe("merged node config reaches the node", () => {
   it("passes every merged key to startNode, or to the logger", async () => {
     const keys = await mergedConfigKeys();

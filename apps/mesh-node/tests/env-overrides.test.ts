@@ -28,6 +28,7 @@ const SCALARS: ReadonlyArray<readonly [envVar: string, key: string]> = [
   ["MESH_LOG_DIR", "logDir"],
   ["MESH_LOG_NAME", "logName"],
   ["MESH_LOG_LEVEL", "logLevel"],
+  ["MESH_NODE_GRANT", "grant"],
 ];
 
 /** Comma-separated variables that become arrays. */

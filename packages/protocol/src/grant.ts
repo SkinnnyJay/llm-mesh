@@ -61,10 +61,11 @@ export const GrantScopesSchema = z
      */
     executors: z.array(z.string().min(1).max(64)).min(1).max(16),
     /**
-     * Reserved, always written, never read. Checkpoint push needs
-     * connection-level proof of possession before a credential means anything
-     * there (ADR 0014); keeping the field required means grants issued now do
-     * not need re-signing when that lands.
+     * Whether this principal may hand a node session state, as distinct from
+     * running work on it. Read where an operator has demanded a push proof
+     * (ADR 0017): the proof shows the pusher holds the key this grant names,
+     * which is what stops the grant being a bearer token on a route reachable
+     * without authentication.
      */
     checkpointPush: z.boolean(),
   })

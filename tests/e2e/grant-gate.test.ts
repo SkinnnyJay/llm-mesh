@@ -21,7 +21,8 @@ import {
   type SignableEnvelope,
   type SignedGrant,
 } from "@mesh/protocol";
-import { createHttpPeerTransport } from "@mesh/transport-http";
+import { createHttpPeerTransport, rehydrateCheckpointHttp } from "@mesh/transport-http";
+import { signCheckpoint, signCheckpointPushProof } from "@mesh/node-core";
 import { afterEach, describe, expect, it } from "vitest";
 import { startNode, type RunningNode } from "../../apps/mesh-node/src/start.js";
 import { grantRoot, issueGrant } from "../../apps/mesh-node/src/grant.js";
@@ -476,5 +477,81 @@ describe("checkpoint push proof (ADR 0017)", () => {
     });
 
     expect(response.status).toBe(400);
+  });
+});
+
+describe("checkpointPush scope end to end", () => {
+  it("lets a granted gateway hand a session on, and refuses one without the scope", async () => {
+    // The whole point of the scope: a gateway may be trusted to route work and
+    // still not be trusted to install a transcript, and the two are now
+    // separable. Proof of possession is what makes the grant safe here — it
+    // names the gateway's key, and the proof shows the gateway holds it.
+    const dir = await tempDir();
+    const rootKey = path.join(dir, "fleet-root.json");
+    const rootPublicKey = await grantRoot(rootKey);
+
+    const worker = await startNode({
+      port: 0,
+      dataDir: await tempDir(),
+      trustedGrantRoots: [rootPublicKey],
+      requireCheckpointProof: true,
+    });
+    running.push(worker);
+
+    // The gateway needs a grant of its own, issued to the key it signs with.
+    const gatewayIdentityPath = path.join(await tempDir(), "identity.json");
+    const { loadOrCreateIdentity } = await import("@mesh/identity");
+    const gatewayIdentity = await loadOrCreateIdentity(gatewayIdentityPath);
+    const gatewayKey = hex(await gatewayIdentity.getPublicKey());
+
+    const withPush = path.join(dir, "gateway-push.grant.json");
+    await writeFile(
+      withPush,
+      JSON.stringify(
+        await issueGrant({
+          rootKeyPath: rootKey,
+          subjectPublicKey: gatewayKey,
+          executors: ["fake"],
+          ttlSeconds: 3_600,
+          checkpointPush: true,
+        }),
+      ),
+      "utf8",
+    );
+
+    const withoutPush = path.join(dir, "gateway-nopush.grant.json");
+    await writeFile(
+      withoutPush,
+      JSON.stringify(
+        await issueGrant({
+          rootKeyPath: rootKey,
+          subjectPublicKey: gatewayKey,
+          executors: ["fake"],
+          ttlSeconds: 3_600,
+        }),
+      ),
+      "utf8",
+    );
+
+    const checkpoint = await signCheckpoint(gatewayIdentity, {
+      protocol: "mesh/1",
+      sessionId: "scope-push",
+      version: 1,
+      policyDigest: await computePolicyDigest({ localOnly: false }),
+      updatedAtMs: Date.now(),
+      issuerNodeId: await gatewayIdentity.getNodeId(),
+      issuerPublicKey: gatewayKey,
+      recentMessages: [{ role: "assistant", text: "carried over" }],
+      consumedMessages: [],
+    });
+
+    const push = async (grantPath: string, nonce: string) => {
+      const grant = JSON.parse(await readFile(grantPath, "utf8")) as SignedGrant;
+      const proof = await signCheckpointPushProof(gatewayIdentity, checkpoint, { nonce });
+      return rehydrateCheckpointHttp(worker.baseUrl, checkpoint, proof, grant);
+    };
+
+    await expect(push(withoutPush, "nonce-denied")).resolves.toMatchObject({ ok: false });
+    await expect(push(withPush, "nonce-allowed")).resolves.toMatchObject({ ok: true });
   });
 });

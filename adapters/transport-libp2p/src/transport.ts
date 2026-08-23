@@ -292,6 +292,7 @@ export function createLibp2pPeerTransport(
           const result = await options.rehydrateCheckpoint(
             request.data.checkpoint,
             request.data.proof,
+            request.data.grant,
           );
           return result.ok ? { ok: true } : { error: result.error };
         });

@@ -5,6 +5,7 @@ import type { MeshLogger } from "@mesh/logging";
 import type { SessionStore } from "@mesh/sessions";
 import type {
   CheckpointPushProof,
+  SignedGrant,
   Envelope,
   ExecutionEvent,
   PeerConnection,
@@ -42,6 +43,7 @@ export interface InProcessNodeOptions {
     baseUrl: string,
     checkpoint: SessionCheckpoint,
     proof?: CheckpointPushProof,
+    grant?: SignedGrant,
   ) => Promise<Result<void, PublicMeshError>>;
   /** When non-empty, only these node ids may hand this node a checkpoint. */
   allowedCheckpointIssuers?: readonly string[];
@@ -51,6 +53,13 @@ export interface InProcessNodeOptions {
    * must present one, and its scopes decide which executor it may reach.
    */
   trustedGrantRoots?: readonly string[];
+  /**
+   * This node's own capability grant, presented when it pushes a checkpoint to
+   * a peer. A gateway hands on a session it did not author, so the peer
+   * authorises the deliverer — which means the deliverer needs a credential of
+   * its own, not the client's.
+   */
+  grant?: SignedGrant;
   /** Node ids refused outright, ahead of any credential (invariant 3). */
   deniedSenders?: readonly string[];
   /**
@@ -151,5 +160,6 @@ export interface InProcessNode {
   rehydrateCheckpoint(
     checkpoint: SessionCheckpoint,
     proof?: CheckpointPushProof,
+    grant?: SignedGrant,
   ): Promise<Result<void, PublicMeshError>>;
 }

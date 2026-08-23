@@ -11,16 +11,20 @@ import {
 import type { SessionRecord } from "@mesh/sessions";
 import {
   CHECKPOINT_PUSH_REPLAY_SENDER,
+  MAX_GRANT_TTL_MS,
   MESH_PROTOCOL,
   SessionCheckpointSchema,
   SignableCheckpointSchema,
   buildSignableCheckpoint,
   buildSignableCheckpointPushProof,
+  buildSignableGrant,
   canonicalCheckpointPushProofBytes,
+  canonicalGrantBytes,
   checkpointDigestHex,
   computeCheckpointDigest,
   transcriptContainsSecretLike,
   type CheckpointPushProof,
+  type SignedGrant,
   type ExecutionEvent,
   type SessionCheckpoint,
 } from "@mesh/protocol";
@@ -96,9 +100,19 @@ export async function issueCheckpoint(
 async function refusePush(
   checkpoint: SessionCheckpoint,
   proof: CheckpointPushProof | undefined,
+  grant: SignedGrant | undefined,
   options: InProcessNodeOptions,
   now: number,
 ): Promise<PublicMeshError | null> {
+  const trustedRoots = options.trustedGrantRoots ?? [];
+
+  // The `checkpointPush` scope is read only where an operator has gated this
+  // route with `requireCheckpointProof`. Turning grants on is a decision about
+  // *execution*, and letting it silently start refusing checkpoint handovers
+  // would break failover for every fleet that enabled grants without also
+  // issuing a grant to each gateway — a control changing a path the operator
+  // did not touch. The two are enabled together instead.
+  const gatesPush = trustedRoots.length > 0 && options.requireCheckpointProof === true;
   // `null` as well as `undefined`: this is a package-public entry point on the
   // one route reachable without authentication, and the same discipline
   // `verifyEd25519` states applies — a caller here expects a decision, never a
@@ -147,6 +161,11 @@ async function refusePush(
     return publicError(MeshErrorCode.PolicyDeny, "checkpoint pusher denied by local policy");
   }
 
+  if (gatesPush) {
+    const refusal = await refuseGrantForPush(grant, proof.pusherPublicKey, trustedRoots, now);
+    if (refusal !== null) return refusal;
+  }
+
   // Consumed through the replay memory this node already keeps, so a proof
   // works exactly once and nothing new has to be bounded or expired.
   const replayed = await options.replayMemory.has(
@@ -169,12 +188,62 @@ async function refusePush(
 /** Same window admission allows a grant, and for the same clock-skew reason. */
 const PROOF_CLOCK_SKEW_MS = 60_000;
 
+/**
+ * Whether a grant authorises this pusher to install session state here.
+ *
+ * Deliberately narrower than the grant admission does for execution: a
+ * principal allowed to run work is not thereby allowed to hand a node a
+ * transcript, so `checkpointPush` has to say so.
+ */
+async function refuseGrantForPush(
+  grant: SignedGrant | undefined,
+  pusherPublicKey: string,
+  trustedRoots: readonly string[],
+  now: number,
+): Promise<PublicMeshError | null> {
+  if (grant === undefined || grant === null) {
+    return publicError(MeshErrorCode.PolicyDeny, "checkpoint push requires a grant");
+  }
+  if (!trustedRoots.includes(grant.issuerPublicKey)) {
+    return publicError(MeshErrorCode.PolicyDeny, "push grant issuer is not a trusted root");
+  }
+  // The pairing that makes this safe: the proof already showed the pusher holds
+  // this key, so a grant lifted from another node cannot be presented here.
+  if (grant.subjectPublicKey !== pusherPublicKey) {
+    return publicError(MeshErrorCode.PolicyDeny, "push grant subject is not the pusher");
+  }
+  if (grant.expiresAtMs - grant.issuedAtMs > MAX_GRANT_TTL_MS) {
+    return publicError(MeshErrorCode.PolicyDeny, "push grant lifetime exceeds the maximum");
+  }
+  if (now >= grant.expiresAtMs) {
+    return publicError(MeshErrorCode.Expired, "push grant expired");
+  }
+  if (!grant.scopes.checkpointPush) {
+    return publicError(MeshErrorCode.PolicyDeny, "grant does not allow checkpoint push");
+  }
+
+  const issuerKey = hexToBytes(grant.issuerPublicKey);
+  const signature = hexToBytes(grant.signature);
+  if (issuerKey === null || signature === null) {
+    return publicError(MeshErrorCode.PolicyDeny, "invalid push grant signature");
+  }
+  const verified = await verifyEd25519(
+    issuerKey,
+    canonicalGrantBytes(buildSignableGrant(grant)),
+    signature,
+  );
+  return verified
+    ? null
+    : publicError(MeshErrorCode.PolicyDeny, "invalid push grant signature");
+}
+
 export async function rehydrateCheckpoint(
   candidate: SessionCheckpoint,
   options: InProcessNodeOptions,
   sessions: Map<string, SessionCache>,
   maxCachedSessions: number,
   proof?: CheckpointPushProof,
+  grant?: SignedGrant,
 ): Promise<Result<void, PublicMeshError>> {
   const parsed = SessionCheckpointSchema.safeParse(candidate);
   if (!parsed.success) {
@@ -192,6 +261,7 @@ export async function rehydrateCheckpoint(
   const pushRefusal = await refusePush(
     checkpoint,
     proof,
+    grant,
     options,
     options.clock?.() ?? Date.now(),
   );

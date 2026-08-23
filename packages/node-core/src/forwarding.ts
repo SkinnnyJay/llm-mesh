@@ -236,7 +236,7 @@ export async function handOverCheckpoint(
       nonce: `push_${randomUUID()}`,
       ...(context.node.clock === undefined ? {} : { now: context.node.clock() }),
     });
-    const pushed = await push(peer.baseUrl, cached, proof);
+    const pushed = await push(peer.baseUrl, cached, proof, context.node.grant);
     if (pushed.ok) {
       loggerFor(context.node).info({
         event: "checkpoint.handover",

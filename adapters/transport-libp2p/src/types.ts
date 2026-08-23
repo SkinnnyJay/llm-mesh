@@ -4,6 +4,7 @@ import type { PublicMeshError, Result } from "@mesh/domain";
 import type { IdentityProvider } from "@mesh/identity";
 import type {
   CheckpointPushProof,
+  SignedGrant,
   CheckpointExportPolicy,
   NodeCapabilities,
   PeerTransport,
@@ -134,6 +135,7 @@ export interface Libp2pPeerTransportOptions {
   rehydrateCheckpoint?: (
     checkpoint: SessionCheckpoint,
     proof?: CheckpointPushProof,
+    grant?: SignedGrant,
   ) => Promise<Result<void, PublicMeshError>>;
   /**
    * Max concurrent inbound `/mesh/1/execute` streams per connection.

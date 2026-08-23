@@ -1,6 +1,7 @@
 import { MeshErrorCode } from "@mesh/domain";
 import {
   CheckpointPushProofSchema,
+  SignedGrantSchema,
   EnvelopeSchema,
   ExecutionEventSchema,
   NodeCapabilitiesSchema,
@@ -45,6 +46,7 @@ export const CheckpointRehydrateRequestSchema = z
   .object({
     checkpoint: SessionCheckpointSchema,
     proof: CheckpointPushProofSchema.optional(),
+    grant: SignedGrantSchema.optional(),
   })
   .strict();
 

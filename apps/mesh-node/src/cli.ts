@@ -106,6 +106,7 @@ defineStartCommand(program)
         trustedGrantRoots: merged.trustedGrantRoots,
         deniedSenders: merged.deniedSenders,
         requireCheckpointProof: merged.requireCheckpointProof,
+        ...(merged.grant === undefined ? {} : { grant: merged.grant }),
         requireAllowedIssuers: merged.requireAllowedIssuers,
         allowOpenRehydrate: merged.allowOpenRehydrate,
         ...(merged.checkpointToken === undefined

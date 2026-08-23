@@ -8,6 +8,7 @@ import { createNostrDiscovery } from "@mesh/discovery-nostr";
 import { loadOrCreateIdentity } from "@mesh/identity";
 import { createSilentLogger } from "@mesh/logging";
 import { createInProcessNode, type InProcessNode } from "@mesh/node-core";
+import { SignedGrantSchema, type SignedGrant } from "@mesh/protocol";
 import type {
   CheckpointPushProof,
   IncomingExecuteHandler,
@@ -108,6 +109,7 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     allowOpenRehydrate,
     allowCliAgentPublic,
     trustedGrantRoots,
+    grant: grantPath,
     deniedSenders,
     maxConcurrentPerSender,
     maxRequestsPerMinutePerSender,
@@ -209,6 +211,12 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     bootstrapPeers,
     dht,
   });
+
+  // Read and validated at startup rather than at first push: a node that
+  // cannot present a credential should say so while an operator is watching,
+  // not the first time a peer dies.
+  const nodeGrant =
+    grantPath === undefined ? undefined : await readNodeGrant(grantPath);
 
   // A root that is not a public key can never match a grant's issuer, so it
   // would sit in the config looking like a security control while admitting
@@ -353,7 +361,8 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
   const rehydrateCheckpoint = (
     checkpoint: SessionCheckpoint,
     proof?: CheckpointPushProof,
-  ) => node.rehydrateCheckpoint(checkpoint, proof);
+    grant?: SignedGrant,
+  ) => node.rehydrateCheckpoint(checkpoint, proof, grant);
 
   const checkpointExport = resolveCheckpointExport(
     reachable,
@@ -439,6 +448,7 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
       ? { trustedGrantRoots, executorKind: selected.kind }
       : {}),
     ...(deniedSenders.length > 0 ? { deniedSenders } : {}),
+    ...(nodeGrant === undefined ? {} : { grant: nodeGrant }),
     maxConcurrentPerSender,
     maxRequestsPerMinutePerSender,
     ...(requireCheckpointProof ? { requireCheckpointProof } : {}),
@@ -594,4 +604,24 @@ function requireLibp2p(bundle: Libp2pBundle | null, peerUrl: string): Libp2pBund
     throw new Error(`cannot dial ${peerUrl} without --transport libp2p|both`);
   }
   return bundle;
+}
+
+/** Loads this node's own grant, failing loudly on a path that is not one. */
+async function readNodeGrant(grantPath: string): Promise<SignedGrant> {
+  let raw: string;
+  try {
+    raw = await readFile(grantPath, "utf8");
+  } catch {
+    throw new Error(`--grant: cannot read ${grantPath}`);
+  }
+  let parsed;
+  try {
+    parsed = SignedGrantSchema.safeParse(JSON.parse(raw));
+  } catch {
+    throw new Error(`--grant: ${grantPath} is not valid JSON`);
+  }
+  if (!parsed.success) {
+    throw new Error(`--grant: ${grantPath} is not a valid grant`);
+  }
+  return parsed.data;
 }

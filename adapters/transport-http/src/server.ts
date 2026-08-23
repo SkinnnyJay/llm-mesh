@@ -3,12 +3,14 @@ import { MeshErrorCode, type PublicMeshError, type Result } from "@mesh/domain";
 import {
   CheckpointPushProofSchema,
   EnvelopeSchema,
+  SignedGrantSchema,
   SessionCheckpointSchema,
   decideCheckpointExport,
   parseBearerToken,
   type AttestationEvidence,
   type CheckpointExportPolicy,
   type CheckpointPushProof,
+  type SignedGrant,
   type ExecutionEvent,
   type IncomingExecuteHandler,
   type NodeCapabilities,
@@ -37,6 +39,7 @@ export interface CheckpointHooks {
   rehydrateCheckpoint?: (
     checkpoint: SessionCheckpoint,
     proof?: CheckpointPushProof,
+    grant?: SignedGrant,
   ) => Promise<Result<void, PublicMeshError>>;
 }
 
@@ -180,11 +183,13 @@ export async function startHttpServer(
       .object({
         checkpoint: SessionCheckpointSchema,
         proof: CheckpointPushProofSchema.optional(),
+        grant: SignedGrantSchema.optional(),
       })
       .strict(),
     SessionCheckpointSchema.transform((checkpoint) => ({
       checkpoint,
       proof: undefined,
+      grant: undefined,
     })),
   ]);
 
@@ -202,8 +207,8 @@ export async function startHttpServer(
         return;
       }
 
-      const { checkpoint, proof } = parsed.data;
-      const result = await rehydrateCheckpoint(checkpoint, proof);
+      const { checkpoint, proof, grant } = parsed.data;
+      const result = await rehydrateCheckpoint(checkpoint, proof, grant);
       if (!result.ok) {
         await reply.code(400).send({ error: result.error });
         return;

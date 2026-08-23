@@ -5,7 +5,13 @@
  */
 import { MeshErrorCode } from "@mesh/domain";
 import { createIdentityFromSeed, type IdentityProvider } from "@mesh/identity";
-import { computePolicyDigest, type SessionCheckpoint } from "@mesh/protocol";
+import {
+  canonicalGrantBytes,
+  computePolicyDigest,
+  type SessionCheckpoint,
+  type SignableGrant,
+  type SignedGrant,
+} from "@mesh/protocol";
 import { createMemorySessionStore } from "@mesh/sessions";
 import { describe, expect, it } from "vitest";
 import {
@@ -19,6 +25,7 @@ import {
 const NODE_SEED = Uint8Array.from({ length: 32 }, (_, i) => i + 1);
 const ISSUER_SEED = Uint8Array.from({ length: 32 }, (_, i) => i + 51);
 const PUSHER_SEED = Uint8Array.from({ length: 32 }, (_, i) => i + 101);
+const ROOT_SEED = Uint8Array.from({ length: 32 }, (_, i) => i + 151);
 const NOW = 1_000_000;
 
 const noopExecutor: Executor = {
@@ -197,5 +204,120 @@ describe("checkpoint push proof", () => {
 
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error.code).toBe(MeshErrorCode.PolicyDeny);
+  });
+});
+
+describe("checkpointPush scope", () => {
+  async function grantFor(
+    subject: IdentityProvider,
+    options: { checkpointPush: boolean; root?: IdentityProvider },
+  ): Promise<SignedGrant> {
+    const root = options.root ?? (await createIdentityFromSeed(ROOT_SEED));
+    const signable: SignableGrant = {
+      protocol: "mesh/1",
+      type: "grant",
+      subjectPublicKey: hex(await subject.getPublicKey()),
+      scopes: { executors: ["fake"], checkpointPush: options.checkpointPush },
+      issuerPublicKey: hex(await root.getPublicKey()),
+      issuedAtMs: NOW - 1_000,
+      expiresAtMs: NOW + 600_000,
+    };
+    return { ...signable, signature: hex(await root.sign(canonicalGrantBytes(signable))) };
+  }
+
+  async function nodeTrusting(): Promise<ReturnType<typeof createInProcessNode>> {
+    const root = await createIdentityFromSeed(ROOT_SEED);
+    return createInProcessNode({
+      identity: await createIdentityFromSeed(NODE_SEED),
+      executor: noopExecutor,
+      replayMemory: createMemoryReplayMemory(),
+      sessionStore: createMemorySessionStore(),
+      clock: () => NOW,
+      trustedGrantRoots: [hex(await root.getPublicKey())],
+      executorKind: "fake",
+      // Grants gate this route only where the operator has also demanded a
+      // proof: enabling grants is a decision about execution.
+      requireCheckpointProof: true,
+    });
+  }
+
+  async function pushWith(
+    node: ReturnType<typeof createInProcessNode>,
+    grant: SignedGrant | undefined,
+    nonce: string,
+  ) {
+    const issuer = await createIdentityFromSeed(ISSUER_SEED);
+    const pusher = await createIdentityFromSeed(PUSHER_SEED);
+    const checkpoint = await checkpointFrom(issuer, `session_${nonce}`);
+    const proof = await signCheckpointPushProof(pusher, checkpoint, { nonce, now: NOW });
+    return node.rehydrateCheckpoint(checkpoint, proof, grant);
+  }
+
+  it("admits a push from a principal the root granted it to", async () => {
+    const pusher = await createIdentityFromSeed(PUSHER_SEED);
+    const node = await nodeTrusting();
+
+    const result = await pushWith(node, await grantFor(pusher, { checkpointPush: true }), "n1");
+
+    expect(result).toMatchObject({ ok: true });
+  });
+
+  it("refuses a push from a principal whose grant withholds it", async () => {
+    // The scope is the point: a principal allowed to run work is not thereby
+    // allowed to install session state.
+    const pusher = await createIdentityFromSeed(PUSHER_SEED);
+    const node = await nodeTrusting();
+
+    const result = await pushWith(node, await grantFor(pusher, { checkpointPush: false }), "n2");
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error.code).toBe(MeshErrorCode.PolicyDeny);
+  });
+
+  it("refuses a push carrying no grant once roots are configured", async () => {
+    const node = await nodeTrusting();
+
+    const result = await pushWith(node, undefined, "n3");
+
+    expect(result.ok).toBe(false);
+  });
+
+  it("refuses a grant issued to somebody other than the pusher", async () => {
+    // What proof of possession buys: the grant names a key, and the proof shows
+    // the pusher holds it, so a grant lifted from another node is inert.
+    const other = await createIdentityFromSeed(NODE_SEED);
+    const node = await nodeTrusting();
+
+    const result = await pushWith(node, await grantFor(other, { checkpointPush: true }), "n4");
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error.code).toBe(MeshErrorCode.PolicyDeny);
+  });
+
+  it("refuses a grant from a root this node does not trust", async () => {
+    const pusher = await createIdentityFromSeed(PUSHER_SEED);
+    const stranger = await createIdentityFromSeed(NODE_SEED);
+    const node = await nodeTrusting();
+
+    const result = await pushWith(
+      node,
+      await grantFor(pusher, { checkpointPush: true, root: stranger }),
+      "n5",
+    );
+
+    expect(result.ok).toBe(false);
+  });
+
+  it("ignores grants on this route when no roots are configured", async () => {
+    // Off by default, like every other authorization control here.
+    const node = await nodeWith();
+    const issuer = await createIdentityFromSeed(ISSUER_SEED);
+    const pusher = await createIdentityFromSeed(PUSHER_SEED);
+    const checkpoint = await checkpointFrom(issuer, "session_ungated");
+    const proof = await signCheckpointPushProof(pusher, checkpoint, { nonce: "n6", now: NOW });
+
+    await expect(node.rehydrateCheckpoint(checkpoint, proof)).resolves.toMatchObject({
+      ok: true,
+    });
   });
 });

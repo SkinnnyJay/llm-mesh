@@ -16,13 +16,12 @@ is in [`adr/`](adr/).
 | Durable sessions | SQLite by default, memory for tests; compare-and-set writes under a shared contract |
 | Portable checkpoints | Signed, transferable session state; a replacement node continues a conversation without replaying acknowledged turns |
 | Placement and trust | Peers carry a trust profile, prompts carry a sensitivity, and private work never reaches a public peer |
-| Authorization | Root-signed [capability grants](adr/0014-fleet-capability-grants.md), per-sender concurrency and rate limits, and [proof of who delivered a checkpoint](adr/0017-checkpoint-push-proof.md) |
+| Authorization | Root-signed [capability grants](adr/0014-fleet-capability-grants.md) scoped to executors and checkpoint push, per-sender concurrency and rate limits, and [proof of who delivered a checkpoint](adr/0017-checkpoint-push-proof.md) |
 | Attestation | Software self-report plus challenge–response, kept explicitly advisory ([ADR 0004](adr/0004-pluggable-attestation.md)) |
 | Observability | Content-free structured logs and optional OpenTelemetry spans ([ADR 0012](adr/0012-opentelemetry-tracing.md)) |
 
 ## Next
 
-- **Read the `checkpointPush` grant scope.** Proof of possession ([ADR 0017](adr/0017-checkpoint-push-proof.md)) made the route safe to authorize; deciding to authorize it is a separate change.
 - **Multiple executors on one node.** Today a node runs exactly one, so a grant's executor array is the set a principal may reach across a fleet rather than a choice within a node. A node offering both a text model and a tool-executing agent would need placement to choose between them.
 - **Hostile-relay testing for Nostr discovery.** [ADR 0009](adr/0009-nostr-discovery.md) is explicit that the adapter has never faced a real relay's rate limits, moderation, or an adversary.
 
