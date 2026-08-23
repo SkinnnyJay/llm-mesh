@@ -431,13 +431,6 @@ async function* handleEnvelope(
       }
     }
 
-    rememberHistory(
-      historyByRequestId,
-      admitted.value.requestId,
-      admitted.value.sender,
-      events,
-      options.maxCachedRequests ?? DEFAULT_MAX_CACHED_REQUESTS,
-    );
     const persisted = await persistSession(
       admitted.value.sessionId as SessionId,
       current,
@@ -454,6 +447,19 @@ async function* handleEnvelope(
       );
       return;
     }
+
+    // Cached only once the turn is durable. Filling this before the write
+    // succeeded meant a resume replayed the token stream without the failure
+    // that followed it, so the client was told the turn worked while no store
+    // anywhere held it — the one inconsistency a resumable session must not
+    // manufacture.
+    rememberHistory(
+      historyByRequestId,
+      admitted.value.requestId,
+      admitted.value.sender,
+      events,
+      options.maxCachedRequests ?? DEFAULT_MAX_CACHED_REQUESTS,
+    );
 
     const lastEvent = events.at(-1);
     if (lastEvent?.type === "failed") {
