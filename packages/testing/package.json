@@ -24,6 +24,10 @@
     "./replay-contract": {
       "types": "./dist/replay-contract.d.ts",
       "import": "./dist/replay-contract.js"
+    },
+    "./chaos-harness": {
+      "types": "./dist/chaos-harness.d.ts",
+      "import": "./dist/chaos-harness.js"
     }
   },
   "scripts": {

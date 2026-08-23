@@ -441,9 +441,14 @@ async function* handleEnvelope(
       options,
     );
     if (!persisted.ok) {
+      // Continues the stream's numbering rather than restarting at 0. A client
+      // tracks the highest sequence it has seen to resume from, so a terminal
+      // event numbered below the tokens preceding it is one the client filters
+      // out — it would be told nothing rather than told the turn failed.
       yield failureEvent(
         admitted.value.requestId,
         publicError(MeshErrorCode.Conflict, "session persistence failed"),
+        (events.at(-1)?.sequence ?? -1) + 1,
       );
       return;
     }

@@ -130,9 +130,11 @@ export async function* forwardToEligiblePeers(
     let streamSucceeded = false;
     let yieldedAny = false;
     let refusedBeforeStreaming = false;
+    let lastSequence = -1;
     try {
       for await (const event of connection.execute(envelope, handleOptions)) {
         yieldedAny = true;
+        lastSequence = event.sequence;
         yield event;
       }
       streamSucceeded = true;
@@ -159,7 +161,7 @@ export async function* forwardToEligiblePeers(
           peer: peer.baseUrl,
           reason: "stream failed mid-flight",
         });
-        yield peerUnavailableEvent(requestId);
+        yield peerUnavailableEvent(requestId, lastSequence);
       }
     } finally {
       forwardSpan.end();
@@ -296,9 +298,13 @@ export async function cachePeerCheckpoint(
   });
 }
 
-export function peerUnavailableEvent(requestId: string): ExecutionEvent {
+export function peerUnavailableEvent(
+  requestId: string,
+  afterSequence = -1,
+): ExecutionEvent {
   return failureEvent(
     requestId,
     publicError(MeshErrorCode.ExecutorUnavailable, "peer unavailable"),
+    afterSequence + 1,
   );
 }

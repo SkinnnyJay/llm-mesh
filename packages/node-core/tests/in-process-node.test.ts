@@ -721,12 +721,15 @@ describe("createInProcessNode with static peers", () => {
     });
 
     // Acknowledged output must never be duplicated on another peer, so a
-    // refusal that arrives after the first event retires the request.
+    // refusal that arrives after the first event retires the request. The
+    // failure continues the stream's numbering rather than restarting at 0 —
+    // a client resumes from the highest sequence it saw, so a terminal event
+    // numbered below the events before it is one it would filter away.
     await expect(collect(node.handle(envelope))).resolves.toEqual([
       { requestId: envelope.requestId, sequence: 0, type: "accepted" },
       {
         requestId: envelope.requestId,
-        sequence: 0,
+        sequence: 1,
         type: "failed",
         error: {
           code: MeshErrorCode.ExecutorUnavailable,
@@ -764,9 +767,10 @@ describe("createInProcessNode with static peers", () => {
 
     await expect(collect(node.handle(envelope))).resolves.toEqual([
       { requestId: envelope.requestId, sequence: 0, type: "accepted" },
+      // Continues after the accepted event above rather than restarting at 0.
       {
         requestId: envelope.requestId,
-        sequence: 0,
+        sequence: 1,
         type: "failed",
         error: {
           code: MeshErrorCode.ExecutorUnavailable,
