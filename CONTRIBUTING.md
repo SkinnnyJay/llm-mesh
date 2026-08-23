@@ -27,6 +27,12 @@ npm test
 `npm run verify` is the full gate — clean, install from the lockfile, build,
 typecheck, test, and an attestation smoke test. Run it before opening a PR.
 
+**It is also the only gate.** GitHub Actions is configured but has never run:
+every dispatch is refused before starting because the account's Actions billing
+is unsettled, so the red ticks on `main` are not code failures and a green one
+would not be evidence. Until that changes, a PR is reviewed against a local
+`npm run verify`, and saying you ran it is part of the review.
+
 Two scripts prove the system end to end without Docker:
 
 ```bash

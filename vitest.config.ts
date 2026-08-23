@@ -14,11 +14,15 @@ import { defineConfig } from "vitest/config";
  * start. The point is not that 20s is too short — it is that a timeout only
  * measures something when the machine is not thrashing.
  */
-const maxForks = Math.max(2, Math.floor(cpus().length / 2));
+const maxWorkers = Math.max(2, Math.floor(cpus().length / 2));
 
 const shared = {
   pool: "forks" as const,
-  poolOptions: { forks: { maxForks } },
+  // `maxWorkers`, not `poolOptions.forks.maxForks`: Vitest 4 removed the
+  // latter and ignored it silently apart from a deprecation line, so the cap
+  // this comment describes was not in force at all until it was named
+  // correctly.
+  maxWorkers,
   passWithNoTests: true,
 };
 
