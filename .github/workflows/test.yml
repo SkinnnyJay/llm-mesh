@@ -3,9 +3,12 @@ name: test
 # Unit/integration signal independent of the attest job, so billing or
 # Cosign/SLSA issues cannot hide ordinary test failures.
 #
-# Re-enabled for publication: Actions minutes are free for public
-# repositories, which removes the billing limit that disabled this on
-# 2026-07-28. `npm run verify` remains the equivalent local gate.
+# Re-enabled for publication on the assumption that Actions minutes are free
+# for public repositories. That assumption is wrong in practice: every run
+# since has been refused before starting with "recent account payments have
+# failed or your spending limit needs to be increased". Until that is settled
+# in the account's Billing & plans, `npm run verify` is the only gate that
+# actually runs, and a red tick here is not a code failure.
 
 on:
   workflow_dispatch:
