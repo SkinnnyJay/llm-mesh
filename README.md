@@ -6,7 +6,7 @@ Local-first, zero-trust **decentralized AI compute mesh**: discover owned nodes,
 
 ## Status
 
-**Milestone 5 complete (POC), plus authorization — private work stays off public nodes, and a node decides who may spend it.** Peers carry a trust profile, prompts carry a sensitivity, and a gateway refuses to forward private work to a public peer instead of leaking it or silently running it locally. Milestone 4's north-star demo still runs: a client chats on node B, B is killed, and a fresh node A rehydrates B's signed portable checkpoint and continues the same session. The three-node shape is gated too: a client that only knows gateway **N1** keeps the same conversation after worker **N3** dies, because N1 installs N3's cached checkpoint on **N2** and routes the next turn there. `npm test` passes **1,239 tests** (28 skipped: live Ollama, live multicast, live Nostr, Docker multi-host, NAT live, and env-gated live cli-agent) across protocol, identity, sessions, node-core, placement, trust, authorization, checkpoints, transport (HTTP/TLS/libp2p), discovery, attestation, profiles, CLI, observability, inspector, mesh-lab, executor-ollama/cli-agent, and resilience evals.
+**Milestone 5 complete (POC), plus authorization — private work stays off public nodes, and a node decides who may spend it.** Peers carry a trust profile, prompts carry a sensitivity, and a gateway refuses to forward private work to a public peer instead of leaking it or silently running it locally. Milestone 4's north-star demo still runs: a client chats on node B, B is killed, and a fresh node A rehydrates B's signed portable checkpoint and continues the same session. The three-node shape is gated too: a client that only knows gateway **N1** keeps the same conversation after worker **N3** dies, because N1 installs N3's cached checkpoint on **N2** and routes the next turn there. `npm test` passes **1,244 tests** (28 skipped: live Ollama, live multicast, live Nostr, Docker multi-host, NAT live, and env-gated live cli-agent) across protocol, identity, sessions, node-core, placement, trust, authorization, checkpoints, transport (HTTP/TLS/libp2p), discovery, attestation, profiles, CLI, observability, inspector, mesh-lab, executor-ollama/cli-agent, and resilience evals.
 
 Since M5, admission also answers *who may run work here at all*: root-signed [capability grants](docs/adr/0014-fleet-capability-grants.md) with scoped, expiring credentials, a per-sender concurrency cap, and [proof of who delivered a checkpoint](docs/adr/0015-checkpoint-push-proof.md). All three are off by default — `mesh-node doctor` reports which of them a node has turned on.
 
@@ -88,7 +88,7 @@ Thin packages first. Extract only for a second impl, security boundary, or cycle
 ```bash
 npm install
 npm run build         # topo packages (scripts/build.sh); MESH_LAB_BUILD=1 also builds mesh-lab
-npm test              # 1,239 tests (28 skipped: live Ollama/mDNS/Nostr/cli-agent, Docker multi-host, NAT)
+npm test              # 1,244 tests (28 skipped: live Ollama/mDNS/Nostr/cli-agent, Docker multi-host, NAT)
 npm run verify        # clean → npm ci → build → typecheck → test → attest + CLI smoke
 npm run typecheck
 ```

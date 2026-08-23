@@ -155,11 +155,27 @@ function isPrimitive(value: unknown): boolean {
   );
 }
 
+/**
+ * Field names that cannot be written onto the record as-is. Shadowing
+ * `valueOf` with a string makes pino throw while serialising, and assigning
+ * `__proto__` on a plain object reparents it instead of adding a field — so a
+ * caller could crash logging, or change the shape of the record, by choosing a
+ * key. None of these is ever a legitimate mesh log field, and dropping them
+ * silently would defeat the point of keeping unlisted keys visible, so they
+ * are surfaced under a name that is safe to write.
+ */
+const PROTOTYPE_FIELD_NAMES = new Set(Object.getOwnPropertyNames(Object.prototype));
+
+function writableKey(key: string): string {
+  return PROTOTYPE_FIELD_NAMES.has(key) ? `unlisted_${key}` : key;
+}
+
 /** Keeps listed primitives; every other field keeps its key and loses its value. */
 function safeFields(obj: object): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(obj)) {
-    out[key] = MESH_LOG_FIELDS.has(key) && isPrimitive(value) ? value : UNLISTED;
+    out[writableKey(key)] =
+      MESH_LOG_FIELDS.has(key) && isPrimitive(value) ? value : UNLISTED;
   }
   return out;
 }
