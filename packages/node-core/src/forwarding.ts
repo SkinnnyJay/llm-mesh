@@ -29,19 +29,10 @@ export function* denyNoOwnedPeer(
   log: MeshLogger,
   requestId: string,
   sessionId: string,
-  /**
-   * The executor kind that emptied the candidate list, when that is why it is
-   * empty. Placement now narrows on capability as well as trust, so the
-   * privacy message alone would send an operator hunting a policy problem that
-   * is really a peer that does not run what was asked for.
-   */
-  executor?: string,
 ): Generator<ExecutionEvent> {
   const denial = publicError(
     MeshErrorCode.PolicyDeny,
-    executor === undefined
-      ? "no owned peer for private work"
-      : `no eligible peer runs executor ${executor}`,
+    "no owned peer for private work",
   );
   log.warn({
     event: "request.denied",
@@ -49,6 +40,32 @@ export function* denyNoOwnedPeer(
     sessionId,
     errorCode: denial.code,
     message: denial.message,
+  });
+  yield failureEvent(requestId, denial);
+}
+
+/**
+ * Trusted peers exist, but none of them runs the executor the request named.
+ * EXECUTOR_UNAVAILABLE rather than POLICY_DENY: nothing refused this work on
+ * policy grounds, so a client may retry it on another node.
+ */
+export function* denyNoPeerRunsExecutor(
+  log: MeshLogger,
+  requestId: string,
+  sessionId: string,
+  executor: string,
+): Generator<ExecutionEvent> {
+  const denial = publicError(
+    MeshErrorCode.ExecutorUnavailable,
+    `no eligible peer runs executor "${executor}"`,
+  );
+  log.warn({
+    event: "request.denied",
+    requestId,
+    sessionId,
+    errorCode: denial.code,
+    message: denial.message,
+    reason: "executor.no-peer",
   });
   yield failureEvent(requestId, denial);
 }

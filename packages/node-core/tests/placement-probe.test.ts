@@ -3,7 +3,7 @@
  * peers what they run, or the routing rule is a pure function nothing calls.
  * This exercises the forwarding path end to end — probe, prefer, forward.
  */
-import { asRequestId, asSessionId } from "@mesh/domain";
+import { MeshErrorCode, asRequestId, asSessionId } from "@mesh/domain";
 import { createIdentityFromSeed } from "@mesh/identity";
 import {
   canonicalBytes,
@@ -14,12 +14,19 @@ import {
   type SignableEnvelope,
 } from "@mesh/protocol";
 import { createMemorySessionStore } from "@mesh/sessions";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createInProcessNode,
   createMemoryReplayMemory,
   type Executor,
+  type PeerRef,
 } from "../src/index.js";
+import {
+  FAILED_PEER_PROBE_TTL_MS,
+  MAX_CACHED_PEER_PROBES,
+  PEER_PROBE_TIMEOUT_MS,
+  PEER_PROBE_TTL_MS,
+} from "../src/in-process-node.js";
 
 const OLLAMA = "http://127.0.0.1:8788";
 const FAKE = "http://127.0.0.1:8789";
@@ -30,19 +37,24 @@ async function signedEnvelope(options: {
   executor?: string;
   messageId?: string;
   requestId?: string;
+  atMs?: number;
+  private?: boolean;
 }): Promise<Envelope> {
   const sender = await createIdentityFromSeed(
     Uint8Array.from({ length: 32 }, (_, index) => index + 1),
   );
-  const policy = { localOnly: false };
+  const policy =
+    options.private === true
+      ? { localOnly: false, sensitivity: "private" as const }
+      : { localOnly: false };
   const unsigned: SignableEnvelope = {
     protocol: "mesh/1",
     messageId: options.messageId ?? "message_1",
     sender: await sender.getNodeId(),
     senderPublicKey: hex(await sender.getPublicKey()),
     payloadType: "chat",
-    issuedAtMs: 1_000,
-    expiresAtMs: 2_000,
+    issuedAtMs: options.atMs ?? 1_000,
+    expiresAtMs: (options.atMs ?? 1_000) + 1_000,
     nonce: `nonce_${options.messageId ?? "message_1"}`,
     sessionId: asSessionId("session_1"),
     requestId: asRequestId(options.requestId ?? "request_1"),
@@ -65,6 +77,8 @@ const localExecutor: Executor = {
 async function nodeWithPeers(options: {
   peerExecutors?: (baseUrl: string) => Promise<readonly string[] | undefined>;
   dialed: string[];
+  clock?: () => number;
+  peers?: PeerRef[];
 }): Promise<ReturnType<typeof createInProcessNode>> {
   const identity = await createIdentityFromSeed(
     Uint8Array.from({ length: 32 }, (_, index) => index + 101),
@@ -74,8 +88,8 @@ async function nodeWithPeers(options: {
     executor: localExecutor,
     replayMemory: createMemoryReplayMemory(),
     sessionStore: createMemorySessionStore(),
-    clock: () => 1_000,
-    peers: [{ baseUrl: OLLAMA }, { baseUrl: FAKE }],
+    clock: options.clock ?? (() => 1_000),
+    peers: options.peers ?? [{ baseUrl: OLLAMA }, { baseUrl: FAKE }],
     ...(options.peerExecutors === undefined
       ? {}
       : { peerExecutors: options.peerExecutors }),
@@ -209,8 +223,9 @@ describe("a node routing by what its peers run", () => {
 
   it("says the kind is unavailable, not that the peer is untrusted", async () => {
     // A gateway with peers does not fall back to local execution, so this
-    // request is refused. An operator reading "no owned peer for private work"
-    // would go looking for a trust misconfiguration that is not there.
+    // request is refused. EXECUTOR_UNAVAILABLE, not POLICY_DENY: nothing
+    // refused the work on policy grounds, and a client stops retrying on a
+    // policy denial.
     const identity = await createIdentityFromSeed(
       Uint8Array.from({ length: 32 }, (_, index) => index + 101),
     );
@@ -238,9 +253,9 @@ describe("a node routing by what its peers run", () => {
 
     const failure = events.find((event) => event.type === "failed");
     expect(failure).toBeDefined();
-    expect(failure && "error" in failure ? failure.error.message : "").toContain(
-      "cli-agent",
-    );
+    const error = failure && "error" in failure ? failure.error : undefined;
+    expect(error?.code).toBe(MeshErrorCode.ExecutorUnavailable);
+    expect(error?.message).toContain('"cli-agent"');
     expect(dialed).toEqual([]);
   });
 
@@ -260,4 +275,166 @@ describe("a node routing by what its peers run", () => {
     expect(dialed).toEqual([OLLAMA]);
     expect(probes).toBe(0);
   });
+
+  it("gives up on a probe that never answers and still forwards", async () => {
+    // A peer that accepts the connection and never replies would otherwise
+    // hold up every request that names an executor, for good.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const dialed: string[] = [];
+    let asked!: () => void;
+    const probing = new Promise<void>((resolve) => (asked = resolve));
+    const node = await nodeWithPeers({
+      dialed,
+      peerExecutors: () => {
+        asked();
+        return new Promise(() => {});
+      },
+    });
+
+    const done = drain(node.handle(await signedEnvelope({ executor: "ollama" })));
+    await probing;
+    await vi.advanceTimersByTimeAsync(PEER_PROBE_TIMEOUT_MS);
+    await done;
+
+    expect(dialed).toEqual([OLLAMA]);
+  });
+
+  it("treats a probe that throws synchronously as unknown", async () => {
+    const dialed: string[] = [];
+    const node = await nodeWithPeers({
+      dialed,
+      peerExecutors: () => {
+        throw new Error("bad address");
+      },
+    });
+
+    await drain(node.handle(await signedEnvelope({ executor: "ollama" })));
+
+    expect(dialed).toEqual([OLLAMA]);
+  });
+
+  it("asks again once an answer is old, so a restarted peer is re-learned", async () => {
+    let now = 1_000;
+    const answers: Record<string, string[]> = { [OLLAMA]: ["ollama"], [FAKE]: ["fake"] };
+    const dialed: string[] = [];
+    const node = await nodeWithPeers({
+      dialed,
+      clock: () => now,
+      peerExecutors: async (baseUrl) => answers[baseUrl],
+    });
+    const send = async (n: number): Promise<void> =>
+      drain(
+        node.handle(
+          await signedEnvelope({
+            executor: "cli-agent",
+            messageId: `message_${n}`,
+            requestId: `request_${n}`,
+            atMs: now,
+          }),
+        ),
+      );
+
+    await send(1);
+    expect(dialed).toEqual([]);
+
+    answers[FAKE] = ["fake", "cli-agent"];
+    now += PEER_PROBE_TTL_MS - 1;
+    await send(2);
+    expect(dialed).toEqual([]);
+
+    now += 1;
+    await send(3);
+    expect(dialed).toEqual([FAKE]);
+  });
+
+  it("asks a peer it could not reach again sooner", async () => {
+    let now = 1_000;
+    let probes = 0;
+    const node = await nodeWithPeers({
+      dialed: [],
+      clock: () => now,
+      peers: [{ baseUrl: OLLAMA }],
+      peerExecutors: async () => {
+        probes += 1;
+        throw new Error("connection refused");
+      },
+    });
+    const send = async (n: number): Promise<void> =>
+      drain(
+        node.handle(
+          await signedEnvelope({
+            executor: "ollama",
+            messageId: `message_${n}`,
+            requestId: `request_${n}`,
+            atMs: now,
+          }),
+        ),
+      );
+
+    await send(1);
+    await send(2);
+    expect(probes).toBe(1);
+
+    now += FAILED_PEER_PROBE_TTL_MS;
+    await send(3);
+    expect(probes).toBe(2);
+  });
+
+  it("does not probe peers that private work could never be sent to", async () => {
+    const probed: string[] = [];
+    const node = await nodeWithPeers({
+      dialed: [],
+      peers: [
+        { baseUrl: OLLAMA, trustProfile: "owned" },
+        { baseUrl: FAKE, trustProfile: "public" },
+      ],
+      peerExecutors: async (baseUrl) => {
+        probed.push(baseUrl);
+        return ["ollama"];
+      },
+    });
+    const envelope = await signedEnvelope({ executor: "ollama", private: true });
+
+    await drain(node.handle(envelope));
+
+    expect(probed).toEqual([OLLAMA]);
+  });
+
+  it("forgets the oldest peer rather than remembering every address it saw", async () => {
+    // Discovery lets anyone announce an address, so an unbounded cache grows
+    // for as long as the node runs.
+    const peers = Array.from({ length: MAX_CACHED_PEER_PROBES + 1 }, (_, i) => ({
+      baseUrl: `http://127.0.0.1:${10_000 + i}`,
+    }));
+    const probed: string[] = [];
+    const node = await nodeWithPeers({
+      dialed: [],
+      peers,
+      peerExecutors: async (baseUrl) => {
+        probed.push(baseUrl);
+        return ["ollama"];
+      },
+    });
+    const send = async (n: number): Promise<void> =>
+      drain(
+        node.handle(
+          await signedEnvelope({
+            executor: "ollama",
+            messageId: `message_${n}`,
+            requestId: `request_${n}`,
+          }),
+        ),
+      );
+
+    await send(1);
+    probed.length = 0;
+    await send(2);
+
+    // The newest peer pushed out the oldest, so the oldest is asked again.
+    expect(probed[0]).toBe(peers[0]!.baseUrl);
+  });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
