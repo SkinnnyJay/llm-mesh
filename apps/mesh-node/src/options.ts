@@ -13,6 +13,10 @@ import {
   DEFAULT_MAX_CONCURRENT_PER_SENDER,
   DEFAULT_MAX_REQUESTS_PER_MINUTE_PER_SENDER,
 } from "@mesh/node-core";
+import {
+  DEFAULT_MAX_CONNECTIONS,
+  DEFAULT_MAX_CONNECTIONS_PER_ADDRESS,
+} from "@mesh/transport-http";
 import { z } from "zod";
 import type { MeshLogger } from "@mesh/logging";
 import type { CheckpointExportPolicy } from "@mesh/protocol";
@@ -189,6 +193,18 @@ export const StartNodeOptionsSchema = z
     .int()
     .min(0)
     .default(DEFAULT_MAX_REQUESTS_PER_MINUTE_PER_SENDER),
+  /**
+   * Sockets one address may hold open, counting an IPv6 /64 as one address.
+   * The request timeout bounds how long a stalled socket lives; this bounds
+   * how many one client can stall at once. 0 disables.
+   */
+  maxConnectionsPerAddress: z
+    .number()
+    .int()
+    .min(0)
+    .default(DEFAULT_MAX_CONNECTIONS_PER_ADDRESS),
+  /** Sockets the node may hold open in total. 0 disables. */
+  maxConnections: z.number().int().min(0).default(DEFAULT_MAX_CONNECTIONS),
   /**
    * Refuse a checkpoint push that does not prove who is delivering it
    * (ADR 0017). Off by default so a mixed-version fleet keeps working.

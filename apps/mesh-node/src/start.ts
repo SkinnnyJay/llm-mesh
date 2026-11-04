@@ -116,6 +116,8 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     deniedSenders,
     maxConcurrentPerSender,
     maxRequestsPerMinutePerSender,
+    maxConnectionsPerAddress,
+    maxConnections,
     requireCheckpointProof,
     cliAgentBinary,
     cliAgentAgent,
@@ -390,6 +392,8 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     host,
     port,
     nodeId,
+    maxConnectionsPerAddress,
+    maxConnections,
     ...(tls !== undefined ? { https: tls } : {}),
     getCapabilities,
     getStats: async () => ({

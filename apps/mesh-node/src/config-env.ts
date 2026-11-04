@@ -68,6 +68,10 @@ export function presentNodeEnvOverrides(
   if (perMinute !== undefined) out.maxRequestsPerMinutePerSender = perMinute;
   const perSender = isPresent(env, "MESH_MAX_CONCURRENT_PER_SENDER");
   if (perSender !== undefined) out.maxConcurrentPerSender = perSender;
+  const perAddress = isPresent(env, "MESH_MAX_CONNECTIONS_PER_ADDRESS");
+  if (perAddress !== undefined) out.maxConnectionsPerAddress = perAddress;
+  const connections = isPresent(env, "MESH_MAX_CONNECTIONS");
+  if (connections !== undefined) out.maxConnections = connections;
   if (isPresent(env, "MESH_REQUIRE_CHECKPOINT_ISSUERS") !== undefined) {
     out.requireAllowedIssuers = env.MESH_REQUIRE_CHECKPOINT_ISSUERS === "1";
   }

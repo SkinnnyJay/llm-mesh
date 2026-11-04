@@ -4,6 +4,27 @@ Notable changes to this project. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.5.0] — 2026-11-04
+
+### Added
+
+- **Connection caps** ([ADR 0025](docs/adr/0025-connection-limits.md)).
+  `--max-connections-per-address` (default 64) limits the sockets one client
+  may hold open, and `--max-connections` (default 1024) limits the node's
+  total. A client is one IPv4 address or one global IPv6 /64; link-local and
+  unique-local addresses count individually. A socket over the per-client cap
+  is answered `503` with `Retry-After: 1` and closed as soon as it connects. `0` disables either cap. Both are also
+  available as `MESH_MAX_CONNECTIONS_PER_ADDRESS` and `MESH_MAX_CONNECTIONS`,
+  and as YAML keys.
+- The hostile-traffic eval gains L4: a hundred sockets from one address are
+  held to the cap, and the node serves again once they go.
+
+### Changed
+
+- **Behind a reverse proxy, raise or disable the per-address cap.** Every
+  client there shares the proxy's address, so 64 sockets is a budget for all
+  of them together.
+
 ## [1.4.0] — 2026-11-04
 
 ### Added

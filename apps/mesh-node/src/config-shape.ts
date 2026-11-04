@@ -7,6 +7,10 @@ import {
   DEFAULT_MAX_CONCURRENT_PER_SENDER,
   DEFAULT_MAX_REQUESTS_PER_MINUTE_PER_SENDER,
 } from "@mesh/node-core";
+import {
+  DEFAULT_MAX_CONNECTIONS,
+  DEFAULT_MAX_CONNECTIONS_PER_ADDRESS,
+} from "@mesh/transport-http";
 import { z } from "zod";
 import { TrustProfileSchema } from "@mesh/protocol";
 import type { TrustProfile } from "@mesh/protocol";
@@ -75,6 +79,8 @@ export const MeshNodeFileConfigSchema = z
     deniedSenders: z.array(z.string().min(1)).optional(),
     maxConcurrentPerSender: z.union([z.number().int().min(0), z.string().min(1)]).optional(),
     maxRequestsPerMinutePerSender: z.union([z.number().int().min(0), z.string().min(1)]).optional(),
+    maxConnectionsPerAddress: z.union([z.number().int().min(0), z.string().min(1)]).optional(),
+    maxConnections: z.union([z.number().int().min(0), z.string().min(1)]).optional(),
     requireCheckpointProof: z.boolean().optional(),
     grant: z.string().min(1).optional(),
     tlsCert: z.string().min(1).optional(),
@@ -137,6 +143,8 @@ export interface MergedNodeConfig {
   deniedSenders: string[];
   maxConcurrentPerSender: number | string;
   maxRequestsPerMinutePerSender: number | string;
+  maxConnectionsPerAddress: number | string;
+  maxConnections: number | string;
   requireCheckpointProof: boolean;
   grant?: string;
   insecure: boolean;
@@ -188,6 +196,8 @@ export const NODE_BUILTINS: MergedNodeConfig = {
   deniedSenders: [],
   maxConcurrentPerSender: DEFAULT_MAX_CONCURRENT_PER_SENDER,
   maxRequestsPerMinutePerSender: DEFAULT_MAX_REQUESTS_PER_MINUTE_PER_SENDER,
+  maxConnectionsPerAddress: DEFAULT_MAX_CONNECTIONS_PER_ADDRESS,
+  maxConnections: DEFAULT_MAX_CONNECTIONS,
   requireCheckpointProof: false,
   insecure: false,
   allowOpenRehydrate: false,

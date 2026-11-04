@@ -149,6 +149,14 @@ export function defineStartCommand(program: Command): Command {
     "requests one sender may make per minute here (0 disables)",
     )
     .option(
+    "--max-connections-per-address <count>",
+    "sockets one client (an IPv4 address or IPv6 /64) may hold on the HTTP listener (0 disables)",
+    )
+    .option(
+    "--max-connections <count>",
+    "sockets the HTTP listener may hold open in total (0 disables)",
+    )
+    .option(
     "--grant <path>",
     "this node's own grant, presented when it pushes a checkpoint to a peer",
     )
