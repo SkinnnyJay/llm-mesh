@@ -129,6 +129,11 @@ export const StartNodeOptionsSchema = z
     /** How long the post-bind relay read waits before giving up. */
     nostrPeersTimeoutMs: z.number().int().positive().default(3000),
     /**
+     * Node ids whose relay announcements `nostrPeers` accepts. Empty accepts
+     * anyone, up to the discovery budget (ADR 0022).
+     */
+    nostrAnnouncers: z.array(z.string().min(1)).default([]),
+    /**
      * Publish/subscribe signed capability records over GossipSub (libp2p only).
      * Requires --transport libp2p or both.
      */

@@ -1,6 +1,12 @@
 import type { TrustProfile } from "@mesh/protocol";
 import { describe, expect, it } from "vitest";
-import { healthProbe, mergeDiscoveredPeers, type PeerAnnouncement } from "../src/discovery.js";
+import {
+  discoverableAddress,
+  healthProbe,
+  MAX_DISCOVERED_PEERS_PER_SOURCE,
+  mergeDiscoveredPeers,
+  type PeerAnnouncement,
+} from "../src/discovery.js";
 
 /**
  * `mergeDiscoveredPeers` is where an unauthenticated claim from the LAN or a
@@ -114,5 +120,74 @@ describe("healthProbe", () => {
   it("reports an unreachable http peer as unhealthy rather than throwing", async () => {
     // Port 1 on loopback refuses fast; the merge treats a throw as fatal.
     await expect(healthProbe("http://127.0.0.1:1")).resolves.toBe(false);
+  });
+});
+
+describe("discoverableAddress", () => {
+  // Whoever announces an address chooses where this node later sends health
+  // checks, capability probes and prompts, so only a bare mesh origin passes.
+  it.each([
+    ["http://127.0.0.1:8787", "http://127.0.0.1:8787"],
+    ["http://127.0.0.1:8787/", "http://127.0.0.1:8787"],
+    ["https://node.example:443", "https://node.example"],
+    ["http://192.168.1.20:8787", "http://192.168.1.20:8787"],
+    ["/ip4/10.0.0.2/tcp/4001/p2p/12D3KooWPeer", "/ip4/10.0.0.2/tcp/4001/p2p/12D3KooWPeer"],
+  ])("accepts %s", (address, expected) => {
+    expect(discoverableAddress(address)).toBe(expected);
+  });
+
+  it.each([
+    "http://169.254.169.254",
+    "http://[fe80::1]:8787",
+    "http://0.0.0.0:8787",
+    "http://[::]:8787",
+    "http://user:secret@127.0.0.1:8787",
+    "http://127.0.0.1:8787/v1/execute",
+    "http://127.0.0.1:8787?next=x",
+    "http://127.0.0.1:8787#x",
+    "file:///etc/passwd",
+    "ftp://127.0.0.1:21",
+    "not a url",
+    "/ip4/169.254.169.254/tcp/4001/p2p/12D3KooWPeer",
+    "/ip4/0.0.0.0/tcp/4001/p2p/12D3KooWPeer",
+    "libp2p:12D3KooWPeer",
+  ])("refuses %s", (address) => {
+    expect(discoverableAddress(address)).toBeUndefined();
+  });
+});
+
+describe("the discovery budget", () => {
+  it("stops one source at its budget and ends that browse", async () => {
+    const peers: Peer[] = [];
+    let yielded = 0;
+    await mergeDiscoveredPeers(peers, {
+      browse: async function* () {
+        for (let i = 0; i < 1_000; i += 1) {
+          yielded += 1;
+          yield { baseUrl: `http://127.0.0.1:${20_000 + i}` };
+        }
+      },
+      timeoutMs: 1_000,
+      selfNodeId: SELF_ID,
+      selfBaseUrl: SELF_URL,
+    });
+
+    expect(peers).toHaveLength(MAX_DISCOVERED_PEERS_PER_SOURCE);
+    expect(yielded).toBe(MAX_DISCOVERED_PEERS_PER_SOURCE);
+  });
+
+  it("does not count configured peers against a source's budget", async () => {
+    const peers: Peer[] = [{ baseUrl: "http://127.0.0.1:9000", trustProfile: "owned" }];
+    await mergeDiscoveredPeers(peers, {
+      browse: async function* () {
+        for (let i = 0; i < 100; i += 1) yield { baseUrl: `http://127.0.0.1:${20_000 + i}` };
+      },
+      timeoutMs: 1_000,
+      selfNodeId: SELF_ID,
+      selfBaseUrl: SELF_URL,
+    });
+
+    expect(peers).toHaveLength(1 + MAX_DISCOVERED_PEERS_PER_SOURCE);
+    expect(peers[0]).toEqual({ baseUrl: "http://127.0.0.1:9000", trustProfile: "owned" });
   });
 });

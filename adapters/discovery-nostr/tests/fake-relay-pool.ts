@@ -21,8 +21,17 @@ interface Subscriber {
  *                   rather than rejecting; that is the trap being reproduced
  * - `rate-limited`— relay refuses further publishes
  * - `silent-drop` — acknowledges the publish but never stores or forwards
+ * - `stall`       — accepts the subscription and then sends nothing, ever
+ * - `ignore-filter` — forwards every event it holds, whatever the subscription
+ *                   asked for, as a relay that does not honour filters would
  */
-export type RelayFault = "refuse" | "unreachable" | "rate-limited" | "silent-drop";
+export type RelayFault =
+  | "refuse"
+  | "unreachable"
+  | "rate-limited"
+  | "silent-drop"
+  | "stall"
+  | "ignore-filter";
 
 export interface FakeRelayPool extends NostrRelayPool {
   /** Per-relay misbehaviour; a url that is absent is a healthy relay. */
@@ -47,6 +56,18 @@ export function createFakeRelayPool(): FakeRelayPool {
   const accepted: NostrEvent[] = [];
   const faults = new Map<string, RelayFault>();
   let destroyed = false;
+
+  /**
+   * Whether a relay hands `event` to this subscriber: `via` when the event
+   * just arrived at that relay, otherwise any relay the subscriber reads.
+   */
+  function delivers(subscriber: Subscriber, event: NostrEvent, via?: string): boolean {
+    return (via === undefined ? subscriber.relays : [via]).some((url) => {
+      const fault = faults.get(url);
+      if (fault === "stall") return false;
+      return fault === "ignore-filter" || matchFilter(subscriber.filter, event);
+    });
+  }
 
   function addressOf(event: NostrEvent): string {
     const dTag = event.tags.find(([name]) => name === "d")?.[1] ?? "";
@@ -80,7 +101,7 @@ export function createFakeRelayPool(): FakeRelayPool {
         stored.set(addressOf(event), event);
         accepted.push(event);
         for (const subscriber of subscribers) {
-          if (subscriber.relays.includes(url) && matchFilter(subscriber.filter, event)) {
+          if (subscriber.relays.includes(url) && delivers(subscriber, event, url)) {
             subscriber.onevent?.(event);
           }
         }
@@ -97,7 +118,7 @@ export function createFakeRelayPool(): FakeRelayPool {
       subscribers.add(subscriber);
       // Stored events reach a late subscriber, like a relay replaying history.
       for (const event of stored.values()) {
-        if (matchFilter(filter, event)) params.onevent?.(event);
+        if (delivers(subscriber, event)) params.onevent?.(event);
       }
       params.oneose?.();
       return {

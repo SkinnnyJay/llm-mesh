@@ -61,6 +61,12 @@ These are documented, not hidden, and are not treated as vulnerabilities:
   a placement constraint, not a transport property (invariant 4).
 - **A signed claim is not enforced behaviour.** Attestation says what a node
   reports about itself; it does not prove what the node does (invariant 2).
+- **Open discovery can still be flooded.** A Nostr relay or anyone on the LAN
+  can announce up to 64 public peers per discovery source before honest ones
+  arrive, and can point those at loopback or private addresses on the
+  gateway's own network. Requests to them are limited to mesh routes on a bare
+  origin, and they never receive private work. `--nostr-announcer` closes this
+  for Nostr. See [ADR 0022](docs/adr/0022-discovered-peer-budget.md).
 - **P2P is not production-hardened.** The DHT is gated on loopback, relay
   discovery is tested against an in-memory relay, and the NAT services are
   exercised where there is no NAT. See the README's "Production P2P" section.

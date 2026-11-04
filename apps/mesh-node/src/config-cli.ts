@@ -83,6 +83,9 @@ export function pickNodeCliOverrides(
   if (getSource("nostrRelay") === "cli" && Array.isArray(options.nostrRelay)) {
     out.nostrRelays = options.nostrRelay as string[];
   }
+  if (getSource("nostrAnnouncer") === "cli" && Array.isArray(options.nostrAnnouncer)) {
+    out.nostrAnnouncers = options.nostrAnnouncer as string[];
+  }
 
   const peerCli = getSource("peer") === "cli";
   const publicPeerCli = getSource("publicPeer") === "cli";

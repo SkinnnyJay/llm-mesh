@@ -193,6 +193,12 @@ export function defineStartCommand(program: Command): Command {
     .option("--nostr-peers", "read --nostr-relay once after binding and add verified announcements as public peers (never receive private work)", false)
     .option("--nostr-peers-timeout <ms>", "how long the post-bind relay read waits", "3000")
     .option(
+    "--nostr-announcer <nodeId>",
+    "with --nostr-peers, accept relay announcements only from this node id (repeatable; default: anyone, capped at 64 peers)",
+    collectPeer,
+    [],
+    )
+    .option(
     "--log-dir <path>",
     "append markdown logs to <path>/<log-name>.md (off unless set)",
     )

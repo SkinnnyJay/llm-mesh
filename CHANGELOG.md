@@ -4,6 +4,35 @@ Notable changes to this project. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.0] — 2026-11-04
+
+### Added
+
+- **`--nostr-announcer <nodeId>`** (repeatable, or `MESH_NOSTR_ANNOUNCERS`)
+  makes `--nostr-peers` accept relay announcements only from the node ids you
+  name ([ADR 0022](docs/adr/0022-discovered-peer-budget.md)). Strangers are
+  dropped before signature verification, so a flood cannot crowd a named node
+  out of the verification queue.
+- **The M7e gate** runs Nostr discovery against a hostile in-memory relay that
+  floods, stalls, ignores filters and sends garbage. It found the two fixes
+  below.
+
+### Fixed
+
+- Discovery put no limit on the peer list. A relay streaming valid
+  announcements added every one, and so could anyone on the LAN over mDNS. One
+  source now adds at most 64 peers per browse.
+- Discovery accepted any announced address, including
+  `http://169.254.169.254`, URLs with credentials or a path, `file://` URLs
+  and strings that are not URLs. A discovered `http(s)` address must now be a
+  bare origin on a host that is not link-local or unspecified.
+
+### Documented
+
+- The skipped-test counts in `SETUP.md` and `STATUS.md` disagreed with the
+  suite and with each other, and no gate can check them without running the
+  suite. The docs now name what skipped tests need instead of a number.
+
 ## [1.2.0] — 2026-11-04
 
 ### Added
