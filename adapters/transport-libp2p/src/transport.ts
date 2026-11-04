@@ -370,7 +370,9 @@ export function createLibp2pPeerTransport(
     async request(address, protocol, payload) {
       // One deadline over dial, open and answer. A peer that accepts the
       // stream and never writes would otherwise hold it open forever.
-      const signal = AbortSignal.timeout(CONTROL_PLANE_TIMEOUT_MS);
+      const signal = AbortSignal.timeout(
+        options.controlPlaneTimeoutMs ?? CONTROL_PLANE_TIMEOUT_MS,
+      );
       const libp2p = await ensureNode([]);
       const connection = await libp2p.dial(await resolveDialTarget(address), { signal });
       const stream = await connection.newStream(protocol, { ...OVER_RELAY, signal });

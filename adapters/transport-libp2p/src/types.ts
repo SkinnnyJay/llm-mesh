@@ -148,6 +148,11 @@ export interface Libp2pPeerTransportOptions {
    * Defaults to {@link MAX_INBOUND_EXECUTE_STREAMS}.
    */
   maxInboundExecuteStreams?: number;
+  /**
+   * Budget for one `request` exchange, dial included.
+   * Defaults to {@link CONTROL_PLANE_TIMEOUT_MS}.
+   */
+  controlPlaneTimeoutMs?: number;
 }
 
 export interface Libp2pPeerTransport extends PeerTransport {
