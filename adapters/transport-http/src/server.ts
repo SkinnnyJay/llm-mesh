@@ -23,6 +23,13 @@ import { z } from "zod";
 const BODY_LIMIT_BYTES = 1_048_576;
 const DEFAULT_MAX_CONCURRENT_EXECUTIONS = 32;
 const DEFAULT_EXECUTION_TIMEOUT_MS = 120_000;
+/**
+ * How long a client has to send its whole request, headers and body. It does
+ * not limit the response, so a long execution stream is unaffected. Node's own
+ * defaults (60 seconds for headers, 5 minutes overall, checked every 30
+ * seconds) let a few thousand stalled sockets hold a node's file descriptors.
+ */
+const DEFAULT_REQUEST_TIMEOUT_MS = 10_000;
 
 const AttestationChallengeBodySchema = z
   .object({ challenge: z.string().min(1).max(256) })
@@ -72,6 +79,8 @@ export interface NodeRouteHooks extends CheckpointHooks {
   maxConcurrentExecutions?: number;
   /** Wall-clock budget for one `/v1/execute` handler. Defaults to two minutes. */
   executionTimeoutMs?: number;
+  /** Time a client has to finish sending its request. Defaults to ten seconds. */
+  requestTimeoutMs?: number;
   https?: { cert: Buffer | string; key: Buffer | string };
 }
 
@@ -79,9 +88,26 @@ export async function startHttpServer(
   handler: IncomingExecuteHandler,
   options: NodeRouteHooks & { host: string; port: number },
 ): Promise<HttpServer> {
+  const requestTimeoutMs = options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
+  if (!Number.isInteger(requestTimeoutMs) || requestTimeoutMs < 1) {
+    throw new TypeError("requestTimeoutMs must be a positive integer");
+  }
+  // Node checks these timers on an interval, so a stalled socket lives up to
+  // one interval past its deadline. A quarter of the timeout keeps that small.
+  const slowClientLimits = {
+    headersTimeout: requestTimeoutMs,
+    connectionsCheckingInterval: Math.max(50, Math.min(1_000, Math.floor(requestTimeoutMs / 4))),
+  };
   const app = Fastify({
     bodyLimit: BODY_LIMIT_BYTES,
-    ...(options.https !== undefined ? { https: options.https } : {}),
+    // Fastify sets the server's request timeout from this, overriding Node's.
+    requestTimeout: requestTimeoutMs,
+    // Close every open socket on shutdown. "idle", the default, leaves a
+    // half-sent request open, and close() then waits on it.
+    forceCloseConnections: true,
+    ...(options.https !== undefined
+      ? { https: { ...options.https, ...slowClientLimits } }
+      : { http: slowClientLimits }),
   });
   await app.register(fastifySSE);
   const maxConcurrentExecutions =
