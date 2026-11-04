@@ -36,7 +36,7 @@ export interface SqliteReplayMemory {
     messageId: string,
     expiresAtMs: number,
     now?: number,
-  ): Promise<void>;
+  ): Promise<boolean>;
 }
 
 export interface SqliteMeshStore {
@@ -174,11 +174,27 @@ function buildReplayMemory(sqlite: BetterSqlite3.Database): SqliteReplayMemory {
   const stmtHas = sqlite.prepare<[string, string, number], { found: number }>(
     `SELECT 1 AS found FROM replay_keys WHERE sender = ? AND message_id = ? AND expires_at_ms >= ?`,
   );
+  // Never shortens a live entry: a later, shorter-lived record of the same id
+  // (a checkpoint adopting it, say) must not reopen the replay window early.
   const stmtRemember = sqlite.prepare<[string, string, number], void>(
-    `INSERT OR REPLACE INTO replay_keys (sender, message_id, expires_at_ms) VALUES (?, ?, ?)`,
+    `INSERT INTO replay_keys (sender, message_id, expires_at_ms) VALUES (?, ?, ?)
+     ON CONFLICT (sender, message_id)
+     DO UPDATE SET expires_at_ms = MAX(expires_at_ms, excluded.expires_at_ms)`,
   );
   const stmtClean = sqlite.prepare<[number], void>(
     `DELETE FROM replay_keys WHERE expires_at_ms < ?`,
+  );
+
+  // One synchronous transaction, so the check and the write cannot interleave
+  // with another caller's: better-sqlite3 runs it to completion in one call.
+  // The sweep runs first, so a row still present afterwards is live.
+  const claim = sqlite.transaction(
+    (sender: string, messageId: string, expiresAtMs: number, now: number): boolean => {
+      stmtClean.run(now);
+      const live = stmtHas.get(sender, messageId, now) !== undefined;
+      stmtRemember.run(sender, messageId, expiresAtMs);
+      return !live;
+    },
   );
 
   return {
@@ -189,8 +205,7 @@ function buildReplayMemory(sqlite: BetterSqlite3.Database): SqliteReplayMemory {
       return row !== undefined;
     },
     async remember(sender, messageId, expiresAtMs, now = Date.now()) {
-      stmtClean.run(now);
-      stmtRemember.run(sender, messageId, expiresAtMs);
+      return claim(sender, messageId, expiresAtMs, now);
     },
   };
 }

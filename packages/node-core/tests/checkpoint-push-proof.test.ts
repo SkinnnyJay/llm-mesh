@@ -20,6 +20,7 @@ import {
   signCheckpoint,
   signCheckpointPushProof,
   type Executor,
+  type ReplayMemory,
 } from "../src/index.js";
 
 const NODE_SEED = Uint8Array.from({ length: 32 }, (_, i) => i + 1);
@@ -56,11 +57,13 @@ async function checkpointFrom(
   });
 }
 
-async function nodeWith(options: { requireProof?: boolean; denied?: string[] } = {}) {
+async function nodeWith(
+  options: { requireProof?: boolean; denied?: string[]; replayMemory?: ReplayMemory } = {},
+) {
   return createInProcessNode({
     identity: await createIdentityFromSeed(NODE_SEED),
     executor: noopExecutor,
-    replayMemory: createMemoryReplayMemory(),
+    replayMemory: options.replayMemory ?? createMemoryReplayMemory(),
     sessionStore: createMemorySessionStore(),
     clock: () => NOW,
     ...(options.requireProof === true ? { requireCheckpointProof: true } : {}),
@@ -121,6 +124,38 @@ describe("checkpoint push proof", () => {
 
     expect(second.ok).toBe(false);
     if (!second.ok) expect(second.error.code).toBe(MeshErrorCode.Replay);
+  });
+
+  it("lets one proof through once when copies arrive together", async () => {
+    // Both copies pass the early replay check before either is recorded, so
+    // recording has to be the step that decides.
+    // A store whose answer takes a moment to come back, as one on disk can,
+    // so every copy has looked before any has been recorded.
+    const memory = createMemoryReplayMemory();
+    const slowLookup: ReplayMemory = {
+      async has(...args) {
+        const seen = await memory.has(...args);
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        return seen;
+      },
+      remember: (...args) => memory.remember(...args),
+    };
+    const node = await nodeWith({ requireProof: true, replayMemory: slowLookup });
+    const checkpoint = await checkpointFrom(await createIdentityFromSeed(ISSUER_SEED));
+    const pusher = await createIdentityFromSeed(PUSHER_SEED);
+    const proof = await signCheckpointPushProof(pusher, checkpoint, {
+      nonce: "nonce_race",
+      now: NOW,
+    });
+
+    const results = await Promise.all(
+      Array.from({ length: 10 }, () => node.rehydrateCheckpoint(checkpoint, proof)),
+    );
+
+    const replays = results.filter(
+      (result) => !result.ok && result.error.code === MeshErrorCode.Replay,
+    );
+    expect(replays).toHaveLength(9);
   });
 
   it("refuses a proof pointed at a different checkpoint", async () => {

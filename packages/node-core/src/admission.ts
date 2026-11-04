@@ -8,8 +8,10 @@ import {
 } from "@mesh/domain";
 import {
   ChatRequestPayloadSchema,
+  ENVELOPE_CLOCK_SKEW_MS,
   EnvelopeSchema,
   GRANT_CLOCK_SKEW_MS,
+  MAX_ENVELOPE_LIFETIME_MS,
   MAX_GRANT_TTL_MS,
   buildSignableEnvelope,
   buildSignableGrant,
@@ -137,8 +139,24 @@ export async function admitEnvelope(
   } satisfies AdmittedEnvelope;
 
   const now = options.clock?.() ?? Date.now();
+  // Ahead of the expiry check, as for grants: an over-long envelope is a
+  // policy refusal, not one that merely happens to have expired (ADR 0024).
+  if (envelope.expiresAtMs - envelope.issuedAtMs > MAX_ENVELOPE_LIFETIME_MS) {
+    return err(
+      publicError(MeshErrorCode.PolicyDeny, "envelope lifetime exceeds the maximum"),
+    );
+  }
   if (envelope.expiresAtMs < now) {
     return err(publicError(MeshErrorCode.Expired, "envelope expired"));
+  }
+  // Every other signed record must expire after it is issued; so must this.
+  // After the expiry check, so an envelope already past is still EXPIRED.
+  if (envelope.expiresAtMs <= envelope.issuedAtMs) {
+    return err(publicError(MeshErrorCode.PolicyDeny, "envelope expires before it is issued"));
+  }
+  // Not EXPIRED: an envelope from the future is a clock problem.
+  if (now < envelope.issuedAtMs - ENVELOPE_CLOCK_SKEW_MS) {
+    return err(publicError(MeshErrorCode.PolicyDeny, "envelope is not yet valid"));
   }
 
   if (!options.skipReplay) {

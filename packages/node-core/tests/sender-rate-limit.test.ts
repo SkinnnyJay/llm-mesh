@@ -177,4 +177,20 @@ describe("per-sender rate limit", () => {
       );
     }
   });
+
+  it("lets a refused envelope be retried once the allowance refills", async () => {
+    // A refusal for volume must not use up the message id, or the sender has
+    // to re-sign a request that never ran.
+    const clock = fakeClock();
+    const node = await nodeWith(clock.now, 1);
+    const client = await createIdentityFromSeed(CLIENT_SEED);
+    await drain(node.handle(await envelopeFrom(client, 1, clock.now())));
+    const retried = await envelopeFrom(client, 2, clock.now());
+
+    expect(refused(await drain(node.handle(retried)))).toBe(true);
+    clock.advance(60_000);
+    const events = await drain(node.handle(retried));
+
+    expect(events.some((event) => event.type === "completed")).toBe(true);
+  });
 });

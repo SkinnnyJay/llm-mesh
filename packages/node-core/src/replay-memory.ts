@@ -1,11 +1,19 @@
 export interface ReplayMemory {
   has(sender: string, messageId: string, now?: number): Promise<boolean>;
+  /**
+   * Records an id until `expiresAtMs`, extending a live entry but never
+   * shortening it. Resolves `false` when a live entry already existed.
+   *
+   * The check and the write must be one atomic step. Copies of one envelope
+   * that arrive together all pass `has` before any of them is recorded, so
+   * this result, not `has`, is what decides which copy runs.
+   */
   remember(
     sender: string,
     messageId: string,
     expiresAtMs: number,
     now?: number,
-  ): Promise<void>;
+  ): Promise<boolean>;
 }
 
 const DEFAULT_MAX_REPLAY_ENTRIES = 4_096;
@@ -29,16 +37,21 @@ export function createMemoryReplayMemory(options: { maxEntries?: number } = {}):
       return true;
     },
     async remember(sender, messageId, expiresAtMs, now = Date.now()) {
-      for (const [key, expiry] of seen) {
-        if (expiry < now) seen.delete(key);
-      }
+      // No await anywhere in here: the check and the write happen in one turn
+      // of the event loop, so two concurrent callers cannot both see "new".
       const key = keyFor(sender, messageId);
+      const existing = seen.get(key);
+      const live = existing !== undefined && existing >= now;
+      for (const [other, expiry] of seen) {
+        if (expiry < now) seen.delete(other);
+      }
       seen.delete(key);
-      seen.set(key, expiresAtMs);
+      seen.set(key, live ? Math.max(existing, expiresAtMs) : expiresAtMs);
       for (const oldest of seen.keys()) {
         if (seen.size <= maxEntries) break;
         seen.delete(oldest);
       }
+      return !live;
     },
   };
 }

@@ -8,6 +8,20 @@ import {
 } from "./schemas.js";
 
 /**
+ * The longest an envelope may live, `expiresAtMs - issuedAtMs` (ADR 0024).
+ * Replay memory must hold a message id until its envelope expires, so this is
+ * what bounds it. Clients in this repository use 60 seconds.
+ */
+export const MAX_ENVELOPE_LIFETIME_MS = 10 * 60 * 1_000;
+
+/**
+ * How far in the future `issuedAtMs` may be before an envelope is refused as
+ * not yet valid. The same allowance grants get, for the same clock-drift
+ * reason.
+ */
+export const ENVELOPE_CLOCK_SKEW_MS = 60_000;
+
+/**
  * The envelope as it is signed and hashed. Declared first, like every other
  * signed record in this package (checkpoint, attestation, profile), so the
  * type a producer needs can be built without first building a signed one.

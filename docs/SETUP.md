@@ -1,6 +1,6 @@
 # Setup
 
-Prerequisites and repo bootstrap. **M5–M7 slice + YAML + deferred overrides on `main`:** npm workspaces, apps, adapters, HTTP/TLS/libp2p transports, mDNS + Nostr discovery, SQLite sessions, Ollama + cli-agent executors, signed envelopes, portable checkpoints, trust-profile placement, software attestation (incl. challenge–response), public profiles, apps-owned YAML, content-free OTel, and a read-only inspector are wired; `npm test` passes 1,354 tests, and skips the ones that need something live: Ollama, multicast, a Nostr relay, Docker multi-host, a NAT, or an env-gated cli-agent.
+Prerequisites and repo bootstrap. **M5–M7 slice + YAML + deferred overrides on `main`:** npm workspaces, apps, adapters, HTTP/TLS/libp2p transports, mDNS + Nostr discovery, SQLite sessions, Ollama + cli-agent executors, signed envelopes, portable checkpoints, trust-profile placement, software attestation (incl. challenge–response), public profiles, apps-owned YAML, content-free OTel, and a read-only inspector are wired; `npm test` passes 1,389 tests, and skips the ones that need something live: Ollama, multicast, a Nostr relay, Docker multi-host, a NAT, or an env-gated cli-agent.
 
 ## Prerequisites
 
@@ -85,7 +85,7 @@ Do not invent a junk-drawer `utils` package.
 ```bash
 npm install
 npm run typecheck
-npm test              # 1,354 tests; live Ollama/mDNS/Nostr/cli-agent, Docker and NAT tests skip
+npm test              # 1,389 tests; live Ollama/mDNS/Nostr/cli-agent, Docker and NAT tests skip
 npm run verify        # clean-room: clean → ci → build → typecheck → test → CLI smoke
 npm run build         # topo via scripts/build.sh; MESH_LAB_BUILD=1 also runs lab:build
 
