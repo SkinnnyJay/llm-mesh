@@ -276,7 +276,7 @@ Do **not** wrap Chalk in domain packages. If tests need color-free assertions, p
 |---|---|
 | Phase | **M1** |
 | Decision | **Adopt** `fastify` + official `@fastify/sse` |
-| Packages | `fastify@5.10.0`, `@fastify/sse@0.5.0` |
+| Packages | `fastify@5.12.8`, `@fastify/sse@0.5.0` |
 | Port | `PeerTransport` — HTTP adapter implements it; core never imports Fastify types |
 | Docs | https://fastify.dev · https://github.com/fastify/sse |
 

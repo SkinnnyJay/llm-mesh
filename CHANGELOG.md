@@ -34,7 +34,19 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A `peerExecutors` hook that threw synchronously failed the request instead of
   leaving the peer unknown.
 - `check-test-coverage` reported a test file deleted from disk but not from the
-  index as uncovered.
+  index as uncovered, and `check-doc-links` crashed with `ENOENT` on a markdown
+  file deleted the same way. Both now share one helper that lists only files
+  that exist.
+- A property test in `logging-properties.test.ts` failed whenever fast-check
+  generated a field name the logger lists, such as `to`. Listed fields carry
+  their value by design, so the property now covers unlisted names only.
+
+### Security
+
+- `fastify` 5.10.0 → 5.12.8 and `zod` 4.4.3 → 4.6.7, closing the high-severity
+  advisories `npm audit` reported against them, along with the transitive
+  `fast-uri` and the dev-only `vite`, `vitest`, `nanoid` and `source-map-js`.
+  `npm audit` now reports none.
 
 ## [1.1.0] — 2026-08-23
 
