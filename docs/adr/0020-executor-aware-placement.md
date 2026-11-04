@@ -86,9 +86,8 @@ to five minutes. The effect is a suboptimal preference, not a wrong refusal,
 because the peer still enforces.
 
 A probe in the request path is the simplest thing that works, not the end
-state. Signed capability gossip (M7, `transport-libp2p`) already carries an
-expiry, and
-recording `executors` on `PeerRef` at discovery or gossip time would take the
-probe out of the request path. That needs its own decision.
+state. [ADR 0021](0021-placement-reads-capability-gossip.md) has a gossip-enabled
+gateway answer from signed capability records first, and probe only peers it
+has no live record for.
 
 Superseded in part: ADR 0019 decision 5 no longer holds.

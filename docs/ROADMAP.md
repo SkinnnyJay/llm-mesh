@@ -15,7 +15,7 @@ is in [`adr/`](adr/).
 | Discovery | Static peers, mDNS, optional Kademlia DHT and Nostr rendezvous — all off by default ([ADR 0008](adr/0008-kad-dht-peer-routing.md), [ADR 0009](adr/0009-nostr-discovery.md)) |
 | Durable sessions | SQLite by default, memory for tests; compare-and-set writes under a shared contract |
 | Portable checkpoints | Signed, transferable session state; a replacement node continues a conversation without replaying acknowledged turns |
-| Placement and trust | Peers carry a trust profile, prompts carry a sensitivity, and private work never reaches a public peer; within what trust allows, a request naming an executor prefers a peer that runs it ([ADR 0020](adr/0020-executor-aware-placement.md)) |
+| Placement and trust | Peers carry a trust profile, prompts carry a sensitivity, and private work never reaches a public peer; within what trust allows, a request naming an executor prefers a peer that runs it ([ADR 0020](adr/0020-executor-aware-placement.md)), learned from capability gossip where a gateway has it ([ADR 0021](adr/0021-placement-reads-capability-gossip.md)) |
 | Authorization | Root-signed [capability grants](adr/0014-fleet-capability-grants.md) scoped to executors and checkpoint push, per-sender concurrency and rate limits, and [proof of who delivered a checkpoint](adr/0017-checkpoint-push-proof.md) |
 | Attestation | Software self-report plus challenge–response, kept explicitly advisory ([ADR 0004](adr/0004-pluggable-attestation.md)) |
 | Observability | Content-free structured logs and optional OpenTelemetry spans ([ADR 0012](adr/0012-opentelemetry-tracing.md)) |

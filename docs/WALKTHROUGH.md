@@ -372,7 +372,7 @@ mesh-node start --port 8787 --transport both --data-dir ./.mesh-gw \
 mesh-client chat --url http://127.0.0.1:8787 --message "hello over libp2p"
 ```
 
-The client never learns a multiaddr; the prompt crosses a tcp+noise stream. Add `--gossip` on libp2p nodes to publish signed, expiring capability records on `mesh/1/capabilities`, and `--relay` / `--relay-server` to opt into circuit-relay v2. A received record is only believed when its `nodeId` re-derives from the public key that signed it, so a peer cannot advertise itself under a node id you already trust. [`scripts/demo-libp2p-mesh.sh`](../scripts/demo-libp2p-mesh.sh) runs the whole recipe, including killing a worker mid-session.
+The client never learns a multiaddr; the prompt crosses a tcp+noise stream. Add `--gossip` on libp2p nodes to publish signed, expiring capability records on `mesh/1/capabilities`, and `--relay` / `--relay-server` to opt into circuit-relay v2. A received record is only believed when its `nodeId` re-derives from the public key that signed it, so a peer cannot advertise itself under a node id you already trust. A `--gossip` gateway also reads these records: when a request names an executor, it places a peer with a live record without probing it ([ADR 0021](adr/0021-placement-reads-capability-gossip.md)). [`scripts/demo-libp2p-mesh.sh`](../scripts/demo-libp2p-mesh.sh) runs the whole recipe, including killing a worker mid-session.
 
 **Failover works over libp2p too.** The gateway pulls the executing worker's signed checkpoint over `/mesh/1/checkpoint/get` after each turn and installs it on the replacement over `/mesh/1/checkpoint/rehydrate` when the first worker dies — the same guarantee as the HTTP path (M4), on a different wire.
 

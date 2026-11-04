@@ -6,6 +6,14 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **A `--gossip` gateway places peers from their capability records**
+  ([ADR 0021](docs/adr/0021-placement-reads-capability-gossip.md)). Nodes have
+  published signed capability records since M7, and nothing read them. A
+  gateway now keeps the latest record per peer and probes only peers it has no
+  live record for.
+
 ### Fixed
 
 - A peer that accepted a capabilities probe and never answered stalled every
