@@ -77,8 +77,13 @@ These are documented, not hidden, and are not treated as vulnerabilities:
 - **An envelope can be replayed across nodes.** Replay memory is per node, so
   the same signed envelope can be executed once on each node in a mesh while it
   is still fresh. Every node is behaving correctly; the bound is the envelope's
-  expiry window, not a shared record. See
-  [ADR 0018](docs/adr/0018-replay-memory-is-per-node.md).
+  expiry window, at most ten minutes, not a shared record. See
+  [ADR 0018](docs/adr/0018-replay-memory-is-per-node.md) and
+  [ADR 0024](docs/adr/0024-replay-claims-and-envelope-lifetime.md).
+- **No per-address connection cap.** A client gets ten seconds to finish a
+  request, and then the node closes the socket. Inside those ten seconds, one
+  address can open as many sockets as the operating system allows. Put a
+  reverse proxy or firewall in front of a public node to cap that.
 - **Authorization is off by default.** With no `--grant-root`, a node executes
   for any sender whose envelope verifies. Capability grants (ADR 0014) are what
   turn that into "only principals a fleet root vouched for", and an operator has
@@ -91,4 +96,4 @@ These are documented, not hidden, and are not treated as vulnerabilities:
 
 ## Supported versions
 
-Pre-1.0: only `main` is supported. There are no backported fixes.
+Only the latest release on `main` is supported. There are no backported fixes.

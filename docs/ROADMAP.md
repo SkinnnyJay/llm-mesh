@@ -23,7 +23,7 @@ is in [`adr/`](adr/).
 ## Next
 
 - **Real-relay testing for Nostr discovery.** The M7e gate runs the adapter against a hostile in-memory relay ([ADR 0022](adr/0022-discovered-peer-budget.md)). It has still never faced a real relay's rate limits, NIP-42 auth, or partial propagation between relays.
-- **Adversarial load testing.** Admission is bounded piece by piece; nothing yet drives a node with hostile traffic at volume.
+- **Connection limits.** The hostile-traffic eval proves a node refuses floods, runs a replayed envelope once, and closes stalled requests after ten seconds ([ADR 0024](adr/0024-replay-claims-and-envelope-lifetime.md)). Nothing yet caps how many sockets one address can hold open inside that window.
 
 ## Deliberately not built
 

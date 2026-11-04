@@ -4,6 +4,53 @@ Notable changes to this project. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.0] — 2026-11-04
+
+### Added
+
+- **The hostile-traffic eval** (`tests/evals/pressure-hostile.test.ts`) drives
+  a real node over HTTP with what strangers send. It floods a thousand
+  malformed, oversized, tampered, expired and over-long envelopes, sends fifty
+  copies of one envelope at once, and holds a hundred sockets mid-request. It
+  found every fix below.
+- **`requestTimeoutMs`** on the HTTP transport. It is how long a client has to
+  send its whole request, and defaults to ten seconds.
+
+### Changed
+
+- **An envelope may live at most ten minutes, and may not be issued more than
+  a minute in the future**
+  ([ADR 0024](docs/adr/0024-replay-claims-and-envelope-lifetime.md)). This
+  is a wire rule: a sender that signs longer lifetimes is now refused with
+  `POLICY_DENY`, as is one that expires before it is issued. Before this, an
+  envelope valid until 2099 held its replay record until 2099. `client-core`
+  throws at construction when `expiresInMs` is over the cap.
+- **`ReplayMemory.remember()` returns `Promise<boolean>`**, `true` when this
+  call claimed the id. A custom store that returns nothing no longer compiles,
+  because it would silently keep the race fixed below.
+- **`useEffect` is banned** in all its forms, by a Biome plugin that fails
+  `npm run lint` ([ADR 0023](docs/adr/0023-biome-bans-useeffect.md)). The
+  mesh-lab UI no longer uses it.
+
+### Fixed
+
+- Fifty concurrent copies of one signed envelope could all execute. Replay
+  memory checked for the id and then wrote it, with an await between them.
+  `ReplayMemory.remember()` is now an atomic claim, and a copy that loses the
+  claim is refused as `REPLAY`. The claim now comes after the rate limit, so a
+  request refused for volume can be retried with the same envelope.
+- The same race let one checkpoint push proof be used more than once.
+- The SQLite replay store could shorten an entry's lifetime when a copy with
+  an earlier expiry arrived, reopening the replay window. It now keeps the
+  later expiry. Expiries adopted from a checkpoint are capped at the longest
+  an envelope can live, so a bad issuer cannot pin a row forever.
+- A client that never finished its request held its socket for up to five
+  minutes, so a few thousand stalled sockets could exhaust a node's file
+  descriptors. The node now closes them after ten seconds.
+- Stopping a node hung for as long as any client was mid-request. Shutdown
+  now closes connections that never finished sending a request, and still
+  lets running executions finish.
+
 ## [1.3.0] — 2026-11-04
 
 ### Added
