@@ -121,6 +121,7 @@ defineStartCommand(program)
         nostr: merged.nostr,
         nostrPeers: merged.nostrPeers,
         nostrPeersTimeoutMs: merged.nostrPeersTimeoutMs,
+        nostrAnnouncers: merged.nostrAnnouncers,
       });
       process.stdout.write(`listening ${node.baseUrl}\n`);
       // Every libp2p address, so an operator who reserved a relay slot can see

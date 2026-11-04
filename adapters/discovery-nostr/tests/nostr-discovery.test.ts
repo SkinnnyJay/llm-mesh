@@ -499,6 +499,69 @@ describe("browse()", () => {
   });
 });
 
+describe("browse() with named announcers", () => {
+  it("yields only announcements from the node ids it was given", async () => {
+    const pool = createFakeRelayPool();
+    const named = await nodeDiscovery(pool, 41, "http://10.0.0.41:8787");
+    const stranger = await nodeDiscovery(pool, 42, "http://10.0.0.42:8787");
+    await stranger.discovery.advertise();
+    await named.discovery.advertise();
+
+    const browser = await nodeDiscovery(pool, 43, "http://10.0.0.43:8787", {
+      announcers: [await named.identity.getNodeId()],
+    });
+    const controller = new AbortController();
+    setTimeout(() => controller.abort(), 100);
+    const found: DiscoveredPeer[] = [];
+    for await (const peer of browser.discovery.browse(controller.signal)) found.push(peer);
+
+    expect(found.map((peer) => peer.baseUrl)).toEqual(["http://10.0.0.41:8787"]);
+
+    await named.discovery.close();
+    await stranger.discovery.close();
+    await browser.discovery.close();
+  });
+
+  it("never spends a verification on a stranger", async () => {
+    // A flood of strangers would otherwise fill the verification queue and
+    // crowd a named announcer out of it.
+    const pool = createFakeRelayPool();
+    let verified = 0;
+    const browser = await nodeDiscovery(pool, 44, "http://10.0.0.44:8787", {
+      announcers: ["node_named"],
+      _decodeAnnouncement: async () => {
+        verified += 1;
+        return { ok: false, error: { code: "INVALID_SIGNATURE", message: "test" } };
+      },
+    });
+    const iterator = browser.discovery.browse()[Symbol.asyncIterator]();
+    const nowMs = Date.now();
+
+    await Promise.all(
+      Array.from({ length: 300 }, (_, index) =>
+        pool.publish(
+          [RELAY_A],
+          finalizeEvent(
+            {
+              kind: MESH_NOSTR_KIND,
+              created_at: Math.floor(nowMs / 1000),
+              tags: [["d", MESH_NOSTR_D_TAG]],
+              content: JSON.stringify({ nodeId: `node_stranger_${index}` }),
+            },
+            generateSecretKey(),
+          ),
+        ),
+      ),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(verified).toBe(0);
+
+    await iterator.return?.();
+    await browser.discovery.close();
+  });
+});
+
 describe("close()", () => {
   it("destroys the relay pool and drops open subscriptions", async () => {
     const pool = createFakeRelayPool();

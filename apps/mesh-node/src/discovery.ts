@@ -109,9 +109,15 @@ export function realNostrBrowse(
   relays: string[],
   nodeId: string,
   baseUrl: string,
+  announcers: readonly string[] = [],
 ): BrowsePeers {
   return async function* browse(signal: AbortSignal) {
-    const discovery = createNostrDiscovery({ relays, nodeId, baseUrl });
+    const discovery = createNostrDiscovery({
+      relays,
+      nodeId,
+      baseUrl,
+      ...(announcers.length > 0 ? { announcers: [...announcers] } : {}),
+    });
     try {
       yield* discovery.browse(signal);
     } finally {

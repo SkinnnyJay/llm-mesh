@@ -15,6 +15,8 @@
  *     startup past the browse window
  * H4: a relay that ignores the filter and sends other kinds and garbage yields
  *     no peers and no crash
+ * H6: with `--nostr-announcer`, a node named by the operator is found even
+ *     behind a flood that would otherwise have spent the whole budget
  *
  * That an announcement cannot change how a configured peer is trusted is
  * covered where the merge is unit tested (discovery-merge.test.ts).
@@ -24,7 +26,7 @@ import { randomBytes } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { createIdentityFromSeed } from "@mesh/identity";
+import { createIdentityFromSeed, type IdentityProvider } from "@mesh/identity";
 import { canonicalBytes } from "@mesh/protocol";
 import type { Event as NostrEvent } from "nostr-tools/core";
 import { finalizeEvent, generateSecretKey } from "nostr-tools/pure";
@@ -61,9 +63,12 @@ async function tempDir(label: string): Promise<string> {
   return dir;
 }
 
-/** A validly signed announcement from a fresh node, as a relay would hold it. */
-async function announcement(baseUrl: string): Promise<NostrEvent> {
-  const identity = await createIdentityFromSeed(randomBytes(32));
+/** A validly signed announcement, by default from a fresh node. */
+async function announcement(
+  baseUrl: string,
+  identity?: IdentityProvider,
+): Promise<NostrEvent> {
+  identity ??= await createIdentityFromSeed(randomBytes(32));
   const nowMs = Date.now();
   const signable = {
     protocol: "mesh/1" as const,
@@ -92,13 +97,14 @@ async function publish(pool: FakeRelayPool, events: NostrEvent[]): Promise<void>
   await Promise.all(events.flatMap((event) => pool.publish([RELAY], event)));
 }
 
-function browseThroughRelay(pool: FakeRelayPool) {
+function browseThroughRelay(pool: FakeRelayPool, announcers?: string[]) {
   return async function* browse(signal: AbortSignal) {
     const discovery = createNostrDiscovery({
       relays: [RELAY],
       nodeId: "node_browser",
       baseUrl: "http://127.0.0.1:0",
       _pool: pool,
+      ...(announcers === undefined ? {} : { announcers }),
     });
     try {
       yield* discovery.browse(signal);
@@ -163,7 +169,7 @@ describe("M7e gate — a hostile Nostr relay", () => {
       "ftp://127.0.0.1:21",
       "not a url",
     ];
-    await publish(pool, await Promise.all(refused.map(announcement)));
+    await publish(pool, await Promise.all(refused.map((address) => announcement(address))));
     await publish(pool, [await announcement("http://127.0.0.1:8787")]);
 
     const gateway = await startGateway(pool);
@@ -215,5 +221,25 @@ describe("M7e gate — a hostile Nostr relay", () => {
     const gateway = await startGateway(pool);
 
     expect(await peerCount(gateway.baseUrl)).toBe(0);
+  });
+
+  it("H6: a named announcer is found behind a flood that fills the budget", { timeout: 60_000 }, async () => {
+    const pool = createFakeRelayPool();
+    const flood = await Promise.all(
+      Array.from({ length: 2 * MAX_DISCOVERED_PEERS_PER_SOURCE }, (_, i) =>
+        announcement(`http://127.0.0.1:${20_000 + i}`),
+      ),
+    );
+    const named = await createIdentityFromSeed(randomBytes(32));
+    // The flood is stored first, so it is replayed first: without a named
+    // announcer it alone would spend the budget.
+    await publish(pool, flood);
+    await publish(pool, [await announcement("http://127.0.0.1:8787", named)]);
+
+    const gateway = await startGateway(pool, {
+      browseNostrPeers: browseThroughRelay(pool, [await named.getNodeId()]),
+    });
+
+    expect(await peerCount(gateway.baseUrl)).toBe(1);
   });
 });

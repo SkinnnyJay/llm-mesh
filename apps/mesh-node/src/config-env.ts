@@ -49,6 +49,8 @@ export function presentNodeEnvOverrides(
   if (bootstrapPeers !== undefined) out.bootstrapPeers = splitList(bootstrapPeers);
   const nostrRelays = isPresent(env, "MESH_NOSTR_RELAYS");
   if (nostrRelays !== undefined) out.nostrRelays = splitList(nostrRelays);
+  const nostrAnnouncers = isPresent(env, "MESH_NOSTR_ANNOUNCERS");
+  if (nostrAnnouncers !== undefined) out.nostrAnnouncers = splitList(nostrAnnouncers);
   const allowedIssuers = isPresent(env, "MESH_ALLOWED_ISSUERS");
   if (allowedIssuers !== undefined) out.allowedIssuers = splitList(allowedIssuers);
   const grantRoots = isPresent(env, "MESH_GRANT_ROOTS");

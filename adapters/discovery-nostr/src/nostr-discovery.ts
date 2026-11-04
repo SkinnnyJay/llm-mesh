@@ -77,6 +77,13 @@ const NostrDiscoveryOptionsSchema = z
     requireSigned: z.boolean().default(true),
     /** How long a relay may take to answer a publish or an initial read. */
     timeoutMs: z.number().int().positive().default(5_000),
+    /**
+     * When set, a browse accepts announcements only from these node ids
+     * (ADR 0022). Checked before signature verification, so a flood of
+     * strangers cannot crowd a named announcer out of the verification queue.
+     * The id is still bound to its key by verification afterwards.
+     */
+    announcers: z.array(z.string().min(1)).optional(),
     /** Internal testing seam — production callers omit this. */
     _pool: z.custom<NostrRelayPool>((value) => typeof value === "object" && value !== null).optional(),
     /** Internal testing seam — production callers omit this. */
@@ -87,6 +94,22 @@ const NostrDiscoveryOptionsSchema = z
   .strict();
 
 export type NostrDiscoveryOptions = z.input<typeof NostrDiscoveryOptionsSchema>;
+
+/**
+ * The node id an announcement claims, read without verifying it. Only for
+ * deciding whether verification is worth paying for: the claim is bound to a
+ * key afterwards, so a stranger naming an allowed id still fails there.
+ */
+function announcedNodeId(content: string): string | undefined {
+  try {
+    const parsed: unknown = JSON.parse(content);
+    if (typeof parsed !== "object" || parsed === null) return undefined;
+    const nodeId = (parsed as { nodeId?: unknown }).nodeId;
+    return typeof nodeId === "string" ? nodeId : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 /** The slice of `SimplePool` this adapter uses, so tests can supply a relay-less one. */
 export interface NostrRelayPool {
@@ -125,9 +148,12 @@ export function createNostrDiscovery(options: NostrDiscoveryOptions): NostrDisco
     ttlMs,
     requireSigned,
     timeoutMs,
+    announcers,
     _pool,
     _decodeAnnouncement,
   } = NostrDiscoveryOptionsSchema.parse(options);
+
+  const allowedAnnouncers = announcers === undefined ? null : new Set(announcers);
 
   let pool: NostrRelayPool | null = null;
   let refreshTimer: ReturnType<typeof setInterval> | null = null;
@@ -310,6 +336,12 @@ export function createNostrDiscovery(options: NostrDiscoveryOptions): NostrDisco
                 done ||
                 event.content.length > MAX_ANNOUNCEMENT_CONTENT_CHARS ||
                 pendingVerifications + verificationQueue.length >= MAX_QUEUED_VERIFICATIONS
+              ) {
+                return;
+              }
+              if (
+                allowedAnnouncers !== null &&
+                !allowedAnnouncers.has(announcedNodeId(event.content) ?? "")
               ) {
                 return;
               }

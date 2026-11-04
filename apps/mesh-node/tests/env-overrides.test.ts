@@ -36,6 +36,7 @@ const LISTS: ReadonlyArray<readonly [envVar: string, key: string]> = [
   ["MESH_ALLOWED_PEERS", "allowedPeers"],
   ["MESH_BOOTSTRAP_PEERS", "bootstrapPeers"],
   ["MESH_NOSTR_RELAYS", "nostrRelays"],
+  ["MESH_NOSTR_ANNOUNCERS", "nostrAnnouncers"],
   ["MESH_ALLOWED_ISSUERS", "allowedIssuers"],
   ["MESH_EXECUTOR", "executor"],
   ["MESH_GRANT_ROOTS", "trustedGrantRoots"],

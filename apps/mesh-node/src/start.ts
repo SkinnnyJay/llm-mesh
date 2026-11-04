@@ -101,6 +101,7 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     mdnsPeers,
     mdnsPeersTimeoutMs,
     nostrRelays,
+    nostrAnnouncers,
     nostr,
     nostrPeers,
     nostrPeersTimeoutMs,
@@ -586,7 +587,7 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
       await mergeDiscoveredPeers(peers, {
         browse:
           browseNostrPeers ??
-          realNostrBrowse(nostrRelays, nodeId as string, resolvedBaseUrl),
+          realNostrBrowse(nostrRelays, nodeId as string, resolvedBaseUrl, nostrAnnouncers),
         timeoutMs: nostrPeersTimeoutMs,
         selfNodeId: nodeId as string,
         selfBaseUrl: resolvedBaseUrl,

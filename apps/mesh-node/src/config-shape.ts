@@ -87,6 +87,7 @@ export const MeshNodeFileConfigSchema = z
     nostr: z.boolean().optional(),
     nostrPeers: z.boolean().optional(),
     nostrPeersTimeoutMs: z.number().int().positive().optional(),
+    nostrAnnouncers: z.array(z.string().min(1)).optional(),
     logDir: z.string().min(1).optional(),
     logName: z.string().min(1).optional(),
     logLevel: z.enum(["error", "warn", "info", "debug"]).optional(),
@@ -152,6 +153,7 @@ export interface MergedNodeConfig {
   nostr: boolean;
   nostrPeers: boolean;
   nostrPeersTimeoutMs: number;
+  nostrAnnouncers: string[];
   logDir?: string;
   logName?: string;
   logLevel?: string;
@@ -197,4 +199,5 @@ export const NODE_BUILTINS: MergedNodeConfig = {
   nostr: false,
   nostrPeers: false,
   nostrPeersTimeoutMs: 3000,
+  nostrAnnouncers: [],
 };
