@@ -9,9 +9,9 @@
  * its glob semantics.
  */
 import { execFileSync } from "node:child_process";
-import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { workingTreeFiles } from "./working-tree-files.mjs";
 
 const repoRoot = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const PROJECTS = ["tsconfig.tests.json", "devtools/mesh-lab/tsconfig.web.json"];
@@ -31,23 +31,7 @@ function loadedFiles(project) {
   );
 }
 
-// `--others --exclude-standard` alongside `--cached`: a test file that is not
-// committed yet is exactly the one most likely to be missing from a project,
-// and checking only tracked files reported "ok" while ignoring it. `--cached`
-// still lists a file deleted from disk but not from the index; no project
-// loads it, so it is dropped rather than reported as uncovered.
-const testFiles = execFileSync("git", [
-  "ls-files",
-  "--cached",
-  "--others",
-  "--exclude-standard",
-  "*.test.ts",
-], {
-  cwd: repoRoot,
-  encoding: "utf8",
-})
-  .split("\n")
-  .filter((file) => file !== "" && existsSync(path.join(repoRoot, file)));
+const testFiles = workingTreeFiles(repoRoot, "*.test.ts");
 
 const byProject = PROJECTS.map((project) => [project, loadedFiles(project)]);
 

@@ -6,24 +6,16 @@
  * a moved file leaves a dead link nobody notices. Only relative targets are
  * checked — external URLs would make this a network test.
  */
-import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { workingTreeFiles } from "./working-tree-files.mjs";
 
 const repoRoot = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const LINK = /\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
 
-// `--others --exclude-standard` as well as tracked files: checking only what
-// is committed means a new document cannot fail this gate until after it has
-// landed, which is exactly when it stops being cheap to fix.
-const files = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "*.md"], {
-  cwd: repoRoot,
-  encoding: "utf8",
-})
-  .split("\n")
-  .filter(Boolean);
+const files = workingTreeFiles(repoRoot, "*.md");
 
 const broken = [];
 let checked = 0;
