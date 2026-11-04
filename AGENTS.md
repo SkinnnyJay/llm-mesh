@@ -215,6 +215,7 @@ Threat classes that matter early: Sybil, eclipse, capability fraud, prompt theft
 - Inventing crypto handshakes  
 - Shipping marketplace / token / global reputation before M4 demo  
 - Weakening default config for convenience without an explicit dev flag  
+- **`useEffect`, in any form.** Not `import { useEffect }`, not an alias, not `React.useEffect`. Derive the value during render; do the work in the event handler that caused it; or subscribe to the outside system from a module outside React (see `devtools/mesh-lab/src/web/lib/feed.ts`). Biome enforces this in `npm run lint`, the pre-commit hook and `npm run verify` ([ADR 0023](docs/adr/0023-biome-bans-useeffect.md)). Do not disable the rule, add an ignore comment, or reach for `useLayoutEffect` as a substitute  
 
 ---
 
@@ -233,7 +234,7 @@ npm run test:e2e           # vitest --project e2e (tests/e2e/**)
 npm run test:contract      # vitest --project contract (adapter interchangeability gate)
 npm run test:security
 npm run test:evals         # vitest --project evals (timing/revive budgets)
-npm run lint               # currently typecheck (no separate ESLint config)
+npm run lint               # typecheck, then Biome (its only rule bans useEffect)
 
 npm run mesh-node -- start --port 8787
 npm run mesh-client -- ping --url http://127.0.0.1:8787

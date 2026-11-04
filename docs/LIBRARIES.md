@@ -39,6 +39,7 @@ Phases: **M1** (must) · **M1d–M3** (near) · **M5–M6** (trust/supply-chain)
 | 16 | [OpenTelemetry](#16-opentelemetry) | Phase C1 | done |
 | 17 | [JCS canonicalize](#17-jcs-canonicalize) | M1a | done |
 | 18 | [ACPX (CLI-agent executor)](#18-acpx-cli-agent-executor) | M5+ | done |
+| 19 | [Biome](#19-biome) | App-UI | done (one rule) |
 
 ---
 
@@ -851,3 +852,19 @@ Same rubric as before, after library research + red-team fixes.
 Remaining gaps (intentional): pinned lockfile versions at bootstrap; mDNS winner after macOS spike; canonical encode ADR. Nostr event kinds are settled in [ADR 0009](adr/0009-nostr-discovery.md).
 
 ---
+
+## 19. Biome
+
+| Field | Value |
+|---|---|
+| Phase | **App-UI → adopted 2026-11-04** |
+| Decision | **Adopted, one rule** — bans `useEffect`; formatter and every other rule off |
+| Package | `@biomejs/biome@2.5.15` (root devDependency, exact pin) |
+| Port | none — a lint gate, not a runtime dependency |
+| ADR | [`docs/adr/0023-biome-bans-useeffect.md`](adr/0023-biome-bans-useeffect.md) |
+
+`biome.json` turns on `noRestrictedImports` for `useEffect` from `react`, and
+`biome/no-use-effect.grit` bans the name in any position, which covers the
+member, destructured and computed forms the import rule cannot see. It runs as
+part of `npm run lint`, and `tests/no-use-effect.test.ts` fails if either half
+is loosened.
