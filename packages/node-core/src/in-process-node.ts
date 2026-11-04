@@ -389,33 +389,6 @@ async function* handleEnvelope(
     return;
   }
 
-  // The early check in admission only rejects replays that are already on
-  // record. Copies arriving together all pass it, so this claim decides.
-  const claimed = await options.replayMemory.remember(
-    admitted.value.sender,
-    admitted.value.messageId,
-    admitted.value.expiresAtMs,
-    options.clock?.() ?? Date.now(),
-  );
-  if (claimed === false) {
-    const denial = publicError(MeshErrorCode.Replay, "duplicate message id");
-    log.warn({
-      event: "request.denied",
-      requestId: envelope.requestId,
-      errorCode: denial.code,
-      message: denial.message,
-      reason: "replay.concurrent",
-    });
-    yield failureEvent(envelope.requestId, denial);
-    return;
-  }
-  const session = touchSession(
-    sessions,
-    admitted.value.sessionId as string,
-    maxCachedSessions,
-  );
-  rememberConsumed(session, admitted.value, options.clock?.() ?? Date.now());
-
   // Claimed after admission, so an unauthenticated flood cannot consume a
   // sender's allowance, and released in `finally` below so a thrown executor,
   // an abandoned stream, or a peer that dies mid-forward all give the slot
@@ -461,6 +434,37 @@ async function* handleEnvelope(
     yield failureEvent(envelope.requestId, denial);
     return;
   }
+  // The early check in admission only rejects replays that are already on
+  // record. Copies arriving together all pass it, so this claim decides. It
+  // comes after the quota gates, so a request refused for volume has not used
+  // up its message id and the sender can retry the same envelope.
+  const claimed = await options.replayMemory.remember(
+    admitted.value.sender,
+    admitted.value.messageId,
+    admitted.value.expiresAtMs,
+    options.clock?.() ?? Date.now(),
+  );
+  if (!claimed) {
+    const denial = publicError(MeshErrorCode.Replay, "duplicate message id");
+    log.warn({
+      event: "request.denied",
+      requestId: envelope.requestId,
+      errorCode: denial.code,
+      message: denial.message,
+      sessionId: admitted.value.sessionId as string,
+      sender: senderId,
+      reason: "replay.concurrent",
+    });
+    yield failureEvent(envelope.requestId, denial);
+    return;
+  }
+  const session = touchSession(
+    sessions,
+    admitted.value.sessionId as string,
+    maxCachedSessions,
+  );
+  rememberConsumed(session, admitted.value, options.clock?.() ?? Date.now());
+
   inFlightBySender.set(senderId, inFlight + 1);
   try {
 

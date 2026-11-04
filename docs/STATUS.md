@@ -16,6 +16,7 @@ see [what this is not yet](GOAL.md#what-this-is-not-yet).
 | M6 | Attestation, public node profiles | done (software only; hardware deferred) |
 | M7 | libp2p, NAT traversal, DHT and relay discovery, multi-host proof | done |
 | — | Capability grants, per-sender caps, checkpoint push proofs | done, off by default |
+| — | Hostile traffic at volume: floods, concurrent replays, stalled sockets | done |
 
 ## Evidence
 
@@ -23,9 +24,9 @@ see [what this is not yet](GOAL.md#what-this-is-not-yet).
 attestation smoke test — passes, and is the only gate that runs (see
 [CONTRIBUTING](../CONTRIBUTING.md)).
 
-- **1,383 tests** across protocol, identity, sessions, admission, placement, trust,
+- **1,389 tests** across protocol, identity, sessions, admission, placement, trust,
   authorization, checkpoints, both transports, discovery, attestation, CLIs,
-  observability, and resilience evals. Tests that need a live Ollama,
+  observability, and resilience and hostile-traffic evals. Tests that need a live Ollama,
   multicast, a Nostr relay, Docker, or a NAT skip by default.
 - `./scripts/demo-local-mesh.sh` — the north-star demo, four phases.
 - `./scripts/chaos-local-mesh.sh` — timed kill and revive, seven scenarios.
@@ -41,6 +42,6 @@ attestation smoke test — passes, and is the only gate that runs (see
 ## What is not proven
 
 Listed honestly in [SECURITY.md](../SECURITY.md) and in the ADRs that own each
-gap — in particular no hardware-rooted attestation and no adversarial load
-testing. Nostr discovery is tested against a hostile in-memory relay (the M7e
+gap — in particular no hardware-rooted attestation and no per-address
+connection cap. Nostr discovery is tested against a hostile in-memory relay (the M7e
 gate), but not against a real relay's rate limits or auth.

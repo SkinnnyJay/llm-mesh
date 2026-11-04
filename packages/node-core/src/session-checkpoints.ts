@@ -11,6 +11,8 @@ import {
 import type { SessionRecord } from "@mesh/sessions";
 import {
   CHECKPOINT_PUSH_REPLAY_SENDER,
+  ENVELOPE_CLOCK_SKEW_MS,
+  MAX_ENVELOPE_LIFETIME_MS,
   MAX_GRANT_TTL_MS,
   MESH_PROTOCOL,
   SessionCheckpointSchema,
@@ -167,23 +169,15 @@ async function refusePush(
   }
 
   // Consumed through the replay memory this node already keeps, so a proof
-  // works exactly once and nothing new has to be bounded or expired.
-  const replayed = await options.replayMemory.has(
-    CHECKPOINT_PUSH_REPLAY_SENDER,
-    proof.nonce,
-    now,
-  );
-  if (replayed) {
-    return publicError(MeshErrorCode.Replay, "push proof already used");
-  }
-  // Two pushes of one proof can both pass `has` above; the claim decides.
+  // works exactly once and nothing new has to be bounded or expired. The claim
+  // is atomic, so two pushes of one proof arriving together cannot both win.
   const claimed = await options.replayMemory.remember(
     CHECKPOINT_PUSH_REPLAY_SENDER,
     proof.nonce,
     proof.expiresAtMs,
     now,
   );
-  if (claimed === false) {
+  if (!claimed) {
     return publicError(MeshErrorCode.Replay, "push proof already used");
   }
   return null;
@@ -318,13 +312,17 @@ export async function rehydrateCheckpoint(
   }
 
   // Adopt the issuer's replay memory, so envelopes already acknowledged on the
-  // dead node are refused here instead of being executed a second time.
+  // dead node are refused here instead of being executed a second time. No
+  // admissible envelope outlives the cap (ADR 0024), so an expiry past it can
+  // only be a bad issuer, and replay memory never shortens an entry.
+  const adoptedAtMs = options.clock?.() ?? Date.now();
+  const latestExpiryMs = adoptedAtMs + ENVELOPE_CLOCK_SKEW_MS + MAX_ENVELOPE_LIFETIME_MS;
   for (const consumed of checkpoint.consumedMessages) {
     await options.replayMemory.remember(
       consumed.sender,
       consumed.messageId,
-      consumed.expiresAtMs,
-      options.clock?.() ?? Date.now(),
+      Math.min(consumed.expiresAtMs, latestExpiryMs),
+      adoptedAtMs,
     );
   }
   const session = touchSession(sessions, sessionId, maxCachedSessions);

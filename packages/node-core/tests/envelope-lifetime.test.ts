@@ -91,4 +91,15 @@ describe("envelope lifetime", () => {
       expect(result.error.message).toBe("envelope is not yet valid");
     }
   });
+
+  it("refuses an envelope that expires before it is issued", async () => {
+    // Inside the skew allowance, so only this check stands in the way.
+    const result = await admit(await envelope(NOW + 50_000, NOW + 10_000));
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe(MeshErrorCode.PolicyDeny);
+      expect(result.error.message).toBe("envelope expires before it is issued");
+    }
+  });
 });

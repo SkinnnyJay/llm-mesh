@@ -11,6 +11,7 @@ import type { InProcessNode } from "@mesh/node-core";
 import {
   canonicalBytes,
   computePolicyDigest,
+  MAX_ENVELOPE_LIFETIME_MS,
   type DataPolicy,
   type Envelope,
   type ExecutionEvent,
@@ -40,6 +41,17 @@ export interface InProcessClient {
 export function createInProcessClient(
   options: InProcessClientOptions,
 ): InProcessClient {
+  // Nodes refuse a longer lifetime (ADR 0024); failing here names the cause
+  // instead of every request coming back POLICY_DENY.
+  const { expiresInMs } = options;
+  if (
+    expiresInMs !== undefined &&
+    (!Number.isInteger(expiresInMs) || expiresInMs < 1 || expiresInMs > MAX_ENVELOPE_LIFETIME_MS)
+  ) {
+    throw new RangeError(
+      `expiresInMs must be an integer from 1 to ${MAX_ENVELOPE_LIFETIME_MS}`,
+    );
+  }
   const sessionId = options.sessionId ?? asSessionId("session_1");
   let sequence = 0;
 

@@ -8,6 +8,7 @@ import {
 import {
   canonicalBytes,
   computePolicyDigest,
+  MAX_ENVELOPE_LIFETIME_MS,
   type Envelope,
   type SignableEnvelope,
 } from "@mesh/protocol";
@@ -288,5 +289,36 @@ describe("createInProcessClient pending guard", () => {
     await expect(collect(client.chat("a different prompt"))).rejects.toThrow(
       /already has a pending request/,
     );
+  });
+});
+
+describe("envelope lifetime", () => {
+  async function clientWith(expiresInMs: number) {
+    const identity = await createIdentityFromSeed(
+      Uint8Array.from({ length: 32 }, (_, index) => index + 1),
+    );
+    return createInProcessClient({
+      identity,
+      journal: createMemoryClientJournal(),
+      node: createInProcessNode({
+        identity,
+        executor: createWordExecutor(),
+        replayMemory: createMemoryReplayMemory(),
+        sessionStore: createMemorySessionStore(),
+      }),
+      expiresInMs,
+    });
+  }
+
+  it("refuses a lifetime that every node would refuse", async () => {
+    // Otherwise every request comes back POLICY_DENY with no hint why.
+    await expect(clientWith(MAX_ENVELOPE_LIFETIME_MS + 1)).rejects.toThrow(
+      "expiresInMs must be an integer",
+    );
+    await expect(clientWith(0)).rejects.toThrow("expiresInMs must be an integer");
+  });
+
+  it("accepts the maximum lifetime", async () => {
+    await expect(clientWith(MAX_ENVELOPE_LIFETIME_MS)).resolves.toBeDefined();
   });
 });

@@ -33,23 +33,30 @@ arrangement:
    with `REPLAY` on `false`. `has` stays as the early reject; it no longer
    decides anything on its own. The memory store does the check and write in
    one turn of the event loop. The SQLite store does it in one better-sqlite3
-   transaction.
+   transaction. The node claims after the rate limit and in-flight cap, so a
+   request refused for volume has not used up its id and can be retried.
 
 2. **A live entry is extended, never shortened.** Re-recording an id with an
    earlier expiry, as checkpoint adoption can, must not reopen its replay
    window. The old SQLite `INSERT OR REPLACE` did shorten it.
 
-3. **Backward compatible for third-party stores.** A `ReplayMemory` that
-   still resolves `undefined` from `remember` is treated as having recorded a
-   new id. It keeps working as before, without the concurrency guarantee.
+3. **`remember` must report the claim.** The port returns `Promise<boolean>`.
+   An earlier draft treated `undefined` as a fresh claim for older stores, but
+   such a store keeps the race silently, so it now fails to compile instead.
 
 4. **An envelope lives at most 10 minutes** (`MAX_ENVELOPE_LIFETIME_MS`), and
    **its `issuedAtMs` may be at most 60 seconds ahead** of the receiving
    node's clock (`ENVELOPE_CLOCK_SKEW_MS`, the same allowance grants get).
-   Both refusals are `POLICY_DENY` and run before the replay check, so they
-   cost nothing. This is a wire rule: another implementation must apply it to
+   An envelope must also expire after it is issued, as every other signed
+   record already must. All three refusals are `POLICY_DENY` and run before
+   the replay check, so they cost nothing. This is a wire rule: another implementation must apply it to
    interoperate (invariant 10), and the design spec's admission order now
    says so.
+
+5. **Adopted expiries are capped too.** A checkpoint carries the issuer's
+   consumed message ids with their expiries. Because an entry is never
+   shortened, an expiry past `now + skew + lifetime` would hold a row for as
+   long as it says, so adoption clamps it to that bound.
 
 ## Consequences
 
@@ -59,9 +66,9 @@ entries. With the cap, the window in which an evicted envelope could replay is
 at most that long, and production nodes use SQLite, which never evicts a live
 entry.
 
-Clients in this repository send 60-second envelopes and are unaffected. A
-caller of `client-core` that passed `expiresInMs` above 10 minutes is now
-refused, which is the point.
+Clients in this repository send 60-second envelopes and are unaffected.
+`client-core` now throws when `expiresInMs` is above 10 minutes, so a caller
+learns that at construction instead of from every request failing.
 
 A node whose clock runs more than a minute behind its clients refuses their
 envelopes as not yet valid. That is the same operational cost grants already

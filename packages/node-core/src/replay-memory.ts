@@ -7,16 +7,13 @@ export interface ReplayMemory {
    * The check and the write must be one atomic step. Copies of one envelope
    * that arrive together all pass `has` before any of them is recorded, so
    * this result, not `has`, is what decides which copy runs.
-   *
-   * An implementation that resolves `undefined` is treated as having
-   * recorded a new id, which is how this port behaved before it reported one.
    */
   remember(
     sender: string,
     messageId: string,
     expiresAtMs: number,
     now?: number,
-  ): Promise<boolean | void>;
+  ): Promise<boolean>;
 }
 
 const DEFAULT_MAX_REPLAY_ENTRIES = 4_096;

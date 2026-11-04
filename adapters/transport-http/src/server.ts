@@ -17,6 +17,8 @@ import {
   type SessionCheckpoint,
   type SignedNodeProfile,
 } from "@mesh/protocol";
+import type { IncomingMessage } from "node:http";
+import type { Socket } from "node:net";
 import Fastify from "fastify";
 import { z } from "zod";
 
@@ -102,13 +104,20 @@ export async function startHttpServer(
     bodyLimit: BODY_LIMIT_BYTES,
     // Fastify sets the server's request timeout from this, overriding Node's.
     requestTimeout: requestTimeoutMs,
-    // Close every open socket on shutdown. "idle", the default, leaves a
-    // half-sent request open, and close() then waits on it.
-    forceCloseConnections: true,
     ...(options.https !== undefined
       ? { https: { ...options.https, ...slowClientLimits } }
       : { http: slowClientLimits }),
   });
+  // Sockets that have not yet delivered a complete request. Fastify's close()
+  // drops idle keep-alive sockets and waits for active requests, but Node
+  // counts a half-sent request as neither, so close() waited on it until the
+  // request timeout. Shutdown destroys these and still drains real streams.
+  const unanswered = new Set<Socket>();
+  app.server.on("connection", (socket: Socket) => {
+    unanswered.add(socket);
+    socket.once("close", () => unanswered.delete(socket));
+  });
+  app.server.on("request", (request: IncomingMessage) => unanswered.delete(request.socket));
   await app.register(fastifySSE);
   const maxConcurrentExecutions =
     options.maxConcurrentExecutions ?? DEFAULT_MAX_CONCURRENT_EXECUTIONS;
@@ -298,6 +307,7 @@ export async function startHttpServer(
   return {
     baseUrl,
     async close() {
+      for (const socket of unanswered) socket.destroy();
       await app.close();
     },
   };
