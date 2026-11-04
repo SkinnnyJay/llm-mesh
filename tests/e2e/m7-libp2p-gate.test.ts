@@ -378,8 +378,21 @@ describe("M7 gate — libp2p end to end", () => {
     // exchange subscriptions and the worker publishes its record.
     await send();
     await vi.waitFor(() => expect(asked).toBeGreaterThan(0), { timeout: 10_000 });
-    // The record is in flight once published; give it a moment to land.
-    await new Promise((resolve) => setTimeout(resolve, 500));
+
+    // There is no hook for "the gateway has the record", so watch for one
+    // that went out in the same flood. A second subscriber makes the worker
+    // publish again to every subscriber at once, the gateway included, and
+    // floodPublish sends to all of them in one pass.
+    const observer = dialer({ gossip: true });
+    await observer.listen(async function* () {});
+    const workerPeerId = workerUrl.split("/p2p/")[1];
+    const republished = new Promise<void>((resolve) => {
+      observer.subscribeCapabilities!((record) => {
+        if (record.peerId === workerPeerId) resolve();
+      });
+    });
+    await observer.dial(workerUrl);
+    await republished;
     asked = 0;
 
     const events = await send("fake");
