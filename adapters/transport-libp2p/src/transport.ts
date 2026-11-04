@@ -32,6 +32,7 @@ import {
 import { errorFrame, notFound, serveRequest, serveStream } from "./serve.js";
 import {
   BOOTSTRAP_DIAL_TIMEOUT_MS,
+  CONTROL_PLANE_TIMEOUT_MS,
   KAD_DHT_PROTOCOL,
   MAX_INBOUND_EXECUTE_STREAMS,
   OVER_RELAY,
@@ -367,9 +368,15 @@ export function createLibp2pPeerTransport(
     },
 
     async request(address, protocol, payload) {
+      // One deadline over dial, open and answer. A peer that accepts the
+      // stream and never writes would otherwise hold it open forever.
+      const signal = AbortSignal.timeout(CONTROL_PLANE_TIMEOUT_MS);
       const libp2p = await ensureNode([]);
-      const connection = await libp2p.dial(await resolveDialTarget(address));
-      const stream = await connection.newStream(protocol, OVER_RELAY);
+      const connection = await libp2p.dial(await resolveDialTarget(address), { signal });
+      const stream = await connection.newStream(protocol, { ...OVER_RELAY, signal });
+      const onTimeout = (): void =>
+        stream.abort(new Error(`mesh libp2p transport: ${protocol} timed out`));
+      signal.addEventListener("abort", onTimeout, { once: true });
       try {
         stream.send(encodeLine(payload));
         for await (const line of readLines(stream)) {
@@ -377,6 +384,7 @@ export function createLibp2pPeerTransport(
         }
         throw new Error(`mesh libp2p transport: no response on ${protocol}`);
       } finally {
+        signal.removeEventListener("abort", onTimeout);
         if (stream.status === "open") {
           await stream.close();
         }

@@ -23,6 +23,12 @@ export const KAD_DHT_PROTOCOL = "/mesh/1/kad/1.0.0";
 export const BOOTSTRAP_DIAL_TIMEOUT_MS = 5_000;
 
 /**
+ * Budget for one request/response exchange (capabilities, checkpoint get and
+ * rehydrate), dial included. Matches the HTTP transport's control-plane budget.
+ */
+export const CONTROL_PLANE_TIMEOUT_MS = 10_000;
+
+/**
  * A relayed connection is "limited": the relay caps how many bytes may cross
  * it and how long it may stay open (128 KiB / 2 min by default), and libp2p
  * refuses to run a protocol over one unless that protocol opts in. Mesh
