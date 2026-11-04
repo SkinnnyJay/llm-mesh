@@ -56,6 +56,8 @@ export function pickNodeCliOverrides(
   assign("denySender", "deniedSenders");
   assign("maxConcurrentPerSender", "maxConcurrentPerSender");
   assign("maxRequestsPerMinutePerSender", "maxRequestsPerMinutePerSender");
+  assign("maxConnectionsPerAddress", "maxConnectionsPerAddress");
+  assign("maxConnections", "maxConnections");
   assign("requireCheckpointProof", "requireCheckpointProof");
   assign("grant", "grant");
   assign("requireAllowedIssuers", "requireAllowedIssuers");

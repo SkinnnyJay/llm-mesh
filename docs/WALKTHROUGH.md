@@ -296,6 +296,8 @@ the two a node is in, and checks a grant file for you with `--grant-file`.
 | `--grant-root <hex>` | Trust grants signed by this fleet root (repeatable). Also `MESH_GRANT_ROOTS` |
 | `--deny-sender <nodeId>` | Refuse a sender outright, ahead of any grant. Also `MESH_DENIED_SENDERS` |
 | `--max-concurrent-per-sender <n>` | Requests one sender may hold at once (default 8, `0` disables) |
+| `--max-connections-per-address <n>` | Sockets one address, or one IPv6 /64, may hold open (default 64, `0` disables). Also `MESH_MAX_CONNECTIONS_PER_ADDRESS` |
+| `--max-connections <n>` | Sockets the node may hold open in total (default 1024, `0` disables). Also `MESH_MAX_CONNECTIONS` |
 | `mesh-client --grant <path>` | Present a grant; requires `--state-dir`. Also `MESH_GRANT` |
 
 Scopes name executor kinds. `"*"` means any kind that is **not** tool-executing — `cli-agent`

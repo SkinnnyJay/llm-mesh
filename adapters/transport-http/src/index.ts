@@ -16,6 +16,11 @@ import {
 
 export type { CheckpointHooks, NodeRouteHooks } from "./server.js";
 export {
+  DEFAULT_MAX_CONNECTIONS,
+  DEFAULT_MAX_CONNECTIONS_PER_ADDRESS,
+  type ConnectionLimits,
+} from "./connection-limits.js";
+export {
   fetchCapabilities,
   fetchCheckpointHttp,
   fetchWithTimeout,

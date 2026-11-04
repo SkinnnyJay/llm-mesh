@@ -17,13 +17,14 @@ is in [`adr/`](adr/).
 | Portable checkpoints | Signed, transferable session state; a replacement node continues a conversation without replaying acknowledged turns |
 | Placement and trust | Peers carry a trust profile, prompts carry a sensitivity, and private work never reaches a public peer; within what trust allows, a request naming an executor prefers a peer that runs it ([ADR 0020](adr/0020-executor-aware-placement.md)), learned from capability gossip where a gateway has it ([ADR 0021](adr/0021-placement-reads-capability-gossip.md)) |
 | Authorization | Root-signed [capability grants](adr/0014-fleet-capability-grants.md) scoped to executors and checkpoint push, per-sender concurrency and rate limits, and [proof of who delivered a checkpoint](adr/0017-checkpoint-push-proof.md) |
+| Hostile load | Atomic replay claims, a ten-minute envelope lifetime, a ten-second request timeout, and per-address connection caps, all driven by a hostile-traffic eval ([ADR 0024](adr/0024-replay-claims-and-envelope-lifetime.md), [ADR 0025](adr/0025-connection-limits.md)) |
 | Attestation | Software self-report plus challenge–response, kept explicitly advisory ([ADR 0004](adr/0004-pluggable-attestation.md)) |
 | Observability | Content-free structured logs and optional OpenTelemetry spans ([ADR 0012](adr/0012-opentelemetry-tracing.md)) |
 
 ## Next
 
+- **Per-client caps behind a proxy.** Connection caps count the address a socket comes from, so behind a reverse proxy every client shares one budget ([ADR 0025](adr/0025-connection-limits.md)). Honouring `X-Forwarded-For` from an operator-named proxy address, and from nowhere else, would restore per-client limits there.
 - **Real-relay testing for Nostr discovery.** The M7e gate runs the adapter against a hostile in-memory relay ([ADR 0022](adr/0022-discovered-peer-budget.md)). It has still never faced a real relay's rate limits, NIP-42 auth, or partial propagation between relays.
-- **Connection limits.** The hostile-traffic eval proves a node refuses floods, runs a replayed envelope once, and closes stalled requests after ten seconds ([ADR 0024](adr/0024-replay-claims-and-envelope-lifetime.md)). Nothing yet caps how many sockets one address can hold open inside that window.
 
 ## Deliberately not built
 

@@ -10,9 +10,11 @@
  * L1: a flood of malformed, oversized, unsigned, expired and over-long
  *     envelopes is refused, and an honest request still succeeds afterwards
  * L2: one valid envelope sent fifty times at once over HTTP runs exactly once
- * L3: a hundred connections that never finish their headers do not stop an
+ * L3: fifty connections that never finish their headers do not stop an
  *     honest request from being served, and the node closes all of them
  *     within its request timeout
+ * L4: a hundred connections from one address are capped at the per-address
+ *     limit, and the node serves again once the attacker backs off
  */
 import { randomBytes, randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -28,7 +30,10 @@ import {
   type ExecutionEvent,
   type SignableEnvelope,
 } from "@mesh/protocol";
-import { createHttpPeerTransport } from "@mesh/transport-http";
+import {
+  createHttpPeerTransport,
+  DEFAULT_MAX_CONNECTIONS_PER_ADDRESS,
+} from "@mesh/transport-http";
 import { afterEach, describe, expect, it } from "vitest";
 import { startNode, type RunningNode } from "../../apps/mesh-node/src/start.js";
 
@@ -177,14 +182,15 @@ describe("pressure — hostile traffic", () => {
     expect(results.filter(served)).toHaveLength(1);
   });
 
-  it("L3: serves an honest request while a hundred connections stall", { timeout: 60_000 }, async () => {
+  it("L3: serves an honest request while fifty connections stall", { timeout: 60_000 }, async () => {
     const target = await node();
     const { hostname, port } = new URL(target.baseUrl);
     const hungUp: Array<Promise<void>> = [];
 
     await Promise.all(
       Array.from(
-        { length: 100 },
+        // Under the per-address cap: every client here is 127.0.0.1.
+        { length: 50 },
         () =>
           new Promise<void>((resolve, reject) => {
             const socket = connect(Number(port), hostname, () => {
@@ -209,5 +215,42 @@ describe("pressure — hostile traffic", () => {
     // The default request timeout is ten seconds, checked every second.
     await Promise.all(hungUp);
     expect(Date.now() - stalledAt).toBeLessThan(15_000);
+  });
+
+  it("L4: caps the connections one address holds", { timeout: 60_000 }, async () => {
+    const target = await node();
+    const { hostname, port } = new URL(target.baseUrl);
+
+    const outcomes = await Promise.all(
+      Array.from(
+        { length: 100 },
+        () =>
+          new Promise<boolean>((resolve) => {
+            const socket = connect(Number(port), hostname, () => {
+              socket.write("POST /v1/execute HTTP/1.1\r\nHost: x\r\n");
+              // Still open after a moment means the node kept it.
+              setTimeout(() => resolve(!socket.destroyed), 300);
+            });
+            socket.on("error", () => {});
+            socket.on("close", () => resolve(false));
+            socket.resume();
+            sockets.push(socket);
+          }),
+      ),
+    );
+
+    expect(outcomes.filter(Boolean).length).toBeLessThanOrEqual(DEFAULT_MAX_CONNECTIONS_PER_ADDRESS);
+    expect(outcomes.filter(Boolean).length).toBeGreaterThan(0);
+
+    while (sockets.length > 0) sockets.pop()!.destroy();
+    // The node frees a slot when it sees the close, which is not instant, so
+    // retry rather than guess how long that takes.
+    const honest = await createIdentityFromSeed(randomBytes(32));
+    let servedAgain = false;
+    for (let attempt = 0; attempt < 40 && !servedAgain; attempt += 1) {
+      servedAgain = served(await execute(target.baseUrl, await signed(honest)));
+      if (!servedAgain) await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    expect(servedAgain).toBe(true);
   });
 });

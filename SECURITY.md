@@ -80,10 +80,12 @@ These are documented, not hidden, and are not treated as vulnerabilities:
   expiry window, at most ten minutes, not a shared record. See
   [ADR 0018](docs/adr/0018-replay-memory-is-per-node.md) and
   [ADR 0024](docs/adr/0024-replay-claims-and-envelope-lifetime.md).
-- **No per-address connection cap.** A client gets ten seconds to finish a
-  request, and then the node closes the socket. Inside those ten seconds, one
-  address can open as many sockets as the operating system allows. Put a
-  reverse proxy or firewall in front of a public node to cap that.
+- **Connection caps count addresses, not people.** One address, or one IPv6
+  /64, may hold 64 sockets, and the node 1,024 in total. Behind a reverse
+  proxy every client shares the proxy's address, so raise or disable the
+  per-address cap there and let the proxy limit per client. An attack from
+  many addresses can still fill the total cap and refuse honest clients while
+  it lasts. See [ADR 0025](docs/adr/0025-connection-limits.md).
 - **Authorization is off by default.** With no `--grant-root`, a node executes
   for any sender whose envelope verifies. Capability grants (ADR 0014) are what
   turn that into "only principals a fleet root vouched for", and an operator has

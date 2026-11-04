@@ -42,6 +42,8 @@ describe("file config numeric coercion", () => {
         relayMaxReservations: 4,
         maxConcurrentPerSender: 4,
         maxRequestsPerMinutePerSender: 60,
+        maxConnectionsPerAddress: 32,
+        maxConnections: 512,
       },
       fromEnvPresent: {},
       fromCli: {},

@@ -17,10 +17,13 @@ import {
   type SessionCheckpoint,
   type SignedNodeProfile,
 } from "@mesh/protocol";
-import type { IncomingMessage } from "node:http";
-import type { Socket } from "node:net";
 import Fastify from "fastify";
 import { z } from "zod";
+import {
+  resolveConnectionLimits,
+  trackConnections,
+  type ConnectionLimits,
+} from "./connection-limits.js";
 
 const BODY_LIMIT_BYTES = 1_048_576;
 const DEFAULT_MAX_CONCURRENT_EXECUTIONS = 32;
@@ -63,7 +66,7 @@ export interface HttpServer {
  * that can silently drop a field — omitting `checkpointExport`, for instance,
  * turns a token-guarded export route open.
  */
-export interface NodeRouteHooks extends CheckpointHooks {
+export interface NodeRouteHooks extends CheckpointHooks, ConnectionLimits {
   nodeId?: string;
   getCapabilities?: () => NodeCapabilities | Promise<NodeCapabilities>;
   getStats?: () => Record<string, unknown> | Promise<Record<string, unknown>>;
@@ -90,6 +93,7 @@ export async function startHttpServer(
   handler: IncomingExecuteHandler,
   options: NodeRouteHooks & { host: string; port: number },
 ): Promise<HttpServer> {
+  const connectionLimits = resolveConnectionLimits(options);
   const requestTimeoutMs = options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
   if (!Number.isInteger(requestTimeoutMs) || requestTimeoutMs < 1) {
     throw new TypeError("requestTimeoutMs must be a positive integer");
@@ -108,16 +112,8 @@ export async function startHttpServer(
       ? { https: { ...options.https, ...slowClientLimits } }
       : { http: slowClientLimits }),
   });
-  // Sockets that have not yet delivered a complete request. Fastify's close()
-  // drops idle keep-alive sockets and waits for active requests, but Node
-  // counts a half-sent request as neither, so close() waited on it until the
-  // request timeout. Shutdown destroys these and still drains real streams.
-  const unanswered = new Set<Socket>();
-  app.server.on("connection", (socket: Socket) => {
-    unanswered.add(socket);
-    socket.once("close", () => unanswered.delete(socket));
-  });
-  app.server.on("request", (request: IncomingMessage) => unanswered.delete(request.socket));
+  // Connection caps, and the half-sent requests shutdown has to cut.
+  const connections = trackConnections(app.server, connectionLimits);
   await app.register(fastifySSE);
   const maxConcurrentExecutions =
     options.maxConcurrentExecutions ?? DEFAULT_MAX_CONCURRENT_EXECUTIONS;
@@ -307,7 +303,7 @@ export async function startHttpServer(
   return {
     baseUrl,
     async close() {
-      for (const socket of unanswered) socket.destroy();
+      connections.destroyUnanswered();
       await app.close();
     },
   };
