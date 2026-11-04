@@ -43,8 +43,10 @@ node's set, so the information exists; nothing was reading it.
    Concurrent requests share one in-flight probe, and an answer is reused for
    five minutes. A node probes only when a request names an executor, and only
    the peers the trust filter kept: otherwise the answer cannot change the
-   routing. The fan-out is paced at eight peers at a time rather than a
-   `Promise.all` over the list. With discovery on, that list is as large as the
+   routing. Probing stops at the first peer known to run the kind, since
+   placement puts it ahead of every unknown peer whatever the rest would say.
+   The fan-out is paced at eight peers at a time rather than a `Promise.all`
+   over the list. With discovery on, that list is as large as the
    mesh, and a socket per peer to settle one routing question is the
    exhaustion this project refuses to build. The cache holds at most 1,024
    peers and drops the oldest, because discovery lets anyone announce an
@@ -72,8 +74,10 @@ and a peer lying the other way is passed over in favour of one that does.
 
 Placement gains a network call it did not have. It runs only on requests that
 name an executor, at most once per peer per five minutes, and each probe is cut
-off after one second. A gateway seeing many dead peers for the first time still
-waits up to a second per batch of eight before it forwards. The libp2p
+off after one second. A gateway stops waiting as soon as one peer is known to
+run the kind. When none is, for example on a mesh of dead peers seen for the
+first time, it still waits up to a second per batch of eight before it
+forwards. The libp2p
 request/response helper has its own ten-second deadline, matching HTTP's
 control-plane budget, so a peer that never answers cannot hold a stream open.
 

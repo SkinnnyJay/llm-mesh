@@ -16,6 +16,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   with new executors, or was down at its first probe, was never re-learned.
   Answers now expire after five minutes and failures after 30 seconds. The
   cache holds at most 1,024 peers.
+- A gateway waited for every peer's probe before forwarding, even after one
+  peer was known to run the requested kind. It now forwards as soon as one is.
 - Private work probed public peers it could never be sent to. Only peers the
   trust filter keeps are probed now.
 - When no trusted peer runs the requested kind, the gateway now answers

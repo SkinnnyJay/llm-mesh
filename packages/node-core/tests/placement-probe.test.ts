@@ -410,9 +410,10 @@ describe("a node routing by what its peers run", () => {
     const node = await nodeWithPeers({
       dialed: [],
       peers,
+      // Nobody runs the requested kind, so every request walks the whole list.
       peerExecutors: async (baseUrl) => {
         probed.push(baseUrl);
-        return ["ollama"];
+        return ["fake"];
       },
     });
     const send = async (n: number): Promise<void> =>
@@ -432,6 +433,34 @@ describe("a node routing by what its peers run", () => {
 
     // The newest peer pushed out the oldest, so the oldest is asked again.
     expect(probed[0]).toBe(peers[0]!.baseUrl);
+  });
+
+  it("stops asking once a peer runs the requested kind", async () => {
+    // That peer is tried first whatever the rest answer, so waiting on them,
+    // a dead one included, would only delay the forward.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const peers = [
+      { baseUrl: OLLAMA },
+      ...Array.from({ length: 20 }, (_, i) => ({ baseUrl: `http://127.0.0.1:${9100 + i}` })),
+    ];
+    const probed: string[] = [];
+    const dialed: string[] = [];
+    const node = await nodeWithPeers({
+      dialed,
+      peers,
+      peerExecutors: (baseUrl) => {
+        probed.push(baseUrl);
+        // Every peer but the head hangs until the probe deadline.
+        return baseUrl === OLLAMA ? Promise.resolve(["ollama"]) : new Promise(() => {});
+      },
+    });
+
+    // No timers are advanced: if the node waited on the hanging probes, this
+    // would never finish.
+    await drain(node.handle(await signedEnvelope({ executor: "ollama" })));
+
+    expect(dialed).toEqual([OLLAMA]);
+    expect(probed.length).toBeLessThanOrEqual(8);
   });
 });
 

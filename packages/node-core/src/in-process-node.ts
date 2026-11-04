@@ -182,7 +182,10 @@ export const FAILED_PEER_PROBE_TTL_MS = 30_000;
 /** Most peers remembered. Discovery lets anyone announce an address, so the cache is bounded. */
 export const MAX_CACHED_PEER_PROBES = 1_024;
 
-type PeerExecutorLookup = (peers: readonly PeerRef[]) => Promise<PeerRef[]>;
+type PeerExecutorLookup = (
+  peers: readonly PeerRef[],
+  executor: string,
+) => Promise<PeerRef[]>;
 
 interface CachedProbe {
   /** Infinity while the probe is in flight, so concurrent requests share it. */
@@ -198,6 +201,11 @@ interface CachedProbe {
  * or takes longer than PEER_PROBE_TIMEOUT_MS leaves the peer unknown, which
  * placement treats as "might serve it", so an unreachable peer is routed to as
  * it was before placement knew about executors.
+ *
+ * Probing stops at the first peer known to run the requested kind. Placement
+ * puts that peer ahead of every unknown one, so asking the rest of the mesh
+ * cannot change who is tried first, and peers left unasked stay unknown,
+ * still eligible as failover behind it.
  */
 function createPeerExecutorLookup(options: InProcessNodeOptions): PeerExecutorLookup {
   const ask = options.peerExecutors;
@@ -242,22 +250,31 @@ function createPeerExecutorLookup(options: InProcessNodeOptions): PeerExecutorLo
     return executors === undefined ? peer : { ...peer, executors };
   };
 
-  return async (peers) => {
-    // Paced rather than a `Promise.all` over the whole list: with discovery on,
-    // the peer list is as large as the mesh, and one socket per peer to answer
-    // one routing question is the exhaustion the project refuses to build.
-    const probed: PeerRef[] = new Array<PeerRef>(peers.length);
-    let next = 0;
-    const worker = async (): Promise<void> => {
-      for (let i = next++; i < peers.length; i = next++) {
-        probed[i] = await probe(peers[i]!);
-      }
-    };
-    await Promise.all(
-      Array.from({ length: Math.min(MAX_CONCURRENT_PEER_PROBES, peers.length) }, worker),
-    );
-    return probed;
-  };
+  return (peers, executor) =>
+    new Promise((resolve) => {
+      // Paced rather than a `Promise.all` over the whole list: with discovery
+      // on, the peer list is as large as the mesh, and one socket per peer to
+      // answer one routing question is the exhaustion the project refuses to
+      // build.
+      const probed = [...peers];
+      let next = 0;
+      let found = false;
+      const worker = async (): Promise<void> => {
+        for (let i = next++; i < peers.length && !found; i = next++) {
+          probed[i] = await probe(peers[i]!);
+          if (probed[i]!.executors?.includes(executor) === true && !found) {
+            found = true;
+            // A snapshot: probes still in flight finish into the cache, not
+            // into a list placement is already ranking.
+            resolve([...probed]);
+          }
+        }
+      };
+      const settle = (): void => resolve(probed);
+      void Promise.all(
+        Array.from({ length: Math.min(MAX_CONCURRENT_PEER_PROBES, peers.length) }, worker),
+      ).then(settle, settle);
+    });
 }
 
 /**
@@ -471,7 +488,7 @@ async function* handleEnvelope(
         wanted === undefined
           ? trusted
           : selectPeers({
-              peers: await knownExecutors(trusted),
+              peers: await knownExecutors(trusted, wanted),
               policy: effectivePolicy,
               executor: wanted,
             });
