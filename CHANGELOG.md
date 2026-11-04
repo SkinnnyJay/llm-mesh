@@ -4,6 +4,28 @@ Notable changes to this project. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- A peer that accepted a capabilities probe and never answered stalled every
+  request that named an executor until the gateway restarted. Probes are now
+  cut off after one second, and the libp2p request/response helper has a
+  ten-second deadline over dial and reply.
+- Probe answers were cached for the life of the node, so a peer that restarted
+  with new executors, or was down at its first probe, was never re-learned.
+  Answers now expire after five minutes and failures after 30 seconds. The
+  cache holds at most 1,024 peers.
+- Private work probed public peers it could never be sent to. Only peers the
+  trust filter keeps are probed now.
+- When no trusted peer runs the requested kind, the gateway now answers
+  `EXECUTOR_UNAVAILABLE`, not `POLICY_DENY`, so clients retry elsewhere instead
+  of stopping. The kind is quoted in the message.
+- A `peerExecutors` hook that threw synchronously failed the request instead of
+  leaving the peer unknown.
+- `check-test-coverage` reported a test file deleted from disk but not from the
+  index as uncovered.
+
 ## [1.1.0] — 2026-08-23
 
 ### Added
