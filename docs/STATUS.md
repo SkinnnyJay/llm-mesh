@@ -25,8 +25,8 @@ attestation smoke test — passes, and is the only gate that runs (see
 
 - **1,316 tests** across protocol, identity, sessions, admission, placement, trust,
   authorization, checkpoints, both transports, discovery, attestation, CLIs,
-  observability, and resilience evals. 27 are skipped by default because they
-  need something live — Ollama, multicast, a Nostr relay, Docker, or a NAT.
+  observability, and resilience evals. Tests that need a live Ollama,
+  multicast, a Nostr relay, Docker, or a NAT skip by default.
 - `./scripts/demo-local-mesh.sh` — the north-star demo, four phases.
 - `./scripts/chaos-local-mesh.sh` — timed kill and revive, seven scenarios.
 - `./scripts/prove-m7-multihost.sh` — routing across Docker networks that
