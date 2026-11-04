@@ -6,7 +6,7 @@ import {
   type Edge,
   type Node,
 } from "@xyflow/react";
-import { useEffect, useMemo } from "react";
+import { useMemo } from "react";
 import "@xyflow/react/dist/style.css";
 import { ActorNode } from "@/components/ring/ActorNode";
 import { PacketEdge, StaticEdge } from "@/components/ring/PacketEdge";
@@ -38,12 +38,6 @@ export function RingCanvas() {
   const packets = useLabStore((s) => s.packets);
   const selectedId = useLabStore((s) => s.selectedId);
   const select = useLabStore((s) => s.select);
-  const prunePackets = useLabStore((s) => s.prunePackets);
-
-  useEffect(() => {
-    const timer = setInterval(prunePackets, 500);
-    return () => clearInterval(timer);
-  }, [prunePackets]);
 
   const nodes: Node[] = useMemo(() => {
     const byRole = {

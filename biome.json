@@ -1,0 +1,37 @@
+{
+	"$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+	"files": {
+		"includes": [
+			"**/*.ts",
+			"**/*.tsx",
+			"**/*.js",
+			"**/*.jsx",
+			"**/*.mjs",
+			"!**/node_modules",
+			"!**/dist"
+		]
+	},
+	"vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+	"formatter": { "enabled": false },
+	"assist": { "enabled": false },
+	"plugins": ["./biome/no-use-effect.grit"],
+	"linter": {
+		"enabled": true,
+		"rules": {
+			"preset": "none",
+			"style": {
+				"noRestrictedImports": {
+					"level": "error",
+					"options": {
+						"paths": {
+							"react": {
+								"importNames": ["useEffect"],
+								"message": "useEffect is banned in this repository. See AGENTS.md: derive during render, handle it in the event that caused it, or subscribe outside React."
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+}

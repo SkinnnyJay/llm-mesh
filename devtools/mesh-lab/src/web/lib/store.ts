@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { api } from "./api";
 import type { LabActor, LabEvent, LabLink, Topology } from "./types";
 
 const MAX_VISIBLE_PACKETS = 200;
@@ -18,6 +19,7 @@ type LabStore = {
   }>;
   setTopology: (topology: Topology) => void;
   select: (id: string | null) => void;
+  refreshActor: (id: string) => Promise<void>;
   pushEvent: (event: LabEvent) => void;
   prunePackets: () => void;
 };
@@ -39,7 +41,26 @@ export const useLabStore = create<LabStore>((set, get) => ({
           ? state.selectedId
           : null,
     })),
-  select: (id) => set({ selectedId: id }),
+  // Selecting an actor is what refreshes it: the request makes the supervisor
+  // re-probe the node. Clicking the actor that is already selected does not.
+  select: (id) => {
+    if (id === get().selectedId) return;
+    set({ selectedId: id });
+    if (id !== null) {
+      get()
+        .refreshActor(id)
+        .catch(() => {
+          // The actor is gone (404). Drop the selection, unless the user has
+          // already moved on to another one.
+          if (get().selectedId === id) set({ selectedId: null });
+        });
+    }
+  },
+  // Only the topology is stored; the actor is read back out of it.
+  refreshActor: async (id) => {
+    const data = await api<{ topology?: Topology }>(`/api/actors/${id}`);
+    if (data.topology) get().setTopology(data.topology);
+  },
   pushEvent: (event) => {
     const events = [...get().events, event].slice(-200);
     if (event.kind === "wire") {

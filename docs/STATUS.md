@@ -23,7 +23,7 @@ see [what this is not yet](GOAL.md#what-this-is-not-yet).
 attestation smoke test — passes, and is the only gate that runs (see
 [CONTRIBUTING](../CONTRIBUTING.md)).
 
-- **1,346 tests** across protocol, identity, sessions, admission, placement, trust,
+- **1,354 tests** across protocol, identity, sessions, admission, placement, trust,
   authorization, checkpoints, both transports, discovery, attestation, CLIs,
   observability, and resilience evals. Tests that need a live Ollama,
   multicast, a Nostr relay, Docker, or a NAT skip by default.

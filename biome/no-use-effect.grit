@@ -1,0 +1,7 @@
+or { `useEffect`, `"useEffect"`, `'useEffect'` } as $hit where {
+  register_diagnostic(
+    span = $hit,
+    message = "useEffect is banned in this repository. See AGENTS.md: derive during render, handle it in the event that caused it, or subscribe outside React.",
+    severity = "error"
+  )
+}

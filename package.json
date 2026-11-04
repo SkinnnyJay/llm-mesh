@@ -45,7 +45,7 @@
     "test:e2e": "vitest run --project e2e",
     "test:security": "vitest run packages/protocol/tests/secret-pattern.test.ts packages/identity/tests packages/attest/tests apps/mesh-node/tests/start-tls.test.ts",
     "test:evals": "vitest run --project evals",
-    "lint": "npm run typecheck",
+    "lint": "npm run typecheck && biome lint",
     "verify": "bash scripts/verify-fresh.sh",
     "mesh-node": "npm run build --workspace mesh-node --if-present && node apps/mesh-node/dist/cli.js",
     "mesh-client": "npm run build --workspace mesh-client --if-present && node apps/mesh-client/dist/cli.js",
@@ -57,6 +57,7 @@
     "node": ">=20.19.3"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.5.15",
     "@types/node": "^22.0.0",
     "fast-check": "4.9.0",
     "typescript": "^5.8.0",

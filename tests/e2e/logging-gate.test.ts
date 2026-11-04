@@ -276,6 +276,8 @@ describe("logging gate — markdown audit files without prompt text", () => {
       chatWithFailover({ urls, message: "turn two", sessionId, stateDir }, logger),
     ).resolves.toBe("turn two");
 
+    // File writes are queued; on a loaded machine the read beat the write.
+    await logger.flush();
     const clientLog = await readLogFile(logDir, "client");
     expect(events(clientLog)).toContain("client.failover");
     expect(clientLog).toContain(`- to: ${n2.baseUrl}`);
