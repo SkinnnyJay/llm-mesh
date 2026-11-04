@@ -9,6 +9,8 @@
  * P3: the peer allowlist gates the data plane — an unlisted worker is not
  *     dialed at all, a listed one still works
  * P4: `--gossip` puts a signed, verifiable capability record on the wire
+ * P6: a `--gossip` gateway places a peer from its gossiped record, without a
+ *     capabilities probe (ADR 0021)
  */
 
 import { randomBytes } from "node:crypto";
@@ -22,7 +24,19 @@ import {
   type CapabilityRecord,
   type Libp2pPeerTransport,
 } from "@mesh/transport-libp2p";
-import { afterEach, describe, expect, it } from "vitest";
+import { asRequestId, asSessionId } from "@mesh/domain";
+import { createIdentityFromSeed } from "@mesh/identity";
+import { createInProcessNode, createMemoryReplayMemory } from "@mesh/node-core";
+import {
+  canonicalBytes,
+  computePolicyDigest,
+  type ExecutionEvent,
+  type SignableEnvelope,
+} from "@mesh/protocol";
+import { createMemorySessionStore } from "@mesh/sessions";
+import { createFakeExecutor } from "@mesh/testing";
+import { createHttpPeerTransport } from "@mesh/transport-http";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { chat } from "../../apps/mesh-client/src/index.js";
 import { startNode, type RunningNode } from "../../apps/mesh-node/src/start.js";
 
@@ -283,5 +297,96 @@ describe("M7 gate — libp2p end to end", () => {
       trustProfile: "owned",
     });
     expect(record.expiresAtMs).toBeGreaterThan(Date.now());
+  });
+
+  it("P6: a --gossip gateway places a peer from its record, without probing it", { timeout: 30_000 }, async () => {
+    // A raw transport rather than startNode, so the test can count every time
+    // the worker is asked what it runs: once to publish its gossip record, and
+    // again for each capabilities probe. After the record is out, a probe is
+    // the only thing that could ask.
+    // One seed for both keys: a gossip record only verifies when the key that
+    // signed it also owns the libp2p peer id it names (ADR 0002).
+    const seed = Uint8Array.from({ length: 32 }, (_, i) => i + 61);
+    const identity = await createIdentityFromSeed(seed);
+    const nodeId = await identity.getNodeId();
+    let asked = 0;
+    const worker = dialer({
+      gossip: true,
+      seed,
+      identity,
+      getCapabilities: () => {
+        asked += 1;
+        return { protocol: "mesh/1", nodeId, executors: ["fake"], trustProfile: "owned" };
+      },
+    });
+    const workerNode = createInProcessNode({
+      identity,
+      executor: createFakeExecutor(),
+      executorKind: "fake",
+      replayMemory: createMemoryReplayMemory(),
+      sessionStore: createMemorySessionStore(),
+    });
+    const { baseUrl: workerUrl } = await worker.listen((envelope, options) =>
+      workerNode.handle(envelope, options),
+    );
+
+    const gateway = await start({
+      port: 0,
+      dataDir: await tempDir("gossip-gateway"),
+      transport: "both",
+      gossip: true,
+      peers: [{ baseUrl: workerUrl }],
+    });
+
+    const client = await createIdentityFromSeed(
+      Uint8Array.from({ length: 32 }, (_, i) => i + 91),
+    );
+    const send = async (executor?: string): Promise<ExecutionEvent[]> => {
+      const policy = { localOnly: false };
+      const issuedAtMs = Date.now();
+      const unsigned: SignableEnvelope = {
+        protocol: "mesh/1",
+        messageId: `msg_${randomBytes(6).toString("hex")}`,
+        sender: await client.getNodeId(),
+        senderPublicKey: Buffer.from(await client.getPublicKey()).toString("hex"),
+        payloadType: "chat",
+        issuedAtMs,
+        expiresAtMs: issuedAtMs + 60_000,
+        nonce: randomBytes(12).toString("hex"),
+        sessionId: asSessionId(`session_${randomBytes(6).toString("hex")}`),
+        requestId: asRequestId(`req_${randomBytes(6).toString("hex")}`),
+        policyDigest: await computePolicyDigest(policy),
+        payload: { prompt: "PING!", policy, ...(executor === undefined ? {} : { executor }) },
+      };
+      const envelope = {
+        ...unsigned,
+        signature: Buffer.from(await client.sign(canonicalBytes(unsigned))).toString("hex"),
+      };
+      const http = createHttpPeerTransport();
+      try {
+        const events: ExecutionEvent[] = [];
+        for await (const event of (await http.dial(gateway.baseUrl)).execute(envelope)) {
+          events.push(event);
+        }
+        return events;
+      } finally {
+        await http.close();
+      }
+    };
+
+    // An unqualified request opens the connection, which is when the two
+    // exchange subscriptions and the worker publishes its record.
+    await send();
+    await vi.waitFor(() => expect(asked).toBeGreaterThan(0), { timeout: 10_000 });
+    // The record is in flight once published; give it a moment to land.
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    asked = 0;
+
+    const events = await send("fake");
+
+    expect(events.filter((event) => event.type === "token").map((e) => e.text)).toEqual([
+      "PONG!",
+    ]);
+    expect(asked).toBe(0);
   });
 });

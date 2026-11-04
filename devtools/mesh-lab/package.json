@@ -31,7 +31,7 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "commander": "15.0.0",
-    "fastify": "5.10.0",
+    "fastify": "5.12.8",
     "lucide-react": "^0.525.0",
     "mesh-client": "0.0.0",
     "mesh-node": "0.0.0",

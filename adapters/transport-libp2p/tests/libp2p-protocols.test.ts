@@ -137,6 +137,20 @@ describe("/mesh/1/capabilities", () => {
       /NOT_FOUND/,
     );
   });
+
+  it("gives up on a node that accepts the stream and never answers", async () => {
+    // Without a deadline this exchange waits forever, and a gateway probing
+    // that peer holds the stream open for as long as it runs.
+    const listener = track(
+      createLibp2pPeerTransport({ getCapabilities: () => new Promise(() => {}) }),
+    );
+    const dialer = track(createLibp2pPeerTransport({ controlPlaneTimeoutMs: 200 }));
+    const { baseUrl } = await listener.listen(async function* () {});
+
+    await expect(fetchCapabilitiesLibp2p(dialer, baseUrl)).rejects.toThrow(
+      /timed out/,
+    );
+  });
 });
 
 describe("checkpoint protocols", () => {

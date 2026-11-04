@@ -4,6 +4,50 @@ Notable changes to this project. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0] — 2026-11-04
+
+### Added
+
+- **A `--gossip` gateway places peers from their capability records**
+  ([ADR 0021](docs/adr/0021-placement-reads-capability-gossip.md)). Nodes have
+  published signed capability records since M7, and nothing read them. A
+  gateway now keeps the latest record per peer and probes only peers it has no
+  live record for.
+
+### Fixed
+
+- A peer that accepted a capabilities probe and never answered stalled every
+  request that named an executor until the gateway restarted. Probes are now
+  cut off after one second, and the libp2p request/response helper has a
+  ten-second deadline over dial and reply.
+- Probe answers were cached for the life of the node, so a peer that restarted
+  with new executors, or was down at its first probe, was never re-learned.
+  Answers now expire after five minutes and failures after 30 seconds. The
+  cache holds at most 1,024 peers.
+- A gateway waited for every peer's probe before forwarding, even after one
+  peer was known to run the requested kind. It now forwards as soon as one is.
+- Private work probed public peers it could never be sent to. Only peers the
+  trust filter keeps are probed now.
+- When no trusted peer runs the requested kind, the gateway now answers
+  `EXECUTOR_UNAVAILABLE`, not `POLICY_DENY`, so clients retry elsewhere instead
+  of stopping. The kind is quoted in the message.
+- A `peerExecutors` hook that threw synchronously failed the request instead of
+  leaving the peer unknown.
+- `check-test-coverage` reported a test file deleted from disk but not from the
+  index as uncovered, and `check-doc-links` crashed with `ENOENT` on a markdown
+  file deleted the same way. Both now share one helper that lists only files
+  that exist.
+- A property test in `logging-properties.test.ts` failed whenever fast-check
+  generated a field name the logger lists, such as `to`. Listed fields carry
+  their value by design, so the property now covers unlisted names only.
+
+### Security
+
+- `fastify` 5.10.0 → 5.12.8 and `zod` 4.4.3 → 4.6.7, closing the high-severity
+  advisories `npm audit` reported against them, along with the transitive
+  `fast-uri` and the dev-only `vite`, `vitest`, `nanoid` and `source-map-js`.
+  `npm audit` now reports none.
+
 ## [1.1.0] — 2026-08-23
 
 ### Added

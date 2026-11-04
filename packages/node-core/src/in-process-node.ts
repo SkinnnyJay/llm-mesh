@@ -19,7 +19,11 @@ import { admitEnvelope, type AdmittedEnvelope } from "./admission.js";
 import { createSenderRateLimiter, type SenderRateLimiter } from "./rate-limit.js";
 import { resolveExecutors, type ResolvedExecutors } from "./executors.js";
 import { failureEvent } from "./events.js";
-import { denyNoOwnedPeer, forwardToEligiblePeers } from "./forwarding.js";
+import {
+  denyNoOwnedPeer,
+  denyNoPeerRunsExecutor,
+  forwardToEligiblePeers,
+} from "./forwarding.js";
 import { loggerFor } from "./logger.js";
 import { selectPeers, type PeerRef } from "./placement.js";
 import {
@@ -165,55 +169,112 @@ async function executorScopeDenial(
 
 /** How many peers a node asks about executors at once. See ADR 0020. */
 const MAX_CONCURRENT_PEER_PROBES = 8;
+/**
+ * How long one probe may take before the peer counts as unknown. A peer that
+ * accepts a connection and never answers would otherwise hold up every request
+ * that names an executor.
+ */
+export const PEER_PROBE_TIMEOUT_MS = 1_000;
+/** How long an answer is reused. A peer that restarts with new executors is re-learned after this. */
+export const PEER_PROBE_TTL_MS = 5 * 60_000;
+/** How long a failed or timed-out probe is reused, so a dead peer is not asked on every request. */
+export const FAILED_PEER_PROBE_TTL_MS = 30_000;
+/** Most peers remembered. Discovery lets anyone announce an address, so the cache is bounded. */
+export const MAX_CACHED_PEER_PROBES = 1_024;
 
-type PeerExecutorLookup = (peers: readonly PeerRef[]) => Promise<PeerRef[]>;
+type PeerExecutorLookup = (
+  peers: readonly PeerRef[],
+  executor: string,
+) => Promise<PeerRef[]>;
+
+interface CachedProbe {
+  /** Infinity while the probe is in flight, so concurrent requests share it. */
+  expiresAtMs: number;
+  executors: Promise<readonly string[] | undefined>;
+}
 
 /**
  * Fills in what each peer says it runs, where the node has a way to ask.
  *
- * Answers are cached for the life of the node, including the in-flight promise
- * so concurrent requests share one round trip. A peer's executor set changes
- * when it restarts, and paying a probe per forward to learn something that
- * rarely changes would cost more than the routing it buys.
+ * Concurrent requests share one in-flight probe. Answers are reused for
+ * PEER_PROBE_TTL_MS, failures for FAILED_PEER_PROBE_TTL_MS. A probe that fails
+ * or takes longer than PEER_PROBE_TIMEOUT_MS leaves the peer unknown, which
+ * placement treats as "might serve it", so an unreachable peer is routed to as
+ * it was before placement knew about executors.
  *
- * A probe that fails is remembered as unknown, which placement treats as
- * "might serve it" — so a peer this node could not reach is routed to exactly
- * as it was before placement knew about executors, never dropped.
+ * Probing stops at the first peer known to run the requested kind. Placement
+ * puts that peer ahead of every unknown one, so asking the rest of the mesh
+ * cannot change who is tried first, and peers left unasked stay unknown,
+ * still eligible as failover behind it.
  */
 function createPeerExecutorLookup(options: InProcessNodeOptions): PeerExecutorLookup {
   const ask = options.peerExecutors;
   if (ask === undefined) return async (peers) => [...peers];
 
-  const cache = new Map<string, Promise<readonly string[] | undefined>>();
+  const now = (): number => options.clock?.() ?? Date.now();
+  const cache = new Map<string, CachedProbe>();
+
+  const start = (baseUrl: string): CachedProbe => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const deadline = new Promise<undefined>((resolve) => {
+      timer = setTimeout(resolve, PEER_PROBE_TIMEOUT_MS, undefined);
+      timer.unref?.();
+    });
+    const entry: CachedProbe = { expiresAtMs: Number.POSITIVE_INFINITY, executors: deadline };
+    // `.then` rather than calling `ask` directly, so a hook that throws
+    // synchronously becomes a failed probe instead of failing the request.
+    entry.executors = Promise.race([Promise.resolve(baseUrl).then(ask), deadline])
+      .catch(() => undefined)
+      .then((executors) => {
+        clearTimeout(timer);
+        entry.expiresAtMs =
+          now() + (executors === undefined ? FAILED_PEER_PROBE_TTL_MS : PEER_PROBE_TTL_MS);
+        return executors;
+      });
+    return entry;
+  };
+
   const probe = async (peer: PeerRef): Promise<PeerRef> => {
     if (peer.executors !== undefined) return peer;
-    let pending = cache.get(peer.baseUrl);
-    if (pending === undefined) {
-      pending = ask(peer.baseUrl).catch(() => undefined);
-      cache.set(peer.baseUrl, pending);
+    let entry = cache.get(peer.baseUrl);
+    if (entry === undefined || entry.expiresAtMs <= now()) {
+      cache.delete(peer.baseUrl);
+      if (cache.size >= MAX_CACHED_PEER_PROBES) {
+        // Map iteration is insertion order, so this drops the oldest probe.
+        cache.delete(cache.keys().next().value!);
+      }
+      entry = start(peer.baseUrl);
+      cache.set(peer.baseUrl, entry);
     }
-    const executors = await pending;
+    const executors = await entry.executors;
     return executors === undefined ? peer : { ...peer, executors };
   };
 
-  return async (peers) => {
-    // Bounded rather than a `Promise.all` over the whole list: with discovery
-    // on, the peer list is as large as the mesh, and fanning out one socket
-    // per peer to answer one routing question is the exhaustion the project
-    // refuses to build. Cached peers cost nothing, so this only paces the
-    // first sighting of each.
-    const probed: PeerRef[] = new Array<PeerRef>(peers.length);
-    let next = 0;
-    const worker = async (): Promise<void> => {
-      for (let i = next++; i < peers.length; i = next++) {
-        probed[i] = await probe(peers[i]!);
-      }
-    };
-    await Promise.all(
-      Array.from({ length: Math.min(MAX_CONCURRENT_PEER_PROBES, peers.length) }, worker),
-    );
-    return probed;
-  };
+  return (peers, executor) =>
+    new Promise((resolve) => {
+      // Paced rather than a `Promise.all` over the whole list: with discovery
+      // on, the peer list is as large as the mesh, and one socket per peer to
+      // answer one routing question is the exhaustion the project refuses to
+      // build.
+      const probed = [...peers];
+      let next = 0;
+      let found = false;
+      const worker = async (): Promise<void> => {
+        for (let i = next++; i < peers.length && !found; i = next++) {
+          probed[i] = await probe(peers[i]!);
+          if (probed[i]!.executors?.includes(executor) === true && !found) {
+            found = true;
+            // A snapshot: probes still in flight finish into the cache, not
+            // into a list placement is already ranking.
+            resolve([...probed]);
+          }
+        }
+      };
+      const settle = (): void => resolve(probed);
+      void Promise.all(
+        Array.from({ length: Math.min(MAX_CONCURRENT_PEER_PROBES, peers.length) }, worker),
+      ).then(settle, settle);
+    });
 }
 
 /**
@@ -419,13 +480,18 @@ async function* handleEnvelope(
 
     if (!policy.localOnly) {
       const wanted = admitted.value.payload.executor;
-      const eligible = selectPeers({
-        // Only worth a round trip when the answer can change the routing: a
-        // request that names no executor is placed the same either way.
-        peers: wanted === undefined ? peers : await knownExecutors(peers),
-        policy: effectivePolicy,
-        executor: wanted,
-      });
+      // Trust first, so private work never spends a probe on a peer it could
+      // not be sent to. Probing only matters when the request names an
+      // executor: otherwise the answer cannot change the routing.
+      const trusted = selectPeers({ peers, policy: effectivePolicy });
+      const eligible =
+        wanted === undefined
+          ? trusted
+          : selectPeers({
+              peers: await knownExecutors(trusted, wanted),
+              policy: effectivePolicy,
+              executor: wanted,
+            });
       if (eligible.length > 0) {
         const preferred = session.preferredPeerBaseUrl;
         if (preferred !== undefined) {
@@ -450,17 +516,14 @@ async function* handleEnvelope(
         return;
       }
       if (peers.length > 0) {
-        // Which reason emptied the list matters to whoever reads the log: a
-        // trust filter and a capability filter want opposite fixes.
-        const capabilityMiss =
-          wanted !== undefined &&
-          selectPeers({ peers, policy: effectivePolicy }).length > 0;
-        yield* denyNoOwnedPeer(
-          log,
-          admitted.value.requestId,
-          sessionId,
-          capabilityMiss ? wanted : undefined,
-        );
+        // Trusted peers exist but none runs the kind: that is a capacity
+        // problem, and the client may try elsewhere. A trust miss is a policy
+        // decision it must not shop around.
+        if (wanted !== undefined && trusted.length > 0) {
+          yield* denyNoPeerRunsExecutor(log, admitted.value.requestId, sessionId, wanted);
+        } else {
+          yield* denyNoOwnedPeer(log, admitted.value.requestId, sessionId);
+        }
         return;
       }
     }

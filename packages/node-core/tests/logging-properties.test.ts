@@ -6,7 +6,7 @@
  */
 import { asRequestId, asSessionId } from "@mesh/domain";
 import { createIdentityFromSeed, type IdentityProvider } from "@mesh/identity";
-import { createMemoryLogger } from "@mesh/logging";
+import { createMemoryLogger, MESH_LOG_FIELD_NAMES } from "@mesh/logging";
 import {
   canonicalBytes,
   computePolicyDigest,
@@ -140,7 +140,12 @@ describe("logging is content-free for text nobody chose", () => {
     // total for whatever key a caller picks.
     await fc.assert(
       fc.property(
-        fc.string({ minLength: 1, maxLength: 24 }).filter((k) => !k.includes('"')),
+        // A listed field carries its primitive value by design (`to`, `from`,
+        // `message`), so the property is about every name nobody listed.
+        // Without this filter a short random key like "to" fails it.
+        fc
+          .string({ minLength: 1, maxLength: 24 })
+          .filter((k) => !k.includes('"') && !MESH_LOG_FIELD_NAMES.includes(k)),
         marker,
         (key, secret) => {
           const { logger, entries } = createMemoryLogger();

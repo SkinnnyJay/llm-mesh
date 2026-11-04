@@ -22,6 +22,7 @@ import {
   fetchCheckpointHttp,
   rehydrateCheckpointHttp,
 } from "@mesh/transport-http";
+import { createGossipedExecutors } from "./gossiped-executors.js";
 import { loadLibp2p, type Libp2pBundle } from "./libp2p-bundle.js";
 import {
   isIpv4,
@@ -440,6 +441,9 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
       })
     : null;
   if (libp2p !== null) disposers.push(() => libp2p.transport.close());
+  // Filled from signed capability gossip once the host is listening, so a peer
+  // with a live record is placed without a probe (ADR 0021).
+  const gossiped = libp2p !== null && gossip ? createGossipedExecutors() : null;
 
   node = createInProcessNode({
     identity,
@@ -474,11 +478,14 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     // What a peer says it runs, so placement can prefer one that serves the
     // executor a request named (ADR 0019). A claim, not a fact — the node it
     // reaches still enforces its own scopes.
-    peerExecutors: async (peerUrl) =>
-      (isLibp2pAddress(peerUrl)
-        ? await requireLibp2p(libp2p, peerUrl).fetchCapabilities(toMultiaddr(peerUrl))
-        : await fetchCapabilities(peerUrl)
-      ).executors,
+    peerExecutors: async (peerUrl) => {
+      if (!isLibp2pAddress(peerUrl)) return (await fetchCapabilities(peerUrl)).executors;
+      return (
+        gossiped?.lookup(peerUrl) ??
+        (await requireLibp2p(libp2p, peerUrl).fetchCapabilities(toMultiaddr(peerUrl)))
+          .executors
+      );
+    },
     // Forwarding nodes cache the worker's checkpoint and install it on the
     // next worker, so a failover continues the transcript, not just the calls.
     fetchPeerCheckpoint: (peerUrl, sessionId) =>
@@ -512,6 +519,10 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     if (libp2p !== null) {
       ({ baseUrl: libp2pUrl } = await libp2p.transport.listen(handle));
       if (httpBaseUrl === null) resolvedBaseUrl = libp2pUrl;
+      const subscribe = libp2p.transport.subscribeCapabilities;
+      if (gossiped !== null && subscribe !== undefined) {
+        disposers.push(subscribe((record) => gossiped.remember(record)));
+      }
     }
   } catch (error) {
     await disposeAll().catch(() => undefined);
