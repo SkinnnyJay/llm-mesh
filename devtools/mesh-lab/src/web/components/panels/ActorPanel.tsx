@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -24,6 +24,7 @@ import {
 export function ActorPanel() {
   const selectedId = useLabStore((s) => s.selectedId);
   const select = useLabStore((s) => s.select);
+  const refreshActor = useLabStore((s) => s.refreshActor);
   const setTopology = useLabStore((s) => s.setTopology);
   const events = useLabStore((s) => s.events);
   // Derived, not a second copy: a local LabActor beside selectedId and
@@ -35,24 +36,14 @@ export function ActorPanel() {
     (s) => s.topology.actors.find((candidate) => candidate.id === s.selectedId) ?? null,
   );
   const [message, setMessage] = useState("hello from mesh lab");
-  const [reply, setReply] = useState<string | null>(null);
+  // Keyed by the actor that answered, so selecting another one hides it
+  // without a reset step.
+  const [lastReply, setLastReply] = useState<{ actorId: string; text: string } | null>(
+    null,
+  );
+  const reply = lastReply !== null && lastReply.actorId === selectedId ? lastReply.text : null;
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
-    if (!selectedId) return;
-    // The request is the refresh trigger — it makes the supervisor re-probe the
-    // node. Only its topology is stored; the actor comes from there.
-    void api<{ actor: LabActor; topology?: Topology }>(`/api/actors/${selectedId}`)
-      .then((data) => {
-        if (data.topology) setTopology(data.topology);
-        setReply(null);
-      })
-      .catch(() => {
-        // The actor is gone (404). setTopology will clear the selection on the
-        // next update; drop the stale detail request quietly.
-        select(null);
-      });
-  }, [selectedId, setTopology, select]);
 
   const related = events.filter((e): e is LabEvent => {
     if (e.kind === "hello") return false;
@@ -66,7 +57,15 @@ export function ActorPanel() {
   });
 
   return (
-    <Sheet open={!!selectedId} onOpenChange={(open) => !open && select(null)}>
+    <Sheet
+      open={!!selectedId}
+      onOpenChange={(open) => {
+        if (open) return;
+        // Closing the panel ends the conversation shown in it.
+        setLastReply(null);
+        select(null);
+      }}
+    >
       <SheetContent>
         <SheetHeader>
           <SheetTitle className="flex items-center gap-2">
@@ -196,11 +195,7 @@ export function ActorPanel() {
                     void (async () => {
                       setBusy(true);
                       try {
-                        const data = await api<{
-                          actor: LabActor;
-                          topology?: Topology;
-                        }>(`/api/actors/${actor.id}`);
-                        if (data.topology) setTopology(data.topology);
+                        await refreshActor(actor.id);
                       } finally {
                         setBusy(false);
                       }
@@ -238,12 +233,13 @@ export function ActorPanel() {
                             method: "POST",
                             body: JSON.stringify({ message }),
                           });
-                          setReply(data.reply);
+                          setLastReply({ actorId: actor.id, text: data.reply });
                           setTopology(data.topology);
                         } catch (e) {
-                          setReply(
-                            e instanceof Error ? e.message : String(e),
-                          );
+                          setLastReply({
+                            actorId: actor.id,
+                            text: e instanceof Error ? e.message : String(e),
+                          });
                         } finally {
                           setBusy(false);
                         }
