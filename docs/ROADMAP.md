@@ -12,7 +12,7 @@ is in [`adr/`](adr/).
 | Node + client CLIs | `mesh-node`, `mesh-client`; YAML, environment, and flags with one documented precedence order |
 | Executors | Fake, [Ollama](adr/0011-cli-agent-executor.md), and an opt-in CLI-agent adapter behind the same interface. A node may run several and a request names the one it wants ([ADR 0019](adr/0019-multiple-executors-per-node.md)) |
 | Transports | HTTP/SSE and libp2p, proven interchangeable by a shared contract suite |
-| Discovery | Static peers, mDNS, optional Kademlia DHT and Nostr rendezvous — all off by default ([ADR 0008](adr/0008-kad-dht-peer-routing.md), [ADR 0009](adr/0009-nostr-discovery.md)) |
+| Discovery | Static peers, mDNS, optional Kademlia DHT and Nostr rendezvous — all off by default ([ADR 0008](adr/0008-kad-dht-peer-routing.md), [ADR 0009](adr/0009-nostr-discovery.md)). Discovered peers are budgeted and address-checked, and relay announcers can be allowlisted ([ADR 0022](adr/0022-discovered-peer-budget.md)) |
 | Durable sessions | SQLite by default, memory for tests; compare-and-set writes under a shared contract |
 | Portable checkpoints | Signed, transferable session state; a replacement node continues a conversation without replaying acknowledged turns |
 | Placement and trust | Peers carry a trust profile, prompts carry a sensitivity, and private work never reaches a public peer; within what trust allows, a request naming an executor prefers a peer that runs it ([ADR 0020](adr/0020-executor-aware-placement.md)), learned from capability gossip where a gateway has it ([ADR 0021](adr/0021-placement-reads-capability-gossip.md)) |
@@ -22,7 +22,8 @@ is in [`adr/`](adr/).
 
 ## Next
 
-- **Hostile-relay testing for Nostr discovery.** [ADR 0009](adr/0009-nostr-discovery.md) is explicit that the adapter has never faced a real relay's rate limits, moderation, or an adversary.
+- **Real-relay testing for Nostr discovery.** The M7e gate runs the adapter against a hostile in-memory relay ([ADR 0022](adr/0022-discovered-peer-budget.md)). It has still never faced a real relay's rate limits, NIP-42 auth, or partial propagation between relays.
+- **Adversarial load testing.** Admission is bounded piece by piece; nothing yet drives a node with hostile traffic at volume.
 
 ## Deliberately not built
 

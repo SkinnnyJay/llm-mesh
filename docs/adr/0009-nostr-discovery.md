@@ -37,6 +37,7 @@ Adopt `nostr-tools@2.24.1` (pinned exact) in a new adapter `@mesh/discovery-nost
 - Nostr announces whatever address the node actually bound, so it works for a libp2p-only node with no HTTP listener at all — unlike mDNS, which advertises an http port.
 - New dependency surface: `nostr-tools` pulls `@noble/{curves,hashes,ciphers}`, `@scure/{base,bip32,bip39}`, and `nostr-wasm`. It lives in an adapter; core packages import none of it, and `@mesh/discovery-nostr` is only reachable from `mesh-node`.
 - Sybil and spam are unaddressed. Anyone can publish a valid, well-signed announcement for a node they control, and a browsing node will happily add it as a `public` peer. Today that costs a health probe and a placement candidate that admission still governs; a real mesh will need a policy answer (rate limits, allowlisted announcers, or proof-of-work at admission) before this is on by default anywhere.
+  *Since [ADR 0022](0022-discovered-peer-budget.md):* one source adds at most 64 peers, a discovered address must be one worth dialing, and `--nostr-announcer` names who may announce at all. The M7e gate (`tests/e2e/m7e-hostile-relay-gate.test.ts`) runs this adapter against a flooding, stalling and filter-ignoring relay. Real relay behaviour is still `MESH_NOSTR_LIVE=1` only.
 
 ## Rejected alternatives
 

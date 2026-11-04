@@ -123,7 +123,8 @@ npm run mesh-client -- chat --url http://127.0.0.1:8787 --message "our api key" 
 | `mesh-node start --mdns-peers` | Browses mDNS once after binding and adds what it finds as **public** peers — a multicast advertisement is an unauthenticated claim, so discovered nodes take normal work but never private work. Promote one with `--peer` |
 | `mesh-node discover` | Lists nodes advertising on the LAN without starting one |
 | `mesh-node start --nostr --nostr-relay <wss://…>` | Publishes a signed announcement to relays you supply (repeatable, or `MESH_NOSTR_RELAYS`). Off by default; refuses to start without a relay, since there is no default relay set ([ADR 0009](../docs/adr/0009-nostr-discovery.md)) |
-| `mesh-node start --nostr-peers --nostr-relay <wss://…>` | Reads those relays once after binding and adds verified announcements as **public** peers. An announcement whose node id does not re-derive from the key that signed it is dropped |
+| `mesh-node start --nostr-peers --nostr-relay <wss://…>` | Reads those relays once after binding and adds verified announcements as **public** peers. An announcement whose node id does not re-derive from the key that signed it is dropped, and one source adds at most 64 peers, each on an address worth dialing ([ADR 0022](../docs/adr/0022-discovered-peer-budget.md)) |
+| `mesh-node start --nostr-peers --nostr-announcer <nodeId>` | Accepts relay announcements only from the node ids you name (repeatable, or `MESH_NOSTR_ANNOUNCERS`). The only defence against a flood that fills the budget first |
 | `mesh-node start --transport http\|libp2p\|both` | Adds a tcp+noise libp2p listener; `--relay` / `--relay-server` opt into circuit-relay v2 |
 | `mesh-node start --relay-peer <multiaddr>` | Reserves a slot on that relay so peers who cannot reach this node's own address reach it at `<relay>/p2p-circuit` (repeatable, needs `--relay`). The direct address stays; a relayed link is capped by the relay ([ADR 0010](../docs/adr/0010-m7-multihost-proof.md)) |
 | `mesh-node start --libp2p-port <port> --announce <multiaddr>` | Pins the libp2p port and advertises a different address than the bound one — a DNS name, or the public side of a port mapping. libp2p only |
@@ -172,6 +173,7 @@ Both CLIs read `.env` from the working directory at startup. Copy [`.env.example
 | `MESH_AUTONAT` / `MESH_DCUTR` | `mesh-node start --transport libp2p\|both` | `0` / `0` (set to `1` to enable) |
 | `MESH_DHT` / `MESH_BOOTSTRAP_PEERS` | `mesh-node start --transport libp2p\|both` | `0` / empty (falls back to the libp2p `--peer` addresses) |
 | `MESH_NOSTR_RELAYS` | `mesh-node start --nostr` / `--nostr-peers` | empty — no default relay set; either flag without one refuses to start |
+| `MESH_NOSTR_ANNOUNCERS` | `mesh-node start --nostr-peers` | empty (any announcer, up to 64 peers) |
 | `MESH_NODE_URL` | `mesh-client --url` | none (flag required) |
 | `MESH_LOG_DIR` / `MESH_LOG_NAME` / `MESH_LOG_LEVEL` | both | off / `mesh-node`\|`mesh-client` / `info` |
 

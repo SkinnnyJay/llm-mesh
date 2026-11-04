@@ -23,7 +23,7 @@ see [what this is not yet](GOAL.md#what-this-is-not-yet).
 attestation smoke test — passes, and is the only gate that runs (see
 [CONTRIBUTING](../CONTRIBUTING.md)).
 
-- **1,341 tests** across protocol, identity, sessions, admission, placement, trust,
+- **1,346 tests** across protocol, identity, sessions, admission, placement, trust,
   authorization, checkpoints, both transports, discovery, attestation, CLIs,
   observability, and resilience evals. Tests that need a live Ollama,
   multicast, a Nostr relay, Docker, or a NAT skip by default.
@@ -41,5 +41,6 @@ attestation smoke test — passes, and is the only gate that runs (see
 ## What is not proven
 
 Listed honestly in [SECURITY.md](../SECURITY.md) and in the ADRs that own each
-gap — in particular no hostile-relay testing for Nostr discovery, no
-hardware-rooted attestation, and no adversarial load testing.
+gap — in particular no hardware-rooted attestation and no adversarial load
+testing. Nostr discovery is tested against a hostile in-memory relay (the M7e
+gate), but not against a real relay's rate limits or auth.
