@@ -78,6 +78,43 @@ export function describeReplayMemoryContract(
       });
     });
 
+    it("reports a new id as claimed and a live one as not", async () => {
+      // The check and the write are one step, so this result, not `has`, is
+      // what decides which of two copies of an envelope runs.
+      await withMemory(async (memory) => {
+        expect(await memory.remember("node_a", "msg_1", NOW + 1_000, NOW)).toBe(true);
+        expect(await memory.remember("node_a", "msg_1", NOW + 1_000, NOW)).toBe(false);
+      });
+    });
+
+    it("claims an id again once its entry has expired", async () => {
+      await withMemory(async (memory) => {
+        await memory.remember("node_a", "msg_1", NOW + 1_000, NOW);
+
+        expect(await memory.remember("node_a", "msg_1", NOW + 3_000, NOW + 2_000)).toBe(true);
+      });
+    });
+
+    it("lets exactly one of many concurrent claims win", async () => {
+      await withMemory(async (memory) => {
+        const results = await Promise.all(
+          Array.from({ length: 20 }, () => memory.remember("node_a", "msg_race", NOW + 1_000, NOW)),
+        );
+
+        expect(results.filter((claimed) => claimed === true)).toHaveLength(1);
+      });
+    });
+
+    it("never shortens a live entry", async () => {
+      // A shorter-lived record of the same id must not reopen the window early.
+      await withMemory(async (memory) => {
+        await memory.remember("node_a", "msg_1", NOW + 5_000, NOW);
+        await memory.remember("node_a", "msg_1", NOW + 1_000, NOW);
+
+        expect(await memory.has("node_a", "msg_1", NOW + 4_000)).toBe(true);
+      });
+    });
+
     it("lets a re-remember extend an existing id", async () => {
       await withMemory(async (memory) => {
         await memory.remember("node_a", "msg_1", NOW + 1_000, NOW);

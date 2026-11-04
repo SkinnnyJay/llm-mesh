@@ -176,12 +176,16 @@ async function refusePush(
   if (replayed) {
     return publicError(MeshErrorCode.Replay, "push proof already used");
   }
-  await options.replayMemory.remember(
+  // Two pushes of one proof can both pass `has` above; the claim decides.
+  const claimed = await options.replayMemory.remember(
     CHECKPOINT_PUSH_REPLAY_SENDER,
     proof.nonce,
     proof.expiresAtMs,
     now,
   );
+  if (claimed === false) {
+    return publicError(MeshErrorCode.Replay, "push proof already used");
+  }
   return null;
 }
 

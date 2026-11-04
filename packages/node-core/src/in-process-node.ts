@@ -389,12 +389,26 @@ async function* handleEnvelope(
     return;
   }
 
-  await options.replayMemory.remember(
+  // The early check in admission only rejects replays that are already on
+  // record. Copies arriving together all pass it, so this claim decides.
+  const claimed = await options.replayMemory.remember(
     admitted.value.sender,
     admitted.value.messageId,
     admitted.value.expiresAtMs,
     options.clock?.() ?? Date.now(),
   );
+  if (claimed === false) {
+    const denial = publicError(MeshErrorCode.Replay, "duplicate message id");
+    log.warn({
+      event: "request.denied",
+      requestId: envelope.requestId,
+      errorCode: denial.code,
+      message: denial.message,
+      reason: "replay.concurrent",
+    });
+    yield failureEvent(envelope.requestId, denial);
+    return;
+  }
   const session = touchSession(
     sessions,
     admitted.value.sessionId as string,
