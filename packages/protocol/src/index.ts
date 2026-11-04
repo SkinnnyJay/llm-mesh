@@ -82,6 +82,7 @@ export type {
   SignableCheckpoint,
 } from "./checkpoint.js";
 export type { Envelope, SignableEnvelope } from "./envelope.js";
+export { ENVELOPE_CLOCK_SKEW_MS, MAX_ENVELOPE_LIFETIME_MS } from "./envelope.js";
 export type { SignableNodeProfile, SignedNodeProfile } from "./profile.js";
 export type {
   IncomingExecuteHandler,
