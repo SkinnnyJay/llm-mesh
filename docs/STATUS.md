@@ -17,7 +17,6 @@ see [what this is not yet](GOAL.md#what-this-is-not-yet).
 | M7 | libp2p, NAT traversal, DHT and relay discovery, multi-host proof | done |
 | — | Capability grants, per-sender caps, checkpoint push proofs | done, off by default |
 | — | Hostile traffic at volume: floods, concurrent replays, stalled sockets, per-address connection caps | done |
-| — | Admin console: usage reported by executors, per-node metrics, live dashboard, agent supervisor | done, off unless `MESH_ADMIN_PASSWORD` is set |
 
 ## Evidence
 
@@ -25,10 +24,9 @@ see [what this is not yet](GOAL.md#what-this-is-not-yet).
 attestation smoke test — passes, and is the only gate that runs (see
 [CONTRIBUTING](../CONTRIBUTING.md)).
 
-- **1,636 tests** across protocol, identity, sessions, admission, placement, trust,
+- **1,488 tests** across protocol, identity, sessions, admission, placement, trust,
   authorization, checkpoints, both transports, discovery, attestation, CLIs,
-  observability, the admin API and console (snapshot-tested page by page),
-  and resilience and hostile-traffic evals. Tests that need a live Ollama,
+  observability, and resilience and hostile-traffic evals. Tests that need a live Ollama,
   multicast, a Nostr relay, Docker, or a NAT skip by default.
 - `./scripts/demo-local-mesh.sh` — the north-star demo, four phases.
 - `./scripts/chaos-local-mesh.sh` — timed kill and revive, seven scenarios.

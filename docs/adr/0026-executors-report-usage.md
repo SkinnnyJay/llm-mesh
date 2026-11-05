@@ -53,4 +53,4 @@ which pins every event type's shape and canonical form, including a usage
 event with every optional field.
 
 A peer's usage event, relayed by a forwarding node, is that peer's claim about
-work it ran (invariant 2). The admin console labels it so.
+work it ran (invariant 2), and anything that records it should label it so.

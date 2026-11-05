@@ -1,5 +1,4 @@
 import { MeshErrorCode, asSessionId } from "@mesh/domain";
-import { mkdtempSync, rmSync } from "node:fs";
 import { stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -170,31 +169,4 @@ it("releases the file when the mesh store is closed", async () => {
   } finally {
     reopened.close();
   }
-});
-
-describe("mesh store metrics", () => {
-  it("keeps metrics in the same file, across a reopen", async () => {
-    const { emptyMeasures, MINUTE_MS } = await import("@mesh/metrics");
-    const dir = mkdtempSync(path.join(os.tmpdir(), "mesh-store-metrics-"));
-    const dbPath = path.join(dir, "mesh.db");
-    try {
-      const first = createSqliteMeshStore(dbPath);
-      await first.metricsStore.addRollup({
-        ...emptyMeasures(),
-        count: 3,
-        bucketMs: 0,
-        widthMs: MINUTE_MS,
-        dims: { model: "m", sender: "s", executor: "e", outcome: "ok", refusal: "", mode: "local", peer: "" },
-      });
-      expect(first.fileSizeBytes()).toBeGreaterThan(0);
-      expect(await first.replayCount()).toBe(0);
-      first.close();
-
-      const second = createSqliteMeshStore(dbPath);
-      expect((await second.metricsStore.rollups(0, MINUTE_MS))[0]?.count).toBe(3);
-      second.close();
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
 });

@@ -116,14 +116,12 @@ function uncappedList(entries: readonly string[]): BlockList {
 interface ResolvedLimits {
   maxConnectionsPerAddress: number;
   maxConnections: number;
-  uncappedAddresses: readonly string[];
   uncapped: BlockList;
 }
 
 /** Reads and validates the caps before the server exists, so a bad value fails `listen()`. */
 export function resolveConnectionLimits(limits: ConnectionLimits): ResolvedLimits {
   return {
-    uncappedAddresses: [...(limits.uncappedAddresses ?? [])],
     uncapped: uncappedList(limits.uncappedAddresses ?? []),
     maxConnectionsPerAddress: checked(
       "maxConnectionsPerAddress",
@@ -134,17 +132,6 @@ export function resolveConnectionLimits(limits: ConnectionLimits): ResolvedLimit
   };
 }
 
-/** What the tracker sees right now, for the admin console's security panel. */
-export interface ConnectionStats {
-  open: number;
-  maxConnections: number;
-  maxConnectionsPerAddress: number;
-  /** Sockets refused by the per-client cap since the server started. */
-  refusedPerClient: number;
-  /** The clients holding the most sockets, most first. */
-  topClients: { client: string; sockets: number }[];
-}
-
 export interface ConnectionTracker {
   /**
    * Destroys every socket that has not yet delivered a complete request.
@@ -153,9 +140,6 @@ export interface ConnectionTracker {
    * would wait on it until the request timeout.
    */
   destroyUnanswered(): void;
-  /** Applies new caps to the next socket that arrives. Open sockets are kept. */
-  setLimits(limits: ConnectionLimits): void;
-  stats(): ConnectionStats;
 }
 
 /**
@@ -167,75 +151,46 @@ export interface ConnectionTracker {
  */
 export function trackConnections(
   server: Server,
-  initial: ResolvedLimits,
+  limits: ResolvedLimits,
 ): ConnectionTracker {
-  let limits = initial;
-  const applyTotal = (): void => {
-    // Node drops a socket over this before emitting "connection" at all.
-    server.maxConnections = limits.maxConnections > 0 ? limits.maxConnections : Infinity;
-  };
-  applyTotal();
+  const { maxConnectionsPerAddress, maxConnections, uncapped } = limits;
+  // Node drops a socket over this before emitting "connection" at all.
+  if (maxConnections > 0) server.maxConnections = maxConnections;
   const perClient = new Map<string, number>();
   const unanswered = new Set<Socket>();
-  let open = 0;
-  let refusedPerClient = 0;
 
   server.on("connection", (socket: Socket) => {
-    const { maxConnectionsPerAddress, uncapped } = limits;
     const address = socket.remoteAddress ?? "";
-    const key = connectionKey(socket.remoteAddress);
     const capped =
       maxConnectionsPerAddress > 0 &&
       !(isIP(address) !== 0 && uncapped.check(address, isIPv4(address) ? "ipv4" : "ipv6"));
-    const count = perClient.get(key) ?? 0;
-    if (capped && count >= maxConnectionsPerAddress) {
-      refusedPerClient += 1;
-      // Destroyed in the same tick: the HTTP parser is already attached, and
-      // lingering would let it read and run a request from this socket. A
-      // fresh socket's write reaches the kernel synchronously, so the
-      // refusal is normally still delivered.
-      socket.write(REFUSAL);
-      socket.destroy();
-      return;
+    if (capped) {
+      const key = connectionKey(socket.remoteAddress);
+      const count = perClient.get(key) ?? 0;
+      if (count >= maxConnectionsPerAddress) {
+        // Destroyed in the same tick: the HTTP parser is already attached, and
+        // lingering would let it read and run a request from this socket. A
+        // fresh socket's write reaches the kernel synchronously, so the
+        // refusal is normally still delivered.
+        socket.write(REFUSAL);
+        socket.destroy();
+        return;
+      }
+      perClient.set(key, count + 1);
+      socket.once("close", () => {
+        const remaining = (perClient.get(key) ?? 1) - 1;
+        if (remaining === 0) perClient.delete(key);
+        else perClient.set(key, remaining);
+      });
     }
-    // Counted for every client, capped or not, so a cap switched on later
-    // starts from the truth and the stats show exempt clients too.
-    perClient.set(key, count + 1);
-    open += 1;
     unanswered.add(socket);
-    socket.once("close", () => {
-      open -= 1;
-      unanswered.delete(socket);
-      const remaining = (perClient.get(key) ?? 1) - 1;
-      if (remaining === 0) perClient.delete(key);
-      else perClient.set(key, remaining);
-    });
+    socket.once("close", () => unanswered.delete(socket));
   });
   server.on("request", (request: IncomingMessage) => unanswered.delete(request.socket));
 
   return {
     destroyUnanswered() {
       for (const socket of unanswered) socket.destroy();
-    },
-    setLimits(next) {
-      limits = resolveConnectionLimits({
-        maxConnectionsPerAddress: next.maxConnectionsPerAddress ?? limits.maxConnectionsPerAddress,
-        maxConnections: next.maxConnections ?? limits.maxConnections,
-        uncappedAddresses: next.uncappedAddresses ?? limits.uncappedAddresses,
-      });
-      applyTotal();
-    },
-    stats() {
-      return {
-        open,
-        maxConnections: limits.maxConnections,
-        maxConnectionsPerAddress: limits.maxConnectionsPerAddress,
-        refusedPerClient,
-        topClients: [...perClient.entries()]
-          .map(([client, sockets]) => ({ client, sockets }))
-          .sort((a, b) => b.sockets - a.sockets || a.client.localeCompare(b.client))
-          .slice(0, 10),
-      };
     },
   };
 }

@@ -10,10 +10,8 @@ import {
 import type { SessionRecord, SessionStore } from "@mesh/sessions";
 import BetterSqlite3 from "better-sqlite3";
 import { Kysely, SqliteDialect } from "kysely";
-import type { MetricsStore } from "@mesh/metrics";
-import { chmodSync, statSync } from "node:fs";
+import { chmodSync } from "node:fs";
 import os from "node:os";
-import { buildMetricsStore } from "./metrics-store.js";
 
 interface SessionsTable {
   session_id: string;
@@ -49,17 +47,7 @@ export interface SqliteMeshStore {
    */
   sessionStore: SessionStore;
   replayMemory: SqliteReplayMemory;
-  /** The admin console's metrics, in the same file. */
-  metricsStore: MetricsStore;
   sessionCount(): Promise<number>;
-  /** Replay records held, live or not yet swept. */
-  replayCount(): Promise<number>;
-  /** The database file's size in bytes. */
-  fileSizeBytes(): number;
-  close(): void;
-}
-
-export interface SqliteMetricsStore extends MetricsStore {
   close(): void;
 }
 
@@ -231,31 +219,12 @@ export function createSqliteMeshStore(dbPath: string): SqliteMeshStore {
   const { sqlite, db, close } = openMeshDatabase(dbPath);
   const sessionStore = buildSessionStore(sqlite, db);
   const replayMemory = buildReplayMemory(sqlite);
-  const metricsStore = buildMetricsStore(sqlite);
   const stmtCount = sqlite.prepare<[], { count: number }>(`SELECT COUNT(*) AS count FROM sessions`);
-  const stmtReplayCount = sqlite.prepare<[], { count: number }>(
-    `SELECT COUNT(*) AS count FROM replay_keys`,
-  );
 
   return {
     sessionStore,
     replayMemory,
-    metricsStore,
     sessionCount: async () => stmtCount.get()?.count ?? 0,
-    replayCount: async () => stmtReplayCount.get()?.count ?? 0,
-    fileSizeBytes: () => {
-      try {
-        return statSync(dbPath).size;
-      } catch {
-        return 0;
-      }
-    },
     close,
   };
-}
-
-/** Metrics on their own connection, for tools and tests that need nothing else. */
-export function createSqliteMetricsStore(dbPath: string): SqliteMetricsStore {
-  const { sqlite, close } = openMeshDatabase(dbPath);
-  return { ...buildMetricsStore(sqlite), close };
 }

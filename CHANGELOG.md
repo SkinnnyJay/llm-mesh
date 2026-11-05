@@ -4,6 +4,25 @@ Notable changes to this project. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.9.0] — 2026-11-05
+
+### Removed
+
+- **The admin console**, and everything built for it: the admin API
+  (`@mesh/admin-http`), the web console (`mesh-admin`), the per-node metrics
+  store (`@mesh/metrics`), interaction records, the agent supervisor, live
+  limit changes, the in-memory log tail, and every `MESH_ADMIN_*` variable.
+  A node no longer writes metrics tables to its SQLite file; tables left by
+  1.7.0 or 1.8.0 are unused and harmless. See
+  [ADR 0027](docs/adr/0027-admin-console.md), now withdrawn.
+
+### Kept
+
+- Executors still report the usage their models track, on the wire
+  ([ADR 0026](docs/adr/0026-executors-report-usage.md)). Inside `mesh-node`,
+  the fake executor no longer reports usage by default; tests that want it
+  ask for it.
+
 ## [1.8.0] — 2026-11-05
 
 ### Added

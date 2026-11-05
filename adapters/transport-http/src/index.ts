@@ -8,20 +8,17 @@ import {
   readResponseBytesWithLimit,
   rehydrateCheckpointHttp,
 } from "./client.js";
-import type { ConnectionLimits } from "./connection-limits.js";
 import {
   startHttpServer,
   type HttpServer,
-  type HttpServerStats,
   type NodeRouteHooks,
 } from "./server.js";
 
-export type { CheckpointHooks, HttpServerStats, NodeRouteHooks } from "./server.js";
+export type { CheckpointHooks, NodeRouteHooks } from "./server.js";
 export {
   DEFAULT_MAX_CONNECTIONS,
   DEFAULT_MAX_CONNECTIONS_PER_ADDRESS,
   type ConnectionLimits,
-  type ConnectionStats,
 } from "./connection-limits.js";
 export {
   fetchCapabilities,
@@ -43,17 +40,9 @@ export interface HttpPeerTransportOptions extends NodeRouteHooks {
   fetch?: typeof globalThis.fetch;
 }
 
-/** The HTTP transport, plus what only an HTTP listener can report or change. */
-export interface HttpPeerTransport extends PeerTransport {
-  /** Null until `listen()` has run. */
-  stats(): HttpServerStats | null;
-  /** Applies new connection caps to the listener, if it is listening. */
-  setConnectionLimits(limits: ConnectionLimits): void;
-}
-
 export function createHttpPeerTransport(
   options: HttpPeerTransportOptions = {},
-): HttpPeerTransport {
+): PeerTransport {
   const host = options.host ?? "127.0.0.1";
   const port = options.port ?? 0;
   const connections: PeerConnection[] = [];
@@ -66,14 +55,6 @@ export function createHttpPeerTransport(
       }
       server = await startHttpServer(handler, { ...options, host, port });
       return { baseUrl: server.baseUrl };
-    },
-
-    stats() {
-      return server?.stats() ?? null;
-    },
-
-    setConnectionLimits(limits) {
-      server?.setConnectionLimits(limits);
     },
 
     async dial(baseUrl) {

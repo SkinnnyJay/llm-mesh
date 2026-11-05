@@ -23,7 +23,6 @@ import {
   resolveConnectionLimits,
   trackConnections,
   type ConnectionLimits,
-  type ConnectionStats,
 } from "./connection-limits.js";
 
 const BODY_LIMIT_BYTES = 1_048_576;
@@ -56,17 +55,8 @@ export interface CheckpointHooks {
   ) => Promise<Result<void, PublicMeshError>>;
 }
 
-/** What the listener is doing right now, for the admin console. */
-export interface HttpServerStats {
-  connections: ConnectionStats;
-  executions: { active: number; max: number };
-}
-
 export interface HttpServer {
   readonly baseUrl: string;
-  stats(): HttpServerStats;
-  /** New connection caps, applied to the next socket that arrives. */
-  setConnectionLimits(limits: ConnectionLimits): void;
   close(): Promise<void>;
 }
 
@@ -312,15 +302,6 @@ export async function startHttpServer(
 
   return {
     baseUrl,
-    stats() {
-      return {
-        connections: connections.stats(),
-        executions: { active: activeExecutions, max: maxConcurrentExecutions },
-      };
-    },
-    setConnectionLimits(limits) {
-      connections.setLimits(limits);
-    },
     async close() {
       connections.destroyUnanswered();
       await app.close();

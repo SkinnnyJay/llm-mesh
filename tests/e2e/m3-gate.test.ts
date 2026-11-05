@@ -109,8 +109,6 @@ describe("M3 gate — static two-node placement", () => {
     expect(events.map((event) => event.type)).toEqual([
       "accepted",
       "token",
-      // The fake reports usage like a real model (ADR 0026).
-      "usage",
       "completed",
       "checkpoint",
     ]);
@@ -155,8 +153,6 @@ describe("M3 gate — static two-node placement", () => {
     expect(events.map((event) => event.type)).toEqual([
       "accepted",
       "token",
-      // The fake reports usage like a real model (ADR 0026).
-      "usage",
       "completed",
       "checkpoint",
     ]);
