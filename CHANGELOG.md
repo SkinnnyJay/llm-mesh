@@ -4,6 +4,31 @@ Notable changes to this project. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.6.0] — 2026-11-04
+
+### Added
+
+- **`--trusted-proxy <address|cidr>`** (repeatable, or `MESH_TRUSTED_PROXIES`)
+  exempts a reverse proxy from the per-client connection cap. Its pooled
+  sockets carry many clients' requests, so counting them per address capped
+  every client behind it together. Loopback is not exempt unless named,
+  because a same-host tunnel makes every internet client look like loopback.
+- **`mesh-node doctor` checks this host's open-file limit** against
+  `--max-connections`, plus libp2p's own 300 when libp2p runs, and warns when
+  the node would run out of descriptors before the cap fires. Doctor takes
+  `--max-connections` itself, and reports a malformed value as a failed check.
+
+### Fixed
+
+- An IPv4-mapped entry such as `::ffff:10.0.0.0/8` is read as the IPv4 range
+  it names, not as the IPv6 range `::/8`.
+
+### Documented
+
+- libp2p was never uncapped: its connection manager holds 300 connections and
+  rate-limits inbound connections per host. `--max-connections` applies to
+  the HTTP listener only.
+
 ## [1.5.0] — 2026-11-04
 
 ### Added
