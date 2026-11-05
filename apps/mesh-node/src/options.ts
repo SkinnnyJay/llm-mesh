@@ -183,6 +183,13 @@ export const StartNodeOptionsSchema = z
    */
   deniedSenders: z.array(z.string().min(1)).default([]),
   /**
+   * Addresses or CIDR ranges exempt from the per-client connection cap. A
+   * reverse proxy belongs here: its pooled sockets carry many clients'
+   * requests (ADR 0025). Loopback is not exempt unless named, because a
+   * same-host tunnel makes every internet client look like loopback.
+   */
+  trustedProxies: z.array(z.string().min(1)).default([]),
+  /**
    * How many requests one sender may have in flight here. The transport cap is
    * per node, so without this one principal can hold every slot. 0 disables.
    */

@@ -1,5 +1,5 @@
 import type { IncomingMessage, Server } from "node:http";
-import { isIPv4 } from "node:net";
+import { BlockList, isIP, isIPv4 } from "node:net";
 import type { Socket } from "node:net";
 
 /** Sockets one client may hold open. Well above what a gateway drives at once. */
@@ -12,6 +12,14 @@ export interface ConnectionLimits {
   maxConnectionsPerAddress?: number;
   /** `0` disables the cap. */
   maxConnections?: number;
+  /**
+   * Addresses or CIDR ranges the per-client cap does not apply to, such as a
+   * reverse proxy, whose pooled sockets carry many clients' requests. The
+   * total cap still counts them. None by default: a same-host tunnel makes
+   * every internet client look like loopback, so exempting loopback
+   * unasked would lift the cap for all of them.
+   */
+  uncappedAddresses?: readonly string[];
 }
 
 /**
@@ -80,9 +88,41 @@ function checked(name: string, value: number | undefined, fallback: number): num
   return resolved;
 }
 
+function uncappedList(entries: readonly string[]): BlockList {
+  const list = new BlockList();
+  for (const entry of entries) {
+    const [written = "", prefix, extra] = entry.split("/");
+    // An IPv4-mapped entry means its IPv4 range, and its prefix is IPv4 bits.
+    // Read as IPv6, ::ffff:10.0.0.0/8 would exempt ::/8, every mapped client.
+    const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(written);
+    const address = mapped === null ? written : mapped[1]!;
+    const family = isIP(address);
+    const bits = prefix === undefined ? undefined : Number(prefix);
+    const max = family === 4 ? 32 : 128;
+    if (
+      family === 0 ||
+      extra !== undefined ||
+      (bits !== undefined && (!/^\d{1,3}$/.test(prefix!) || bits > max))
+    ) {
+      throw new TypeError(`uncapped address is not an IP address or CIDR range: ${entry}`);
+    }
+    const type = family === 4 ? "ipv4" : "ipv6";
+    if (bits === undefined) list.addAddress(address, type);
+    else list.addSubnet(address, bits, type);
+  }
+  return list;
+}
+
+interface ResolvedLimits {
+  maxConnectionsPerAddress: number;
+  maxConnections: number;
+  uncapped: BlockList;
+}
+
 /** Reads and validates the caps before the server exists, so a bad value fails `listen()`. */
-export function resolveConnectionLimits(limits: ConnectionLimits): Required<ConnectionLimits> {
+export function resolveConnectionLimits(limits: ConnectionLimits): ResolvedLimits {
   return {
+    uncapped: uncappedList(limits.uncappedAddresses ?? []),
     maxConnectionsPerAddress: checked(
       "maxConnectionsPerAddress",
       limits.maxConnectionsPerAddress,
@@ -111,16 +151,20 @@ export interface ConnectionTracker {
  */
 export function trackConnections(
   server: Server,
-  limits: Required<ConnectionLimits>,
+  limits: ResolvedLimits,
 ): ConnectionTracker {
-  const { maxConnectionsPerAddress, maxConnections } = limits;
+  const { maxConnectionsPerAddress, maxConnections, uncapped } = limits;
   // Node drops a socket over this before emitting "connection" at all.
   if (maxConnections > 0) server.maxConnections = maxConnections;
   const perClient = new Map<string, number>();
   const unanswered = new Set<Socket>();
 
   server.on("connection", (socket: Socket) => {
-    if (maxConnectionsPerAddress > 0) {
+    const address = socket.remoteAddress ?? "";
+    const capped =
+      maxConnectionsPerAddress > 0 &&
+      !(isIP(address) !== 0 && uncapped.check(address, isIPv4(address) ? "ipv4" : "ipv6"));
+    if (capped) {
       const key = connectionKey(socket.remoteAddress);
       const count = perClient.get(key) ?? 0;
       if (count >= maxConnectionsPerAddress) {

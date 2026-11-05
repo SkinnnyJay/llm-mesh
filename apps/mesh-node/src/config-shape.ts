@@ -77,6 +77,7 @@ export const MeshNodeFileConfigSchema = z
     /** Public keys, so unlike checkpointToken these belong in a config file. */
     trustedGrantRoots: z.array(z.string().min(1)).optional(),
     deniedSenders: z.array(z.string().min(1)).optional(),
+    trustedProxies: z.array(z.string().min(1)).optional(),
     maxConcurrentPerSender: z.union([z.number().int().min(0), z.string().min(1)]).optional(),
     maxRequestsPerMinutePerSender: z.union([z.number().int().min(0), z.string().min(1)]).optional(),
     maxConnectionsPerAddress: z.union([z.number().int().min(0), z.string().min(1)]).optional(),
@@ -141,6 +142,7 @@ export interface MergedNodeConfig {
   requireAllowedIssuers: boolean;
   trustedGrantRoots: string[];
   deniedSenders: string[];
+  trustedProxies: string[];
   maxConcurrentPerSender: number | string;
   maxRequestsPerMinutePerSender: number | string;
   maxConnectionsPerAddress: number | string;
@@ -194,6 +196,7 @@ export const NODE_BUILTINS: MergedNodeConfig = {
   requireAllowedIssuers: false,
   trustedGrantRoots: [],
   deniedSenders: [],
+  trustedProxies: [],
   maxConcurrentPerSender: DEFAULT_MAX_CONCURRENT_PER_SENDER,
   maxRequestsPerMinutePerSender: DEFAULT_MAX_REQUESTS_PER_MINUTE_PER_SENDER,
   maxConnectionsPerAddress: DEFAULT_MAX_CONNECTIONS_PER_ADDRESS,

@@ -81,11 +81,13 @@ These are documented, not hidden, and are not treated as vulnerabilities:
   [ADR 0018](docs/adr/0018-replay-memory-is-per-node.md) and
   [ADR 0024](docs/adr/0024-replay-claims-and-envelope-lifetime.md).
 - **Connection caps count addresses, not people.** One address, or one IPv6
-  /64, may hold 64 sockets, and the node 1,024 in total. Behind a reverse
-  proxy every client shares the proxy's address, so raise or disable the
-  per-address cap there and let the proxy limit per client. An attack from
-  many addresses can still fill the total cap and refuse honest clients while
-  it lasts. See [ADR 0025](docs/adr/0025-connection-limits.md).
+  /64, may hold 64 sockets, and the HTTP listener 1,024 in total; libp2p
+  keeps its own cap of 300. Name a reverse proxy with `--trusted-proxy`, or
+  every client behind it shares its 64. Anyone who can connect from an exempt
+  address is limited only by the total cap and the per-sender limits, so do
+  not exempt loopback on a node reached through a same-host tunnel. An
+  attack from many addresses can still fill the total cap and refuse honest
+  clients while it lasts. See [ADR 0025](docs/adr/0025-connection-limits.md).
 - **Authorization is off by default.** With no `--grant-root`, a node executes
   for any sender whose envelope verifies. Capability grants (ADR 0014) are what
   turn that into "only principals a fleet root vouched for", and an operator has

@@ -23,7 +23,6 @@ is in [`adr/`](adr/).
 
 ## Next
 
-- **Per-client caps behind a proxy.** Connection caps count the address a socket comes from, so behind a reverse proxy every client shares one budget ([ADR 0025](adr/0025-connection-limits.md)). Honouring `X-Forwarded-For` from an operator-named proxy address, and from nowhere else, would restore per-client limits there.
 - **Real-relay testing for Nostr discovery.** The M7e gate runs the adapter against a hostile in-memory relay ([ADR 0022](adr/0022-discovered-peer-budget.md)). It has still never faced a real relay's rate limits, NIP-42 auth, or partial propagation between relays.
 
 ## Deliberately not built

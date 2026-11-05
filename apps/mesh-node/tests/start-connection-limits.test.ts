@@ -2,6 +2,7 @@
  * The connection caps are enforced by the HTTP transport. This pins that
  * `startNode` hands them over, since a cap set on the command line and dropped
  * on the way to the transport would look configured and protect nothing.
+ * Every client here is loopback, which is capped like any other address.
  */
 import { mkdtemp, rm } from "node:fs/promises";
 import { connect, type Socket } from "node:net";
@@ -36,15 +37,46 @@ async function kept(baseUrl: string): Promise<boolean> {
   });
 }
 
+async function nodeWith(
+  options: Omit<Parameters<typeof startNode>[0], "dataDir"> = {},
+): Promise<RunningNode> {
+  const dataDir = await mkdtemp(path.join(os.tmpdir(), "mesh-conn-cap-"));
+  dataDirs.push(dataDir);
+  const node = await startNode({ port: 0, dataDir, ...options });
+  running.push(node);
+  return node;
+}
+
 describe("startNode connection limits", () => {
   it("applies --max-connections-per-address to the HTTP listener", async () => {
-    const dataDir = await mkdtemp(path.join(os.tmpdir(), "mesh-conn-cap-"));
-    dataDirs.push(dataDir);
-    const node = await startNode({ port: 0, dataDir, maxConnectionsPerAddress: 2 });
-    running.push(node);
+    const node = await nodeWith({ maxConnectionsPerAddress: 2 });
 
     const results = [await kept(node.baseUrl), await kept(node.baseUrl), await kept(node.baseUrl)];
 
     expect(results).toEqual([true, true, false]);
+  });
+
+  it("exempts a --trusted-proxy address from the per-client cap", async () => {
+    const node = await nodeWith({ maxConnectionsPerAddress: 1, trustedProxies: ["127.0.0.1"] });
+
+    const results = [await kept(node.baseUrl), await kept(node.baseUrl)];
+
+    expect(results).toEqual([true, true]);
+  });
+
+  it("applies --max-connections to the HTTP listener", async () => {
+    const node = await nodeWith({ maxConnections: 2 });
+
+    const results = [await kept(node.baseUrl), await kept(node.baseUrl), await kept(node.baseUrl)];
+
+    expect(results).toEqual([true, true, false]);
+  });
+
+  it("hands --trusted-proxy to the HTTP listener", async () => {
+    // An entry the transport cannot parse fails startup, which it can only do
+    // if the list reached it.
+    await expect(nodeWith({ trustedProxies: ["not-an-address"] })).rejects.toThrow(
+      "uncapped address is not an IP address or CIDR range",
+    );
   });
 });

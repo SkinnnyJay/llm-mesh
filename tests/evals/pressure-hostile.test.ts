@@ -13,8 +13,8 @@
  * L3: fifty connections that never finish their headers do not stop an
  *     honest request from being served, and the node closes all of them
  *     within its request timeout
- * L4: a hundred connections from one address are capped at the per-address
- *     limit, and the node serves again once the attacker backs off
+ * L4: a hundred connections are held to the node's total connection cap,
+ *     and it serves again once the attacker backs off
  */
 import { randomBytes, randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -30,10 +30,7 @@ import {
   type ExecutionEvent,
   type SignableEnvelope,
 } from "@mesh/protocol";
-import {
-  createHttpPeerTransport,
-  DEFAULT_MAX_CONNECTIONS_PER_ADDRESS,
-} from "@mesh/transport-http";
+import { createHttpPeerTransport } from "@mesh/transport-http";
 import { afterEach, describe, expect, it } from "vitest";
 import { startNode, type RunningNode } from "../../apps/mesh-node/src/start.js";
 
@@ -47,10 +44,13 @@ afterEach(async () => {
   while (dataDirs.length > 0) await rm(dataDirs.pop()!, { recursive: true, force: true });
 });
 
-async function node(): Promise<RunningNode> {
+/** L4's connection cap: well under the attack, well over what an honest client needs. */
+const CAP = 32;
+
+async function node(options: { maxConnections?: number } = {}): Promise<RunningNode> {
   const dataDir = await mkdtemp(path.join(os.tmpdir(), `mesh-hostile-${randomBytes(4).toString("hex")}-`));
   dataDirs.push(dataDir);
-  const started = await startNode({ port: 0, dataDir });
+  const started = await startNode({ port: 0, dataDir, ...options });
   running.push(started);
   return started;
 }
@@ -189,7 +189,7 @@ describe("pressure — hostile traffic", () => {
 
     await Promise.all(
       Array.from(
-        // Under the per-address cap: every client here is 127.0.0.1.
+        // Under the per-client cap: every client here is 127.0.0.1.
         { length: 50 },
         () =>
           new Promise<void>((resolve, reject) => {
@@ -217,8 +217,8 @@ describe("pressure — hostile traffic", () => {
     expect(Date.now() - stalledAt).toBeLessThan(15_000);
   });
 
-  it("L4: caps the connections one address holds", { timeout: 60_000 }, async () => {
-    const target = await node();
+  it("L4: caps the connections the node holds", { timeout: 60_000 }, async () => {
+    const target = await node({ maxConnections: CAP });
     const { hostname, port } = new URL(target.baseUrl);
 
     const outcomes = await Promise.all(
@@ -239,7 +239,7 @@ describe("pressure — hostile traffic", () => {
       ),
     );
 
-    expect(outcomes.filter(Boolean).length).toBeLessThanOrEqual(DEFAULT_MAX_CONNECTIONS_PER_ADDRESS);
+    expect(outcomes.filter(Boolean).length).toBeLessThanOrEqual(CAP);
     expect(outcomes.filter(Boolean).length).toBeGreaterThan(0);
 
     while (sockets.length > 0) sockets.pop()!.destroy();
