@@ -11,7 +11,7 @@
     }
   },
   "scripts": {
-    "prebuild": "test \"${MESH_TOPO_BUILD:-}\" = 1 || npm run build --workspace @mesh/domain --workspace @mesh/node-core --workspace @mesh/transport-http",
+    "prebuild": "test \"${MESH_TOPO_BUILD:-}\" = 1 || npm run build --workspace @mesh/domain --workspace @mesh/node-core --workspace @mesh/protocol --workspace @mesh/transport-http",
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run"
@@ -19,6 +19,7 @@
   "dependencies": {
     "@mesh/domain": "0.0.0",
     "@mesh/node-core": "0.0.0",
+    "@mesh/protocol": "0.0.0",
     "@mesh/transport-http": "0.0.0"
   },
   "devDependencies": {

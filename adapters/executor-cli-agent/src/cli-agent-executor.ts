@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { MeshErrorCode, publicError } from "@mesh/domain";
 import type { ExecutionEvent, Executor, ExecutorRequest } from "@mesh/node-core";
+import { MAX_MODEL_NAME_CHARS, type UsageEvent } from "@mesh/protocol";
 
 /**
  * Minimum env var allowlist: enough for the process to find its binary and
@@ -171,14 +172,13 @@ export function createCliAgentExecutor(options: CliAgentExecutorOptions): Execut
                 return;
               }
 
-              const event = parseLine(line, request.requestId, sequence);
-              if (event === null) continue;
-              sequence++;
-              yield event;
-
-              if (event.type === "completed" || event.type === "failed") {
-                finished = true;
-                return;
+              for (const event of parseCliAgentLine(line, request.requestId, sequence)) {
+                sequence++;
+                yield event;
+                if (event.type === "completed" || event.type === "failed") {
+                  finished = true;
+                  return;
+                }
               }
             }
           }
@@ -186,13 +186,14 @@ export function createCliAgentExecutor(options: CliAgentExecutorOptions): Execut
           // stdout closed: a final line without a trailing newline is still a
           // real line. Dropping it reported success for a failed run.
           if (buffer.length > 0) {
-            const event = parseLine(buffer, request.requestId, sequence);
+            const events = parseCliAgentLine(buffer, request.requestId, sequence);
             buffer = "";
-            if (event !== null) {
+            for (const event of events) {
               sequence++;
               yield event;
               if (event.type === "completed" || event.type === "failed") {
                 finished = true;
+                break;
               }
             }
           }
@@ -264,36 +265,47 @@ interface NdjsonLine {
   jsonrpc?: unknown;
 }
 
-function parseLine(
+/**
+ * The events one line of agent output stands for, numbered from `sequence`.
+ * Usually none or one; a final ACP result that carries usage is two, the usage
+ * and then the completion, so the usage is never lost behind the terminal event.
+ */
+export function parseCliAgentLine(
   line: string,
   requestId: string,
   sequence: number,
-): ExecutionEvent | null {
+): ExecutionEvent[] {
   const trimmed = line.trim();
-  if (trimmed === "") return null;
+  if (trimmed === "") return [];
   let parsed: NdjsonLine;
   try {
     parsed = JSON.parse(trimmed) as NdjsonLine;
   } catch {
-    return null;
+    return [];
   }
 
   // Mesh-simplified protocol (fake binary / bridges).
   if (parsed.type === "text" && typeof parsed.text === "string" && parsed.text.length > 0) {
-    return { requestId, sequence, type: "token", text: parsed.text };
+    return [{ requestId, sequence, type: "token", text: parsed.text }];
+  }
+  if (parsed.type === "usage") {
+    const usage = usageFrom(asRecord(parsed));
+    return usage === null ? [] : [{ requestId, sequence, type: "usage", ...usage }];
   }
   if (parsed.type === "done") {
-    return { requestId, sequence, type: "completed" };
+    return [{ requestId, sequence, type: "completed" }];
   }
   if (parsed.type === "error") {
     const message =
       typeof parsed.message === "string" ? truncate(parsed.message) : "cli-agent reported an error";
-    return {
-      requestId,
-      sequence,
-      type: "failed",
-      error: publicError(MeshErrorCode.ExecutorUnavailable, message),
-    };
+    return [
+      {
+        requestId,
+        sequence,
+        type: "failed",
+        error: publicError(MeshErrorCode.ExecutorUnavailable, message),
+      },
+    ];
   }
 
   // Current acpx --format json: ACP JSON-RPC session traffic.
@@ -304,33 +316,93 @@ function parseLine(
       const content = asRecord(update["content"]);
       const text = content?.["text"];
       if (typeof text === "string" && text.length > 0) {
-        return { requestId, sequence, type: "token", text };
+        return [{ requestId, sequence, type: "token", text }];
       }
     }
-    return null;
+    return [];
   }
 
   if (parsed.result !== undefined) {
     const result = asRecord(parsed.result);
     if (typeof result?.["stopReason"] === "string") {
-      return { requestId, sequence, type: "completed" };
+      const usage = usageFrom(asRecord(result["usage"]));
+      return usage === null
+        ? [{ requestId, sequence, type: "completed" }]
+        : [
+            { requestId, sequence, type: "usage", ...usage },
+            { requestId, sequence: sequence + 1, type: "completed" },
+          ];
     }
-    return null;
+    return [];
   }
 
   if (parsed.error !== undefined) {
     const err = asRecord(parsed.error);
     const raw =
       typeof err?.["message"] === "string" ? err["message"] : "cli-agent reported an error";
-    return {
-      requestId,
-      sequence,
-      type: "failed",
-      error: publicError(MeshErrorCode.ExecutorUnavailable, truncate(enrichAuthHint(raw))),
-    };
+    return [
+      {
+        requestId,
+        sequence,
+        type: "failed",
+        error: publicError(MeshErrorCode.ExecutorUnavailable, truncate(enrichAuthHint(raw))),
+      },
+    ];
   }
 
-  return null;
+  return [];
+}
+
+type ReportedUsage = Omit<UsageEvent, "requestId" | "sequence" | "type">;
+
+const tokenCount = (value: unknown): number | undefined =>
+  typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : undefined;
+
+const amount = (value: unknown): number | undefined =>
+  typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
+
+/** The first of several spellings an agent might use for one figure. */
+function pick<T>(
+  record: Record<string, unknown>,
+  keys: readonly string[],
+  read: (value: unknown) => T | undefined,
+): T | undefined {
+  for (const key of keys) {
+    const value = read(record[key]);
+    if (value !== undefined) return value;
+  }
+  return undefined;
+}
+
+/**
+ * What the agent reported about its own run (ADR 0026), from either the mesh's
+ * simple `{"type":"usage"}` line or ACP's `result.usage`. Agents differ in
+ * spelling, so both camel and snake case are read; nothing is estimated, and
+ * a report with no token counts at all is no report.
+ */
+function usageFrom(record: Record<string, unknown> | null): ReportedUsage | null {
+  if (record === null) return null;
+  const inputTokens = pick(record, ["inputTokens", "input_tokens"], tokenCount);
+  const outputTokens = pick(record, ["outputTokens", "output_tokens"], tokenCount);
+  if (inputTokens === undefined && outputTokens === undefined) return null;
+  const reasoningTokens = pick(
+    record,
+    ["reasoningTokens", "reasoning_tokens", "thoughtTokens", "thought_tokens"],
+    tokenCount,
+  );
+  const costUsd = pick(record, ["costUsd", "cost_usd", "totalCostUsd", "total_cost_usd"], amount);
+  const rawModel = record["model"];
+  const model =
+    typeof rawModel === "string" && rawModel.length > 0 && rawModel.length <= MAX_MODEL_NAME_CHARS
+      ? rawModel
+      : undefined;
+  return {
+    inputTokens: inputTokens ?? 0,
+    outputTokens: outputTokens ?? 0,
+    ...(reasoningTokens === undefined ? {} : { reasoningTokens }),
+    ...(model === undefined ? {} : { model }),
+    ...(costUsd === undefined ? {} : { costUsd }),
+  };
 }
 
 /** Point operators at `claude auth login` when ACPX reports auth failure. */

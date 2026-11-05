@@ -1,0 +1,36 @@
+{
+  "note": "Execution events as they cross the wire. Unsigned, so these pin shape and canonical form only (invariant 10). Each must parse, and must re-serialise to exactly the canonical string given.",
+  "events": [
+    { "requestId": "req_golden", "sequence": 0, "type": "accepted" },
+    { "requestId": "req_golden", "sequence": 1, "type": "token", "text": "PONG!" },
+    { "requestId": "req_golden", "sequence": 2, "type": "usage", "inputTokens": 12, "outputTokens": 3 },
+    {
+      "requestId": "req_golden",
+      "sequence": 3,
+      "type": "usage",
+      "inputTokens": 12,
+      "outputTokens": 40,
+      "reasoningTokens": 31,
+      "model": "qwen3:8b",
+      "loadMs": 812.5,
+      "promptMs": 40.25,
+      "generateMs": 1203,
+      "costUsd": 0.00042
+    },
+    { "requestId": "req_golden", "sequence": 4, "type": "completed" },
+    {
+      "requestId": "req_golden",
+      "sequence": 5,
+      "type": "failed",
+      "error": { "code": "CANCELLED", "message": "execution cancelled" }
+    }
+  ],
+  "canonical": [
+    "{\"requestId\":\"req_golden\",\"sequence\":0,\"type\":\"accepted\"}",
+    "{\"requestId\":\"req_golden\",\"sequence\":1,\"text\":\"PONG!\",\"type\":\"token\"}",
+    "{\"inputTokens\":12,\"outputTokens\":3,\"requestId\":\"req_golden\",\"sequence\":2,\"type\":\"usage\"}",
+    "{\"costUsd\":0.00042,\"generateMs\":1203,\"inputTokens\":12,\"loadMs\":812.5,\"model\":\"qwen3:8b\",\"outputTokens\":40,\"promptMs\":40.25,\"reasoningTokens\":31,\"requestId\":\"req_golden\",\"sequence\":3,\"type\":\"usage\"}",
+    "{\"requestId\":\"req_golden\",\"sequence\":4,\"type\":\"completed\"}",
+    "{\"error\":{\"code\":\"CANCELLED\",\"message\":\"execution cancelled\"},\"requestId\":\"req_golden\",\"sequence\":5,\"type\":\"failed\"}"
+  ]
+}

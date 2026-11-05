@@ -32,7 +32,7 @@ export {
   SignableEnvelopeSchema,
   buildSignableEnvelope,
 } from "./envelope.js";
-export { ExecutionEventSchema } from "./events.js";
+export { ExecutionEventSchema, MAX_MODEL_NAME_CHARS } from "./events.js";
 export { computePolicyDigest } from "./policy-digest.js";
 export {
   SignableNodeProfileSchema,
@@ -74,7 +74,7 @@ export type {
   AttestationProvider,
   SignableAttestationEvidence,
 } from "./attestation.js";
-export type { ExecutionEvent } from "./events.js";
+export type { ExecutionEvent, UsageEvent } from "./events.js";
 export type { DataPolicy, ChatRequestPayload } from "./chat.js";
 export type {
   ConsumedMessage,
