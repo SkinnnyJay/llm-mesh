@@ -19,11 +19,12 @@ is in [`adr/`](adr/).
 | Authorization | Root-signed [capability grants](adr/0014-fleet-capability-grants.md) scoped to executors and checkpoint push, per-sender concurrency and rate limits, and [proof of who delivered a checkpoint](adr/0017-checkpoint-push-proof.md) |
 | Hostile load | Atomic replay claims, a ten-minute envelope lifetime, a ten-second request timeout, and per-address connection caps, all driven by a hostile-traffic eval ([ADR 0024](adr/0024-replay-claims-and-envelope-lifetime.md), [ADR 0025](adr/0025-connection-limits.md)) |
 | Attestation | Software self-report plus challenge–response, kept explicitly advisory ([ADR 0004](adr/0004-pluggable-attestation.md)) |
-| Observability | Content-free structured logs and optional OpenTelemetry spans ([ADR 0012](adr/0012-opentelemetry-tracing.md)) |
+| Observability | Content-free structured logs and optional OpenTelemetry spans ([ADR 0012](adr/0012-opentelemetry-tracing.md)). Executors report the token usage, timings and cost their models track ([ADR 0026](adr/0026-executors-report-usage.md)) |
+| Admin console | An optional, password-protected console on each node: live time series of requests, tokens, cost and latency per agent, top token usage, health and memory, a request timeline with placement explained, live limits, custom metrics, alerts, a price table, an audit log, and agents created and stopped from the page. Each node keeps its own 7-day metrics, then compressed weekly chunks; no collector ([ADR 0027](adr/0027-admin-console.md)) |
 
 ## Next
 
-- **An admin console.** An optional, password-protected page showing each agent's token usage, model, cost, latency, thinking and memory as content-free metrics, with live time series, editable settings, custom metrics, and creating and stopping agents through the same admin API the desktop app uses. Every node keeps and serves its own data, so the mesh needs no collector. It starts by making executors report the usage their models track, which none does today. See the [design](specs/2026-11-04-admin-console-design.md).
+- **Saved views and alert delivery in the admin console.** Alerts show as a banner on an open console; nothing pages anyone yet, and a saved dashboard layout is not built ([ADR 0027](adr/0027-admin-console.md)).
 - **Real-relay testing for Nostr discovery.** The M7e gate runs the adapter against a hostile in-memory relay ([ADR 0022](adr/0022-discovered-peer-budget.md)). It has still never faced a real relay's rate limits, NIP-42 auth, or partial propagation between relays.
 
 ## Deliberately not built

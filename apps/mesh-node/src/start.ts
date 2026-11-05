@@ -6,7 +6,9 @@ import { asSessionId } from "@mesh/domain";
 import { createMdnsDiscovery } from "@mesh/discovery-mdns";
 import { createNostrDiscovery } from "@mesh/discovery-nostr";
 import { loadOrCreateIdentity } from "@mesh/identity";
-import { createSilentLogger } from "@mesh/logging";
+import type { AgentHandle } from "@mesh/admin-http";
+import { createRingLogger, createSilentLogger, teeLoggers } from "@mesh/logging";
+import { DEFAULT_RETENTION } from "@mesh/metrics";
 import { createInProcessNode, type InProcessNode } from "@mesh/node-core";
 import { SignedGrantSchema, type SignedGrant } from "@mesh/protocol";
 import type {
@@ -44,6 +46,7 @@ import {
   type TransportMode,
 } from "./options.js";
 import { selectExecutor } from "./executor-factory.js";
+import { createNodeAgent } from "./admin-agent.js";
 import { DEFAULT_TRUST_PROFILE } from "@mesh/protocol";
 
 /** Fast liveness probe budget used while choosing among configured HTTP peers. */
@@ -61,6 +64,8 @@ export interface RunningNode {
   /** Relays that accepted this node's announcement, present when --nostr is on. */
   readonly nostrRelaysAccepted?: readonly string[];
   readonly nodeId: string;
+  /** What the admin console reads and changes on this node (ADR 0027). */
+  readonly agent: AgentHandle;
   stop(): Promise<void>;
 }
 
@@ -132,9 +137,17 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     tlsCertPath,
     tlsKeyPath,
     logger: providedLogger,
+    agentName,
+    version,
+    retention,
+    prices,
+    configReport,
   } = StartNodeOptionsSchema.parse(options);
 
-  const logger = (providedLogger ?? createSilentLogger()).child({
+  // The console's log tail keeps the newest entries in memory, through the
+  // same field allowlist as every other sink (invariant 9).
+  const ring = createRingLogger({ limit: 500 });
+  const logger = teeLoggers(providedLogger ?? createSilentLogger(), ring.logger).child({
     component: "mesh-node",
   });
 
@@ -348,6 +361,32 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
   // and the one whose claims describe this node in its signed profile.
   const selected = selectedAll.find((entry) => !entry.toolExecuting) ?? selectedAll[0]!;
 
+  const agent = createNodeAgent({
+    nodeId: nodeId as string,
+    name: agentName ?? (nodeId as string),
+    version,
+    startedAtMs,
+    transport,
+    executors: selectedAll.map((entry) => ({
+      kind: entry.kind,
+      ...(entry.models[0] === undefined ? {} : { model: entry.models[0] }),
+    })),
+    ollamaUrl,
+    peers,
+    store: meshStore.metricsStore,
+    prices: prices ?? (() => ({})),
+    retention: retention ?? DEFAULT_RETENTION,
+    ring,
+    config: configReport ?? [],
+    replayCount: () => meshStore.replayCount(),
+    storeBytes: () => meshStore.fileSizeBytes(),
+    ...(nodeGrant === undefined ? {} : { grantExpiresAtMs: nodeGrant.expiresAtMs }),
+    connections: { maxConnectionsPerAddress, maxConnections, trustedProxies },
+    onRecordError: (error) =>
+      logger.warn({ event: "metrics.write_failed", reason: (error as Error).message }),
+  });
+  disposers.push(() => agent.close());
+
   // Signed self-report served at GET /v1/attestation. It proves which node id
   // is speaking, not what that node actually runs (ADR 0004).
   const attestation = createSoftwareAttestationProvider({
@@ -477,6 +516,7 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     maxConcurrentPerSender,
     maxRequestsPerMinutePerSender,
     ...(requireCheckpointProof ? { requireCheckpointProof } : {}),
+    onInteraction: (record) => agent.recorder.record(record),
     dial: (peerUrl) => {
       if (!isLibp2pAddress(peerUrl)) return httpTransport.dial(peerUrl);
       return requireLibp2p(libp2p, peerUrl).transport.dial(toMultiaddr(peerUrl));
@@ -535,6 +575,7 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     await disposeAll().catch(() => undefined);
     throw error;
   }
+  agent.attach(node, wantsHttp ? httpTransport : null, resolvedBaseUrl);
 
   let nostrRelaysAccepted: string[] = [];
   try {
@@ -624,6 +665,7 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
       : { libp2pUrl, libp2pUrls: libp2p!.transport.multiaddrs() }),
     ...(nostr ? { nostrRelaysAccepted } : {}),
     nodeId: nodeId as string,
+    agent: agent.handle,
     async stop() {
       stopPromise ??= (async () => {
         await disposeAll();

@@ -4,6 +4,42 @@ Notable changes to this project. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.7.0] — 2026-11-04
+
+### Added
+
+- **Executors report usage** ([ADR 0026](docs/adr/0026-executors-report-usage.md)).
+  The `usage` event carries thinking tokens, the model, load, prompt and
+  generation times, and a reported cost. Ollama and cli-agent fill in what
+  their models track; the fake executor reports deterministic counts.
+- **An admin console** ([ADR 0027](docs/adr/0027-admin-console.md)), off
+  unless `MESH_ADMIN_PASSWORD` is set. It is served on `MESH_ADMIN_PORT` (8790)
+  and shows:
+  - an overview time series of requests, tokens, failures, cost and p95
+    latency per agent, with a side panel of active agents, top token usage,
+    totals and the newest requests, live over server-sent events;
+  - per agent: metrics, a filterable interaction list, health (memory, event
+    loop, cached sessions, replay entries, store size, open files, Ollama's
+    installed and loaded models, connections), live limits, effective config
+    with each value's source, and a log tail;
+  - per request: a phase timeline, token and timing figures with who reported
+    them, and placement explained, both the candidates and each attempt;
+  - custom metrics, alert rules with a banner, a model price table for cost
+    estimates, and an audit log of every change;
+  - agents created, started, stopped and removed from the page, each its own
+    node on a loopback port;
+  - other nodes' consoles beside this one (`MESH_ADMIN_TARGETS`), and a
+    Prometheus endpoint at `/admin/v1/prometheus`.
+- **Per-node metrics** (`@mesh/metrics`): content-free interaction records,
+  per-minute rollups for `MESH_ADMIN_RETENTION_DAYS` (7), then gzip chunks of
+  `MESH_ADMIN_CHUNK_DAYS` (7), `MESH_ADMIN_ARCHIVE_CHUNKS` (52) of them kept.
+- Per-sender limits, the deny list and connection caps change on a running
+  node, without a restart.
+
+### Changed
+
+- The fake executor emits a `usage` event before `completed`.
+
 ## [1.6.0] — 2026-11-04
 
 ### Added

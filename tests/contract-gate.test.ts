@@ -13,7 +13,8 @@ import { describe, expect, it } from "vitest";
  * the gate stayed green having never loaded the file.
  */
 const repoRoot = fileURLToPath(new URL("../", import.meta.url));
-const CONTRACT_MARKERS = /describeExecutorContract|describePeerTransportContract/;
+const CONTRACT_MARKERS =
+  /describeExecutorContract|describePeerTransportContract|describeMetricsStoreContract/;
 const SEARCH_ROOTS = ["packages", "adapters", "apps", "devtools"];
 
 /** Minimal glob matcher: the include patterns only ever use `*`. */

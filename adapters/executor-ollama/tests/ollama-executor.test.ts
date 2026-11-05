@@ -308,3 +308,15 @@ describeExecutorContract("createOllamaExecutor (mock fetch)", () =>
     fetch: stubFetch(() => ndjsonResponse([chunk("one"), chunk(" two"), chunk(" three", true)])),
   }),
 );
+
+describeExecutorContract("createOllamaExecutor (mock fetch, reporting usage)", () =>
+  createOllamaExecutor({
+    fetch: stubFetch(() =>
+      ndjsonResponse([
+        chunk("one"),
+        chunk(" two"),
+        JSON.stringify({ model: "test-model", done: true, prompt_eval_count: 3, eval_count: 2 }),
+      ]),
+    ),
+  }),
+);

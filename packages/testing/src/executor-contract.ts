@@ -1,5 +1,6 @@
 import { MeshErrorCode, asRequestId } from "@mesh/domain";
 import type { ExecutionEvent, Executor, ExecutorRequest } from "@mesh/node-core";
+import { ExecutionEventSchema } from "@mesh/protocol";
 import { describe, expect, it } from "vitest";
 
 export async function collectEvents(
@@ -38,6 +39,23 @@ export function describeExecutorContract(
       expect(events.at(0)).toMatchObject({ type: "accepted", sequence: 0 });
       expect(events.filter((event) => event.type === "token").length).toBeGreaterThan(0);
       expect(events.at(-1)).toMatchObject({ type: "completed" });
+    });
+
+    it("reports usage at most once, before the end, in a shape the wire accepts", async () => {
+      // ADR 0026: usage is optional, but an executor that reports it must
+      // report it once, ahead of the terminal event, so a node can record it
+      // and a client never sees a figure after the stream has ended.
+      const executor = await factory();
+      const requestId = asRequestId("contract_usage");
+
+      const events = await collectEvents(executor, { requestId, prompt });
+
+      for (const event of events) {
+        expect(ExecutionEventSchema.safeParse(event).success).toBe(true);
+      }
+      const usage = events.flatMap((event, index) => (event.type === "usage" ? [index] : []));
+      expect(usage.length).toBeLessThanOrEqual(1);
+      if (usage.length === 1) expect(usage[0]).toBeLessThan(events.length - 1);
     });
 
     it("echoes the request id and numbers events contiguously from zero", async () => {

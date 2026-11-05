@@ -38,6 +38,8 @@ export default defineConfig({
             "packages/*/src/**/*.test.ts",
             "adapters/*/tests/**/*.test.ts",
             "apps/*/tests/**/*.test.ts",
+            // The admin console's SSR snapshot tests render JSX.
+            "apps/*/tests/**/*.test.tsx",
             "devtools/*/tests/**/*.test.ts",
             "tests/**/*.test.ts",
           ],
@@ -69,6 +71,7 @@ export default defineConfig({
             "packages/testing/tests/in-process-transport.test.ts",
             "packages/testing/tests/replay-contract.test.ts",
             "packages/sessions/tests/memory-session-store-contract.test.ts",
+            "packages/metrics/tests/memory-store-contract.test.ts",
             "adapters/*/tests/*contract*.test.ts",
             "adapters/executor-*/tests/*-executor.test.ts",
             "adapters/transport-libp2p/tests/libp2p-transport.test.ts",

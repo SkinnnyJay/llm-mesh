@@ -1,0 +1,91 @@
+<div class="flex min-h-screen flex-col">
+<header class="flex flex-wrap items-center gap-4 border-b border-[var(--axis)] bg-[var(--surface)] px-4 py-2">
+<span class="font-semibold">Mesh admin</span>
+<nav class="flex gap-1" aria-label="Main">
+<button type="button" class="cursor-pointer rounded-md border-0 px-3 py-1.5 text-sm bg-transparent text-[var(--ink-2)] hover:text-[var(--ink)]">Overview</button>
+<button type="button" aria-current="page" class="cursor-pointer rounded-md border-0 px-3 py-1.5 text-sm bg-[var(--grid)] text-[var(--ink)]">Agents</button>
+<button type="button" class="cursor-pointer rounded-md border-0 px-3 py-1.5 text-sm bg-transparent text-[var(--ink-2)] hover:text-[var(--ink)]">Metrics &amp; settings</button>
+</nav>
+<div class="ml-auto flex items-center gap-3">
+<label class="flex items-center gap-2 text-xs text-[var(--ink-2)]">Window<select class="rounded-md border border-[var(--axis)] bg-[var(--plane)] px-2 py-1 text-xs text-[var(--ink)]">
+<option value="15m" selected="">15m</option>
+<option value="1h">1h</option>
+<option value="6h">6h</option>
+<option value="24h">24h</option>
+<option value="7d">7d</option>
+<option value="30d">30d</option>
+</select>
+</label>
+<span class="text-xs text-[var(--ink-2)]" title="Live stream of requests">
+<span aria-hidden="true" style="color:var(--good)">● </span>live</span>
+<button type="button" class="cursor-pointer border-0 bg-transparent text-xs text-[var(--ink-2)] hover:text-[var(--ink)]">Log out</button>
+</div>
+</header>
+<div role="alert" class="border-b border-[var(--critical)] bg-[#2a1414] px-4 py-2 text-sm">
+<span aria-hidden="true" class="text-[var(--critical)]">▲ </span>Alert firing: Error rate</div>
+<main class="mx-auto w-full max-w-[1400px] flex-1 p-4">
+<div class="flex flex-col gap-4">
+<header class="flex flex-wrap items-center gap-3">
+<h1 class="m-0 text-xl font-semibold">research</h1>
+<span class="inline-flex items-center gap-1 text-xs text-[var(--ink-2)]">
+<span aria-hidden="true" style="color:var(--good)">●</span>running</span>
+<span class="mono text-xs text-[var(--muted)]">http://127.0.0.1:8787</span>
+</header>
+<nav class="flex gap-1 border-b border-[var(--axis)]" aria-label="Agent views">
+<button type="button" class="cursor-pointer border-0 border-b-2 bg-transparent px-3 py-2 text-sm capitalize border-transparent text-[var(--muted)] hover:text-[var(--ink)]">metrics</button>
+<button type="button" class="cursor-pointer border-0 border-b-2 bg-transparent px-3 py-2 text-sm capitalize border-transparent text-[var(--muted)] hover:text-[var(--ink)]">interactions</button>
+<button type="button" class="cursor-pointer border-0 border-b-2 bg-transparent px-3 py-2 text-sm capitalize border-transparent text-[var(--muted)] hover:text-[var(--ink)]">health</button>
+<button type="button" aria-current="page" class="cursor-pointer border-0 border-b-2 bg-transparent px-3 py-2 text-sm capitalize border-[var(--s1)] text-[var(--ink)]">settings</button>
+<button type="button" class="cursor-pointer border-0 border-b-2 bg-transparent px-3 py-2 text-sm capitalize border-transparent text-[var(--muted)] hover:text-[var(--ink)]">config</button>
+<button type="button" class="cursor-pointer border-0 border-b-2 bg-transparent px-3 py-2 text-sm capitalize border-transparent text-[var(--muted)] hover:text-[var(--ink)]">logs</button>
+</nav>
+<div class="grid gap-4 lg:grid-cols-[2fr_1fr]">
+<section class="rounded-lg border border-[var(--axis)] bg-[var(--surface)] p-4">
+<header class="mb-3 flex items-center justify-between gap-2">
+<h2 class="m-0 text-sm font-semibold text-[var(--ink)]">Live limits</h2>
+</header>
+<form class="grid gap-3 md:grid-cols-2">
+<label class="flex flex-col gap-1 text-xs text-[var(--ink-2)]">Concurrent requests per sender<input type="number" min="0" step="1" class="rounded-md border border-[var(--axis)] bg-[var(--plane)] px-2 py-1.5 text-sm text-[var(--ink)] outline-none focus:border-[var(--s1)]" name="maxConcurrentPerSender" value="4"/>
+<span class="text-[var(--muted)]">0 turns the cap off</span>
+</label>
+<label class="flex flex-col gap-1 text-xs text-[var(--ink-2)]">Requests per minute per sender<input type="number" min="0" step="1" class="rounded-md border border-[var(--axis)] bg-[var(--plane)] px-2 py-1.5 text-sm text-[var(--ink)] outline-none focus:border-[var(--s1)]" name="maxRequestsPerMinutePerSender" value="60"/>
+<span class="text-[var(--muted)]">0 turns the bound off</span>
+</label>
+<label class="flex flex-col gap-1 text-xs text-[var(--ink-2)]">Sockets per address<input type="number" min="0" step="1" class="rounded-md border border-[var(--axis)] bg-[var(--plane)] px-2 py-1.5 text-sm text-[var(--ink)] outline-none focus:border-[var(--s1)]" name="maxConnectionsPerAddress" value="32"/>
+<span class="text-[var(--muted)]">0 turns the cap off</span>
+</label>
+<label class="flex flex-col gap-1 text-xs text-[var(--ink-2)]">Sockets in total<input type="number" min="0" step="1" class="rounded-md border border-[var(--axis)] bg-[var(--plane)] px-2 py-1.5 text-sm text-[var(--ink)] outline-none focus:border-[var(--s1)]" name="maxConnections" value="1024"/>
+<span class="text-[var(--muted)]">0 turns the cap off</span>
+</label>
+<label class="flex flex-col gap-1 text-xs text-[var(--ink-2)]">Denied senders<textarea name="deniedSenders" rows="3" class="rounded-md border border-[var(--axis)] bg-[var(--plane)] px-2 py-1.5 text-sm text-[var(--ink)] outline-none focus:border-[var(--s1)] mono">node_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb</textarea>
+<span class="text-[var(--muted)]">Node ids, one per line; refused before any credential</span>
+</label>
+<label class="flex flex-col gap-1 text-xs text-[var(--ink-2)]">Trusted proxies<textarea name="trustedProxies" rows="3" class="rounded-md border border-[var(--axis)] bg-[var(--plane)] px-2 py-1.5 text-sm text-[var(--ink)] outline-none focus:border-[var(--s1)] mono">
+</textarea>
+<span class="text-[var(--muted)]">Addresses or CIDR ranges exempt from the per-address cap</span>
+</label>
+<div class="md:col-span-2">
+<button type="submit" class="cursor-pointer rounded-md border px-3 py-1.5 text-xs font-medium disabled:cursor-not-allowed disabled:opacity-50 border-[var(--s1)] bg-[var(--s1)] text-white hover:brightness-110">Apply now</button>
+</div>
+</form>
+</section>
+<section class="rounded-lg border border-[var(--axis)] bg-[var(--surface)] p-4">
+<header class="mb-3 flex items-center justify-between gap-2">
+<h2 class="m-0 text-sm font-semibold text-[var(--ink)]">Needs a restart</h2>
+</header>
+<p class="m-0 mb-2 text-sm text-[var(--ink-2)]">These apply at startup only. Change the flag and restart the node.</p>
+<ul class="m-0 list-none p-0 text-sm">
+<li class="flex justify-between gap-2 py-0.5">
+<span>model</span>
+<span class="mono text-xs text-[var(--muted)]">--model</span>
+</li>
+<li class="flex justify-between gap-2 py-0.5">
+<span>port</span>
+<span class="mono text-xs text-[var(--muted)]">--port</span>
+</li>
+</ul>
+</section>
+</div>
+</div>
+</main>
+</div>

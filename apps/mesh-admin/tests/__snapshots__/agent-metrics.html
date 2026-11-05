@@ -1,0 +1,301 @@
+<div class="flex min-h-screen flex-col">
+<header class="flex flex-wrap items-center gap-4 border-b border-[var(--axis)] bg-[var(--surface)] px-4 py-2">
+<span class="font-semibold">Mesh admin</span>
+<nav class="flex gap-1" aria-label="Main">
+<button type="button" class="cursor-pointer rounded-md border-0 px-3 py-1.5 text-sm bg-transparent text-[var(--ink-2)] hover:text-[var(--ink)]">Overview</button>
+<button type="button" aria-current="page" class="cursor-pointer rounded-md border-0 px-3 py-1.5 text-sm bg-[var(--grid)] text-[var(--ink)]">Agents</button>
+<button type="button" class="cursor-pointer rounded-md border-0 px-3 py-1.5 text-sm bg-transparent text-[var(--ink-2)] hover:text-[var(--ink)]">Metrics &amp; settings</button>
+</nav>
+<div class="ml-auto flex items-center gap-3">
+<label class="flex items-center gap-2 text-xs text-[var(--ink-2)]">Window<select class="rounded-md border border-[var(--axis)] bg-[var(--plane)] px-2 py-1 text-xs text-[var(--ink)]">
+<option value="15m" selected="">15m</option>
+<option value="1h">1h</option>
+<option value="6h">6h</option>
+<option value="24h">24h</option>
+<option value="7d">7d</option>
+<option value="30d">30d</option>
+</select>
+</label>
+<span class="text-xs text-[var(--ink-2)]" title="Live stream of requests">
+<span aria-hidden="true" style="color:var(--good)">● </span>live</span>
+<button type="button" class="cursor-pointer border-0 bg-transparent text-xs text-[var(--ink-2)] hover:text-[var(--ink)]">Log out</button>
+</div>
+</header>
+<div role="alert" class="border-b border-[var(--critical)] bg-[#2a1414] px-4 py-2 text-sm">
+<span aria-hidden="true" class="text-[var(--critical)]">▲ </span>Alert firing: Error rate</div>
+<main class="mx-auto w-full max-w-[1400px] flex-1 p-4">
+<div class="flex flex-col gap-4">
+<header class="flex flex-wrap items-center gap-3">
+<h1 class="m-0 text-xl font-semibold">research</h1>
+<span class="inline-flex items-center gap-1 text-xs text-[var(--ink-2)]">
+<span aria-hidden="true" style="color:var(--good)">●</span>running</span>
+<span class="mono text-xs text-[var(--muted)]">http://127.0.0.1:8787</span>
+</header>
+<nav class="flex gap-1 border-b border-[var(--axis)]" aria-label="Agent views">
+<button type="button" aria-current="page" class="cursor-pointer border-0 border-b-2 bg-transparent px-3 py-2 text-sm capitalize border-[var(--s1)] text-[var(--ink)]">metrics</button>
+<button type="button" class="cursor-pointer border-0 border-b-2 bg-transparent px-3 py-2 text-sm capitalize border-transparent text-[var(--muted)] hover:text-[var(--ink)]">interactions</button>
+<button type="button" class="cursor-pointer border-0 border-b-2 bg-transparent px-3 py-2 text-sm capitalize border-transparent text-[var(--muted)] hover:text-[var(--ink)]">health</button>
+<button type="button" class="cursor-pointer border-0 border-b-2 bg-transparent px-3 py-2 text-sm capitalize border-transparent text-[var(--muted)] hover:text-[var(--ink)]">settings</button>
+<button type="button" class="cursor-pointer border-0 border-b-2 bg-transparent px-3 py-2 text-sm capitalize border-transparent text-[var(--muted)] hover:text-[var(--ink)]">config</button>
+<button type="button" class="cursor-pointer border-0 border-b-2 bg-transparent px-3 py-2 text-sm capitalize border-transparent text-[var(--muted)] hover:text-[var(--ink)]">logs</button>
+</nav>
+<div class="grid grid-cols-2 gap-3 md:grid-cols-5">
+<div class="rounded-lg border border-[var(--axis)] bg-[var(--surface)] px-4 py-3">
+<div class="text-xs text-[var(--muted)]">Requests</div>
+<div class="mono mt-1 text-2xl font-semibold text-[var(--ink)]">42</div>
+<div class="mt-0.5 text-xs text-[var(--ink-2)]">4.8% failed</div>
+</div>
+<div class="rounded-lg border border-[var(--axis)] bg-[var(--surface)] px-4 py-3">
+<div class="text-xs text-[var(--muted)]">Tokens</div>
+<div class="mono mt-1 text-2xl font-semibold text-[var(--ink)]">33.6k</div>
+<div class="mt-0.5 text-xs text-[var(--ink-2)]">3100 thinking</div>
+</div>
+<div class="rounded-lg border border-[var(--axis)] bg-[var(--surface)] px-4 py-3">
+<div class="text-xs text-[var(--muted)]">Cost</div>
+<div class="mono mt-1 text-2xl font-semibold text-[var(--ink)]">$0.42</div>
+<div class="mt-0.5 text-xs text-[var(--ink-2)]">reported</div>
+</div>
+<div class="rounded-lg border border-[var(--axis)] bg-[var(--surface)] px-4 py-3">
+<div class="text-xs text-[var(--muted)]">p95 latency</div>
+<div class="mono mt-1 text-2xl font-semibold text-[var(--ink)]">2.40s</div>
+<div class="mt-0.5 text-xs text-[var(--ink-2)]">TTFT p95 380ms</div>
+</div>
+<div class="rounded-lg border border-[var(--axis)] bg-[var(--surface)] px-4 py-3">
+<div class="text-xs text-[var(--muted)]">Senders</div>
+<div class="mono mt-1 text-2xl font-semibold text-[var(--ink)]">3</div>
+<div class="mt-0.5 text-xs text-[var(--ink-2)]">llama3.2</div>
+</div>
+</div>
+<div class="grid gap-4 lg:grid-cols-2">
+<figure class="m-0 rounded-lg border border-[var(--axis)] bg-[var(--surface)] p-3">
+<figcaption class="mb-1 flex items-baseline justify-between gap-2">
+<span class="text-sm font-medium text-[var(--ink)]">Requests by outcome</span>
+<ul class="m-0 flex list-none flex-wrap gap-x-3 gap-y-1 p-0 text-xs text-[var(--ink-2)]">
+<li class="flex items-center gap-1">
+<span aria-hidden="true" class="inline-block h-0.5 w-3 rounded" style="background:var(--s2)">
+</span>ok</li>
+<li class="flex items-center gap-1">
+<span aria-hidden="true" class="inline-block h-0.5 w-3 rounded" style="background:var(--s1)">
+</span>QUOTA_EXCEEDED</li>
+</ul>
+</figcaption>
+<div class="relative">
+<svg viewBox="0 0 400 200" class="block h-auto w-full" role="img" aria-label="Requests by outcome, 2 series">
+<g>
+<line x1="52" x2="388" y1="178" y2="178" stroke="var(--axis)" stroke-width="1">
+</line>
+<text x="46" y="181" text-anchor="end" font-size="10" fill="var(--muted)">0</text>
+</g>
+<g>
+<line x1="52" x2="388" y1="136.5" y2="136.5" stroke="var(--grid)" stroke-width="1">
+</line>
+<text x="46" y="139.5" text-anchor="end" font-size="10" fill="var(--muted)">5</text>
+</g>
+<g>
+<line x1="52" x2="388" y1="95" y2="95" stroke="var(--grid)" stroke-width="1">
+</line>
+<text x="46" y="98" text-anchor="end" font-size="10" fill="var(--muted)">10</text>
+</g>
+<g>
+<line x1="52" x2="388" y1="53.5" y2="53.5" stroke="var(--grid)" stroke-width="1">
+</line>
+<text x="46" y="56.5" text-anchor="end" font-size="10" fill="var(--muted)">15</text>
+</g>
+<g>
+<line x1="52" x2="388" y1="12" y2="12" stroke="var(--grid)" stroke-width="1">
+</line>
+<text x="46" y="15" text-anchor="end" font-size="10" fill="var(--muted)">20</text>
+</g>
+<text x="52" y="194" text-anchor="middle" font-size="10" fill="var(--muted)">12:00</text>
+<text x="119.2" y="194" text-anchor="middle" font-size="10" fill="var(--muted)">12:01</text>
+<text x="186.4" y="194" text-anchor="middle" font-size="10" fill="var(--muted)">12:02</text>
+<text x="253.6" y="194" text-anchor="middle" font-size="10" fill="var(--muted)">12:03</text>
+<text x="320.8" y="194" text-anchor="middle" font-size="10" fill="var(--muted)">12:04</text>
+<text x="388" y="194" text-anchor="middle" font-size="10" fill="var(--muted)">12:05</text>
+<polyline fill="none" stroke="var(--s2)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="52.0,144.8 119.2,111.6 186.4,128.2 253.6,86.7 320.8,111.6 388.0,153.1">
+</polyline>
+<polyline fill="none" stroke="var(--s1)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="52.0,178.0 119.2,169.7 186.4,178.0 253.6,169.7 320.8,178.0 388.0,178.0">
+</polyline>
+</svg>
+</div>
+</figure>
+<figure class="m-0 rounded-lg border border-[var(--axis)] bg-[var(--surface)] p-3">
+<figcaption class="mb-1 flex items-baseline justify-between gap-2">
+<span class="text-sm font-medium text-[var(--ink)]">Tokens by model</span>
+</figcaption>
+<div class="relative">
+<svg viewBox="0 0 400 200" class="block h-auto w-full" role="img" aria-label="Tokens by model, 1 series">
+<g>
+<line x1="52" x2="388" y1="178" y2="178" stroke="var(--axis)" stroke-width="1">
+</line>
+<text x="46" y="181" text-anchor="end" font-size="10" fill="var(--muted)">0</text>
+</g>
+<g>
+<line x1="52" x2="388" y1="136.5" y2="136.5" stroke="var(--grid)" stroke-width="1">
+</line>
+<text x="46" y="139.5" text-anchor="end" font-size="10" fill="var(--muted)">2500</text>
+</g>
+<g>
+<line x1="52" x2="388" y1="95" y2="95" stroke="var(--grid)" stroke-width="1">
+</line>
+<text x="46" y="98" text-anchor="end" font-size="10" fill="var(--muted)">5000</text>
+</g>
+<g>
+<line x1="52" x2="388" y1="53.5" y2="53.5" stroke="var(--grid)" stroke-width="1">
+</line>
+<text x="46" y="56.5" text-anchor="end" font-size="10" fill="var(--muted)">7500</text>
+</g>
+<g>
+<line x1="52" x2="388" y1="12" y2="12" stroke="var(--grid)" stroke-width="1">
+</line>
+<text x="46" y="15" text-anchor="end" font-size="10" fill="var(--muted)">10.0k</text>
+</g>
+<text x="52" y="194" text-anchor="middle" font-size="10" fill="var(--muted)">12:00</text>
+<text x="119.2" y="194" text-anchor="middle" font-size="10" fill="var(--muted)">12:01</text>
+<text x="186.4" y="194" text-anchor="middle" font-size="10" fill="var(--muted)">12:02</text>
+<text x="253.6" y="194" text-anchor="middle" font-size="10" fill="var(--muted)">12:03</text>
+<text x="320.8" y="194" text-anchor="middle" font-size="10" fill="var(--muted)">12:04</text>
+<text x="388" y="194" text-anchor="middle" font-size="10" fill="var(--muted)">12:05</text>
+<polyline fill="none" stroke="var(--s1)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="52.0,124.9 119.2,60.1 186.4,95.0 253.6,15.3 320.8,71.8 388.0,143.1">
+</polyline>
+</svg>
+</div>
+</figure>
+<figure class="m-0 rounded-lg border border-[var(--axis)] bg-[var(--surface)] p-3">
+<figcaption class="mb-1 flex items-baseline justify-between gap-2">
+<span class="text-sm font-medium text-[var(--ink)]">Tokens</span>
+</figcaption>
+<div class="relative">
+<svg viewBox="0 0 400 200" class="block h-auto w-full" role="img" aria-label="Tokens, 1 series">
+<g>
+<line x1="52" x2="388" y1="178" y2="178" stroke="var(--axis)" stroke-width="1">
+</line>
+<text x="46" y="181" text-anchor="end" font-size="10" fill="var(--muted)">0</text>
+</g>
+<g>
+<line x1="52" x2="388" y1="136.5" y2="136.5" stroke="var(--grid)" stroke-width="1">
+</line>
+<text x="46" y="139.5" text-anchor="end" font-size="10" fill="var(--muted)">2500</text>
+</g>
+<g>
+<line x1="52" x2="388" y1="95" y2="95" stroke="var(--grid)" stroke-width="1">
+</line>
+<text x="46" y="98" text-anchor="end" font-size="10" fill="var(--muted)">5000</text>
+</g>
+<g>
+<line x1="52" x2="388" y1="53.5" y2="53.5" stroke="var(--grid)" stroke-width="1">
+</line>
+<text x="46" y="56.5" text-anchor="end" font-size="10" fill="var(--muted)">7500</text>
+</g>
+<g>
+<line x1="52" x2="388" y1="12" y2="12" stroke="var(--grid)" stroke-width="1">
+</line>
+<text x="46" y="15" text-anchor="end" font-size="10" fill="var(--muted)">10.0k</text>
+</g>
+<text x="52" y="194" text-anchor="middle" font-size="10" fill="var(--muted)">12:00</text>
+<text x="119.2" y="194" text-anchor="middle" font-size="10" fill="var(--muted)">12:01</text>
+<text x="186.4" y="194" text-anchor="middle" font-size="10" fill="var(--muted)">12:02</text>
+<text x="253.6" y="194" text-anchor="middle" font-size="10" fill="var(--muted)">12:03</text>
+<text x="320.8" y="194" text-anchor="middle" font-size="10" fill="var(--muted)">12:04</text>
+<text x="388" y="194" text-anchor="middle" font-size="10" fill="var(--muted)">12:05</text>
+<polyline fill="none" stroke="var(--s1)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="52.0,124.9 119.2,60.1 186.4,95.0 253.6,15.3 320.8,71.8 388.0,143.1">
+</polyline>
+</svg>
+</div>
+</figure>
+<figure class="m-0 rounded-lg border border-[var(--axis)] bg-[var(--surface)] p-3">
+<figcaption class="mb-1 flex items-baseline justify-between gap-2">
+<span class="text-sm font-medium text-[var(--ink)]">p95 latency</span>
+</figcaption>
+<div class="relative">
+<svg viewBox="0 0 400 200" class="block h-auto w-full" role="img" aria-label="p95 latency, 1 series">
+<g>
+<line x1="52" x2="388" y1="178" y2="178" stroke="var(--axis)" stroke-width="1">
+</line>
+<text x="46" y="181" text-anchor="end" font-size="10" fill="var(--muted)">0</text>
+</g>
+<g>
+<line x1="52" x2="388" y1="136.5" y2="136.5" stroke="var(--grid)" stroke-width="1">
+</line>
+<text x="46" y="139.5" text-anchor="end" font-size="10" fill="var(--muted)">1.25s</text>
+</g>
+<g>
+<line x1="52" x2="388" y1="95" y2="95" stroke="var(--grid)" stroke-width="1">
+</line>
+<text x="46" y="98" text-anchor="end" font-size="10" fill="var(--muted)">2.50s</text>
+</g>
+<g>
+<line x1="52" x2="388" y1="53.5" y2="53.5" stroke="var(--grid)" stroke-width="1">
+</line>
+<text x="46" y="56.5" text-anchor="end" font-size="10" fill="var(--muted)">3.75s</text>
+</g>
+<g>
+<line x1="52" x2="388" y1="12" y2="12" stroke="var(--grid)" stroke-width="1">
+</line>
+<text x="46" y="15" text-anchor="end" font-size="10" fill="var(--muted)">5.00s</text>
+</g>
+<text x="52" y="194" text-anchor="middle" font-size="10" fill="var(--muted)">12:00</text>
+<text x="119.2" y="194" text-anchor="middle" font-size="10" fill="var(--muted)">12:01</text>
+<text x="186.4" y="194" text-anchor="middle" font-size="10" fill="var(--muted)">12:02</text>
+<text x="253.6" y="194" text-anchor="middle" font-size="10" fill="var(--muted)">12:03</text>
+<text x="320.8" y="194" text-anchor="middle" font-size="10" fill="var(--muted)">12:04</text>
+<text x="388" y="194" text-anchor="middle" font-size="10" fill="var(--muted)">12:05</text>
+<polyline fill="none" stroke="var(--s1)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="52.0,118.2 119.2,98.3 186.4,108.3 253.6,91.7 320.8,111.6 388.0,128.2">
+</polyline>
+</svg>
+</div>
+</figure>
+</div>
+<section class="rounded-lg border border-[var(--axis)] bg-[var(--surface)] p-4">
+<header class="mb-3 flex items-center justify-between gap-2">
+<h2 class="m-0 text-sm font-semibold text-[var(--ink)]">Latest requests</h2>
+<input aria-label="Filter interactions" class="rounded-md border border-[var(--axis)] bg-[var(--plane)] px-2 py-1.5 text-sm text-[var(--ink)] outline-none focus:border-[var(--s1)] w-56" placeholder="Filter: sender, model, code…" value=""/>
+</header>
+<div class="overflow-x-auto">
+<table class="w-full border-collapse text-left text-sm">
+<thead>
+<tr class="border-b border-[var(--axis)] text-xs text-[var(--muted)]">
+<th class="px-2 py-2 font-medium">Finished</th>
+<th class="px-2 py-2 font-medium">Outcome</th>
+<th class="px-2 py-2 font-medium">Placement</th>
+<th class="px-2 py-2 font-medium">Model</th>
+<th class="px-2 py-2 font-medium">Sender</th>
+<th class="px-2 py-2 font-medium">Tokens in/out</th>
+<th class="px-2 py-2 font-medium">Duration</th>
+<th class="px-2 py-2 font-medium">TTFT</th>
+</tr>
+</thead>
+<tbody>
+<tr class="cursor-pointer border-b border-[var(--grid)] hover:bg-[var(--grid)]">
+<td class="mono px-2 py-1.5 text-xs">12:00:05</td>
+<td class="px-2 py-1.5">
+<span class="inline-flex items-center gap-1 text-xs text-[var(--ink-2)]">
+<span aria-hidden="true" style="color:var(--critical)">✕</span>quota.rate</span>
+</td>
+<td class="px-2 py-1.5 text-xs text-[var(--ink-2)]">refused</td>
+<td class="px-2 py-1.5 text-xs text-[var(--ink-2)]">–</td>
+<td class="mono px-2 py-1.5 text-xs text-[var(--ink-2)]">node_aaaaa…aaaaaa</td>
+<td class="mono px-2 py-1.5 text-xs">– / –</td>
+<td class="mono px-2 py-1.5 text-xs">2ms</td>
+<td class="mono px-2 py-1.5 text-xs">–</td>
+</tr>
+<tr class="cursor-pointer border-b border-[var(--grid)] hover:bg-[var(--grid)]">
+<td class="mono px-2 py-1.5 text-xs">12:00:01</td>
+<td class="px-2 py-1.5">
+<span class="inline-flex items-center gap-1 text-xs text-[var(--ink-2)]">
+<span aria-hidden="true" style="color:var(--good)">✓</span>ok</span>
+</td>
+<td class="px-2 py-1.5 text-xs text-[var(--ink-2)]">forwarded</td>
+<td class="px-2 py-1.5 text-xs text-[var(--ink-2)]">llama3.2</td>
+<td class="mono px-2 py-1.5 text-xs text-[var(--ink-2)]">node_fedcb…543210</td>
+<td class="mono px-2 py-1.5 text-xs">210 / 512</td>
+<td class="mono px-2 py-1.5 text-xs">1.84s</td>
+<td class="mono px-2 py-1.5 text-xs">320ms</td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+</div>
+</main>
+</div>

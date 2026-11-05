@@ -167,6 +167,8 @@ describe("M5 gate — private work never reaches a public node", () => {
     expect(events.map((event) => event.type)).toEqual([
       "accepted",
       "token",
+      // The fake reports usage like a real model (ADR 0026).
+      "usage",
       "completed",
       "checkpoint",
     ]);

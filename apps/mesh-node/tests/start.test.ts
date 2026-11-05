@@ -265,6 +265,8 @@ describe("startNode executor selection", () => {
     expect(events.map((event) => event.type)).toEqual([
       "accepted",
       "token",
+      // The fake reports usage like a real model (ADR 0026).
+      "usage",
       "completed",
       "checkpoint",
     ]);
