@@ -11,13 +11,14 @@
     }
   },
   "scripts": {
-    "prebuild": "test \"${MESH_TOPO_BUILD:-}\" = 1 || npm run build --workspace @mesh/domain --workspace @mesh/sessions",
+    "prebuild": "test \"${MESH_TOPO_BUILD:-}\" = 1 || npm run build --workspace @mesh/domain --workspace @mesh/sessions --workspace @mesh/metrics",
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run"
   },
   "dependencies": {
     "@mesh/domain": "0.0.0",
+    "@mesh/metrics": "0.0.0",
     "@mesh/sessions": "0.0.0",
     "better-sqlite3": "13.0.1",
     "kysely": "0.29.4"

@@ -1,0 +1,132 @@
+<div class="flex min-h-screen flex-col">
+<header class="flex flex-wrap items-center gap-4 border-b border-[var(--axis)] bg-[var(--surface)] px-4 py-2">
+<span class="font-semibold">Mesh admin</span>
+<nav class="flex gap-1" aria-label="Main">
+<button type="button" class="cursor-pointer rounded-md border-0 px-3 py-1.5 text-sm bg-transparent text-[var(--ink-2)] hover:text-[var(--ink)]">Overview</button>
+<button type="button" aria-current="page" class="cursor-pointer rounded-md border-0 px-3 py-1.5 text-sm bg-[var(--grid)] text-[var(--ink)]">Agents</button>
+<button type="button" class="cursor-pointer rounded-md border-0 px-3 py-1.5 text-sm bg-transparent text-[var(--ink-2)] hover:text-[var(--ink)]">Metrics &amp; settings</button>
+</nav>
+<div class="ml-auto flex items-center gap-3">
+<label class="flex items-center gap-2 text-xs text-[var(--ink-2)]">Window<select class="rounded-md border border-[var(--axis)] bg-[var(--plane)] px-2 py-1 text-xs text-[var(--ink)]">
+<option value="15m" selected="">15m</option>
+<option value="1h">1h</option>
+<option value="6h">6h</option>
+<option value="24h">24h</option>
+<option value="7d">7d</option>
+<option value="30d">30d</option>
+</select>
+</label>
+<span class="text-xs text-[var(--ink-2)]" title="Live stream of requests">
+<span aria-hidden="true" style="color:var(--good)">● </span>live</span>
+<button type="button" class="cursor-pointer border-0 bg-transparent text-xs text-[var(--ink-2)] hover:text-[var(--ink)]">Log out</button>
+</div>
+</header>
+<div role="alert" class="border-b border-[var(--critical)] bg-[#2a1414] px-4 py-2 text-sm">
+<span aria-hidden="true" class="text-[var(--critical)]">▲ </span>Alert firing: Error rate</div>
+<main class="mx-auto w-full max-w-[1400px] flex-1 p-4">
+<div class="flex flex-col gap-4">
+<section class="rounded-lg border border-[var(--axis)] bg-[var(--surface)] p-4">
+<header class="mb-3 flex items-center justify-between gap-2">
+<h2 class="m-0 text-sm font-semibold text-[var(--ink)]">Agents</h2>
+</header>
+<div class="overflow-x-auto">
+<table class="w-full border-collapse text-left text-sm">
+<thead>
+<tr class="border-b border-[var(--axis)] text-xs text-[var(--muted)]">
+<th class="px-2 py-2 font-medium">Name</th>
+<th class="px-2 py-2 font-medium">Status</th>
+<th class="px-2 py-2 font-medium">Where</th>
+<th class="px-2 py-2 font-medium">Executor</th>
+<th class="px-2 py-2 font-medium">Requests</th>
+<th class="px-2 py-2 font-medium">Tokens</th>
+<th class="px-2 py-2 font-medium">Cost</th>
+<th class="px-2 py-2 font-medium">p95</th>
+<th class="px-2 py-2 font-medium">Errors</th>
+<th class="px-2 py-2 font-medium">
+</th>
+</tr>
+</thead>
+<tbody>
+<tr class="border-b border-[var(--grid)]">
+<td class="px-2 py-2">
+<button type="button" class="cursor-pointer border-0 bg-transparent p-0 text-left text-[var(--ink)] hover:underline">research</button>
+<div class="mono text-xs text-[var(--muted)]">http://127.0.0.1:8787</div>
+</td>
+<td class="px-2 py-2">
+<span class="inline-flex items-center gap-1 text-xs text-[var(--ink-2)]">
+<span aria-hidden="true" style="color:var(--good)">●</span>running</span>
+</td>
+<td class="px-2 py-2 text-[var(--ink-2)]">local</td>
+<td class="px-2 py-2 text-[var(--ink-2)]">ollama<span class="text-[var(--muted)]"> · llama3.2</span>
+</td>
+<td class="mono px-2 py-2">42</td>
+<td class="mono px-2 py-2">33.6k</td>
+<td class="mono px-2 py-2">$0.42</td>
+<td class="mono px-2 py-2">2.40s</td>
+<td class="mono px-2 py-2">4.8%</td>
+<td class="px-2 py-2">
+</td>
+</tr>
+<tr class="border-b border-[var(--grid)]">
+<td class="px-2 py-2">
+<button type="button" class="cursor-pointer border-0 bg-transparent p-0 text-left text-[var(--ink)] hover:underline">helper</button>
+</td>
+<td class="px-2 py-2">
+<span class="inline-flex items-center gap-1 text-xs text-[var(--ink-2)]">
+<span aria-hidden="true" style="color:var(--muted)">○</span>stopped</span>
+</td>
+<td class="px-2 py-2 text-[var(--ink-2)]">local</td>
+<td class="px-2 py-2 text-[var(--ink-2)]">fake</td>
+<td class="mono px-2 py-2">7</td>
+<td class="mono px-2 py-2">1000</td>
+<td class="mono px-2 py-2">$0.0021</td>
+<td class="mono px-2 py-2">120ms</td>
+<td class="mono px-2 py-2">0%</td>
+<td class="px-2 py-2">
+<div class="flex gap-1">
+<button type="button" class="cursor-pointer rounded-md border px-3 py-1.5 text-xs font-medium disabled:cursor-not-allowed disabled:opacity-50 border-[var(--axis)] text-[var(--ink)] hover:bg-[var(--grid)]">Start</button>
+<button type="button" class="cursor-pointer rounded-md border px-3 py-1.5 text-xs font-medium disabled:cursor-not-allowed disabled:opacity-50 border-[var(--axis)] text-[var(--ink)] hover:bg-[var(--grid)]">Restart</button>
+</div>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section class="rounded-lg border border-[var(--axis)] bg-[var(--surface)] p-4">
+<header class="mb-3 flex items-center justify-between gap-2">
+<h2 class="m-0 text-sm font-semibold text-[var(--ink)]">Create an agent</h2>
+</header>
+<p class="m-0 mb-3 text-sm text-[var(--ink-2)]">Each agent is a node of its own, with its own identity and port. Point a desktop app or <span class="mono">mesh-client</span> at its address once it is running.</p>
+<form class="grid gap-3 md:grid-cols-3">
+<label class="flex flex-col gap-1 text-xs text-[var(--ink-2)]">Name<input required="" maxLength="64" class="rounded-md border border-[var(--axis)] bg-[var(--plane)] px-2 py-1.5 text-sm text-[var(--ink)] outline-none focus:border-[var(--s1)]" placeholder="research-bot" name="name"/>
+</label>
+<label class="flex flex-col gap-1 text-xs text-[var(--ink-2)]">Executor<select name="executor" class="rounded-md border border-[var(--axis)] bg-[var(--plane)] px-2 py-1.5 text-sm text-[var(--ink)] outline-none focus:border-[var(--s1)]">
+<option value="fake" selected="">fake</option>
+<option value="ollama">ollama</option>
+</select>
+</label>
+<label class="flex flex-col gap-1 text-xs text-[var(--ink-2)]">Model<input class="rounded-md border border-[var(--axis)] bg-[var(--plane)] px-2 py-1.5 text-sm text-[var(--ink)] outline-none focus:border-[var(--s1)]" placeholder="llama3.2" name="model"/>
+<span class="text-[var(--muted)]">For ollama; the node&#x27;s default when blank</span>
+</label>
+<label class="flex flex-col gap-1 text-xs text-[var(--ink-2)]">Ollama URL<input type="url" class="rounded-md border border-[var(--axis)] bg-[var(--plane)] px-2 py-1.5 text-sm text-[var(--ink)] outline-none focus:border-[var(--s1)]" placeholder="http://127.0.0.1:11434" name="ollamaUrl"/>
+<span class="text-[var(--muted)]">Blank uses the host&#x27;s</span>
+</label>
+<label class="flex flex-col gap-1 text-xs text-[var(--ink-2)]">Peers<input class="rounded-md border border-[var(--axis)] bg-[var(--plane)] px-2 py-1.5 text-sm text-[var(--ink)] outline-none focus:border-[var(--s1)]" name="peers"/>
+<span class="text-[var(--muted)]">Comma-separated URLs it may forward to</span>
+</label>
+<label class="flex flex-col gap-1 text-xs text-[var(--ink-2)]">Peer trust<select name="trustProfile" class="rounded-md border border-[var(--axis)] bg-[var(--plane)] px-2 py-1.5 text-sm text-[var(--ink)] outline-none focus:border-[var(--s1)]">
+<option value="owned" selected="">owned</option>
+<option value="public">public</option>
+</select>
+</label>
+<label class="flex items-center gap-2 text-sm text-[var(--ink-2)]">
+<input type="checkbox" name="autostart" checked=""/> Start now and on every boot</label>
+<div class="md:col-span-3">
+<button type="submit" class="cursor-pointer rounded-md border px-3 py-1.5 text-xs font-medium disabled:cursor-not-allowed disabled:opacity-50 border-[var(--s1)] bg-[var(--s1)] text-white hover:brightness-110">Create agent</button>
+</div>
+</form>
+</section>
+</div>
+</main>
+</div>

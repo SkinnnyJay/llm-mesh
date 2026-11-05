@@ -202,3 +202,48 @@ describe("connectionKey", () => {
     expect(connectionKey("fe80::a")).not.toBe(connectionKey("fe80::b"));
   });
 });
+
+describe("live connection limits and stats", () => {
+  it("reports open sockets and the clients holding them", async () => {
+    const transport = createHttpPeerTransport({ maxConnectionsPerAddress: 5 });
+    openTransports.push(transport);
+    const { baseUrl } = await transport.listen(async function* () {});
+    await open(baseUrl);
+    await open(baseUrl);
+
+    expect(transport.stats()?.connections).toMatchObject({
+      open: 2,
+      maxConnectionsPerAddress: 5,
+      refusedPerClient: 0,
+      topClients: [{ client: "127.0.0.1", sockets: 2 }],
+    });
+    expect(transport.stats()?.executions).toEqual({ active: 0, max: 32 });
+  });
+
+  it("applies a lowered cap to the next socket, without a restart, and counts the refusal", async () => {
+    const transport = createHttpPeerTransport({ maxConnectionsPerAddress: 5 });
+    openTransports.push(transport);
+    const { baseUrl } = await transport.listen(async function* () {});
+    expect((await open(baseUrl)).kept).toBe(true);
+
+    transport.setConnectionLimits({ maxConnectionsPerAddress: 1 });
+
+    expect((await open(baseUrl)).kept).toBe(false);
+    expect(transport.stats()?.connections.refusedPerClient).toBe(1);
+  });
+
+  it("exempts a proxy named while running", async () => {
+    const transport = createHttpPeerTransport({ maxConnectionsPerAddress: 1 });
+    openTransports.push(transport);
+    const { baseUrl } = await transport.listen(async function* () {});
+    await open(baseUrl);
+
+    transport.setConnectionLimits({ uncappedAddresses: ["127.0.0.1"] });
+
+    expect((await open(baseUrl)).kept).toBe(true);
+  });
+
+  it("reports nothing before it listens", () => {
+    expect(createHttpPeerTransport().stats()).toBeNull();
+  });
+});

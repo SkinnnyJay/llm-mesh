@@ -18,6 +18,8 @@ import {
   DEFAULT_MAX_CONNECTIONS_PER_ADDRESS,
 } from "@mesh/transport-http";
 import { z } from "zod";
+import type { ConfigEntry } from "@mesh/admin-http";
+import type { PriceTable, RetentionPolicy } from "@mesh/metrics";
 import type { MeshLogger } from "@mesh/logging";
 import type { CheckpointExportPolicy } from "@mesh/protocol";
 import { isDialableAddress, isLoopback } from "./addresses.js";
@@ -255,6 +257,18 @@ export const StartNodeOptionsSchema = z
   logger: z
     .custom<MeshLogger>((value) => typeof value === "object" && value !== null)
     .optional(),
+  /** What the admin console calls this node. Defaults to its node id. */
+  agentName: z.string().min(1).max(64).optional(),
+  /** The release this node runs, for the admin console's health panel. */
+  version: z.string().min(1).default("dev"),
+  /** How long metrics are kept, and in what chunks (`MESH_ADMIN_*_DAYS`). */
+  retention: z
+    .custom<RetentionPolicy>((value) => typeof value === "object" && value !== null)
+    .optional(),
+  /** Prices to estimate cost with for a model that reports none. Read per request. */
+  prices: z.custom<() => PriceTable>((value) => typeof value === "function").optional(),
+  /** Where each setting came from, for the console's effective-config view. */
+  configReport: z.custom<ConfigEntry[]>((value) => Array.isArray(value)).optional(),
   /** Test seam: replaces the real multicast browse. */
   browsePeers: z
     .custom<BrowsePeers>((value) => typeof value === "function")

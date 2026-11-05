@@ -109,6 +109,7 @@ const REDACT_PATHS = [
  * vanishing silently.
  */
 const MESH_LOG_FIELDS = new Set([
+  "agentId",
   "baseUrl",
   "checkpointVersion",
   "component",
@@ -289,6 +290,58 @@ export function createMemoryLogger(
     options.bindings,
   );
   return { logger, entries };
+}
+
+export interface RingLogger {
+  logger: MeshLogger;
+  /** The newest entries, oldest first, at most `limit` of them. */
+  entries(): MemoryLogEntry[];
+}
+
+/**
+ * Keeps the newest `limit` entries in memory, for the admin console's log
+ * tail. It goes through the same allowlist and redaction as every other sink,
+ * so the tail is as content-free as the file log.
+ */
+export function createRingLogger(
+  options: { limit?: number; level?: LogLevel; bindings?: Record<string, unknown> } = {},
+): RingLogger {
+  const limit = options.limit ?? 500;
+  const ring: MemoryLogEntry[] = [];
+  const logger = wrap(
+    createPino(options.level ?? "info", {
+      write(chunk: string): void {
+        for (const record of parseRecords(chunk)) {
+          ring.push(toEntry(record));
+          if (ring.length > limit) ring.splice(0, ring.length - limit);
+        }
+      },
+    }),
+    options.bindings,
+  );
+  return { logger, entries: () => [...ring] };
+}
+
+/** Writes every entry to each logger in turn. */
+export function teeLoggers(...loggers: readonly MeshLogger[]): MeshLogger {
+  return {
+    child: (bindings) => teeLoggers(...loggers.map((logger) => logger.child(bindings))),
+    flush: async () => {
+      await Promise.all(loggers.map((logger) => logger.flush()));
+    },
+    debug: (obj, msg) => {
+      for (const logger of loggers) logger.debug(obj, msg);
+    },
+    info: (obj, msg) => {
+      for (const logger of loggers) logger.info(obj, msg);
+    },
+    warn: (obj, msg) => {
+      for (const logger of loggers) logger.warn(obj, msg);
+    },
+    error: (obj, msg) => {
+      for (const logger of loggers) logger.error(obj, msg);
+    },
+  };
 }
 
 function createPino(

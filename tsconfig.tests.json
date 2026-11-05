@@ -1,5 +1,5 @@
 {
-  "//": "Type-checks the test tree, which no workspace tsconfig covers: every package's tsconfig includes src/** only, so ~100 test files were only ever checked at runtime by esbuild, which strips types without checking them.",
+  "//": "Type-checks the test tree (apps/mesh-admin, browser code with bundler resolution, has its own project), which no workspace tsconfig covers: every package's tsconfig includes src/** only, so ~100 test files were only ever checked at runtime by esbuild, which strips types without checking them.",
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
     "noEmit": true,
@@ -27,6 +27,7 @@
   ],
   "exclude": [
     "**/dist/**",
+    "apps/mesh-admin/**",
     "**/node_modules/**"
   ]
 }

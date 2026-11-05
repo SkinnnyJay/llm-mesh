@@ -12,6 +12,7 @@ import type {
   SessionCheckpoint,
 } from "@mesh/protocol";
 import type { PublicMeshError, Result } from "@mesh/domain";
+import type { InteractionRecord } from "@mesh/metrics";
 import type { Executor } from "./executor.js";
 import type { PeerRef } from "./placement.js";
 import type { ReplayMemory } from "./replay-memory.js";
@@ -138,6 +139,13 @@ export interface InProcessNodeOptions {
    * so nothing is written unless the host process opts in.
    */
   logger?: MeshLogger;
+  /**
+   * Called once per request, after its stream ends, with a content-free
+   * record of what happened: ids, counts, times, placement and reason codes.
+   * The admin console's metrics are built from these. Omitted, nothing is
+   * recorded and requests pay nothing for it.
+   */
+  onInteraction?: (record: InteractionRecord) => void;
 }
 
 export const DEFAULT_MAX_CACHED_REQUESTS = 256;
@@ -179,7 +187,31 @@ export interface HandleOptions {
   signal?: AbortSignal;
 }
 
+/** The limits an operator can change on a running node, without a restart. */
+export interface NodeLimits {
+  /** 0 disables the cap. */
+  maxConcurrentPerSender: number;
+  /** 0 disables the bound. */
+  maxRequestsPerMinutePerSender: number;
+  deniedSenders: readonly string[];
+}
+
+/** What the node is holding right now, for the admin console's memory panel. */
+export interface NodeStats {
+  cachedSessions: number;
+  cachedRequests: number;
+  inFlight: number;
+  sendersInFlight: number;
+}
+
 export interface InProcessNode {
+  limits(): NodeLimits;
+  /**
+   * Replaces the given limits from the next request on. A request already in
+   * flight keeps the limits it was admitted under.
+   */
+  setLimits(next: Partial<NodeLimits>): NodeLimits;
+  stats(): NodeStats;
   handle(
     envelope: Envelope,
     options?: HandleOptions,

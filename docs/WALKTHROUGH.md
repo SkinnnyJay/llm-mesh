@@ -115,6 +115,24 @@ npm run mesh-client -- chat --url http://127.0.0.1:8787 --message "our api key" 
 # → mesh-client: node rejected the request: POLICY_DENY
 ```
 
+### Admin console
+
+```bash
+# Terminal 1 — a node with the console on (any 12+ character password)
+MESH_ADMIN_PASSWORD='choose-a-long-one' npm run mesh-node -- start
+# → listening http://127.0.0.1:8787
+# → admin console http://127.0.0.1:8790
+
+# Terminal 2 — some traffic to chart
+npm run mesh-client -- chat --url http://127.0.0.1:8787 --message "hello"
+```
+
+Open `http://127.0.0.1:8790`, log in, and the overview charts requests, tokens,
+cost and latency per agent. **Agents → Create an agent** starts another node on
+a free loopback port; its address is in the table, ready for a desktop app or
+`mesh-client --url`. `MESH_ADMIN_*` in [`.env.example`](../.env.example) sets
+retention, other nodes to show, and a tracing link ([ADR 0027](adr/0027-admin-console.md)).
+
 ### Other flags worth knowing
 
 | Flag | What it does |

@@ -83,6 +83,8 @@ function buildExecutor(choice: ExecutorChoice): Executor {
           : {}),
       });
     case "fake":
-      return createFakeExecutor();
+      // Reports token usage like a real model, so the admin console has
+      // something to chart on a node with no model behind it.
+      return createFakeExecutor({ usage: true });
   }
 }

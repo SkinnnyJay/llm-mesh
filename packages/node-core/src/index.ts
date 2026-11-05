@@ -16,7 +16,7 @@ export {
   looksLikeSecretPrompt,
   transcriptContainsSecretLike,
 } from "@mesh/protocol";
-export type { InProcessNode } from "./types.js";
+export type { InProcessNode, NodeLimits, NodeStats } from "./types.js";
 export {
   DEFAULT_MAX_CONCURRENT_PER_SENDER,
   DEFAULT_MAX_REQUESTS_PER_MINUTE_PER_SENDER,

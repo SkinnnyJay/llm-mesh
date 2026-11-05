@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { readFile } from "node:fs/promises";
+import os from "node:os";
 import { Command } from "commander";
 import { createMdnsDiscovery } from "@mesh/discovery-mdns";
 import { createLogger, resolveLoggerOptions } from "@mesh/logging";
@@ -20,6 +22,9 @@ import {
   presentNodeEnvOverrides,
 } from "./file-config.js";
 import { startNode, type RunningNode } from "./start.js";
+import { readAdminEnv } from "./admin-config.js";
+import { createPriceCache, startAdminConsole, type AdminConsole } from "./admin-console.js";
+import { describeConfig, meshVersion } from "./admin-report.js";
 import { bootstrapOtel } from "./otel.js";
 
 loadMeshEnv();
@@ -38,14 +43,16 @@ defineStartCommand(program)
       if (loaded.path !== undefined) {
         process.stdout.write(`using config ${loaded.path}\n`);
       }
+      const fromEnv = presentNodeEnvOverrides(process.env);
+      const fromCli = pickNodeCliOverrides(
+        (name) => command.getOptionValueSource(name),
+        options,
+      );
       const merged = mergeNodeConfig({
         builtIns: NODE_BUILTINS,
         fromFile: loaded.value,
-        fromEnvPresent: presentNodeEnvOverrides(process.env),
-        fromCli: pickNodeCliOverrides(
-          (name) => command.getOptionValueSource(name),
-          options,
-        ),
+        fromEnvPresent: fromEnv,
+        fromCli,
       });
       const logger = createLogger(
         resolveLoggerOptions(
@@ -57,8 +64,19 @@ defineStartCommand(program)
           "mesh-node",
         ),
       );
+      // Read before the node starts, so a bad MESH_ADMIN_* fails fast.
+      const adminConfig = readAdminEnv(process.env);
+      const prices = createPriceCache();
+      const version = await meshVersion();
       const node = await startNode({
         logger,
+        version,
+        // The console names this node after its machine; agents it creates
+        // carry the names given to them.
+        agentName: hostAgentName(),
+        prices: prices.get,
+        configReport: describeConfig({ merged, fromCli, fromEnv, fromFile: loaded.value ?? {} }),
+        ...(adminConfig === null ? {} : { retention: adminConfig.retention }),
         host: merged.host,
         port: Number(merged.port),
         maxConcurrentPerSender: Number(merged.maxConcurrentPerSender),
@@ -147,7 +165,34 @@ defineStartCommand(program)
           }\n`,
         );
       }
-      installShutdownHandlers(node);
+      let admin: AdminConsole | null = null;
+      if (adminConfig !== null) {
+        try {
+          admin = await startAdminConsole({
+            config: adminConfig,
+            host: node,
+            dataDir: merged.dataDir,
+            prices,
+            logger,
+            ...(merged.tlsCert !== undefined && merged.tlsKey !== undefined
+              ? { tls: { cert: await readFile(merged.tlsCert), key: await readFile(merged.tlsKey) } }
+              : {}),
+            startChild: startNode,
+            childDefaults: {
+              ollamaUrl: merged.ollamaUrl,
+              model: merged.model,
+              version,
+              retention: adminConfig.retention,
+              prices: prices.get,
+            },
+          });
+        } catch (error) {
+          await node.stop();
+          throw error;
+        }
+        process.stdout.write(`admin console ${admin.baseUrl}\n`);
+      }
+      installShutdownHandlers(node, admin);
     });
 
 program
@@ -373,12 +418,19 @@ program
     if (code !== 0) process.exitCode = code;
   });
 
-function installShutdownHandlers(node: RunningNode): void {
+function hostAgentName(): string {
+  return os.hostname().replace(/\.local$/, "").slice(0, 64) || "this node";
+}
+
+function installShutdownHandlers(node: RunningNode, admin: AdminConsole | null): void {
   let shuttingDown = false;
   const shutdown = (): void => {
     if (shuttingDown) return;
     shuttingDown = true;
-    void node.stop().then(
+    void (async () => {
+      await admin?.close();
+      await node.stop();
+    })().then(
       () => process.exit(0),
       () => process.exit(1),
     );

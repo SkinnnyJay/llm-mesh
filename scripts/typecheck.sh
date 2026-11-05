@@ -16,8 +16,10 @@ projects=(
   packages/client-core/tsconfig.json
   packages/testing/tsconfig.json
   packages/attest/tsconfig.json
+  packages/metrics/tsconfig.json
   packages/sdk/tsconfig.json
   adapters/session-sqlite/tsconfig.json
+  adapters/admin-http/tsconfig.json
   adapters/transport-http/tsconfig.json
   adapters/transport-libp2p/tsconfig.json
   adapters/executor-ollama/tsconfig.json
@@ -27,6 +29,7 @@ projects=(
   apps/mesh-node/tsconfig.json
   apps/mesh-client/tsconfig.json
   apps/mesh-inspector/tsconfig.json
+  apps/mesh-admin/tsconfig.json
   devtools/mesh-lab/tsconfig.json
   devtools/mesh-lab/tsconfig.web.json
   # The test tree. No package tsconfig covers it — they all include src/** only,
