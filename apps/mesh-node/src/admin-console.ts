@@ -431,6 +431,12 @@ export async function startAdminConsole(options: AdminConsoleOptions): Promise<A
       ...(consoleDir === undefined ? {} : { consoleDir }),
       ...(options.tls === undefined ? {} : { https: options.tls }),
       ...(config.traceUrlTemplate === undefined ? {} : { traceUrlTemplate: config.traceUrlTemplate }),
+      // Who tried and how it went; the password tried is never passed here.
+      onLogin: ({ address, outcome }) => {
+        const entry = { event: "admin.login", source: address, reason: outcome };
+        if (outcome === "ok") options.logger.info(entry);
+        else options.logger.warn(entry);
+      },
     });
   } catch (error) {
     await supervisor.close();

@@ -74,6 +74,7 @@ export function shortId(id: string): string {
 export function measureValue(measure: string, value: number): string {
   if (measure.startsWith("cost")) return usd(value);
   if (measure.endsWith("Ms")) return ms(value);
-  if (measure === "errorRate" || measure === "usageReportedShare") return percent(value);
+  if (measure === "errorRate" || measure === "usageReportedShare" || measure === "reasoningShare") return percent(value);
+  if (measure === "tokensPerSecond") return `${value.toFixed(value < 10 ? 1 : 0)}/s`;
   return compact(value);
 }

@@ -45,12 +45,41 @@ export interface Summary {
   durationP95Ms: number;
   ttftP95Ms: number;
   usageReportedShare: number;
+  tokensPerSecond: number;
+  queueAvgMs: number;
+  reasoningShare: number;
   activeSenders: number;
   models: string[];
+  byMode: Record<string, number>;
+  refusals: Record<string, number>;
+}
+
+export interface SecurityAgent {
+  id: string;
+  name: string;
+  refusals: Record<string, number>;
+  connections: NonNullable<AgentHealth["connections"]> | null;
+  grant: { expiresAtMs: number } | null;
+  attestation: { ok: boolean; detail?: string } | null;
+  deniedSenders: string[];
+  limits: { maxConcurrentPerSender: number; maxRequestsPerMinutePerSender: number } | null;
+}
+
+export interface Security {
+  window: WindowName;
+  stepMs: number;
+  /** When the server made this report; grant countdowns are measured from it. */
+  atMs: number;
+  refusals: Record<string, number>;
+  series: Series[];
+  topRefusedSenders: { key: string; value: number; requests: number }[];
+  agents: SecurityAgent[];
 }
 
 export interface OverviewAgent extends AgentSummary {
   totals: Summary;
+  /** Requests passed to a peer this console also watches, counted under that peer. */
+  forwardedToWatched: number;
   active: boolean;
 }
 
@@ -81,7 +110,7 @@ export interface SessionInfo {
 
 export interface AgentDetail {
   summary?: Summary;
-  series?: { requests: Series[]; tokens: Series[]; latency: Series[]; byModel: Series[] };
+  series?: { requests: Series[]; tokensPerSecond: Series[]; latency: Series[]; byModel: Series[] };
   interactions?: InteractionRecord[];
   health?: AgentHealth;
   healthError?: string;
@@ -114,6 +143,9 @@ export const MEASURE_NAMES = [
   "ttftAvgMs",
   "ttftP95Ms",
   "usageReportedShare",
+  "tokensPerSecond",
+  "queueAvgMs",
+  "reasoningShare",
 ] as const;
 export type Measure = (typeof MEASURE_NAMES)[number];
 

@@ -24,6 +24,7 @@ function row(bucketMs: number, overrides: Partial<RollupRow> = {}): RollupRow {
       outcome: "ok",
       refusal: "",
       mode: "local",
+      peer: "",
     },
     ...overrides,
   };
@@ -55,8 +56,11 @@ export function describeMetricsStoreContract(
       const store = await factory();
       await store.addRollup(row(0));
       await store.addRollup(row(0, { dims: { ...row(0).dims, sender: "other" } }));
+      await store.addRollup(row(0, { dims: { ...row(0).dims, mode: "forwarded", peer: "http://peer:8787" } }));
 
-      expect(await store.rollups(0, MINUTE_MS)).toHaveLength(2);
+      const rows = await store.rollups(0, MINUTE_MS);
+      expect(rows).toHaveLength(3);
+      expect(rows.map((r) => r.dims.peer).sort()).toEqual(["", "", "http://peer:8787"]);
     });
 
     it("returns rows in [from, to), oldest first", async () => {

@@ -32,6 +32,7 @@ const PAGES: [string, Route][] = [
   ["agent-config", { page: "agent", id: AGENT, tab: "config" }],
   ["agent-logs", { page: "agent", id: AGENT, tab: "logs" }],
   ["interaction", { page: "interaction", agentId: AGENT, requestId: "req_fixture_1" }],
+  ["security", { page: "security" }],
   ["settings", { page: "settings" }],
 ];
 
@@ -124,6 +125,7 @@ describe("routes", () => {
     { page: "agent", id: "box~node_1", tab: "metrics" },
     { page: "agent", id: AGENT, tab: "logs" },
     { page: "interaction", agentId: AGENT, requestId: "req 1" },
+    { page: "security" },
     { page: "settings" },
   ];
   it("round-trip through the address bar", () => {

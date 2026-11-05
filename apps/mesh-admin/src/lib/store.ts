@@ -15,6 +15,7 @@ import type {
   LiveEvent,
   ModelPrice,
   Overview,
+  Security,
   Series,
   SessionInfo,
   Tick,
@@ -26,6 +27,7 @@ export type Route =
   | { page: "agents" }
   | { page: "agent"; id: string; tab: AgentTab }
   | { page: "interaction"; agentId: string; requestId: string }
+  | { page: "security" }
   | { page: "settings" };
 
 export const AGENT_TABS = ["metrics", "interactions", "health", "settings", "config", "logs"] as const;
@@ -38,6 +40,7 @@ export interface State {
   route: Route;
   window: WindowName;
   overview: Overview | null;
+  security: Security | null;
   agents: Record<string, AgentDetail>;
   interaction: InteractionDetail | null;
   prices: Record<string, ModelPrice> | null;
@@ -63,6 +66,7 @@ export function initialState(): State {
     route: { page: "overview" },
     window: "1h",
     overview: null,
+    security: null,
     agents: {},
     interaction: null,
     prices: null,
@@ -126,6 +130,7 @@ export function routeFromPath(pathname: string): Route {
   }
   if (parts[0] === "agents") return { page: "agents" };
   if (parts[0] === "settings") return { page: "settings" };
+  if (parts[0] === "security") return { page: "security" };
   return { page: "overview" };
 }
 
@@ -139,6 +144,8 @@ export function pathOf(route: Route): string {
       return `/agents/${encodeURIComponent(route.id)}${route.tab === "metrics" ? "" : `/${route.tab}`}`;
     case "interaction":
       return `/agents/${encodeURIComponent(route.agentId)}/interactions/${encodeURIComponent(route.requestId)}`;
+    case "security":
+      return "/security";
     case "settings":
       return "/settings";
   }

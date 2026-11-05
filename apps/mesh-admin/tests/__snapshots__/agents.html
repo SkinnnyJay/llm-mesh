@@ -4,6 +4,7 @@
 <nav class="flex gap-1" aria-label="Main">
 <button type="button" class="cursor-pointer rounded-md border-0 px-3 py-1.5 text-sm bg-transparent text-[var(--ink-2)] hover:text-[var(--ink)]">Overview</button>
 <button type="button" aria-current="page" class="cursor-pointer rounded-md border-0 px-3 py-1.5 text-sm bg-[var(--grid)] text-[var(--ink)]">Agents</button>
+<button type="button" class="cursor-pointer rounded-md border-0 px-3 py-1.5 text-sm bg-transparent text-[var(--ink-2)] hover:text-[var(--ink)]">Security</button>
 <button type="button" class="cursor-pointer rounded-md border-0 px-3 py-1.5 text-sm bg-transparent text-[var(--ink-2)] hover:text-[var(--ink)]">Metrics &amp; settings</button>
 </nav>
 <div class="ml-auto flex items-center gap-3">
@@ -59,7 +60,8 @@
 <td class="px-2 py-2 text-[var(--ink-2)]">local</td>
 <td class="px-2 py-2 text-[var(--ink-2)]">ollama<span class="text-[var(--muted)]"> · llama3.2</span>
 </td>
-<td class="mono px-2 py-2">42</td>
+<td class="mono px-2 py-2">42<div class="text-xs text-[var(--muted)]" title="Counted under the peer that ran them">+5 forwarded</div>
+</td>
 <td class="mono px-2 py-2">33.6k</td>
 <td class="mono px-2 py-2">$0.42</td>
 <td class="mono px-2 py-2">2.40s</td>

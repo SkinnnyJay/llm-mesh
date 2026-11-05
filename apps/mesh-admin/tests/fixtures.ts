@@ -24,8 +24,13 @@ const summary = (overrides: Partial<Summary> = {}): Summary => ({
   durationP95Ms: 0,
   ttftP95Ms: 0,
   usageReportedShare: 0,
+  tokensPerSecond: 0,
+  queueAvgMs: 0,
+  reasoningShare: 0,
   activeSenders: 0,
   models: [],
+  byMode: {},
+  refusals: {},
   ...overrides,
 });
 
@@ -41,8 +46,13 @@ const research = summary({
   durationP95Ms: 2_400,
   ttftP95Ms: 380,
   usageReportedShare: 1,
+  tokensPerSecond: 41.5,
+  queueAvgMs: 6,
+  reasoningShare: 3_100 / 24_600,
   activeSenders: 3,
   models: ["llama3.2"],
+  byMode: { local: 35, forwarded: 5, refused: 2 },
+  refusals: { "quota.rate": 2 },
 });
 const helper = summary({
   requests: 7,
@@ -89,6 +99,7 @@ export const overview: Overview = {
       executors: ["ollama"],
       model: "llama3.2",
       totals: research,
+      forwardedToWatched: 5,
       active: true,
     },
     {
@@ -99,6 +110,7 @@ export const overview: Overview = {
       location: "local",
       executors: ["fake"],
       totals: helper,
+      forwardedToWatched: 0,
       active: false,
     },
   ],
@@ -185,7 +197,7 @@ export function fixtureState(overrides: Partial<State> = {}): State {
         summary: research,
         series: {
           requests: [line("ok", [4, 8, 6, 11, 8, 3]), line("QUOTA_EXCEEDED", [0, 1, 0, 1, 0, 0])],
-          tokens: overview.series.tokens.slice(0, 1),
+          tokensPerSecond: [line("llama3.2", [38, 41, 40, 44, 42, 39])],
           latency: overview.series.durationP95Ms,
           byModel: [line("llama3.2", [3200, 7100, 5000, 9800, 6400, 2100])],
         },
@@ -270,6 +282,29 @@ export function fixtureState(overrides: Partial<State> = {}): State {
         firing: true,
       },
     ],
+    security: {
+      window: "15m",
+      stepMs: MINUTE,
+      atMs: T0,
+      refusals: { "quota.rate": 2, admission: 1 },
+      series: [line("quota.rate", [0, 1, 0, 1, 0, 0]), line("admission", [0, 0, 1, 0, 0, 0])],
+      topRefusedSenders: [
+        { key: "node_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", value: 2, requests: 2 },
+        { key: "(unverified)", value: 1, requests: 1 },
+      ],
+      agents: [
+        {
+          id: AGENT,
+          name: "research",
+          refusals: { "quota.rate": 2, admission: 1 },
+          connections: { open: 3, maxConnections: 1024, maxConnectionsPerAddress: 32, refusedPerClient: 4, topClients: [] },
+          grant: { expiresAtMs: T0 + 6 * 3_600_000 },
+          attestation: { ok: true },
+          deniedSenders: ["node_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"],
+          limits: { maxConcurrentPerSender: 4, maxRequestsPerMinutePerSender: 60 },
+        },
+      ],
+    },
     audit: [
       {
         atMs: T0 + 60_000,

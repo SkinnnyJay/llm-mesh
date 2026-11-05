@@ -38,6 +38,10 @@ export function emptyMeasures(): RollupMeasures {
     durationSumMs: 0,
     ttftSumMs: 0,
     ttftCount: 0,
+    generatedTokens: 0,
+    generateSumMs: 0,
+    queueSumMs: 0,
+    queueCount: 0,
     durationHistogram: emptyHistogram(),
     ttftHistogram: emptyHistogram(),
   };
@@ -57,6 +61,7 @@ export function dimensionsOf(record: InteractionRecord): RollupDimensions {
     outcome: record.outcome === "completed" ? "ok" : (record.errorCode ?? "error"),
     refusal: record.refusal ?? "",
     mode: record.placement.mode,
+    peer: record.placement.mode === "forwarded" ? (record.placement.peer ?? "") : "",
   };
 }
 
@@ -85,6 +90,21 @@ export function rollupOf(record: InteractionRecord): RollupRow {
     measures.ttftCount = 1;
     measures.ttftHistogram[bucketIndex(ttft)]! += 1;
   }
+  // The model's own generation time when it reported one, else the span from
+  // the first token to the end, which is what a caller saw it stream.
+  const generateMs =
+    record.generateMs ??
+    (record.firstTokenAtMs === undefined ? undefined : record.finishedAtMs - record.firstTokenAtMs);
+  if (record.outputTokens !== undefined && record.outputTokens > 0 && generateMs !== undefined && generateMs > 0) {
+    measures.generatedTokens = record.outputTokens;
+    measures.generateSumMs = generateMs;
+  }
+  const { admittedAtMs, executorStartAtMs, placedAtMs } = record.phases;
+  const startedAtMs = executorStartAtMs ?? placedAtMs;
+  if (admittedAtMs !== undefined && startedAtMs !== undefined) {
+    measures.queueSumMs = Math.max(0, startedAtMs - admittedAtMs);
+    measures.queueCount = 1;
+  }
   return {
     bucketMs: floorTo(record.receivedAtMs, MINUTE_MS),
     widthMs: MINUTE_MS,
@@ -105,6 +125,11 @@ export function addMeasures(into: RollupMeasures, from: RollupMeasures): void {
   into.durationSumMs += from.durationSumMs;
   into.ttftSumMs += from.ttftSumMs;
   into.ttftCount += from.ttftCount;
+  // Rows stored before these measures existed have none of them.
+  into.generatedTokens += from.generatedTokens ?? 0;
+  into.generateSumMs += from.generateSumMs ?? 0;
+  into.queueSumMs += from.queueSumMs ?? 0;
+  into.queueCount += from.queueCount ?? 0;
   for (let i = 0; i < into.durationHistogram.length; i += 1) {
     into.durationHistogram[i]! += from.durationHistogram[i] ?? 0;
     into.ttftHistogram[i]! += from.ttftHistogram[i] ?? 0;
@@ -113,6 +138,7 @@ export function addMeasures(into: RollupMeasures, from: RollupMeasures): void {
 
 export function cloneRow(row: RollupRow): RollupRow {
   return {
+    ...emptyMeasures(),
     ...row,
     dims: { ...row.dims },
     durationHistogram: [...row.durationHistogram],
@@ -131,6 +157,7 @@ export function rowKey(row: Pick<RollupRow, "bucketMs" | "dims">): string {
     dims.outcome,
     dims.refusal,
     dims.mode,
+    dims.peer,
   ]);
 }
 

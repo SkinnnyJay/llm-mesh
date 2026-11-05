@@ -4,6 +4,7 @@
 <nav class="flex gap-1" aria-label="Main">
 <button type="button" class="cursor-pointer rounded-md border-0 px-3 py-1.5 text-sm bg-transparent text-[var(--ink-2)] hover:text-[var(--ink)]">Overview</button>
 <button type="button" class="cursor-pointer rounded-md border-0 px-3 py-1.5 text-sm bg-transparent text-[var(--ink-2)] hover:text-[var(--ink)]">Agents</button>
+<button type="button" class="cursor-pointer rounded-md border-0 px-3 py-1.5 text-sm bg-transparent text-[var(--ink-2)] hover:text-[var(--ink)]">Security</button>
 <button type="button" aria-current="page" class="cursor-pointer rounded-md border-0 px-3 py-1.5 text-sm bg-[var(--grid)] text-[var(--ink)]">Metrics &amp; settings</button>
 </nav>
 <div class="ml-auto flex items-center gap-3">
@@ -100,6 +101,9 @@
 <option value="ttftAvgMs">ttftAvgMs</option>
 <option value="ttftP95Ms">ttftP95Ms</option>
 <option value="usageReportedShare">usageReportedShare</option>
+<option value="tokensPerSecond">tokensPerSecond</option>
+<option value="queueAvgMs">queueAvgMs</option>
+<option value="reasoningShare">reasoningShare</option>
 </select>
 </label>
 <label class="flex flex-col gap-1 text-xs text-[var(--ink-2)]">Filter<input class="rounded-md border border-[var(--axis)] bg-[var(--plane)] px-2 py-1.5 text-sm text-[var(--ink)] outline-none focus:border-[var(--s1)]" placeholder="model=llama3.2" name="filter"/>
@@ -173,6 +177,9 @@
 <option value="ttftAvgMs">ttftAvgMs</option>
 <option value="ttftP95Ms">ttftP95Ms</option>
 <option value="usageReportedShare">usageReportedShare</option>
+<option value="tokensPerSecond">tokensPerSecond</option>
+<option value="queueAvgMs">queueAvgMs</option>
+<option value="reasoningShare">reasoningShare</option>
 </select>
 </label>
 <label class="flex flex-col gap-1 text-xs text-[var(--ink-2)]">Is<select name="comparator" class="rounded-md border border-[var(--axis)] bg-[var(--plane)] px-2 py-1.5 text-sm text-[var(--ink)] outline-none focus:border-[var(--s1)]">

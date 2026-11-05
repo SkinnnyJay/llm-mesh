@@ -18,6 +18,7 @@ interface RollupRecord {
   outcome: string;
   refusal: string;
   mode: string;
+  peer: string;
   measures: string;
 }
 
@@ -33,6 +34,7 @@ function toRow(record: RollupRecord): RollupRow {
       outcome: record.outcome,
       refusal: record.refusal,
       mode: record.mode as RollupRow["dims"]["mode"],
+      peer: record.peer,
     },
   };
 }
@@ -48,8 +50,26 @@ function measuresOf(row: RollupRow): RollupMeasures {
  * sessions. Rollups are keyed by bucket and dimensions; their measures are a
  * JSON column, merged inside a transaction so two writes to one minute add up.
  */
-export function buildMetricsStore(sqlite: BetterSqlite3.Database): MetricsStore {
-  sqlite.exec(`
+/**
+ * 1.7.0 keyed rollups without the peer that served a forwarded request.
+ * SQLite cannot change a primary key in place, so the table is rebuilt once,
+ * with every existing row's peer empty, inside one transaction.
+ */
+function addPeerDimension(sqlite: BetterSqlite3.Database): void {
+  const columns = sqlite.prepare<[], { name: string }>(`PRAGMA table_info(metrics_rollups)`).all();
+  if (columns.length === 0 || columns.some((column) => column.name === "peer")) return;
+  sqlite.transaction(() => {
+    sqlite.exec(`
+      ALTER TABLE metrics_rollups RENAME TO metrics_rollups_v1;
+      ${ROLLUPS_TABLE}
+      INSERT INTO metrics_rollups (bucket_ms, width_ms, model, sender, executor, outcome, refusal, mode, peer, measures)
+        SELECT bucket_ms, width_ms, model, sender, executor, outcome, refusal, mode, '', measures FROM metrics_rollups_v1;
+      DROP TABLE metrics_rollups_v1;
+    `);
+  })();
+}
+
+const ROLLUPS_TABLE = `
     CREATE TABLE IF NOT EXISTS metrics_rollups (
       bucket_ms INTEGER NOT NULL,
       width_ms INTEGER NOT NULL,
@@ -59,9 +79,15 @@ export function buildMetricsStore(sqlite: BetterSqlite3.Database): MetricsStore 
       outcome TEXT NOT NULL,
       refusal TEXT NOT NULL,
       mode TEXT NOT NULL,
+      peer TEXT NOT NULL,
       measures TEXT NOT NULL,
-      PRIMARY KEY (bucket_ms, model, sender, executor, outcome, refusal, mode)
-    );
+      PRIMARY KEY (bucket_ms, model, sender, executor, outcome, refusal, mode, peer)
+    );`;
+
+export function buildMetricsStore(sqlite: BetterSqlite3.Database): MetricsStore {
+  addPeerDimension(sqlite);
+  sqlite.exec(`
+    ${ROLLUPS_TABLE}
     CREATE TABLE IF NOT EXISTS metrics_chunks (
       start_ms INTEGER PRIMARY KEY,
       end_ms INTEGER NOT NULL,
@@ -77,14 +103,14 @@ export function buildMetricsStore(sqlite: BetterSqlite3.Database): MetricsStore 
     );
   `);
 
-  const selectOne = sqlite.prepare<[number, string, string, string, string, string, string], RollupRecord>(
+  const selectOne = sqlite.prepare<[number, string, string, string, string, string, string, string], RollupRecord>(
     `SELECT * FROM metrics_rollups
-     WHERE bucket_ms = ? AND model = ? AND sender = ? AND executor = ? AND outcome = ? AND refusal = ? AND mode = ?`,
+     WHERE bucket_ms = ? AND model = ? AND sender = ? AND executor = ? AND outcome = ? AND refusal = ? AND mode = ? AND peer = ?`,
   );
   const upsert = sqlite.prepare(
-    `INSERT INTO metrics_rollups (bucket_ms, width_ms, model, sender, executor, outcome, refusal, mode, measures)
-     VALUES (@bucket_ms, @width_ms, @model, @sender, @executor, @outcome, @refusal, @mode, @measures)
-     ON CONFLICT (bucket_ms, model, sender, executor, outcome, refusal, mode)
+    `INSERT INTO metrics_rollups (bucket_ms, width_ms, model, sender, executor, outcome, refusal, mode, peer, measures)
+     VALUES (@bucket_ms, @width_ms, @model, @sender, @executor, @outcome, @refusal, @mode, @peer, @measures)
+     ON CONFLICT (bucket_ms, model, sender, executor, outcome, refusal, mode, peer)
      DO UPDATE SET measures = excluded.measures`,
   );
   const selectRange = sqlite.prepare<[number, number], RollupRecord>(
@@ -127,6 +153,7 @@ export function buildMetricsStore(sqlite: BetterSqlite3.Database): MetricsStore 
       dims.outcome,
       dims.refusal,
       dims.mode,
+      dims.peer,
     );
     const measures = measuresOf(row);
     if (existing !== undefined) addMeasures(measures, toRow(existing));

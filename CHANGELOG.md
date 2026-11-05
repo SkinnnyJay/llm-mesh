@@ -4,6 +4,32 @@ Notable changes to this project. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.8.0] — 2026-11-05
+
+### Added
+
+- **A Security page in the admin console.** It shows refusals by reason
+  over time, the senders refused most, and per agent: sender limits,
+  connections, refusals at the per-client cap, the deny list, grant expiry and
+  attestation.
+- **Tokens per second, queue wait and thinking share**, as measures for charts,
+  custom metrics and alerts, and on the overview and agent pages. The agent
+  page also shows how many requests ran locally, were forwarded, or resumed.
+- **Login attempts are logged** (`admin.login`, with the client address and
+  the outcome, never the password).
+
+### Fixed
+
+- **A forwarded request was counted twice** when the console watched both the
+  gateway and the peer that ran it. Rollups now record the serving peer, and
+  views that add agents together count the request once, under the peer
+  ([ADR 0027](docs/adr/0027-admin-console.md)). Rollups written by 1.7.0 have no
+  peer recorded, so their forwarded requests can still be counted twice until
+  they age out. The SQLite table is migrated on first start.
+- Two nodes with the same name, such as two machines named after their
+  hostname, drew as one line. A remote agent whose name is taken is now shown
+  as `name @ target`.
+
 ## [1.7.0] — 2026-11-04
 
 ### Added

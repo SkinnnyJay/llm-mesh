@@ -244,6 +244,33 @@ describe("admin API: who may use it", () => {
     expect(right.status).toBe(429);
   });
 
+  it("reports each login attempt without the password tried", async () => {
+    const attempts: unknown[] = [];
+    const server = await startAdminServer({
+      host: "127.0.0.1",
+      port: 0,
+      password: PASSWORD,
+      backend: { agents: () => [] },
+      documents: createMemoryMetricsStore(),
+      prices: { get: () => ({}), set: () => {} },
+      onLogin: (attempt) => attempts.push(attempt),
+    });
+    servers.push(server);
+    const login = (password: string) =>
+      fetch(`${server.baseUrl}/admin/v1/login`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ password }),
+      });
+    await login("not the password");
+    await login(PASSWORD);
+    expect(attempts).toEqual([
+      { address: "127.0.0.1", outcome: "wrong-password" },
+      { address: "127.0.0.1", outcome: "ok" },
+    ]);
+    expect(JSON.stringify(attempts)).not.toContain("not the password");
+  });
+
   it("sets an HttpOnly, SameSite=Strict cookie and ends it on logout", async () => {
     const { server } = await start();
     const login = await fetch(`${server.baseUrl}/admin/v1/login`, {
@@ -523,7 +550,52 @@ describe("admin API: changing things", () => {
   });
 });
 
+describe("admin API: security", () => {
+  it("reports refusals by reason, the senders refused most, and each agent's caps", async () => {
+    const harness = await start();
+    const agent = harness.agents[0]!;
+    for (const refusal of ["quota.rate", "quota.rate", "admission"]) {
+      agent.recorder.record(
+        interaction({ outcome: "failed", errorCode: "REFUSED", refusal, sender: "did:key:mallory", placement: { mode: "refused" } }),
+      );
+    }
+    agent.recorder.record(interaction());
+    const security = await json(await harness.api("/security?window=15m"));
+    expect(security.refusals).toEqual({ "quota.rate": 2, admission: 1 });
+    expect(security.topRefusedSenders).toEqual([{ key: "did:key:mallory", value: 3, requests: 3 }]);
+    const agents = security.agents as { name: string; limits: { maxRequestsPerMinutePerSender: number } }[];
+    expect(agents[0]).toMatchObject({ name: "alpha", limits: { maxRequestsPerMinutePerSender: 60 } });
+  });
+});
+
 describe("admin API: review regressions", () => {
+  it("counts a forwarded request once, under the watched peer that ran it", async () => {
+    const harness = await start({ agentIds: ["gateway", "worker", "edge"] });
+    const [gateway, worker, edge] = harness.agents;
+    const withUrl = (agent: FakeAgent, baseUrl: string) => {
+      const summary = agent.summary;
+      agent.summary = () => ({ ...summary(), baseUrl });
+    };
+    withUrl(gateway!, "http://127.0.0.1:8802");
+    withUrl(worker!, "http://127.0.0.1:8801/");
+    withUrl(edge!, "http://127.0.0.1:8803");
+    // Forwarded to the watched worker: the worker's own record is the one that counts.
+    gateway!.recorder.record(
+      interaction({ outputTokens: 5, placement: { mode: "forwarded", peer: "http://127.0.0.1:8801" }, usageSource: "peer" }),
+    );
+    worker!.recorder.record(interaction({ outputTokens: 5, sender: "did:key:gateway" }));
+    // Forwarded to a peer nobody here watches: the edge's record is all there is.
+    edge!.recorder.record(
+      interaction({ outputTokens: 7, placement: { mode: "forwarded", peer: "http://10.0.0.9:8787" }, usageSource: "peer" }),
+    );
+
+    const overview = await json(await harness.api("/overview?window=15m"));
+    expect((overview.totals as { requests: number }).requests).toBe(2);
+    expect((overview.totals as { outputTokens: number }).outputTokens).toBe(12);
+    const agents = overview.agents as { name: string; forwardedToWatched: number; active: boolean }[];
+    expect(agents.find((agent) => agent.name === "gateway")).toMatchObject({ forwardedToWatched: 1, active: true });
+  });
+
   it("answers 400 and keeps the old settings when a value is refused", async () => {
     const harness = await start();
     const agent = harness.agents[0]!;
@@ -610,6 +682,13 @@ describe("admin API: other nodes", () => {
     expect((overview.totals as { tokens: number }).tokens).toBe(50);
     const detail = await json(await local.api(`/agents/${encodeURIComponent("box~gpu")}/interactions/req-remote`));
     expect((detail.record as { requestId: string }).requestId).toBe("req-remote");
+  });
+
+  it("tells apart two nodes that share a name", async () => {
+    const remote = await start({ agentIds: ["box"] });
+    const local = await start({ agentIds: ["box"], remotes: [{ name: "gpu", url: remote.server.baseUrl, password: PASSWORD }] });
+    const agents = (await json(await local.api("/agents"))) as unknown as AgentSummary[];
+    expect(agents.map((agent) => agent.name)).toEqual(["box", "box @ gpu"]);
   });
 
   it("marks an unreachable remote instead of failing the page", async () => {

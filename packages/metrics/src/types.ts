@@ -86,6 +86,11 @@ export interface RollupDimensions {
   /** The refusal reason code, or empty. */
   refusal: string;
   mode: PlacementMode;
+  /**
+   * The peer that served a forwarded request, or empty. It lets a console
+   * watching both nodes count that request once, where it ran.
+   */
+  peer: string;
 }
 
 export type Dimension = keyof RollupDimensions;
@@ -97,6 +102,7 @@ export const DIMENSIONS: readonly Dimension[] = [
   "outcome",
   "refusal",
   "mode",
+  "peer",
 ];
 
 /** Sums for one time bucket and one combination of dimensions. */
@@ -112,6 +118,12 @@ export interface RollupMeasures {
   durationSumMs: number;
   ttftSumMs: number;
   ttftCount: number;
+  /** Output tokens, and the time spent generating them, for requests where both are known. */
+  generatedTokens: number;
+  generateSumMs: number;
+  /** Time from admission to the executor starting or the request being forwarded. */
+  queueSumMs: number;
+  queueCount: number;
   /** Counts per {@link LATENCY_BUCKETS_MS} bucket, plus one overflow bucket. */
   durationHistogram: number[];
   ttftHistogram: number[];
