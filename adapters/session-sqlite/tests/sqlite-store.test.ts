@@ -184,7 +184,7 @@ describe("mesh store metrics", () => {
         count: 3,
         bucketMs: 0,
         widthMs: MINUTE_MS,
-        dims: { model: "m", sender: "s", executor: "e", outcome: "ok", refusal: "", mode: "local" },
+        dims: { model: "m", sender: "s", executor: "e", outcome: "ok", refusal: "", mode: "local", peer: "" },
       });
       expect(first.fileSizeBytes()).toBeGreaterThan(0);
       expect(await first.replayCount()).toBe(0);

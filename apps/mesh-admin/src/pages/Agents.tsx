@@ -37,7 +37,14 @@ export function AgentsPage() {
                   {agent.executors.join(", ")}
                   {agent.model === undefined ? null : <span className="text-[var(--muted)]"> · {agent.model}</span>}
                 </td>
-                <td className="mono px-2 py-2">{compact(agent.totals.requests)}</td>
+                <td className="mono px-2 py-2">
+                  {compact(agent.totals.requests)}
+                  {agent.forwardedToWatched === 0 ? null : (
+                    <div className="text-xs text-[var(--muted)]" title="Counted under the peer that ran them">
+                      +{compact(agent.forwardedToWatched)} forwarded
+                    </div>
+                  )}
+                </td>
                 <td className="mono px-2 py-2">{compact(agent.totals.tokens)}</td>
                 <td className="mono px-2 py-2">{usd(agent.totals.costReportedUsd + agent.totals.costEstimatedUsd)}</td>
                 <td className="mono px-2 py-2">{ms(agent.totals.durationP95Ms)}</td>

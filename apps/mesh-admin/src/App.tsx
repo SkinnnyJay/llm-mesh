@@ -6,11 +6,13 @@ import { AgentsPage } from "./pages/Agents";
 import { InteractionPage } from "./pages/Interaction";
 import { Login } from "./pages/Login";
 import { OverviewPage } from "./pages/Overview";
+import { SecurityPage } from "./pages/Security";
 import { SettingsPage } from "./pages/Settings";
 
 const NAV: { label: string; route: Route; matches: Route["page"][] }[] = [
   { label: "Overview", route: { page: "overview" }, matches: ["overview"] },
   { label: "Agents", route: { page: "agents" }, matches: ["agents", "agent", "interaction"] },
+  { label: "Security", route: { page: "security" }, matches: ["security"] },
   { label: "Metrics & settings", route: { page: "settings" }, matches: ["settings"] },
 ];
 
@@ -102,6 +104,7 @@ export function App() {
         {route.page === "agents" ? <AgentsPage /> : null}
         {route.page === "agent" ? <AgentPage id={route.id} tab={route.tab} /> : null}
         {route.page === "interaction" ? <InteractionPage agentId={route.agentId} requestId={route.requestId} /> : null}
+        {route.page === "security" ? <SecurityPage /> : null}
         {route.page === "settings" ? <SettingsPage /> : null}
       </main>
     </div>

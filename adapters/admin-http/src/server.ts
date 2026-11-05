@@ -13,6 +13,7 @@ import {
   renderPrometheus,
   series,
   summarize,
+  top,
   type AlertRule,
   type AlertState,
   type CustomMetric,
@@ -41,6 +42,7 @@ import {
   RESTART_ONLY_SETTINGS,
   type AdminBackend,
   type AgentHandle,
+  type AgentHealth,
   type AgentSummary,
   type LiveSettings,
   type RemoteTargetConfig,
@@ -70,6 +72,11 @@ export interface AdminServerOptions {
   traceUrlTemplate?: string;
   /** How often live gauges are pushed to open consoles. */
   tickMs?: number;
+  /**
+   * Told about each login attempt, for the node's log. Carries the client
+   * address and the outcome, never the password tried.
+   */
+  onLogin?: (attempt: { address: string; outcome: "ok" | "wrong-password" | "locked" }) => void;
 }
 
 export interface AdminServer {
@@ -256,7 +263,16 @@ export async function startAdminServer(options: AdminServerOptions): Promise<Adm
         }
       }),
     );
-    return [...local, ...remote.flat()];
+    // Names key the chart lines, so two nodes named after the same machine
+    // would draw as one. A remote agent whose name is taken gets its target's.
+    const taken = new Set<string>();
+    return [...local, ...remote.flat()].map((summary) => {
+      let name = summary.name;
+      if (taken.has(name)) name = `${summary.name} @ ${summary.location}`;
+      for (let n = 2; taken.has(name); n += 1) name = `${summary.name} @ ${summary.location} (${n})`;
+      taken.add(name);
+      return name === summary.name ? summary : { ...summary, name };
+    });
   };
 
   /** Rollups for one agent, re-bucketed to `stepMs`, from wherever it runs. */
@@ -292,23 +308,50 @@ export async function startAdminServer(options: AdminServerOptions): Promise<Adm
     return { name, fromMs: toMs - ms, toMs, stepMs };
   };
 
+  /**
+   * Every watched agent's rows, for views that add agents together. A request
+   * a gateway forwarded to a peer this console also watches is in both nodes'
+   * rollups: the gateway's, as routing, and the peer's, as the work it ran.
+   * Those are left out of the gateway's rows here so it counts once, where it
+   * ran. A request forwarded to a peer nobody here watches stays in, because
+   * the gateway's record is the only one this console has.
+   */
   const allRows = async (fromMs: number, toMs: number, stepMs: number) => {
     const summaries = await allSummaries();
-    const perAgent = await Promise.all(
-      summaries.map(async (summary) => ({ summary, rows: await rowsFor(summary, fromMs, toMs, stepMs) })),
+    const watched = new Set(
+      summaries.flatMap((summary) => (summary.baseUrl === undefined ? [] : [normalizeUrl(summary.baseUrl)])),
     );
-    return perAgent;
+    return Promise.all(
+      summaries.map(async (summary) => {
+        const all = await rowsFor(summary, fromMs, toMs, stepMs);
+        const rows = all.filter((row) => !(row.dims.mode === "forwarded" && watched.has(normalizeUrl(row.dims.peer))));
+        const forwardedToWatched = all.reduce((sum, row) => sum + row.count, 0) - rows.reduce((sum, row) => sum + row.count, 0);
+        return { summary, rows, all, forwardedToWatched };
+      }),
+    );
   };
 
   // ── session ─────────────────────────────────────────────────────────────
   app.post("/admin/v1/login", async (request, reply) => {
     const now = clock();
-    if (auth.locked(request.ip, now)) throw new HttpError(429, "too many failed attempts; wait a minute");
+    const report = (outcome: "ok" | "wrong-password" | "locked") => {
+      try {
+        options.onLogin?.({ address: request.ip, outcome });
+      } catch {
+        // Logging a login must never decide it.
+      }
+    };
+    if (auth.locked(request.ip, now)) {
+      report("locked");
+      throw new HttpError(429, "too many failed attempts; wait a minute");
+    }
     const body = parse(z.object({ password: z.string().max(1_024) }).strict(), request.body);
     if (!auth.verify(body.password)) {
       auth.failed(request.ip, now);
+      report("wrong-password");
       throw new HttpError(401, "wrong password");
     }
+    report("ok");
     const token = auth.startSession(now);
     void reply.header(
       "set-cookie",
@@ -509,12 +552,15 @@ export async function startAdminServer(options: AdminServerOptions): Promise<Adm
         }))
         .filter((line) => line.points.some((point) => point.v !== 0) || perAgent.length <= 8);
     const all = perAgent.flatMap(({ rows }) => rows);
-    const agents = perAgent.map(({ summary, rows }) => ({
+    const agents = perAgent.map(({ summary, rows, all, forwardedToWatched }) => ({
       ...summary,
       totals: summarize(rows),
+      // Requests this agent passed to a watched peer, counted under that peer.
+      forwardedToWatched,
       active:
         summary.status === "running" &&
-        rows.some((row) => row.bucketMs + row.widthMs > recentFrom && row.count > 0),
+        // A gateway that only forwarded was still busy.
+        all.some((row) => row.bucketMs + row.widthMs > recentFrom && row.count > 0),
     }));
     return {
       window: window.name,
@@ -556,6 +602,69 @@ export async function startAdminServer(options: AdminServerOptions): Promise<Adm
           measure: "durationP95Ms",
         }),
       },
+    };
+  });
+
+  // ── security ────────────────────────────────────────────────────────────
+  app.get("/admin/v1/security", async (request) => {
+    const window = windowOf(request.query);
+    const perAgent = await allRows(window.fromMs, window.toMs, window.stepMs);
+    const refused = perAgent.flatMap(({ rows }) => rows).filter((row) => row.dims.refusal !== "");
+    const healthOf = async (summary: AgentSummary): Promise<AgentHealth | null> => {
+      if (summary.status !== "running") return null;
+      try {
+        const found = remoteFor(summary.id);
+        if (found === null) return await localAgent(summary.id).health();
+        const response = await found.remote.request("GET", `/agents/${encodeURIComponent(found.agentId)}/health`);
+        return response.status === 200 ? (response.body as AgentHealth) : null;
+      } catch {
+        return null;
+      }
+    };
+    const settingsOf = async (summary: AgentSummary): Promise<LiveSettings | null> => {
+      if (summary.status !== "running") return null;
+      try {
+        const found = remoteFor(summary.id);
+        if (found === null) return localAgent(summary.id).settings();
+        const response = await found.remote.request("GET", `/agents/${encodeURIComponent(found.agentId)}/settings`);
+        return response.status === 200 ? (response.body as { settings: LiveSettings }).settings : null;
+      } catch {
+        return null;
+      }
+    };
+    const agents = await Promise.all(
+      perAgent.map(async ({ summary, rows }) => {
+        const [health, settings] = await Promise.all([healthOf(summary), settingsOf(summary)]);
+        return {
+          id: summary.id,
+          name: summary.name,
+          refusals: summarize(rows).refusals,
+          connections: health?.connections ?? null,
+          grant: health?.grant ?? null,
+          attestation: health?.attestation ?? null,
+          deniedSenders: settings?.deniedSenders ?? [],
+          limits:
+            settings === null
+              ? null
+              : {
+                  maxConcurrentPerSender: settings.maxConcurrentPerSender,
+                  maxRequestsPerMinutePerSender: settings.maxRequestsPerMinutePerSender,
+                },
+        };
+      }),
+    );
+    const refusalSeries = series(
+      refused,
+      { fromMs: window.fromMs, toMs: window.toMs, stepMs: window.stepMs, measure: "requests", groupBy: "refusal", limit: 6 },
+    );
+    return {
+      window: window.name,
+      stepMs: window.stepMs,
+      atMs: clock(),
+      refusals: summarize(refused).refusals,
+      series: refusalSeries,
+      topRefusedSenders: top(refused, "sender", "requests", 10),
+      agents,
     };
   });
 
@@ -741,6 +850,11 @@ export async function startAdminServer(options: AdminServerOptions): Promise<Adm
       await app.close();
     },
   };
+}
+
+/** Peer and agent addresses compared as the same node: no trailing slash, any-host as loopback. */
+function normalizeUrl(url: string): string {
+  return url.trim().replace(/\/+$/, "").replace("://0.0.0.0", "://127.0.0.1").replace("://localhost", "://127.0.0.1").toLowerCase();
 }
 
 function pick(source: object, keys: readonly string[]): Record<string, unknown> {

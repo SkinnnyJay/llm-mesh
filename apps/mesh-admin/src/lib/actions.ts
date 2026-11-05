@@ -14,6 +14,7 @@ import type {
   LiveEvent,
   ModelPrice,
   Overview,
+  Security,
   Series,
   SessionInfo,
   Tick,
@@ -163,6 +164,12 @@ async function loadRoute(): Promise<void> {
       setState({ interaction: detail });
       return;
     }
+    case "security": {
+      const security = await api<Security>(`/security?window=${name}`);
+      setState({ security });
+      await alerts;
+      return;
+    }
     case "settings":
       await Promise.all([loadSettings(name), alerts]);
       return;
@@ -188,11 +195,11 @@ async function loadAgent(id: string, tab: string, name: WindowName): Promise<voi
     work.push(
       Promise.all([
         seriesOf("measure=requests&groupBy=outcome"),
-        seriesOf("measure=tokens"),
+        seriesOf("measure=tokensPerSecond&groupBy=model"),
         seriesOf("measure=durationP95Ms"),
         seriesOf("measure=tokens&groupBy=model"),
-      ]).then(([requests, tokens, latency, byModel]) =>
-        updateAgent(id, { series: { requests, tokens, latency, byModel } }),
+      ]).then(([requests, tokensPerSecond, latency, byModel]) =>
+        updateAgent(id, { series: { requests, tokensPerSecond, latency, byModel } }),
       ),
     );
   }

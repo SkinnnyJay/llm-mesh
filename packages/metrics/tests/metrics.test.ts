@@ -9,6 +9,7 @@ import {
   HOUR_MS,
   MINUTE_MS,
   readRollups,
+  rebucket,
   renderPrometheus,
   rollupOf,
   series,
@@ -49,6 +50,26 @@ function record(overrides: Overrides = {}): InteractionRecord {
 }
 
 describe("rollups", () => {
+  it("measures generation speed, queue wait and thinking share", () => {
+    const rows = [
+      // 100 tokens over a reported second of generation.
+      rollupOf(record({ outputTokens: 100, generateMs: 1_000, reasoningTokens: 25, phases: { admittedAtMs: 0, executorStartAtMs: 10 }, receivedAtMs: 0, finishedAtMs: 2_000 })),
+      // No generation time reported: the stream from first token to the end, 50 tokens in 500ms.
+      rollupOf(record({ outputTokens: 50, receivedAtMs: 0, firstTokenAtMs: 500, finishedAtMs: 1_000, phases: { admittedAtMs: 0, placedAtMs: 30 } })),
+    ];
+    const summary = summarize(rows);
+    expect(summary.tokensPerSecond).toBeCloseTo(100);
+    expect(summary.queueAvgMs).toBe(20);
+    expect(summary.reasoningShare).toBeCloseTo(25 / 175);
+  });
+
+  it("reads rows stored before the newer measures existed as zero, not NaN", () => {
+    const old = rollupOf(record()) as unknown as Record<string, unknown>;
+    for (const key of ["generatedTokens", "generateSumMs", "queueSumMs", "queueCount"]) delete old[key];
+    const [merged] = rebucket([old as never, rollupOf(record())], 60 * 60_000);
+    expect(Number.isNaN(merged!.queueSumMs)).toBe(false);
+  });
+
   it("files every unverified sender under one name, so a client cannot mint rows", () => {
     const rows = ["mallory-1", "mallory-2"].map((sender) => rollupOf(record({ sender, senderVerified: false })));
     expect(rows.map((row) => row.dims.sender)).toEqual(["(unverified)", "(unverified)"]);

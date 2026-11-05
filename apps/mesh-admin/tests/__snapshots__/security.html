@@ -1,0 +1,188 @@
+<div class="flex min-h-screen flex-col">
+<header class="flex flex-wrap items-center gap-4 border-b border-[var(--axis)] bg-[var(--surface)] px-4 py-2">
+<span class="font-semibold">Mesh admin</span>
+<nav class="flex gap-1" aria-label="Main">
+<button type="button" class="cursor-pointer rounded-md border-0 px-3 py-1.5 text-sm bg-transparent text-[var(--ink-2)] hover:text-[var(--ink)]">Overview</button>
+<button type="button" class="cursor-pointer rounded-md border-0 px-3 py-1.5 text-sm bg-transparent text-[var(--ink-2)] hover:text-[var(--ink)]">Agents</button>
+<button type="button" aria-current="page" class="cursor-pointer rounded-md border-0 px-3 py-1.5 text-sm bg-[var(--grid)] text-[var(--ink)]">Security</button>
+<button type="button" class="cursor-pointer rounded-md border-0 px-3 py-1.5 text-sm bg-transparent text-[var(--ink-2)] hover:text-[var(--ink)]">Metrics &amp; settings</button>
+</nav>
+<div class="ml-auto flex items-center gap-3">
+<label class="flex items-center gap-2 text-xs text-[var(--ink-2)]">Window<select class="rounded-md border border-[var(--axis)] bg-[var(--plane)] px-2 py-1 text-xs text-[var(--ink)]">
+<option value="15m" selected="">15m</option>
+<option value="1h">1h</option>
+<option value="6h">6h</option>
+<option value="24h">24h</option>
+<option value="7d">7d</option>
+<option value="30d">30d</option>
+</select>
+</label>
+<span class="text-xs text-[var(--ink-2)]" title="Live stream of requests">
+<span aria-hidden="true" style="color:var(--good)">● </span>live</span>
+<button type="button" class="cursor-pointer border-0 bg-transparent text-xs text-[var(--ink-2)] hover:text-[var(--ink)]">Log out</button>
+</div>
+</header>
+<div role="alert" class="border-b border-[var(--critical)] bg-[#2a1414] px-4 py-2 text-sm">
+<span aria-hidden="true" class="text-[var(--critical)]">▲ </span>Alert firing: Error rate</div>
+<main class="mx-auto w-full max-w-[1400px] flex-1 p-4">
+<div class="flex flex-col gap-4">
+<div class="grid gap-4 lg:grid-cols-[2fr_1fr]">
+<figure class="m-0 rounded-lg border border-[var(--axis)] bg-[var(--surface)] p-3">
+<figcaption class="mb-1 flex items-baseline justify-between gap-2">
+<span class="text-sm font-medium text-[var(--ink)]">Refusals by reason</span>
+<ul class="m-0 flex list-none flex-wrap gap-x-3 gap-y-1 p-0 text-xs text-[var(--ink-2)]">
+<li class="flex items-center gap-1">
+<span aria-hidden="true" class="inline-block h-0.5 w-3 rounded" style="background:var(--s2)">
+</span>quota.rate</li>
+<li class="flex items-center gap-1">
+<span aria-hidden="true" class="inline-block h-0.5 w-3 rounded" style="background:var(--s1)">
+</span>admission</li>
+</ul>
+</figcaption>
+<div class="relative">
+<svg viewBox="0 0 520 200" class="block h-auto w-full" role="img" aria-label="Refusals by reason, 2 series">
+<g>
+<line x1="52" x2="508" y1="178" y2="178" stroke="var(--axis)" stroke-width="1">
+</line>
+<text x="46" y="181" text-anchor="end" font-size="10" fill="var(--muted)">0</text>
+</g>
+<g>
+<line x1="52" x2="508" y1="136.5" y2="136.5" stroke="var(--grid)" stroke-width="1">
+</line>
+<text x="46" y="139.5" text-anchor="end" font-size="10" fill="var(--muted)">0.25</text>
+</g>
+<g>
+<line x1="52" x2="508" y1="95" y2="95" stroke="var(--grid)" stroke-width="1">
+</line>
+<text x="46" y="98" text-anchor="end" font-size="10" fill="var(--muted)">0.50</text>
+</g>
+<g>
+<line x1="52" x2="508" y1="53.5" y2="53.5" stroke="var(--grid)" stroke-width="1">
+</line>
+<text x="46" y="56.5" text-anchor="end" font-size="10" fill="var(--muted)">0.75</text>
+</g>
+<g>
+<line x1="52" x2="508" y1="12" y2="12" stroke="var(--grid)" stroke-width="1">
+</line>
+<text x="46" y="15" text-anchor="end" font-size="10" fill="var(--muted)">1</text>
+</g>
+<text x="52" y="194" text-anchor="middle" font-size="10" fill="var(--muted)">12:00</text>
+<text x="143.2" y="194" text-anchor="middle" font-size="10" fill="var(--muted)">12:01</text>
+<text x="234.4" y="194" text-anchor="middle" font-size="10" fill="var(--muted)">12:02</text>
+<text x="325.59999999999997" y="194" text-anchor="middle" font-size="10" fill="var(--muted)">12:03</text>
+<text x="416.8" y="194" text-anchor="middle" font-size="10" fill="var(--muted)">12:04</text>
+<text x="508" y="194" text-anchor="middle" font-size="10" fill="var(--muted)">12:05</text>
+<polyline fill="none" stroke="var(--s2)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="52.0,178.0 143.2,12.0 234.4,178.0 325.6,12.0 416.8,178.0 508.0,178.0">
+</polyline>
+<polyline fill="none" stroke="var(--s1)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="52.0,178.0 143.2,178.0 234.4,12.0 325.6,178.0 416.8,178.0 508.0,178.0">
+</polyline>
+</svg>
+</div>
+</figure>
+<section class="rounded-lg border border-[var(--axis)] bg-[var(--surface)] p-4">
+<header class="mb-3 flex items-center justify-between gap-2">
+<h2 class="m-0 text-sm font-semibold text-[var(--ink)]">Refusals by reason</h2>
+</header>
+<ol class="m-0 flex list-none flex-col gap-2 p-0">
+<li class="text-sm">
+<div class="flex items-baseline justify-between gap-2">
+<span class="truncate text-[var(--ink)]">
+<span class="mono">quota.rate</span>
+</span>
+<span class="mono text-xs text-[var(--ink-2)]">2</span>
+</div>
+<div class="mt-1 h-1.5 rounded bg-[var(--grid)]">
+<div class="h-1.5 rounded bg-[var(--s1)]" style="width:100%">
+</div>
+</div>
+</li>
+<li class="text-sm">
+<div class="flex items-baseline justify-between gap-2">
+<span class="truncate text-[var(--ink)]">
+<span class="mono">admission</span>
+</span>
+<span class="mono text-xs text-[var(--ink-2)]">1</span>
+</div>
+<div class="mt-1 h-1.5 rounded bg-[var(--grid)]">
+<div class="h-1.5 rounded bg-[var(--s1)]" style="width:50%">
+</div>
+</div>
+</li>
+</ol>
+</section>
+</div>
+<section class="rounded-lg border border-[var(--axis)] bg-[var(--surface)] p-4">
+<header class="mb-3 flex items-center justify-between gap-2">
+<h2 class="m-0 text-sm font-semibold text-[var(--ink)]">Most refused senders</h2>
+</header>
+<ol class="m-0 flex list-none flex-col gap-2 p-0">
+<li class="text-sm">
+<div class="flex items-baseline justify-between gap-2">
+<span class="truncate text-[var(--ink)]">
+<span class="mono">node_aaaaa…aaaaaa</span>
+</span>
+<span class="mono text-xs text-[var(--ink-2)]">2</span>
+</div>
+<div class="mt-1 h-1.5 rounded bg-[var(--grid)]">
+<div class="h-1.5 rounded bg-[var(--s1)]" style="width:100%">
+</div>
+</div>
+</li>
+<li class="text-sm">
+<div class="flex items-baseline justify-between gap-2">
+<span class="truncate text-[var(--ink)]">
+<span class="mono">unverified senders</span>
+</span>
+<span class="mono text-xs text-[var(--ink-2)]">1</span>
+</div>
+<div class="mt-1 h-1.5 rounded bg-[var(--grid)]">
+<div class="h-1.5 rounded bg-[var(--s1)]" style="width:50%">
+</div>
+</div>
+</li>
+</ol>
+</section>
+<section class="rounded-lg border border-[var(--axis)] bg-[var(--surface)] p-4">
+<header class="mb-3 flex items-center justify-between gap-2">
+<h2 class="m-0 text-sm font-semibold text-[var(--ink)]">Per agent</h2>
+</header>
+<div class="overflow-x-auto">
+<table class="w-full border-collapse text-left text-sm">
+<thead>
+<tr class="border-b border-[var(--axis)] text-xs text-[var(--muted)]">
+<th class="px-2 py-2 font-medium">Agent</th>
+<th class="px-2 py-2 font-medium">Refused</th>
+<th class="px-2 py-2 font-medium">Sender limits</th>
+<th class="px-2 py-2 font-medium">Connections</th>
+<th class="px-2 py-2 font-medium">Refused at the per-client cap</th>
+<th class="px-2 py-2 font-medium">Denied senders</th>
+<th class="px-2 py-2 font-medium">Grant</th>
+<th class="px-2 py-2 font-medium">Attestation</th>
+</tr>
+</thead>
+<tbody>
+<tr class="border-b border-[var(--grid)]">
+<td class="px-2 py-2">
+<button type="button" class="cursor-pointer border-0 bg-transparent p-0 text-left text-[var(--ink)] hover:underline">research</button>
+</td>
+<td class="mono px-2 py-2 text-xs">3</td>
+<td class="mono px-2 py-2 text-xs">4 at once · 60/min</td>
+<td class="mono px-2 py-2 text-xs">3 / 1024</td>
+<td class="mono px-2 py-2 text-xs">4</td>
+<td class="mono px-2 py-2 text-xs">1</td>
+<td class="px-2 py-2 text-xs">
+<span class="inline-flex items-center gap-1 text-xs text-[var(--ink-2)]">
+<span aria-hidden="true" style="color:var(--warning)">!</span>expires 2026-11-04 18:00 UTC</span>
+</td>
+<td class="px-2 py-2 text-xs">
+<span class="inline-flex items-center gap-1 text-xs text-[var(--ink-2)]">
+<span aria-hidden="true" style="color:var(--good)">✓</span>signed claim</span>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+</div>
+</main>
+</div>

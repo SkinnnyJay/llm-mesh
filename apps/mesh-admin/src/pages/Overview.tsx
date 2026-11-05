@@ -1,5 +1,5 @@
 import { navigate } from "../lib/actions";
-import { compact, ms, percent, usd, clock, shortId } from "../lib/format";
+import { compact, measureValue, ms, percent, usd, clock, shortId } from "../lib/format";
 import { useAppState } from "../lib/store";
 import { LineChart } from "../components/LineChart";
 import { BarList, Card, Empty, Stat, StatusBadge } from "../components/ui";
@@ -30,7 +30,11 @@ export function OverviewPage() {
             value={usd(cost)}
             hint={totals.costEstimatedUsd > 0 ? `${usd(totals.costEstimatedUsd)} estimated from prices` : "as reported by models"}
           />
-          <Stat label="p95 latency" value={ms(totals.durationP95Ms)} hint={`first token p95 ${ms(totals.ttftP95Ms)}`} />
+          <Stat
+            label="p95 latency"
+            value={ms(totals.durationP95Ms)}
+            hint={`first token p95 ${ms(totals.ttftP95Ms)} · ${measureValue("tokensPerSecond", totals.tokensPerSecond)}`}
+          />
         </div>
         <LineChart title="Requests per agent" measure="requests" series={overview.series.requests} colorKeys={names} />
         <div className="grid gap-4 lg:grid-cols-2">
@@ -53,6 +57,10 @@ export function OverviewPage() {
             <dd className="m-0 truncate text-right">{totals.models.join(", ") || "–"}</dd>
             <dt className="text-[var(--muted)]">Usage reported</dt>
             <dd className="mono m-0 text-right">{percent(totals.usageReportedShare)}</dd>
+            <dt className="text-[var(--muted)]">Thinking share</dt>
+            <dd className="mono m-0 text-right">{percent(totals.reasoningShare)}</dd>
+            <dt className="text-[var(--muted)]">Refused</dt>
+            <dd className="mono m-0 text-right">{compact(totals.byMode["refused"] ?? 0)}</dd>
           </dl>
           <ul className="m-0 mt-3 flex list-none flex-col gap-1 p-0">
             {overview.agents.map((agent) => (

@@ -63,19 +63,42 @@ peer's claims pass as this node's facts (invariant 2).
    table are kept in separate fields and never summed into one figure without
    saying so.
 
-7. **The console is a static React build served by the admin listener.** It
+7. **A forwarded request counts once, where it ran.** It is in two nodes'
+   rollups: the gateway's, which routed it, and the peer's, which ran it.
+   Rollups carry the serving peer, so a view that adds agents together
+   (overview totals, top token usage, custom metrics, alerts) leaves out a
+   gateway's forwarded requests whose peer the console also watches, and
+   shows them as "forwarded" on the gateway's row instead. A request
+   forwarded to a peer nobody watches stays in the gateway's figures, labelled
+   as that peer's claim. Peers are matched by address, so a peer reached over
+   libp2p, or by a name the console does not watch it under, is not matched
+   and can still count twice.
+
+8. **The console is a static React build served by the admin listener.** It
    holds its state in a module store read through `useSyncExternalStore`, and
    loads data from event handlers, a poller and the server-sent event stream
    (ADR 0023). Charts are plain SVG using a validated categorical palette.
 
 ## Deviations from the design
 
+- **Admin settings are environment variables only.** The design made the
+  admin port and retention flags and YAML keys too. The password must not
+  be either, and keeping every admin setting in one place was simpler to
+  review than splitting them. `MESH_ADMIN_PORT` replaces `--admin-port`.
+- **Prometheus text is at `/admin/v1/prometheus`**, behind the same password,
+  not an open `/metrics`.
+- **Not built:**
+  - per-session transcript length and checkpoint size, and session-cache
+    evictions, which node-core does not count yet;
+  - discovery sources and when each peer was last seen;
+  - the log level as a live setting;
+  - saved dashboard layouts. Custom metrics (a measure, a filter, a split)
+    cover the saved filter half of a "view".
+
 - **No chart library.** The design allowed one with an ADR. Four line charts
   and a bar list did not justify a dependency, so they are hand-drawn SVG.
 - **No code is extracted from mesh-lab.** The supervisor calls `startNode`
   directly, which is all mesh-lab's supervisor does for a node.
-- **Saved views are not built.** Custom metrics (a measure, a filter, a
-  split) cover what a saved view would have held.
 - **Trace links** need `MESH_ADMIN_TRACE_URL`, a template with
   `{requestId}`; the console does not discover a tracing backend.
 

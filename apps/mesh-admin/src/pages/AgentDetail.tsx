@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { agentAction, navigate, removeAgent, saveSettings } from "../lib/actions";
-import { bytes, clock, compact, duration, ms, percent, shortId, usd } from "../lib/format";
+import { bytes, clock, compact, duration, measureValue, ms, percent, shortId, usd } from "../lib/format";
 import { AGENT_TABS, type AgentTab, useAppState } from "../lib/store";
 import type { AgentDetail, InteractionRecord, LiveSettings } from "../lib/types";
 import { LineChart } from "../components/LineChart";
@@ -60,16 +60,24 @@ function MetricsTab({ id, detail }: { id: string; detail: AgentDetail }) {
     <>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
         <Stat label="Requests" value={compact(summary.requests)} hint={`${percent(summary.errorRate)} failed`} />
-        <Stat label="Tokens" value={compact(summary.tokens)} hint={`${compact(summary.reasoningTokens)} thinking`} />
+        <Stat
+          label="Tokens"
+          value={compact(summary.tokens)}
+          hint={`${compact(summary.reasoningTokens)} thinking (${percent(summary.reasoningShare)}) · ${measureValue("tokensPerSecond", summary.tokensPerSecond)}`}
+        />
         <Stat label="Cost" value={usd(summary.costReportedUsd + summary.costEstimatedUsd)} hint={summary.costEstimatedUsd > 0 ? "includes estimates" : "reported"} />
-        <Stat label="p95 latency" value={ms(summary.durationP95Ms)} hint={`TTFT p95 ${ms(summary.ttftP95Ms)}`} />
-        <Stat label="Senders" value={String(summary.activeSenders)} hint={summary.models.join(", ") || "no model reported"} />
+        <Stat label="p95 latency" value={ms(summary.durationP95Ms)} hint={`TTFT p95 ${ms(summary.ttftP95Ms)} · queue ${ms(summary.queueAvgMs)}`} />
+        <Stat
+          label="Placement"
+          value={`${percent(summary.requests === 0 ? 0 : (summary.byMode["local"] ?? 0) / summary.requests)} local`}
+          hint={`${summary.byMode["forwarded"] ?? 0} forwarded · ${summary.byMode["resumed"] ?? 0} resumed · ${summary.activeSenders} senders`}
+        />
       </div>
       {series === undefined ? null : (
         <div className="grid gap-4 lg:grid-cols-2">
           <LineChart title="Requests by outcome" measure="requests" series={series.requests} height={200} width={400} />
           <LineChart title="Tokens by model" measure="tokens" series={series.byModel} height={200} width={400} />
-          <LineChart title="Tokens" measure="tokens" series={series.tokens} height={200} width={400} />
+          <LineChart title="Tokens per second, by model" measure="tokensPerSecond" series={series.tokensPerSecond} height={200} width={400} />
           <LineChart title="p95 latency" measure="durationP95Ms" series={series.latency} height={200} width={400} />
         </div>
       )}

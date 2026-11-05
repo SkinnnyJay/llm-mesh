@@ -22,6 +22,9 @@ export const MEASURES = [
   "ttftAvgMs",
   "ttftP95Ms",
   "usageReportedShare",
+  "tokensPerSecond",
+  "queueAvgMs",
+  "reasoningShare",
 ] as const;
 
 export type Measure = (typeof MEASURES)[number];
@@ -41,6 +44,7 @@ export const RollupFilterSchema = z
     outcome: z.string().max(100).optional(),
     refusal: z.string().max(100).optional(),
     mode: z.enum(["local", "forwarded", "refused", "resumed"]).optional(),
+    peer: z.string().max(2_048).optional(),
   })
   .strict();
 
@@ -53,6 +57,7 @@ export function matches(row: RollupRow, filter: RollupFilter = {}): boolean {
   if (filter.executor !== undefined && dims.executor !== filter.executor) return false;
   if (filter.refusal !== undefined && dims.refusal !== filter.refusal) return false;
   if (filter.mode !== undefined && dims.mode !== filter.mode) return false;
+  if (filter.peer !== undefined && dims.peer !== filter.peer) return false;
   if (filter.outcome !== undefined) {
     if (filter.outcome === "error") {
       if (dims.outcome === "ok") return false;
@@ -118,6 +123,15 @@ export function measureValue(measures: Totals, measure: Measure): number {
       return percentile(measures.ttftHistogram, 0.95);
     case "usageReportedShare":
       return count === 0 ? 0 : measures.usageReported / count;
+    case "tokensPerSecond":
+      return measures.generateSumMs === 0 ? 0 : (measures.generatedTokens * 1_000) / measures.generateSumMs;
+    case "queueAvgMs":
+      return measures.queueCount === 0 ? 0 : measures.queueSumMs / measures.queueCount;
+    case "reasoningShare": {
+      // Thinking as a share of everything the model produced.
+      const produced = measures.outputTokens + measures.reasoningTokens;
+      return produced === 0 ? 0 : measures.reasoningTokens / produced;
+    }
   }
 }
 
@@ -255,18 +269,29 @@ export interface Summary {
   durationP95Ms: number;
   ttftP95Ms: number;
   usageReportedShare: number;
+  tokensPerSecond: number;
+  queueAvgMs: number;
+  reasoningShare: number;
   activeSenders: number;
   models: string[];
+  /** Requests by where they went: run here, forwarded, refused, or resumed. */
+  byMode: Record<string, number>;
+  /** Refusals by reason code. */
+  refusals: Record<string, number>;
 }
 
 export function summarize(rows: readonly RollupRow[], filter: RollupFilter = {}): Summary {
   const total = summed(rows, filter);
   const senders = new Set<string>();
   const models = new Set<string>();
+  const byMode: Record<string, number> = {};
+  const refusals: Record<string, number> = {};
   for (const row of rows) {
     if (!matches(row, filter)) continue;
     senders.add(row.dims.sender);
     if (row.dims.model !== "") models.add(row.dims.model);
+    byMode[row.dims.mode] = (byMode[row.dims.mode] ?? 0) + row.count;
+    if (row.dims.refusal !== "") refusals[row.dims.refusal] = (refusals[row.dims.refusal] ?? 0) + row.count;
   }
   return {
     requests: total.count,
@@ -281,8 +306,13 @@ export function summarize(rows: readonly RollupRow[], filter: RollupFilter = {})
     durationP95Ms: measureValue(total, "durationP95Ms"),
     ttftP95Ms: measureValue(total, "ttftP95Ms"),
     usageReportedShare: measureValue(total, "usageReportedShare"),
+    tokensPerSecond: measureValue(total, "tokensPerSecond"),
+    queueAvgMs: measureValue(total, "queueAvgMs"),
+    reasoningShare: measureValue(total, "reasoningShare"),
     activeSenders: senders.size,
     models: [...models].sort(),
+    byMode,
+    refusals,
   };
 }
 

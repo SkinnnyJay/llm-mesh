@@ -4,6 +4,7 @@
 <nav class="flex gap-1" aria-label="Main">
 <button type="button" aria-current="page" class="cursor-pointer rounded-md border-0 px-3 py-1.5 text-sm bg-[var(--grid)] text-[var(--ink)]">Overview</button>
 <button type="button" class="cursor-pointer rounded-md border-0 px-3 py-1.5 text-sm bg-transparent text-[var(--ink-2)] hover:text-[var(--ink)]">Agents</button>
+<button type="button" class="cursor-pointer rounded-md border-0 px-3 py-1.5 text-sm bg-transparent text-[var(--ink-2)] hover:text-[var(--ink)]">Security</button>
 <button type="button" class="cursor-pointer rounded-md border-0 px-3 py-1.5 text-sm bg-transparent text-[var(--ink-2)] hover:text-[var(--ink)]">Metrics &amp; settings</button>
 </nav>
 <div class="ml-auto flex items-center gap-3">
@@ -45,7 +46,7 @@
 <div class="rounded-lg border border-[var(--axis)] bg-[var(--surface)] px-4 py-3">
 <div class="text-xs text-[var(--muted)]">p95 latency</div>
 <div class="mono mt-1 text-2xl font-semibold text-[var(--ink)]">2.30s</div>
-<div class="mt-0.5 text-xs text-[var(--ink-2)]">first token p95 360ms</div>
+<div class="mt-0.5 text-xs text-[var(--ink-2)]">first token p95 360ms · 0.0/s</div>
 </div>
 </div>
 <figure class="m-0 rounded-lg border border-[var(--axis)] bg-[var(--surface)] p-3">
@@ -315,6 +316,10 @@
 <dd class="m-0 truncate text-right">llama3.2, fake</dd>
 <dt class="text-[var(--muted)]">Usage reported</dt>
 <dd class="mono m-0 text-right">100%</dd>
+<dt class="text-[var(--muted)]">Thinking share</dt>
+<dd class="mono m-0 text-right">0%</dd>
+<dt class="text-[var(--muted)]">Refused</dt>
+<dd class="mono m-0 text-right">0</dd>
 </dl>
 <ul class="m-0 mt-3 flex list-none flex-col gap-1 p-0">
 <li class="flex items-center justify-between gap-2 text-sm">

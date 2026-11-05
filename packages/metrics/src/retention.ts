@@ -22,7 +22,10 @@ export function encodeChunk(rows: readonly RollupRow[]): Uint8Array {
 }
 
 export function decodeChunk(chunk: StoredChunk): RollupRow[] {
-  return JSON.parse(gunzipSync(Buffer.from(chunk.data)).toString("utf8")) as RollupRow[];
+  const rows = JSON.parse(gunzipSync(Buffer.from(chunk.data)).toString("utf8")) as RollupRow[];
+  // Chunks written by 1.7.0 predate the peer dimension.
+  for (const row of rows) row.dims.peer ??= "";
+  return rows;
 }
 
 export interface RetentionResult {
