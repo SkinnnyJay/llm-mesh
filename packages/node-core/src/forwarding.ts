@@ -14,7 +14,6 @@ import {
 } from "@mesh/protocol";
 import { signCheckpointPushProof, verifyCheckpoint } from "./checkpoint.js";
 import { failureEvent } from "./events.js";
-import { recordAttempt, type InteractionTrace } from "./interaction.js";
 import { loggerFor } from "./logger.js";
 import type { PeerRef } from "./placement.js";
 import type { SessionCache } from "./session-cache.js";
@@ -80,8 +79,6 @@ export interface ForwardContext {
   sessionId: string;
   session: SessionCache;
   hadPublicLeftovers: boolean;
-  /** Filled with each peer tried, for the admin console's placement view. */
-  trace?: InteractionTrace | undefined;
 }
 
 /**
@@ -107,11 +104,6 @@ export async function* forwardToEligiblePeers(
     if (node.probe !== undefined) {
       const alive = await node.probe(peer.baseUrl).catch(() => false);
       if (!alive) {
-        recordAttempt(context.trace, {
-          peer: peer.baseUrl,
-          outcome: "skipped",
-          reason: "health probe failed",
-        });
         log.debug({
           event: "peer.skip",
           requestId,
@@ -124,11 +116,6 @@ export async function* forwardToEligiblePeers(
     }
 
     if (!(await handOverCheckpoint(peer, context))) {
-      recordAttempt(context.trace, {
-        peer: peer.baseUrl,
-        outcome: "skipped",
-        reason: "checkpoint handover refused",
-      });
       log.debug({
         event: "peer.skip",
         requestId,
@@ -143,7 +130,6 @@ export async function* forwardToEligiblePeers(
     try {
       connection = await node.dial!(peer.baseUrl);
     } catch {
-      recordAttempt(context.trace, { peer: peer.baseUrl, outcome: "dial-failed" });
       log.warn({
         event: "peer.unavailable",
         requestId,
@@ -184,11 +170,6 @@ export async function* forwardToEligiblePeers(
       // been acknowledged downstream, another peer would duplicate it.
       if (!yieldedAny && error instanceof PeerRefusedError) {
         refusedBeforeStreaming = true;
-        recordAttempt(context.trace, {
-          peer: peer.baseUrl,
-          outcome: "refused",
-          reason: error.error.code,
-        });
         log.warn({
           event: "peer.skip",
           requestId,
@@ -199,11 +180,6 @@ export async function* forwardToEligiblePeers(
         });
       } else {
         forwardSpan.setError(MeshErrorCode.ExecutorUnavailable);
-        recordAttempt(context.trace, {
-          peer: peer.baseUrl,
-          outcome: "failed",
-          reason: "stream failed mid-flight",
-        });
         log.warn({
           event: "peer.unavailable",
           requestId,
@@ -219,7 +195,6 @@ export async function* forwardToEligiblePeers(
     }
     if (refusedBeforeStreaming) continue;
     if (streamSucceeded) {
-      recordAttempt(context.trace, { peer: peer.baseUrl, outcome: "served" });
       context.session.preferredPeerBaseUrl = peer.baseUrl;
       await cachePeerCheckpoint(peer, context);
     }

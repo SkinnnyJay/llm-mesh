@@ -88,10 +88,6 @@ These are documented, not hidden, and are not treated as vulnerabilities:
   not exempt loopback on a node reached through a same-host tunnel. An
   attack from many addresses can still fill the total cap and refuse honest
   clients while it lasts. See [ADR 0025](docs/adr/0025-connection-limits.md).
-- **The admin console password is one shared secret.** Anyone holding
-  `MESH_ADMIN_PASSWORD` can change a node's limits and start or stop its
-  agents. There are no per-user accounts or roles. The console binds loopback
-  by default and refuses a non-loopback bind without TLS ([ADR 0027](docs/adr/0027-admin-console.md)).
 - **Authorization is off by default.** With no `--grant-root`, a node executes
   for any sender whose envelope verifies. Capability grants (ADR 0014) are what
   turn that into "only principals a fleet root vouched for", and an operator has

@@ -1,11 +1,2 @@
-export {
-  createSqliteMeshStore,
-  createSqliteMetricsStore,
-  createSqliteSessionStore,
-} from "./sqlite-store.js";
-export type {
-  SqliteMeshStore,
-  SqliteMetricsStore,
-  SqliteReplayMemory,
-  SqliteSessionStore,
-} from "./sqlite-store.js";
+export { createSqliteSessionStore, createSqliteMeshStore } from "./sqlite-store.js";
+export type { SqliteSessionStore, SqliteReplayMemory, SqliteMeshStore } from "./sqlite-store.js";

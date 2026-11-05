@@ -11,7 +11,6 @@ import {
   parseMeshClientYaml,
   presentClientEnvOverrides,
 } from "../apps/mesh-client/src/file-config.js";
-import { readAdminEnv } from "../apps/mesh-node/src/admin-config.js";
 
 /**
  * `.env.example` and the two example YAMLs are the user-facing contract for the
@@ -61,7 +60,6 @@ describe(".env.example", () => {
 
     presentNodeEnvOverrides(env);
     presentClientEnvOverrides(env);
-    readAdminEnv(env);
     for (const name of EXTRA_RUNTIME_VARS) seen.add(name);
 
     const documented = await documentedVars();

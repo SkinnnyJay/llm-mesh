@@ -1,8 +1,21 @@
 # ADR 0027 — The admin console: per-node API, separate password, in-process agents
 
-**Status:** Accepted
+**Status:** Withdrawn in 1.9.0. Built in 1.7.0 and 1.8.0, then removed.
 **Date:** 2026-11-04
 **Deciders:** phases A1–A6 of the [admin console design](../specs/2026-11-04-admin-console-design.md)
+
+## Withdrawn
+
+The console, its API, the per-node metrics store, the agent supervisor and
+the live-limit hooks were removed in 1.9.0, at the owner's decision. A
+password-protected control plane that can change limits and start processes
+is more surface than a local-first mesh needs, and nobody's workflow depended
+on it. What it was built on stays: executors report the usage their models
+track ([ADR 0026](0026-executors-report-usage.md)), and the node's
+content-free logs and OpenTelemetry spans remain the way to observe it.
+
+The rest of this record is kept as written, so a future proposal can see what
+was tried and why it went.
 
 ## Context
 

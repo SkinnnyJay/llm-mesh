@@ -20,11 +20,9 @@ is in [`adr/`](adr/).
 | Hostile load | Atomic replay claims, a ten-minute envelope lifetime, a ten-second request timeout, and per-address connection caps, all driven by a hostile-traffic eval ([ADR 0024](adr/0024-replay-claims-and-envelope-lifetime.md), [ADR 0025](adr/0025-connection-limits.md)) |
 | Attestation | Software self-report plus challenge–response, kept explicitly advisory ([ADR 0004](adr/0004-pluggable-attestation.md)) |
 | Observability | Content-free structured logs and optional OpenTelemetry spans ([ADR 0012](adr/0012-opentelemetry-tracing.md)). Executors report the token usage, timings and cost their models track ([ADR 0026](adr/0026-executors-report-usage.md)) |
-| Admin console | An optional, password-protected console on each node: live time series of requests, tokens, cost and latency per agent, top token usage, health and memory, a request timeline with placement explained, live limits, custom metrics, alerts, a price table, an audit log, and agents created and stopped from the page. Each node keeps its own 7-day metrics, then compressed weekly chunks; no collector ([ADR 0027](adr/0027-admin-console.md)) |
 
 ## Next
 
-- **Saved views and alert delivery in the admin console.** Alerts show as a banner on an open console; nothing pages anyone yet, and a saved dashboard layout is not built ([ADR 0027](adr/0027-admin-console.md)).
 - **Real-relay testing for Nostr discovery.** The M7e gate runs the adapter against a hostile in-memory relay ([ADR 0022](adr/0022-discovered-peer-budget.md)). It has still never faced a real relay's rate limits, NIP-42 auth, or partial propagation between relays.
 
 ## Deliberately not built
@@ -36,6 +34,7 @@ These are refusals with reasons, not omissions.
 - **A shared ledger of connections or peer behaviour** ([ADR 0016](adr/0016-no-connection-ledger.md)).
 - **A shared replay store.** Replay memory stays per node; an envelope can be replayed once per node inside its expiry window, which is documented rather than solved ([ADR 0018](adr/0018-replay-memory-is-per-node.md)).
 - **Tor as a transport** — deferred, and it would buy anonymity rather than confidentiality ([ADR 0015](adr/0015-tor-as-a-transport-adapter.md)).
+- **An admin console.** Built in 1.7.0 and removed in 1.9.0: a password-protected control plane that changes limits and starts processes is more surface than a local-first mesh needs ([ADR 0027](adr/0027-admin-console.md)).
 - **Marketplaces, tokens, and global reputation.** Out of scope for this project.
 
 ## Known limitations

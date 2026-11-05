@@ -19,8 +19,6 @@ import { admitEnvelope, type AdmittedEnvelope } from "./admission.js";
 import { createSenderRateLimiter, type SenderRateLimiter } from "./rate-limit.js";
 import { resolveExecutors, type ResolvedExecutors } from "./executors.js";
 import { failureEvent } from "./events.js";
-import { observeInteraction, startTrace, type InteractionTrace } from "./interaction.js";
-import type { PlacementCandidate } from "@mesh/metrics";
 import {
   denyNoOwnedPeer,
   denyNoPeerRunsExecutor,
@@ -47,20 +45,7 @@ import {
   type HandleOptions,
   type InProcessNode,
   type InProcessNodeOptions,
-  type NodeLimits,
 } from "./types.js";
-
-/** The limits a request is checked against, swappable while the node runs. */
-interface LimitState extends NodeLimits {
-  rateLimiter: SenderRateLimiter;
-}
-
-function checkedLimit(name: string, value: number): number {
-  if (!Number.isInteger(value) || value < 0) {
-    throw new TypeError(`${name} must be a non-negative integer`);
-  }
-  return value;
-}
 
 
 export function createInProcessNode(
@@ -100,58 +85,15 @@ export function createInProcessNode(
    * bounded by concurrent senders rather than by senders ever seen.
    */
   const inFlightBySender = new Map<string, number>();
-  const perMinute =
-    options.maxRequestsPerMinutePerSender ?? DEFAULT_MAX_REQUESTS_PER_MINUTE_PER_SENDER;
-  const limits: LimitState = {
-    maxConcurrentPerSender: options.maxConcurrentPerSender ?? DEFAULT_MAX_CONCURRENT_PER_SENDER,
-    maxRequestsPerMinutePerSender: perMinute,
-    deniedSenders: [...(options.deniedSenders ?? [])],
-    rateLimiter: createSenderRateLimiter(perMinute),
-  };
+  const rateLimiter = createSenderRateLimiter(
+    options.maxRequestsPerMinutePerSender ?? DEFAULT_MAX_REQUESTS_PER_MINUTE_PER_SENDER,
+  );
   const maxCachedSessions = options.maxCachedSessions ?? DEFAULT_MAX_CACHED_SESSIONS;
   const knownExecutors = createPeerExecutorLookup(options);
 
   return {
-    limits() {
-      const { rateLimiter: _rateLimiter, ...current } = limits;
-      return { ...current, deniedSenders: [...current.deniedSenders] };
-    },
-    setLimits(next) {
-      if (next.maxConcurrentPerSender !== undefined) {
-        limits.maxConcurrentPerSender = checkedLimit(
-          "maxConcurrentPerSender",
-          next.maxConcurrentPerSender,
-        );
-      }
-      if (
-        next.maxRequestsPerMinutePerSender !== undefined &&
-        next.maxRequestsPerMinutePerSender !== limits.maxRequestsPerMinutePerSender
-      ) {
-        limits.maxRequestsPerMinutePerSender = checkedLimit(
-          "maxRequestsPerMinutePerSender",
-          next.maxRequestsPerMinutePerSender,
-        );
-        // A fresh window: carrying old counts across a change of rate would
-        // apply the new limit to traffic admitted under the old one.
-        limits.rateLimiter = createSenderRateLimiter(limits.maxRequestsPerMinutePerSender);
-      }
-      if (next.deniedSenders !== undefined) limits.deniedSenders = [...next.deniedSenders];
-      return this.limits();
-    },
-    stats() {
-      let inFlight = 0;
-      for (const count of inFlightBySender.values()) inFlight += count;
-      return {
-        cachedSessions: sessions.size,
-        cachedRequests: historyByRequestId.size,
-        inFlight,
-        sendersInFlight: inFlightBySender.size,
-      };
-    },
     handle(envelope, handleOptions = {}) {
-      const onInteraction = options.onInteraction;
-      const trace = onInteraction === undefined ? undefined : startTrace(envelope);
-      const events = handleEnvelope(
+      return handleEnvelope(
         envelope,
         handleOptions,
         options,
@@ -159,20 +101,10 @@ export function createInProcessNode(
         sessions,
         maxCachedSessions,
         inFlightBySender,
-        limits,
+        rateLimiter,
         executors,
         knownExecutors,
-        trace,
       );
-      return trace === undefined || onInteraction === undefined
-        ? events
-        : observeInteraction(
-            envelope,
-            events,
-            trace,
-            () => options.clock?.() ?? Date.now(),
-            onInteraction,
-          );
     },
     exportCheckpoint(sessionId) {
       const session = sessions.get(sessionId);
@@ -369,18 +301,10 @@ async function* handleEnvelope(
   sessions: Map<string, SessionCache>,
   maxCachedSessions: number,
   inFlightBySender: Map<string, number>,
-  limits: LimitState,
+  rateLimiter: SenderRateLimiter,
   executors: ResolvedExecutors,
   knownExecutors: PeerExecutorLookup,
-  trace: InteractionTrace | undefined,
 ): AsyncIterable<ExecutionEvent> {
-  const now = (): number => options.clock?.() ?? Date.now();
-  /** Notes a refusal reason, and that nothing was placed. */
-  const refuse = (reason: string): void => {
-    if (trace === undefined) return;
-    trace.refusal = reason;
-    trace.placement.mode = "refused";
-  };
   const skipReplay = isResumeWithCache(
     handleOptions.resumeFromSequence,
     envelope.requestId as string,
@@ -397,10 +321,11 @@ async function* handleEnvelope(
     ...(options.trustedGrantRoots === undefined
       ? {}
       : { trustedGrantRoots: options.trustedGrantRoots }),
-    ...(limits.deniedSenders.length === 0 ? {} : { deniedSenders: limits.deniedSenders }),
+    ...(options.deniedSenders === undefined
+      ? {}
+      : { deniedSenders: options.deniedSenders }),
   });
   if (!admitted.ok) {
-    refuse("admission");
     log.warn({
       event: "request.denied",
       requestId: envelope.requestId,
@@ -409,13 +334,6 @@ async function* handleEnvelope(
     });
     yield failureEvent(envelope.requestId, admitted.error);
     return;
-  }
-
-  if (trace !== undefined) {
-    trace.sender = admitted.value.sender;
-    trace.senderVerified = true;
-    trace.sessionId = admitted.value.sessionId as string;
-    trace.phases.admittedAtMs = now();
   }
 
   log.info({
@@ -447,10 +365,6 @@ async function* handleEnvelope(
     // executor's output past the gate that denied them the executor itself.
     const resumeKind = admitted.value.payload.executor ?? executors.defaultKind;
     const resumeChosen = executors.byKind(resumeKind);
-    if (trace !== undefined) {
-      trace.placement.mode = "resumed";
-      trace.executor = resumeKind;
-    }
     const resumeDenial =
       resumeChosen === undefined
         ? publicError(MeshErrorCode.PolicyDeny, `node does not run executor "${resumeKind}"`)
@@ -463,7 +377,6 @@ async function* handleEnvelope(
         message: resumeDenial.message,
         reason: "scope.executor",
       });
-      refuse("scope.executor");
       yield failureEvent(envelope.requestId, resumeDenial);
       return;
     }
@@ -484,7 +397,7 @@ async function* handleEnvelope(
 
   // Volume before parallelism: a sender over its rate is refused whether or
   // not it has anything in flight, and the check is cheaper than the one below.
-  if (!limits.rateLimiter.admit(senderId, now())) {
+  if (!rateLimiter.admit(senderId, options.clock?.() ?? Date.now())) {
     const denial = publicError(
       MeshErrorCode.ResourceExceeded,
       "sender is sending too fast",
@@ -498,12 +411,11 @@ async function* handleEnvelope(
       message: denial.message,
       reason: "quota.rate",
     });
-    refuse("quota.rate");
     yield failureEvent(envelope.requestId, denial);
     return;
   }
 
-  const perSenderCap = limits.maxConcurrentPerSender;
+  const perSenderCap = options.maxConcurrentPerSender ?? DEFAULT_MAX_CONCURRENT_PER_SENDER;
   const inFlight = inFlightBySender.get(senderId) ?? 0;
   if (perSenderCap > 0 && inFlight >= perSenderCap) {
     const denial = publicError(
@@ -519,7 +431,6 @@ async function* handleEnvelope(
       message: denial.message,
       reason: "quota.sender",
     });
-    refuse("quota.sender");
     yield failureEvent(envelope.requestId, denial);
     return;
   }
@@ -544,7 +455,6 @@ async function* handleEnvelope(
       sender: senderId,
       reason: "replay.concurrent",
     });
-    refuse("replay.concurrent");
     yield failureEvent(envelope.requestId, denial);
     return;
   }
@@ -600,9 +510,6 @@ async function* handleEnvelope(
               policy: effectivePolicy,
               executor: wanted,
             });
-      if (trace !== undefined) {
-        trace.placement.candidates = explainPlacement(peers, trusted, eligible, wanted);
-      }
       if (eligible.length > 0) {
         const preferred = session.preferredPeerBaseUrl;
         if (preferred !== undefined) {
@@ -614,12 +521,7 @@ async function* handleEnvelope(
         const hadPublicLeftovers =
           effectivePolicy.sensitivity === "private" &&
           peers.some((peer) => (peer.trustProfile ?? DEFAULT_TRUST_PROFILE) === "public");
-        if (trace !== undefined) {
-          trace.placement.mode = "forwarded";
-          trace.phases.placedAtMs = now();
-        }
         yield* forwardToEligiblePeers({
-          trace,
           envelope,
           handleOptions,
           peers: eligible,
@@ -636,10 +538,8 @@ async function* handleEnvelope(
         // problem, and the client may try elsewhere. A trust miss is a policy
         // decision it must not shop around.
         if (wanted !== undefined && trusted.length > 0) {
-          refuse("placement.no-peer-runs-executor");
           yield* denyNoPeerRunsExecutor(log, admitted.value.requestId, sessionId, wanted);
         } else {
-          refuse("placement.no-owned-peer");
           yield* denyNoOwnedPeer(log, admitted.value.requestId, sessionId);
         }
         return;
@@ -673,14 +573,8 @@ async function* handleEnvelope(
       message: denial.message,
       reason: "executor.unknown",
     });
-    refuse("executor.unknown");
     yield failureEvent(envelope.requestId, denial);
     return;
-  }
-  if (trace !== undefined) {
-    trace.executor = requestedKind;
-    trace.placement.mode = "local";
-    trace.phases.placedAtMs = now();
   }
 
   const scopeDenial = await executorScopeDenial(admitted.value, options, chosen);
@@ -692,7 +586,6 @@ async function* handleEnvelope(
         message: scopeDenial.message,
         reason: "scope.executor",
       });
-      refuse("scope.executor");
       yield failureEvent(envelope.requestId, scopeDenial);
       return;
     }
@@ -713,7 +606,6 @@ async function* handleEnvelope(
         ? outputController.signal
         : AbortSignal.any([handleOptions.signal, outputController.signal]);
     let outputBytes = 0;
-    if (trace !== undefined) trace.phases.executorStartAtMs = now();
     for await (const event of chosen.executor.execute({
       requestId: admitted.value.requestId as RequestId,
       prompt: admitted.value.payload.prompt,
@@ -811,31 +703,3 @@ async function* handleEnvelope(
   }
 }
 
-/**
- * Why each configured peer was or was not a place this request could go, in
- * the order placement ranked them. The admin console's "placement explain"
- * view shows this; it names peers and rules, never the prompt.
- */
-function explainPlacement(
-  peers: readonly PeerRef[],
-  trusted: readonly PeerRef[],
-  eligible: readonly PeerRef[],
-  wanted: string | undefined,
-): PlacementCandidate[] {
-  const eligibleUrls = new Set(eligible.map((peer) => peer.baseUrl));
-  const trustedUrls = new Set(trusted.map((peer) => peer.baseUrl));
-  const ranked = [
-    ...eligible.map((peer): PlacementCandidate => ({ peer: peer.baseUrl, decision: "eligible" })),
-  ];
-  for (const peer of peers) {
-    if (eligibleUrls.has(peer.baseUrl)) continue;
-    ranked.push({
-      peer: peer.baseUrl,
-      decision: "excluded",
-      reason: trustedUrls.has(peer.baseUrl)
-        ? `does not run executor "${wanted ?? ""}"`
-        : `trust: private work needs an owned peer, this one is ${peer.trustProfile ?? DEFAULT_TRUST_PROFILE}`,
-    });
-  }
-  return ranked;
-}
