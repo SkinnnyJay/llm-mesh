@@ -154,7 +154,13 @@ export function defineStartCommand(program: Command): Command {
     )
     .option(
     "--max-connections <count>",
-    "sockets the HTTP listener may hold open in total (0 disables)",
+    "sockets the HTTP listener may hold open in total (0 disables); libp2p keeps its own cap of 300",
+    )
+    .option(
+    "--trusted-proxy <address>",
+    "an address or CIDR range exempt from the per-client cap, such as a reverse proxy (repeatable)",
+    collectPeer,
+    [],
     )
     .option(
     "--grant <path>",

@@ -57,6 +57,8 @@ export function presentNodeEnvOverrides(
   if (grantRoots !== undefined) out.trustedGrantRoots = splitList(grantRoots);
   const deniedSenders = isPresent(env, "MESH_DENIED_SENDERS");
   if (deniedSenders !== undefined) out.deniedSenders = splitList(deniedSenders);
+  const trustedProxies = isPresent(env, "MESH_TRUSTED_PROXIES");
+  if (trustedProxies !== undefined) out.trustedProxies = splitList(trustedProxies);
   if (isPresent(env, "MESH_REQUIRE_CHECKPOINT_PROOF") !== undefined) {
     out.requireCheckpointProof = env.MESH_REQUIRE_CHECKPOINT_PROOF === "1";
   }

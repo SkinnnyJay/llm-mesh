@@ -107,6 +107,7 @@ defineStartCommand(program)
         allowedCheckpointIssuers: merged.allowedIssuers,
         trustedGrantRoots: merged.trustedGrantRoots,
         deniedSenders: merged.deniedSenders,
+        trustedProxies: merged.trustedProxies,
         requireCheckpointProof: merged.requireCheckpointProof,
         ...(merged.grant === undefined ? {} : { grant: merged.grant }),
         requireAllowedIssuers: merged.requireAllowedIssuers,
@@ -210,6 +211,10 @@ program
     false,
   )
   .option("--cli-agent-binary <path>", "binary probed by --check-cli-agent (default: acpx)")
+  .option(
+    "--max-connections <count>",
+    "the node's connection cap, checked against this host's open-file limit (default: from env and config)",
+  )
   .action(async (options: {
     dataDir: string;
     url?: string;
@@ -221,6 +226,7 @@ program
     requireAttestation: boolean;
     checkCliAgent: boolean;
     cliAgentBinary?: string;
+    maxConnections?: string;
   }) => {
     if (options.dist !== undefined && options.requireManifest === undefined) {
       process.stderr.write("mesh-node doctor: --dist requires --require-manifest\n");
@@ -254,6 +260,9 @@ program
       requireCheckpointProof: merged.requireCheckpointProof,
       requireAttestation: options.requireAttestation,
       checkCliAgent: options.checkCliAgent,
+      // Raw, so doctor can report a bad value instead of crashing on it.
+      maxConnections: options.maxConnections ?? merged.maxConnections,
+      libp2p: merged.transport !== "http",
       ...(options.cliAgentBinary !== undefined
         ? { cliAgentBinary: options.cliAgentBinary }
         : {}),

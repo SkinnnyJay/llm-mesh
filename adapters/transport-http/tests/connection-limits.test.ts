@@ -112,6 +112,58 @@ describe("connection limits", () => {
     expect((await fetch(`${baseUrl}/health`)).ok).toBe(true);
   });
 
+  it("caps loopback by default, since a same-host tunnel makes every client loopback", async () => {
+    const baseUrl = await listen({ maxConnectionsPerAddress: 1 });
+
+    expect([(await open(baseUrl)).kept, (await open(baseUrl)).kept]).toEqual([true, false]);
+  });
+
+  it("reads an IPv4-mapped entry as its IPv4 range", async () => {
+    // As IPv6, ::ffff:127.0.0.0/8 would be ::/8, and exempt every client.
+    const baseUrl = await listen({ maxConnectionsPerAddress: 1, uncappedAddresses: ["::ffff:10.0.0.0/8"] });
+
+    expect([(await open(baseUrl)).kept, (await open(baseUrl)).kept]).toEqual([true, false]);
+  });
+
+  it("exempts an IPv4-mapped entry's own range", async () => {
+    const baseUrl = await listen({ maxConnectionsPerAddress: 1, uncappedAddresses: ["::ffff:127.0.0.0/8"] });
+
+    expect([(await open(baseUrl)).kept, (await open(baseUrl)).kept]).toEqual([true, true]);
+  });
+
+  it("exempts a named proxy range", async () => {
+    const baseUrl = await listen({ maxConnectionsPerAddress: 1, uncappedAddresses: ["127.0.0.0/8"] });
+
+    expect([(await open(baseUrl)).kept, (await open(baseUrl)).kept]).toEqual([true, true]);
+  });
+
+  it("still caps an address outside the named ranges", async () => {
+    const baseUrl = await listen({ maxConnectionsPerAddress: 1, uncappedAddresses: ["10.0.0.0/8"] });
+
+    expect([(await open(baseUrl)).kept, (await open(baseUrl)).kept]).toEqual([true, false]);
+  });
+
+  it("still applies the total cap to an exempt address", async () => {
+    const baseUrl = await listen({
+      maxConnections: 1,
+      maxConnectionsPerAddress: 1,
+      uncappedAddresses: ["127.0.0.1"],
+    });
+
+    expect([(await open(baseUrl)).kept, (await open(baseUrl)).kept]).toEqual([true, false]);
+  });
+
+  it.each(["not-an-ip", "10.0.0.0/33", "10.0.0.0/8/1", "::1/x"])(
+    "refuses the uncapped entry %s",
+    async (entry) => {
+      const transport = createHttpPeerTransport({ uncappedAddresses: [entry] });
+
+      await expect(transport.listen(async function* () {})).rejects.toThrow(
+        "uncapped address is not an IP address or CIDR range",
+      );
+    },
+  );
+
   it.each([
     ["maxConnectionsPerAddress", { maxConnectionsPerAddress: -1 }],
     ["maxConnectionsPerAddress", { maxConnectionsPerAddress: 1.5 }],

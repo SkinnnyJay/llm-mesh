@@ -38,13 +38,33 @@ order. Nothing implemented it.
    limits. Both are `--max-connections-per-address` and `--max-connections`,
    with matching environment variables and YAML keys.
 
+4. **Named proxies are exempt from the per-client cap** (added in 1.6.0).
+   `--trusted-proxy <address|cidr>` names them, because a proxy's pooled
+   sockets carry many clients' requests and say nothing about any one of
+   them. The total cap still counts every socket, and per-agent limits behind
+   a proxy come from the per-sender caps, which key on the signed sender
+   rather than an address a NAT or proxy rewrites.
+
+   **Loopback is not exempt by default.** That was tried and reverted before
+   release: a same-host tunnel (cloudflared, ngrok, `tailscale serve`, a local
+   nginx) makes every internet client look like 127.0.0.1, so exempting
+   loopback unasked lifted the cap for all of them. Several agents on one host
+   share 64 sockets, which holds dozens of agents; an operator who knows
+   loopback is only local can name it with `--trusted-proxy 127.0.0.1`.
+
+5. **libp2p keeps its own cap.** libp2p's connection manager holds at most
+   300 connections by default and rate-limits inbound connections per host.
+   `--max-connections` does not change it: passing it through would raise
+   libp2p from 300 to 1,024, and libp2p over its cap prunes existing peers
+   rather than refusing the newcomer.
+
 ## Consequences
 
-**Behind a reverse proxy, every client shares the proxy's address**, so the
-per-address cap applies to all of them together. An operator who puts a proxy
-in front of a node should either raise the cap or set it to `0` and let the
-proxy limit per client. The node does not read `X-Forwarded-For`; trusting a
-header any client can set would make the cap optional for attackers.
+**A remote reverse proxy has to be named with `--trusted-proxy`**, or every
+client behind it shares the proxy's 64 sockets. The node never reads
+`X-Forwarded-For` for this: the cap is counted when a socket is accepted,
+before any header arrives, and a proxy's pooled sockets do not belong to any
+one client anyway.
 
 The cap does not stop a distributed attack from many addresses. The total
 cap keeps such an attack from exhausting the node's file descriptors, at the
@@ -55,9 +75,9 @@ Node raises its soft file-descriptor limit to the hard limit at startup, so
 the total cap normally fires well before the process runs out. On a host
 whose hard limit is near 1,024, lower `--max-connections`, because SQLite,
 outbound peer sockets and executors share the same descriptors.
+`mesh-node doctor` warns when this host's limit is below the cap, plus 300
+for libp2p when it runs, plus 256 headroom.
 
 Cloud providers that hand out single IPv6 addresses from one shared /64 put
 those hosts in one bucket. They are normally one operator's machines.
 
-The libp2p transport is not covered. It has its own connection manager, and
-its limits are its own configuration.
