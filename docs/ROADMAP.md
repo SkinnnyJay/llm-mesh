@@ -23,6 +23,7 @@ is in [`adr/`](adr/).
 
 ## Next
 
+- **An admin console.** An optional, password-protected page showing each agent's token usage, model, cost, latency, thinking and memory as content-free metrics, with live time series, editable settings and custom metrics. Every node keeps and serves its own data, so the mesh needs no collector. See the [design](specs/2026-11-04-admin-console-design.md).
 - **Real-relay testing for Nostr discovery.** The M7e gate runs the adapter against a hostile in-memory relay ([ADR 0022](adr/0022-discovered-peer-budget.md)). It has still never faced a real relay's rate limits, NIP-42 auth, or partial propagation between relays.
 
 ## Deliberately not built
