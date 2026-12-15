@@ -434,7 +434,7 @@ and has no default. `mesh-node` wires it as `--nostr` / `--nostr-peers` /
 3. **Two signature layers:** the Nostr secp256k1 signature proves the event reached the relay intact; the inner Ed25519 signature over JCS canonical bytes binds `nodeId` to the key that signed it (ADR 0002). Only the inner one is trusted, and unsigned announcements are dropped by default.  
 4. **Multi-relay, additive merge:** discovered peers are appended as `public`; static `--peer` entries keep their position and are never replaced or reordered by a relay.  
 5. **Sybil/spam: unaddressed.** Anyone can publish a well-signed announcement for a node they control; admission is what keeps that cheap. Rate limits and PoW-at-admission remain unresearched.  
-6. Research item research-02 §33.10 is closed by [ADR 0009](adr/0009-nostr-discovery.md).  
+6. Event kinds and metadata exposure are decided in [ADR 0009](adr/0009-nostr-discovery.md).  
 
 ### Reject
 
@@ -461,7 +461,7 @@ Secure multiplexed streams, NAT/relay options, DHT/mDNS discovery, GossipSub for
 
 ### Abstraction
 
-Same `PeerTransport` contract as HTTP adapter. Domain must not import `libp2p` types. Map libp2p PeerId ↔ mesh `NodeId` in an ADR (open research §33.4).
+Same `PeerTransport` contract as HTTP adapter. Domain must not import `libp2p` types. Map libp2p PeerId ↔ mesh `NodeId` in [ADR 0002](adr/0002-peerid-nodeid-binding.md).
 
 ### Rules
 
@@ -482,7 +482,7 @@ GossipSub uses `@libp2p/gossipsub@16.1.0`, which peers `@libp2p/interface@^3` li
 the pinned set — `@chainsafe/libp2p-gossipsub@14.x` targets interface v2 and needed a registrar
 shim to survive the v3 stream-handler signature. With `gossip: true` the transport subscribes to
 `mesh/1/capabilities` on `listen()` and publishes a signed, expiring `CapabilityRecord` whenever a
-peer subscribes. A live two-node test (`tests/gossip-live.test.ts`) dials A↔B over loopback TCP and
+peer subscribes. A live two-node test (`adapters/transport-libp2p/tests/gossip-live.test.ts`) dials A↔B over loopback TCP and
 asserts B receives and verifies A's record over a real mesh.
 
 Wired today: `mesh-node start --transport libp2p|both --gossip` publishes signed capability
@@ -549,7 +549,7 @@ Advertise `_mesh-node._tcp` with minimal TXT (`nodeId`, `protocol=mesh/1`, `port
 
 1. Discovery ≠ trust — `mesh-node start --mdns-peers` adds what it finds as **public** peers, so an unauthenticated multicast record can never attract private work.  
 2. Merge peer tables; keep pinned peers.  
-3. Spike macOS multi-interface behavior before locking (research §33.12).  
+3. Spike macOS multi-interface behavior before locking.  
 4. Static provider remains sufficient if mDNS fails.  
 
 ---
@@ -645,7 +645,7 @@ Human-facing node/client config. Parse YAML → unknown → Zod `.strict()` sche
 
 | Field | Value |
 |---|---|
-| Phase | **M5+ → shipped in D-batch (2026-07-28)** |
+| Phase | **M5+ → shipped (2026-07-28)** |
 | Decision | **Adopted** — subprocess+NDJSON adapter; `acpx` optional on PATH; fake binary in CI |
 | Package | `acpx` (npm, OpenClaw, **alpha** — wired by PATH; no lockfile pin yet; optional peerDep) |
 | Port | `Executor` — `adapters/executor-cli-agent` (`@mesh/executor-cli-agent`) |
@@ -657,7 +657,7 @@ Normalizes talking to local CLI coding agents (Claude Code, Codex CLI, Cursor CL
 
 **Wire:** `mesh-node start --executor cli-agent --cli-agent-agent <claude|codex|cursor> [--cli-agent-binary <path>] [--cli-agent-workspace-root <dir>] [--cli-agent-allowed-env KEY] [--cli-agent-timeout-seconds N]`. ACPX argv includes `--auth-policy fail` so missing Claude OAuth fails fast (`Authentication required`) instead of hanging until timeout. Live matrix: `MESH_CLI_AGENT_LIVE=1` (optional `MESH_CLI_AGENT_NAME=`). Doctor: `mesh-node doctor --data-dir … --check-cli-agent`.
 
-**mesh-client footgun:** the D0 owned-caller gate compares `sender` to the **node's** identity. `mesh-client` signs with its own identity, so even on loopback you need `--allow-cli-agent-public` for client→node chat. Non-loopback binds still refuse to start without that flag.
+**mesh-client footgun:** the owned-caller gate compares `sender` to the **node's** identity. `mesh-client` signs with its own identity, so even on loopback you need `--allow-cli-agent-public` for client→node chat. Non-loopback binds still refuse to start without that flag.
 
 ACPX 0.5+ argv (global flags first): `acpx --format json --deny-all --json-strict [--timeout N] <agent> exec -f -` with the prompt on stdin. The adapter parses both mesh-simplified NDJSON (`text`/`done`/`error`) and current ACPX JSON-RPC (`agent_message_chunk` / `stopReason`).
 
@@ -667,17 +667,10 @@ Per-agent auth env defaults: Claude → `ANTHROPIC_*`; Codex → `OPENAI_*`; Cur
 
 `acpx` is not listed in any `package.json` `dependencies` — it is looked up on PATH at spawn time. This avoids locking an alpha dependency into the npm workspace. For CI, `tests/bin/fake-acpx.mjs` speaks ACP JSON-RPC by default (mesh-simplified NDJSON behind `__simplified__`). Live tests run behind `MESH_CLI_AGENT_LIVE=1`.
 
-### Why deferred → now unblocked
-
-The three gate conditions in the T2 spec are now satisfied (see ADR 0011):
-1. `toolExecuting` capability flag + per-request `PolicyDeny` gate for non-owned senders (D0)
-2. Concrete operator use case confirmed
-3. Research spikes closed (NDJSON types, flag denylist, tree-kill strategy, version pin approach)
-
 ### Reject / avoid (still applies)
 
 - Do not expose this executor to anything beyond the node owner/loopback without `--allow-cli-agent-public` + an enforced trust profile, regardless of config defaults.
-- Do not treat it as failover-eligible — tool-executing side effects are not replayable (spec §3, ADR 0011).
+- Do not treat it as failover-eligible — tool-executing side effects are not replayable (ADR 0011).
 - Do not give clients a raw flag string; any client-facing hint schema must be an explicit allowlisted field set, validated against node config before touching subprocess argv.
 - Do not add `acpx` to workspace `dependencies` until the API is stable; spawn by PATH instead.
 

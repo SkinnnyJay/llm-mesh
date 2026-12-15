@@ -5,12 +5,9 @@ import { describe, expect, it } from "vitest";
 /**
  * Behavioural contract every {@link SessionStore} adapter must satisfy.
  *
- * `put` is a compare-and-set, and it is the whole durability story: a node
- * failing over reads a peer's checkpoint, writes a turn, and depends on a
- * stale write losing rather than silently overwriting a newer one. Two
- * implementations exist, the port has no shared suite, and the sibling
- * `ReplayMemory` contract exists because those two disagreed in production
- * on exactly this kind of boundary condition.
+ * `put` is a compare-and-set, and durability rests on it: a node failing over
+ * reads a peer's checkpoint, writes a turn, and depends on a stale write losing
+ * rather than overwriting a newer one.
  */
 export interface SessionStoreContractOptions {
   /** Called after each case; drop the temp file or close the handle here. */

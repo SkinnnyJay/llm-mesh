@@ -10,7 +10,7 @@ is in [`adr/`](adr/).
 |---|---|
 | Signed protocol | Ed25519 over RFC 8785 canonical JSON; expiry, replay, and a policy digest checked before execution ([ADR 0001](adr/0001-protocol-wire-invariants.md)) |
 | Node + client CLIs | `mesh-node`, `mesh-client`; YAML, environment, and flags with one documented precedence order |
-| Executors | Fake, [Ollama](adr/0011-cli-agent-executor.md), and an opt-in CLI-agent adapter behind the same interface. A node may run several and a request names the one it wants ([ADR 0019](adr/0019-multiple-executors-per-node.md)) |
+| Executors | Fake, Ollama, and an opt-in CLI-agent adapter behind the same interface. A node may run several and a request names the one it wants ([ADR 0019](adr/0019-multiple-executors-per-node.md)) |
 | Transports | HTTP/SSE and libp2p, proven interchangeable by a shared contract suite |
 | Discovery | Static peers, mDNS, optional Kademlia DHT and Nostr rendezvous — all off by default ([ADR 0008](adr/0008-kad-dht-peer-routing.md), [ADR 0009](adr/0009-nostr-discovery.md)). Discovered peers are budgeted and address-checked, and relay announcers can be allowlisted ([ADR 0022](adr/0022-discovered-peer-budget.md)) |
 | Durable sessions | SQLite by default, memory for tests; compare-and-set writes under a shared contract |

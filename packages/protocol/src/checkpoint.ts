@@ -68,12 +68,8 @@ export const SessionCheckpointSchema = SignableCheckpointFieldsSchema.extend({
   signature: SignatureSchema,
 })
   .strict()
-  // The binding bound, and the one that makes the pair round-trip: a signed
-  // checkpoint this schema accepts must have a body its *signable* schema also
-  // accepts. Checking only the total left an ~8 KB window in which a peer could
-  // hand us a checkpoint we would rehydrate but could never have issued —
-  // the signed form being looser than the signable one is backwards for a
-  // record whose threat model names tampering.
+  // Bounds the body as well as the whole, so every signed checkpoint this schema
+  // accepts also satisfies the signable schema and could have been issued.
   .refine(
     ({ signature: _signature, ...body }) =>
       withinCheckpointByteLimit(body, MAX_SIGNABLE_CHECKPOINT_BYTES),

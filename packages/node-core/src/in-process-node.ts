@@ -486,36 +486,30 @@ async function* handleEnvelope(
 
     session.preferredPeerBaseUrl = undefined;
 
-    // Only now is it settled that *this* node runs the work, which is the only
-    // point at which "may this sender reach this executor" is a question about
-    // the right executor. Checking before the routing decision made a gateway
-    // judge a grant against an executor it never runs — denying work scoped to
-    // the worker's executor, and admitting work scoped past its own.
-    //
-    // Credential validity is separate and already settled in admission: a
-    // gateway will not relay for a principal its roots never vouched for.
-    // Which executor this request reaches, decided before the gate that governs
-  // it. A named kind this node does not run is refused rather than swapped for
-  // one it does — a caller has to be able to tell what ran their prompt.
-  const requestedKind = admitted.value.payload.executor ?? executors.defaultKind;
-  const chosen = executors.byKind(requestedKind);
-  if (chosen === undefined) {
-    const denial = publicError(
-      MeshErrorCode.PolicyDeny,
-      `node does not run executor "${requestedKind}"`,
-    );
-    log.warn({
-      event: "request.denied",
-      requestId: envelope.requestId,
-      errorCode: denial.code,
-      message: denial.message,
-      reason: "executor.unknown",
-    });
-    yield failureEvent(envelope.requestId, denial);
-    return;
-  }
+    // Choose the executor this request reaches. A named kind this node does not
+    // run is refused rather than swapped, so a caller can tell what ran their prompt.
+    const requestedKind = admitted.value.payload.executor ?? executors.defaultKind;
+    const chosen = executors.byKind(requestedKind);
+    if (chosen === undefined) {
+      const denial = publicError(
+        MeshErrorCode.PolicyDeny,
+        `node does not run executor "${requestedKind}"`,
+      );
+      log.warn({
+        event: "request.denied",
+        requestId: envelope.requestId,
+        errorCode: denial.code,
+        message: denial.message,
+        reason: "executor.unknown",
+      });
+      yield failureEvent(envelope.requestId, denial);
+      return;
+    }
 
-  const scopeDenial = await executorScopeDenial(admitted.value, options, chosen);
+    // Check the executor scope only after routing has settled that this node runs
+    // the work, so a gateway never judges a grant against an executor it does not
+    // run. Credential validity is settled earlier, in admission.
+    const scopeDenial = await executorScopeDenial(admitted.value, options, chosen);
     if (scopeDenial !== null) {
       log.warn({
         event: "request.denied",

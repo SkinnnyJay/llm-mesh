@@ -55,11 +55,8 @@ export const SignableEnvelopeSchema = z
   .strict();
 
 /**
- * A signed envelope. `signature` is required: an unsigned envelope is not an
- * envelope, and making it representable meant every producer carried a
- * placeholder and admission had to re-check at runtime what the schema should
- * have refused at parse — which is also the cheaper rejection (CLAUDE.md
- * admission order puts parse ahead of signature).
+ * A signed envelope. `signature` is required, so an unsigned envelope is refused
+ * at parse, before the more expensive signature check.
  */
 export const EnvelopeSchema = SignableEnvelopeSchema.extend({
   signature: SignatureSchema,

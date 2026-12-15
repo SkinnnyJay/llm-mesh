@@ -2,7 +2,7 @@
 
 **Status:** Accepted  
 **Date:** 2026-07-25  
-**Deciders:** project design + `/plan-eng-review`  
+**Deciders:** project design  
 
 ## Context
 
@@ -35,7 +35,7 @@ Replay rejection is **durable** and checked **before** executor work:
 
 ### 3. Stream events (not per-token app signatures)
 
-Per D13: do not app-sign every token.
+Do not app-sign every token.
 
 Stream events MUST include:
 

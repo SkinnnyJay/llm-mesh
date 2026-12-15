@@ -413,12 +413,14 @@ function killTree(pid: number | undefined): void {
       windowsHide: true,
     });
     taskkill.once("error", () => {
+      // The child may already have exited, or taskkill may be unavailable.
     });
     return;
   }
   try {
     process.kill(-pid, "SIGKILL");
   } catch {
+    // Already dead or no permission.
   }
 }
 

@@ -182,6 +182,7 @@ export function subscribeCapabilityRecords(
         if (!stopped && record !== null) onRecord(record);
       })
       .catch(() => {
+        // Bad gossip must not cause an unhandled rejection.
       })
       .finally(() => {
         pendingVerifications -= 1;

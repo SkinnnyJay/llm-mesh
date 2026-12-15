@@ -4,12 +4,9 @@ import { describe, expect, it } from "vitest";
 /**
  * Behavioural contract every {@link ReplayMemory} adapter must satisfy.
  *
- * This port earned a shared suite the way CLAUDE.md describes — the two
- * implementations disagreed in production. SQLite admitted a replay at exactly
- * `expiresAtMs === now` (`WHERE expires_at_ms > ?`) where the in-memory store
- * refused it, so the same envelope was a replay on one node and fresh on
- * another. The boundary is the whole point of the port, so it is pinned here
- * rather than in one adapter's own tests.
+ * The expiry boundary is pinned here rather than in one adapter's tests: an
+ * entry must be judged the same way at `expiresAtMs === now` by every
+ * implementation, or an envelope is a replay on one node and fresh on another.
  */
 export interface ReplayContractOptions {
   /** Called after each case; drop the temp file or close the handle here. */

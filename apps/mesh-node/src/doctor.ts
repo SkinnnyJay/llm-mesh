@@ -176,6 +176,7 @@ export async function runDoctor(
     await access(dbPath, constants.F_OK);
     sqliteExists = true;
   } catch {
+    // Missing is expected before first start.
   }
 
   if (sqliteExists) {

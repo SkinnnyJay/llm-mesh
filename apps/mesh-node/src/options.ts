@@ -1,12 +1,3 @@
-/** Executors a node can be started with. */
-export const EXECUTOR_KINDS = ["fake", "ollama", "cli-agent"] as const;
-export const ExecutorKindSchema = z.enum(EXECUTOR_KINDS);
-export type ExecutorKind = (typeof EXECUTOR_KINDS)[number];
-
-/** Which transports a node binds. */
-export const TRANSPORT_MODES = ["http", "libp2p", "both"] as const;
-export const TransportModeSchema = z.enum(TRANSPORT_MODES);
-export type TransportMode = (typeof TRANSPORT_MODES)[number];
 import {
   DEFAULT_MAX_CONCURRENT_PER_SENDER,
   DEFAULT_MAX_REQUESTS_PER_MINUTE_PER_SENDER,
@@ -20,8 +11,17 @@ import type { MeshLogger } from "@mesh/logging";
 import type { CheckpointExportPolicy } from "@mesh/protocol";
 import { isDialableAddress, isLoopback } from "./addresses.js";
 import type { BrowsePeers } from "./discovery.js";
-import { DEFAULT_TRUST_PROFILE, TrustProfileSchema } from "@mesh/protocol";
-import { MAX_PORT } from "@mesh/protocol";
+import { DEFAULT_TRUST_PROFILE, MAX_PORT, TrustProfileSchema } from "@mesh/protocol";
+
+/** Executors a node can be started with. */
+export const EXECUTOR_KINDS = ["fake", "ollama", "cli-agent"] as const;
+export const ExecutorKindSchema = z.enum(EXECUTOR_KINDS);
+export type ExecutorKind = (typeof EXECUTOR_KINDS)[number];
+
+/** Which transports a node binds. */
+export const TRANSPORT_MODES = ["http", "libp2p", "both"] as const;
+export const TransportModeSchema = z.enum(TRANSPORT_MODES);
+export type TransportMode = (typeof TRANSPORT_MODES)[number];
 
 export const PeerOptionSchema = z
   .object({
@@ -36,22 +36,22 @@ export const StartNodeOptionsSchema = z
   .object({
     host: z.string().min(1).default("127.0.0.1"),
     port: z.number().int().min(0).max(MAX_PORT).default(8787),
-  insecure: z.boolean().default(false),
-  dataDir: z.string().min(1),
-  /**
-   * Executor kinds this node runs (ADR 0019). One name is the ordinary case;
-   * several make a node that offers a choice, and a request names which it
-   * wants. Normalised to a list so the rest of startup has one shape.
-   */
-  executor: z
-    .union([ExecutorKindSchema, z.array(ExecutorKindSchema).min(1)])
-    .default("fake")
-    .transform((value) => (Array.isArray(value) ? value : [value])),
-  ollamaUrl: z.url().default("http://127.0.0.1:11434"),
-  // Defaults here are frozen at import time, which is before the CLI reads
-  // `.env`; MESH_* resolution belongs in `nodeEnvDefaults`.
-  model: z.string().min(1).default("llama3.2"),
-  peers: z.array(PeerOptionSchema).default([]),
+    insecure: z.boolean().default(false),
+    dataDir: z.string().min(1),
+    /**
+     * Executor kinds this node runs (ADR 0019). One name is the ordinary case;
+     * several make a node that offers a choice, and a request names which it
+     * wants. Normalised to a list so the rest of startup has one shape.
+     */
+    executor: z
+      .union([ExecutorKindSchema, z.array(ExecutorKindSchema).min(1)])
+      .default("fake")
+      .transform((value) => (Array.isArray(value) ? value : [value])),
+    ollamaUrl: z.url().default("http://127.0.0.1:11434"),
+    // Defaults here are frozen at import time, which is before the CLI reads
+    // `.env`; MESH_* resolution belongs in `nodeEnvDefaults`.
+    model: z.string().min(1).default("llama3.2"),
+    peers: z.array(PeerOptionSchema).default([]),
     /**
      * Which listeners to bind. `http` keeps the CLI-facing SSE server only,
      * `libp2p` binds a tcp+noise multiaddr only, `both` binds each.
@@ -146,119 +146,119 @@ export const StartNodeOptionsSchema = z
      * --transport libp2p or both. See ADR 0005.
      */
     allowedPeers: z.array(z.string().min(1)).default([]),
-  /**
-   * When non-empty, only these node ids may hand this node a checkpoint
-   * (defense-in-depth for rehydrate).
-   */
-  allowedCheckpointIssuers: z.array(z.string().min(1)).default([]),
-  /**
-   * Refuse to start with an open rehydrate door. Off by default so a first
-   * run and the local demo work without ceremony; deployments that expose a
-   * node beyond loopback should turn it on.
-   */
-  requireAllowedIssuers: z.boolean().default(false),
-  /**
-   * Keep taking session state from any signer while bound beyond loopback.
-   * The dangerous choice, so it has to be made out loud.
-   */
-  allowOpenRehydrate: z.boolean().default(false),
-  /**
-   * Escape hatch: allow non-local senders to use the cli-agent
-   * (tool-executing) executor. Must be set explicitly by the operator.
-   * The node also refuses to start on a non-loopback bind without this flag,
-   * so the default is safe for any bind address.
-   */
-  allowCliAgentPublic: z.boolean().default(false),
-  /**
-   * Fleet roots this node trusts, as 64-hex Ed25519 public keys (ADR 0014).
-   * Empty means grants are ignored and admission behaves exactly as before;
-   * non-empty means every sender but this node must present one.
-   */
-  trustedGrantRoots: z.array(z.string().min(1)).default([]),
-  /**
-   * Node ids refused outright, ahead of any credential (invariant 3). With
-   * expiry as the only fleet-wide revocation, this is the immediate cutoff.
-   */
-  deniedSenders: z.array(z.string().min(1)).default([]),
-  /**
-   * Addresses or CIDR ranges exempt from the per-client connection cap. A
-   * reverse proxy belongs here: its pooled sockets carry many clients'
-   * requests (ADR 0025). Loopback is not exempt unless named, because a
-   * same-host tunnel makes every internet client look like loopback.
-   */
-  trustedProxies: z.array(z.string().min(1)).default([]),
-  /**
-   * How many requests one sender may have in flight here. The transport cap is
-   * per node, so without this one principal can hold every slot. 0 disables.
-   */
-  maxConcurrentPerSender: z.number().int().min(0).default(DEFAULT_MAX_CONCURRENT_PER_SENDER),
-  /** Requests one sender may make per minute. 0 disables the bound. */
-  maxRequestsPerMinutePerSender: z
-    .number()
-    .int()
-    .min(0)
-    .default(DEFAULT_MAX_REQUESTS_PER_MINUTE_PER_SENDER),
-  /**
-   * Sockets one address may hold open, counting an IPv6 /64 as one address.
-   * The request timeout bounds how long a stalled socket lives; this bounds
-   * how many one client can stall at once. 0 disables.
-   */
-  maxConnectionsPerAddress: z
-    .number()
-    .int()
-    .min(0)
-    .default(DEFAULT_MAX_CONNECTIONS_PER_ADDRESS),
-  /** Sockets the node may hold open in total. 0 disables. */
-  maxConnections: z.number().int().min(0).default(DEFAULT_MAX_CONNECTIONS),
-  /**
-   * Refuse a checkpoint push that does not prove who is delivering it
-   * (ADR 0017). Off by default so a mixed-version fleet keeps working.
-   */
-  requireCheckpointProof: z.boolean().default(false),
-  /** Path to this node's own grant, presented when it pushes a checkpoint. */
-  grant: z.string().min(1).optional(),
-  /** Binary to spawn for the cli-agent executor. Defaults to "acpx" on PATH. */
-  cliAgentBinary: z.string().min(1).default("acpx"),
-  /**
-   * Agent name for ACPX: `claude`, `codex`, or `cursor`
-   * (`cursor-agent` is accepted as an alias for `cursor`).
-   */
-  cliAgentAgent: z.string().min(1).default("claude"),
-  /**
-   * Working directory for the cli-agent subprocess. Immovable from config.
-   * Defaults to `dataDir` so the agent's workspace stays beside node state.
-   */
-  cliAgentWorkspaceRoot: z.string().min(1).optional(),
-  /**
-   * Extra env var names to forward into the cli-agent subprocess
-   * (in addition to PATH/HOME/TMP* and per-agent auth defaults).
-   */
-  cliAgentAllowedEnv: z.array(z.string().min(1)).default([]),
-  /**
-   * ACPX `--timeout` seconds for the cli-agent subprocess (0 = omit flag).
-   * Default 120 — Cursor cold starts often exceed 60s.
-   */
-  cliAgentTimeoutSeconds: z.number().int().min(0).default(120),
-  /**
-   * Shared secret a caller must present to pull a session checkpoint off
-   * this node, and the one this node presents to its peers.
-   */
-  checkpointToken: z.string().min(1).optional(),
-  /**
-   * Serve checkpoints to anyone while bound beyond loopback. The dev escape
-   * hatch for a token-less LAN demo.
-   */
-  allowOpenCheckpoints: z.boolean().default(false),
-  /** Content-free operational log; defaults to a sink that discards output. */
-  logger: z
-    .custom<MeshLogger>((value) => typeof value === "object" && value !== null)
-    .optional(),
-  /** Test seam: replaces the real multicast browse. */
-  browsePeers: z
-    .custom<BrowsePeers>((value) => typeof value === "function")
-    .optional(),
-  /** Test seam: replaces the real relay read. */
-  browseNostrPeers: z
+    /**
+     * When non-empty, only these node ids may hand this node a checkpoint
+     * (defense-in-depth for rehydrate).
+     */
+    allowedCheckpointIssuers: z.array(z.string().min(1)).default([]),
+    /**
+     * Refuse to start with an open rehydrate door. Off by default so a first
+     * run and the local demo work without ceremony; deployments that expose a
+     * node beyond loopback should turn it on.
+     */
+    requireAllowedIssuers: z.boolean().default(false),
+    /**
+     * Keep taking session state from any signer while bound beyond loopback.
+     * The dangerous choice, so it has to be made out loud.
+     */
+    allowOpenRehydrate: z.boolean().default(false),
+    /**
+     * Escape hatch: allow non-local senders to use the cli-agent
+     * (tool-executing) executor. Must be set explicitly by the operator.
+     * The node also refuses to start on a non-loopback bind without this flag,
+     * so the default is safe for any bind address.
+     */
+    allowCliAgentPublic: z.boolean().default(false),
+    /**
+     * Fleet roots this node trusts, as 64-hex Ed25519 public keys (ADR 0014).
+     * Empty means grants are ignored and admission behaves exactly as before;
+     * non-empty means every sender but this node must present one.
+     */
+    trustedGrantRoots: z.array(z.string().min(1)).default([]),
+    /**
+     * Node ids refused outright, ahead of any credential (invariant 3). With
+     * expiry as the only fleet-wide revocation, this is the immediate cutoff.
+     */
+    deniedSenders: z.array(z.string().min(1)).default([]),
+    /**
+     * Addresses or CIDR ranges exempt from the per-client connection cap. A
+     * reverse proxy belongs here: its pooled sockets carry many clients'
+     * requests (ADR 0025). Loopback is not exempt unless named, because a
+     * same-host tunnel makes every internet client look like loopback.
+     */
+    trustedProxies: z.array(z.string().min(1)).default([]),
+    /**
+     * How many requests one sender may have in flight here. The transport cap is
+     * per node, so without this one principal can hold every slot. 0 disables.
+     */
+    maxConcurrentPerSender: z.number().int().min(0).default(DEFAULT_MAX_CONCURRENT_PER_SENDER),
+    /** Requests one sender may make per minute. 0 disables the bound. */
+    maxRequestsPerMinutePerSender: z
+      .number()
+      .int()
+      .min(0)
+      .default(DEFAULT_MAX_REQUESTS_PER_MINUTE_PER_SENDER),
+    /**
+     * Sockets one address may hold open, counting an IPv6 /64 as one address.
+     * The request timeout bounds how long a stalled socket lives; this bounds
+     * how many one client can stall at once. 0 disables.
+     */
+    maxConnectionsPerAddress: z
+      .number()
+      .int()
+      .min(0)
+      .default(DEFAULT_MAX_CONNECTIONS_PER_ADDRESS),
+    /** Sockets the node may hold open in total. 0 disables. */
+    maxConnections: z.number().int().min(0).default(DEFAULT_MAX_CONNECTIONS),
+    /**
+     * Refuse a checkpoint push that does not prove who is delivering it
+     * (ADR 0017). Off by default so a mixed-version fleet keeps working.
+     */
+    requireCheckpointProof: z.boolean().default(false),
+    /** Path to this node's own grant, presented when it pushes a checkpoint. */
+    grant: z.string().min(1).optional(),
+    /** Binary to spawn for the cli-agent executor. Defaults to "acpx" on PATH. */
+    cliAgentBinary: z.string().min(1).default("acpx"),
+    /**
+     * Agent name for ACPX: `claude`, `codex`, or `cursor`
+     * (`cursor-agent` is accepted as an alias for `cursor`).
+     */
+    cliAgentAgent: z.string().min(1).default("claude"),
+    /**
+     * Working directory for the cli-agent subprocess. Immovable from config.
+     * Defaults to `dataDir` so the agent's workspace stays beside node state.
+     */
+    cliAgentWorkspaceRoot: z.string().min(1).optional(),
+    /**
+     * Extra env var names to forward into the cli-agent subprocess
+     * (in addition to PATH/HOME/TMP* and per-agent auth defaults).
+     */
+    cliAgentAllowedEnv: z.array(z.string().min(1)).default([]),
+    /**
+     * ACPX `--timeout` seconds for the cli-agent subprocess (0 = omit flag).
+     * Default 120 — Cursor cold starts often exceed 60s.
+     */
+    cliAgentTimeoutSeconds: z.number().int().min(0).default(120),
+    /**
+     * Shared secret a caller must present to pull a session checkpoint off
+     * this node, and the one this node presents to its peers.
+     */
+    checkpointToken: z.string().min(1).optional(),
+    /**
+     * Serve checkpoints to anyone while bound beyond loopback. The dev escape
+     * hatch for a token-less LAN demo.
+     */
+    allowOpenCheckpoints: z.boolean().default(false),
+    /** Content-free operational log; defaults to a sink that discards output. */
+    logger: z
+      .custom<MeshLogger>((value) => typeof value === "object" && value !== null)
+      .optional(),
+    /** Test seam: replaces the real multicast browse. */
+    browsePeers: z
+      .custom<BrowsePeers>((value) => typeof value === "function")
+      .optional(),
+    /** Test seam: replaces the real relay read. */
+    browseNostrPeers: z
       .custom<BrowsePeers>((value) => typeof value === "function")
       .optional(),
   })

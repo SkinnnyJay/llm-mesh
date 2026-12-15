@@ -150,8 +150,8 @@ npm run mesh-node -- doctor --data-dir ./.mesh-data
 ```
 
 AutoNAT probes from peers that dial back Node A's observed addresses.
-With only one other peer the sample is small; add more peers or run the
-public bootstrap node for a stronger verdict.
+With only one other peer the sample is small; add more peers for a stronger
+verdict.
 
 ---
 
@@ -193,5 +193,4 @@ internet paths, just not hole punching.  Note the NAT type in your record.
 - Carrier-grade NAT (CGN) behaviour — some ISPs share public IPs across
   thousands of customers; port-forwarding is impossible without IPv6
 
-See ADR 0007 (`docs/adr/0007-nat-traversal-autonat-dcutr.md`) and
-`docs/research/research-02-section-33-status.md` question 7 (Q7 DCUtR).
+See [ADR 0007](adr/0007-nat-traversal-autonat-dcutr.md).

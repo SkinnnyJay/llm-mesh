@@ -69,7 +69,7 @@ async function signedEnvelope(options: {
 const NODE_SEED = Uint8Array.from({ length: 32 }, (_, i) => i + 200);
 const EXTERNAL_SEED = Uint8Array.from({ length: 32 }, (_, i) => i + 1);
 
-describe("D0 tool-executing gate", () => {
+describe("tool-executing gate", () => {
   it("denies external sender when toolExecutingExecutor=true and no escape hatch", async () => {
     const nodeIdentity = await createIdentityFromSeed(NODE_SEED);
     const node = createInProcessNode({

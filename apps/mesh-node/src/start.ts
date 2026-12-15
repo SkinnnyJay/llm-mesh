@@ -46,8 +46,6 @@ import {
 import { selectExecutor } from "./executor-factory.js";
 import { DEFAULT_TRUST_PROFILE } from "@mesh/protocol";
 
-/** Fast liveness probe budget used while choosing among configured HTTP peers. */
-
 export interface RunningNode {
   /** HTTP base url, or the libp2p multiaddr when only libp2p is bound. */
   readonly baseUrl: string;
@@ -232,7 +230,7 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     );
   }
 
-  // D0: cli-agent executor has tool-executing capability (file I/O, shell).
+  // The cli-agent executor has tool-executing capability (file I/O, shell).
   // Refuse non-loopback binds unless the operator explicitly opts in with
   // --allow-cli-agent-public. On loopback, only local processes can reach the
   // node so the risk is bounded; beyond loopback the escape hatch is required.
@@ -302,9 +300,9 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
       selectExecutor({
         kind,
         ollamaUrl,
-    model,
-    cliAgentBinary,
-    cliAgentAgent,
+        model,
+        cliAgentBinary,
+        cliAgentAgent,
         cliAgentWorkspaceRoot: cliAgentWorkspaceRoot ?? dataDir,
         cliAgentTimeoutSeconds,
         cliAgentAllowedEnv,
@@ -511,25 +509,25 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     }
 
     if (nostr) {
-    const relayed = (libp2p?.transport.multiaddrs() ?? []).find((address) =>
-      address.includes("/p2p-circuit"),
-    );
-    const announcer = createNostrDiscovery({
-      relays: nostrRelays,
-      nodeId: nodeId as string,
-      baseUrl: relayed ?? resolvedBaseUrl,
-      identity,
-    });
-    disposers.push(() => announcer.close());
-    try {
-      nostrRelaysAccepted = await announcer.advertise();
-    } catch (error) {
-      logger.warn({
-        event: "nostr.advertise_failed",
-        relayCount: nostrRelays.length,
-        reason: (error as Error).message,
+      const relayed = (libp2p?.transport.multiaddrs() ?? []).find((address) =>
+        address.includes("/p2p-circuit"),
+      );
+      const announcer = createNostrDiscovery({
+        relays: nostrRelays,
+        nodeId: nodeId as string,
+        baseUrl: relayed ?? resolvedBaseUrl,
+        identity,
       });
-    }
+      disposers.push(() => announcer.close());
+      try {
+        nostrRelaysAccepted = await announcer.advertise();
+      } catch (error) {
+        logger.warn({
+          event: "nostr.advertise_failed",
+          relayCount: nostrRelays.length,
+          reason: (error as Error).message,
+        });
+      }
     }
 
     if (nostrPeers) {

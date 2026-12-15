@@ -3,7 +3,6 @@ import type { Envelope } from "@mesh/protocol";
 import { describe, expect, it } from "vitest";
 import { streamExecute } from "../src/client.js";
 
-
 const envelope = {
   requestId: asRequestId("req-abort"),
   sessionId: asSessionId("sess-abort"),

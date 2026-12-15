@@ -303,6 +303,7 @@ export function createLibp2pPeerTransport(
             signal: AbortSignal.timeout(BOOTSTRAP_DIAL_TIMEOUT_MS),
           });
         } catch {
+          // An offline bootstrap peer must not stop the node serving its own work.
         }
       }
 
@@ -402,6 +403,3 @@ export function createLibp2pPeerTransport(
     },
   };
 }
-
-
-

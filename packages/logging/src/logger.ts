@@ -202,6 +202,7 @@ function createFileLogSink(filePath: string): {
       pending = pending
         .then(() => appendFile(filePath, markdown, { encoding: "utf8", mode: 0o600 }))
         .catch(() => {
+          // A full or unavailable log volume must not stop mesh work.
         })
         .finally(() => {
           pendingWrites -= 1;

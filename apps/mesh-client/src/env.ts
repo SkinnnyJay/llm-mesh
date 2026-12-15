@@ -10,5 +10,6 @@ export function loadMeshEnv(cwd: string = process.cwd()): void {
   try {
     process.loadEnvFile(path.join(cwd, ".env"));
   } catch {
+    // No readable .env is the normal case; built-in defaults apply.
   }
 }

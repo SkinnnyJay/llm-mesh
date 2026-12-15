@@ -2,15 +2,15 @@
 
 **Status:** Accepted  
 **Date:** 2026-07-28  
-**Deciders:** project design (Phase C1 product override; deferred spec 2026-07-27 unblocked)
+**Deciders:** project design
 
 ---
 
 ## Context
 
-OpenTelemetry was filed as deferred pending:
+OpenTelemetry was deferred pending:
 
-1. Dual reviews scoring ≥ 9/10 — **met** (CEO 9/10, Eng 9/10 on 2026-07-27).
+1. A design review — **met**.
 2. Day-one "prompt never in spans" tests — **met in this ADR's implementation**.
 3. Sustained multi-hop debugging need — **product override**: M7 multihost proof now produces multi-hop `requestId` paths across HTTP ↔ libp2p ↔ relay that grep alone handles poorly.
 

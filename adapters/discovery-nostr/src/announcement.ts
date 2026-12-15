@@ -11,11 +11,9 @@ import {
   verifyEd25519,
   type IdentityProvider,
 } from "@mesh/identity";
-import { canonicalBytes } from "@mesh/protocol";
+import { canonicalBytes, SignatureHexSchema, TrustProfileSchema } from "@mesh/protocol";
 import { z } from "zod";
-import { TrustProfileSchema } from "@mesh/protocol";
 import type { TrustProfile } from "@mesh/protocol";
-import { SignatureHexSchema } from "@mesh/protocol";
 
 const AnnouncementFields = {
   protocol: z.literal("mesh/1"),

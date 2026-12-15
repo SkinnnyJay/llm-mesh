@@ -1,3 +1,4 @@
+// Test-only: lets fetch accept the self-signed certificate these tests generate.
 process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
 
 import { execSync } from "node:child_process";

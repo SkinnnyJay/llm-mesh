@@ -102,8 +102,7 @@ export type LabNodeActor = LabActorCommon & {
  * A lab client driving one session against a gateway node.
  *
  * The two preview fields are the only prompt-bearing values in the payload,
- * and they live here and nowhere else. On the flat type they could be attached
- * to any actor, which is a shape invariant 9 should not permit.
+ * and they live here and nowhere else (invariant 9).
  */
 export type LabClientActor = LabActorCommon & {
   role: "client";
@@ -131,10 +130,8 @@ export type LabInferenceActor = LabActorCommon & {
 /**
  * Actor payload for topology + detail panel.
  *
- * A union on `role` rather than one flat type with 39 optional fields whose
- * node half and client half never co-occur. Consumers already dispatch on
- * `role`; now the dispatch narrows, so reading a node field off a client is a
- * compile error instead of `undefined`.
+ * A union on `role`: dispatching on it narrows the type, so reading a node
+ * field off a client is a compile error.
  */
 export type LabActor = LabNodeActor | LabClientActor | LabInferenceActor;
 

@@ -4,12 +4,13 @@ Every script assumes the repository root and a completed `npm ci && npm run buil
 
 ## Gates
 
-Run before committing. `pre-commit.sh` runs the first four; `npm run verify`
-runs everything plus a clean install and an attestation smoke test.
+Run before committing. `pre-commit.sh` runs lint and typecheck, the unit tests,
+and the three `check-*` doc gates; `npm run verify` runs everything plus a clean
+install and an attestation smoke test.
 
 | Script | Checks |
 |---|---|
-| `pre-commit.sh` | The fast gate — typecheck, unit tests, doc gates. Enable with `git config core.hooksPath .githooks` |
+| `pre-commit.sh` | The fast gate — lint, typecheck, unit tests, doc gates. Enable with `git config core.hooksPath .githooks` |
 | `typecheck.sh` | Every workspace and the test tree |
 | `check-doc-links.mjs` | Every relative link in Markdown resolves |
 | `check-test-count.mjs` | The test count the docs advertise matches reality |

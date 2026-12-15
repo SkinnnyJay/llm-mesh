@@ -56,6 +56,7 @@ function wrapOtelTracer(otelTracer: Tracer): MeshTracer {
           try {
             span.end();
           } catch {
+            // Export failure must not propagate to callers.
           }
         },
         setError(code) {
@@ -66,6 +67,7 @@ function wrapOtelTracer(otelTracer: Tracer): MeshTracer {
                 : { code: SpanStatusCode.ERROR },
             );
           } catch {
+            // Export failure must not propagate to callers.
           }
         },
       };

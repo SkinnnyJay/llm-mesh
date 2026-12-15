@@ -2,7 +2,7 @@
 
 **Status:** Withdrawn in 1.9.0. Built in 1.7.0 and 1.8.0, then removed.
 **Date:** 2026-11-04
-**Deciders:** phases A1–A6 of the admin console design
+**Deciders:** project design
 
 ## Withdrawn
 
@@ -19,7 +19,7 @@ was tried and why it went.
 
 ## Context
 
-The design asked for one page that shows, live and over time, each agent's
+The goal was one page that shows, live and over time, each agent's
 requests, token usage, model, cost, latency, thinking, memory, errors and
 refusals, and that lets an operator change limits, define metrics and alerts,
 and create agents. It had to do that without a central collector

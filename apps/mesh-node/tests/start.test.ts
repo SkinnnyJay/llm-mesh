@@ -1068,7 +1068,7 @@ describe("startNode static peers", () => {
   });
 });
 
-describe("startNode — cli-agent D0 startup gate", () => {
+describe("startNode — cli-agent startup gate", () => {
   it("refuses to start cli-agent executor on non-loopback bind without --allow-cli-agent-public", async () => {
     await expect(
       startNode({

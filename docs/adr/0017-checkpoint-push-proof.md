@@ -2,7 +2,7 @@
 
 **Status:** Accepted
 **Date:** 2026-08-22
-**Deciders:** follow-up 1 of [ADR 0014](0014-fleet-capability-grants.md) §16
+**Deciders:** follow-up to [ADR 0014](0014-fleet-capability-grants.md)
 
 ## Context
 

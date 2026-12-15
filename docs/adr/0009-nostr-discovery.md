@@ -10,7 +10,7 @@ A mesh node can reach three kinds of peer today: one an operator typed in (`--pe
 
 The refused answer is a hosted registry (invariant 1). What remains is somebody else's already-running relay infrastructure that neither operator has to own, trust, or keep up. Nostr is the cheapest existing version of that: a swarm of unaffiliated, interchangeable relays that accept signed events over websockets and hand them back on subscription. It is not a discovery protocol, it is a dumb replicated append log with a signature requirement — which is exactly the shape of "somewhere to leave a note about where I live."
 
-`docs/LIBRARIES.md` §11 has carried this as **defer implement / evaluate `nostr-tools` first** since M0, with research-02 §33.10 flagging event kinds and metadata leakage as the open question that must become an ADR before code. This is that ADR.
+`docs/LIBRARIES.md` §11 has carried this as **defer implement / evaluate `nostr-tools` first** since M0, with research flagging event kinds and metadata leakage as the open question that must become an ADR before code. This is that ADR.
 
 The thing worth being precise about: Nostr solves *rendezvous*, and nothing else. It does not tell you whether a peer is honest, capable, or safe to hand a prompt to. A relay will happily store an event claiming anything, and the relay operator can drop, delay, or reorder whatever they like.
 

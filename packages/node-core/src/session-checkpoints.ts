@@ -96,12 +96,9 @@ async function refusePush(
 ): Promise<PublicMeshError | null> {
   const trustedRoots = options.trustedGrantRoots ?? [];
 
-  // The `checkpointPush` scope is read only where an operator has gated this
-  // route with `requireCheckpointProof`. Turning grants on is a decision about
-  // *execution*, and letting it silently start refusing checkpoint handovers
-  // would break failover for every fleet that enabled grants without also
-  // issuing a grant to each gateway — a control changing a path the operator
-  // did not touch. The two are enabled together instead.
+  // The `checkpointPush` scope applies only when `requireCheckpointProof` is also
+  // set: enabling grants for execution must not by itself refuse checkpoint
+  // handovers and break failover.
   const gatesPush = trustedRoots.length > 0 && options.requireCheckpointProof === true;
   if (proof === undefined || proof === null) {
     return options.requireCheckpointProof === true
@@ -233,11 +230,8 @@ export async function rehydrateCheckpoint(
   );
   if (pushRefusal !== null) return err(pushRefusal);
 
-  // Invariant 3, on the other door. A denied sender was refused execution but
-  // could still install a transcript here and seed this node's replay memory
-  // from its own `consumedMessages` — which is the more valuable of the two
-  // for a stolen key, not the lesser. The deny list has to cover both or it is
-  // not the cutoff its own documentation claims.
+  // The deny list covers checkpoint install as well as execution: an installed
+  // transcript seeds this node's replay memory from its `consumedMessages`.
   if (options.deniedSenders?.includes(checkpoint.issuerNodeId) === true) {
     return err(
       publicError(MeshErrorCode.PolicyDeny, "checkpoint issuer denied by local policy"),

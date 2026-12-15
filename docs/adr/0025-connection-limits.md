@@ -2,7 +2,7 @@
 
 **Status:** Accepted
 **Date:** 2026-11-04
-**Deciders:** follows [ADR 0024](0024-replay-claims-and-envelope-lifetime.md), whose eval found the slow-client problem this finishes
+**Deciders:** follows [ADR 0024](0024-replay-claims-and-envelope-lifetime.md), which addressed slow clients
 
 ## Context
 
@@ -12,8 +12,8 @@ those ten seconds one address could open sockets until the process ran out of
 file descriptors, and every honest client would then be refused by the
 operating system rather than by the node.
 
-The design spec has always put "connection limits" first in the admission
-order. Nothing implemented it.
+"Connection limits" come first in the admission order, and nothing implemented
+them.
 
 ## Decision
 

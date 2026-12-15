@@ -50,8 +50,7 @@ arrangement:
    An envelope must also expire after it is issued, as every other signed
    record already must. All three refusals are `POLICY_DENY` and run before
    the replay check, so they cost nothing. This is a wire rule: another implementation must apply it to
-   interoperate (invariant 10), and the design spec's admission order now
-   says so.
+   interoperate (invariant 10).
 
 5. **Adopted expiries are capped too.** A checkpoint carries the issuer's
    consumed message ids with their expiries. Because an entry is never

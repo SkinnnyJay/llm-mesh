@@ -199,6 +199,7 @@ export function createNostrDiscovery(options: NostrDiscoveryOptions): NostrDisco
       if (refreshTimer === null) {
         refreshTimer = setInterval(() => {
           void publishToAnyRelay().catch(() => {
+            // A relay that went away must not crash the node.
           });
         }, Math.max(MS_PER_SECOND, Math.floor(ttlMs / 2)));
         refreshTimer.unref?.();
@@ -262,6 +263,7 @@ export function createNostrDiscovery(options: NostrDiscoveryOptions): NostrDisco
                   if (result.ok) emit(result.value);
                 })
                 .catch(() => {
+                  // Invalid relay data must not surface as an unhandled rejection.
                 })
                 .finally(() => {
                   pendingVerifications -= 1;

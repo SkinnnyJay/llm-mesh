@@ -67,6 +67,7 @@ export async function chatWithFailover(
       const checkpoint = await fetchCheckpoint(url, sessionId, auth);
       if (checkpoint !== null) await saveCheckpoint(stateDir, sessionId, checkpoint);
     } catch {
+      // Non-fatal.
     }
   }
 

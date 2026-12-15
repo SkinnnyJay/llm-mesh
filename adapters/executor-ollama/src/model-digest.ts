@@ -1,3 +1,5 @@
+import { fetchWithTimeout, readJsonWithLimit } from "@mesh/transport-http";
+
 /**
  * Best-effort model digest from Ollama `POST /api/show`.
  * Returns undefined when Ollama is down or the response has no digest —
@@ -36,4 +38,3 @@ export async function probeOllamaModelDigest(options: {
     return undefined;
   }
 }
-import { fetchWithTimeout, readJsonWithLimit } from "@mesh/transport-http";
