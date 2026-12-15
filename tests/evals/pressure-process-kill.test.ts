@@ -1,16 +1,3 @@
-/**
- * Real processes, killed without warning while they are answering.
- *
- * Everything else in the pressure suite runs in one process, which is where
- * the logic bugs are cheapest to find — but it means the transports, SQLite,
- * and actual process death have never been under fault. SIGKILL is the point:
- * no shutdown hook runs, no buffer is flushed, and whatever SQLite had not
- * committed is gone. That is the failure a machine losing power produces, and
- * the session is supposed to survive it.
- *
- * Opt-in: `MESH_PRESSURE_LIVE=1`. It spawns real nodes, so it is slower and
- * more exposed to a loaded machine than the default suite should be.
- */
 import { spawn, type ChildProcess } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -61,7 +48,6 @@ async function tempDir(): Promise<string> {
   return dir;
 }
 
-/** Spawns a real node and waits for it to say it is listening. */
 async function spawnNode(extraArgs: string[] = [], dataDir?: string): Promise<Spawned> {
   const dir = dataDir ?? (await tempDir());
   const child = spawn(process.execPath, [
@@ -110,7 +96,6 @@ async function signEnvelope(
   return { ...unsigned, signature: Buffer.from(await identity.sign(canonicalBytes(unsigned))).toString("hex") };
 }
 
-/** Streams a turn, optionally killing a node once the first event arrives. */
 async function chatAgainst(
   url: string,
   envelope: Envelope,
@@ -127,21 +112,18 @@ async function chatAgainst(
       }
     }
   } catch {
-    // A killed peer produces a broken stream; what arrived first still counts.
   } finally {
     await transport.close();
   }
   return events;
 }
 
-/** The answer as the client assembles it: the fake executor streams words. */
 function answerOf(events: ExecutionEvent[]): string {
   return events
     .flatMap((event) => (event.type === "token" ? [event.text] : []))
     .join("");
 }
 
-/** How many whole copies of `text` the client was handed. */
 function copiesOf(events: ExecutionEvent[], text: string): number {
   return answerOf(events).split(text).length - 1;
 }
@@ -159,33 +141,23 @@ describe.skipIf(!LIVE)("pressure — real processes killed mid-answer", () => {
     const first = await chatAgainst(gateway.url, await signEnvelope(client, "turn one", sessionId));
     expect(answerOf(first)).toBe("turn one");
 
-    // The fake executor streams one token per word, so a long prompt is the
-    // only way to keep a stream open long enough for a kill to land inside it.
-    // With a short one the exchange finishes first and this asserts nothing.
     const longPrompt = Array.from({ length: 4_000 }, (_unused, i) => `w${i}`).join(" ");
 
-    // SIGKILL the worker the moment the second turn starts streaming.
     const second = await chatAgainst(
       gateway.url,
       await signEnvelope(client, longPrompt, sessionId),
       workerA,
     );
 
-    // The kill has to have landed, or this test is decoration.
     expect(workerA.child.signalCode ?? workerA.child.exitCode).not.toBeNull();
-    // The client was cut off partway rather than handed a second whole answer:
-    // the gateway must not restart a stream it has already partly delivered.
     expect(answerOf(second).length).toBeLessThan(longPrompt.length);
     expect(copiesOf(second, "w0 w1 w2")).toBeLessThanOrEqual(1);
 
-    // And the mesh still works afterwards.
     const third = await chatAgainst(gateway.url, await signEnvelope(client, "turn three", sessionId));
     expect(answerOf(third)).toBe("turn three");
   }, 120_000);
 
   it("keeps a session readable in SQLite after the node is killed outright", async () => {
-    // No shutdown hook runs under SIGKILL, so this is the database's own
-    // durability rather than anything the process does on the way out.
     const node = await spawnNode();
     const client = await createWebCryptoIdentity();
     const sessionId = `pressure-${randomUUID()}`;
@@ -201,8 +173,6 @@ describe.skipIf(!LIVE)("pressure — real processes killed mid-answer", () => {
       const record = await store.get(asSessionId(sessionId));
       expect(record).not.toBeNull();
       expect(record!.recentMessages.map((m) => m.text)).toContain("durable turn");
-      // Exactly once: a turn recorded twice would be the duplication the
-      // north-star demo promises against, surviving into the database.
       const users = record!.recentMessages.filter((m) => m.role === "user");
       expect(users.filter((m) => m.text === "durable turn")).toHaveLength(1);
     } finally {

@@ -1,13 +1,4 @@
 #!/usr/bin/env node
-/**
- * Builds every workspace in dependency order, derived from the `dependencies`
- * the workspaces already declare rather than from a hand-written chain — a
- * chain has to be edited alongside every new package, and getting it wrong
- * surfaces as "cannot find module" from whichever build ran too early.
- *
- * `mesh-lab` is excluded: it is an off-by-default devtool with its own
- * `lab:build`.
- */
 import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import path from "node:path";
@@ -16,7 +7,6 @@ import { fileURLToPath } from "node:url";
 const repoRoot = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const EXCLUDED = new Set(["mesh-lab"]);
 
-/** Every workspace that declares a `build` script, by package name. */
 function readWorkspaces() {
   const root = JSON.parse(readFileSync(path.join(repoRoot, "package.json"), "utf8"));
   const found = new Map();
@@ -37,10 +27,6 @@ function readWorkspaces() {
   return found;
 }
 
-/**
- * Kahn's algorithm, taking the alphabetically first ready node each round so
- * the order is stable across machines and readable in CI logs.
- */
 function topoSort(workspaces) {
   const names = new Set(workspaces.keys());
   const pending = new Map(
@@ -73,8 +59,6 @@ export function buildOrder() {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const order = buildOrder();
-  // Suppresses each package's prebuild, which exists to make a single-workspace
-  // build work on its own. Building in order makes that redundant.
   const env = { ...process.env, MESH_TOPO_BUILD: "1" };
   for (const name of order) {
     console.log(`--- build ${name}`);

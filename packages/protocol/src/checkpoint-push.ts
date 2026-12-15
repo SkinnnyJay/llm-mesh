@@ -18,25 +18,13 @@ import {
  */
 export const CHECKPOINT_PUSH_PROOF_TTL_MS = 60_000;
 
-/**
- * Who handed this node a checkpoint, as distinct from who wrote it.
- * `verifyCheckpoint` answers the second question and only the second; a signed
- * document can be copied, and on a session this node has never seen there is
- * nothing else standing between a copied one and being adopted whole.
- *
- * The digest is of the checkpoint's canonical bytes, so a receiver recomputes
- * it from what it was actually handed and a proof cannot be moved onto a
- * different checkpoint.
- */
 const ProofFields = {
   protocol: ProtocolSchema,
   type: z.literal("checkpoint-push"),
   sessionId: NonEmptyStringSchema,
-  /** SHA-256 of `canonicalCheckpointBytes(checkpoint)`, lowercase hex. */
   checkpointDigest: z
     .string()
     .regex(/^[0-9a-f]{64}$/, "checkpointDigest must be 64 lowercase hex chars"),
-  /** The deliverer. Not necessarily the issuer — a gateway pushes a peer's. */
   pusherPublicKey: PublicKeyHexSchema,
   nonce: NonEmptyStringSchema,
   issuedAtMs: TimestampMsSchema,

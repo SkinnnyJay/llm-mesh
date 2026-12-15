@@ -368,7 +368,6 @@ describe("checkpoint rehydrate", () => {
         error: { code: MeshErrorCode.Replay, message: "duplicate message id" },
       },
     ]);
-    // The refused turn left the rehydrated session untouched.
     await expect(targetStore.get(asSessionId("session_1"))).resolves.toMatchObject({
       version: checkpoint.version,
       recentMessages: checkpoint.recentMessages,
@@ -444,10 +443,6 @@ describe("checkpoint rehydrate", () => {
 });
 
 describe("wire golden admissibility", () => {
-  // The golden exists so another language can build a message ours accepts.
-  // It previously carried payloadType "execute" and a payload with no `policy`,
-  // which admission rejects at its second check — so anyone matching it
-  // byte-for-byte had built a client this node refuses.
   it("admits the envelope from the published wire golden", async () => {
     const fixture = JSON.parse(
       await readFile(
@@ -461,7 +456,6 @@ describe("wire golden admissibility", () => {
         Uint8Array.from({ length: 32 }, (_, index) => index + 101),
       ),
       replayMemory: createMemoryReplayMemory(),
-      // The golden's timestamps are fixed for determinism, so pin the clock.
       clock: () => fixture.envelope.issuedAtMs,
     });
 

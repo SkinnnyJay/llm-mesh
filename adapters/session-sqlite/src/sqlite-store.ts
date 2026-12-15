@@ -140,7 +140,6 @@ function buildSessionStore(
   };
 }
 
-/** Owns one connection and the single flag that says whether it is closed. */
 function openMeshDatabase(dbPath: string): {
   sqlite: BetterSqlite3.Database;
   db: Kysely<DB>;

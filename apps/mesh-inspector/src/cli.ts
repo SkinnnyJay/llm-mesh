@@ -1,9 +1,4 @@
 #!/usr/bin/env node
-/**
- * mesh-inspector — read-only view of a running node's public surfaces.
- * Proxies /proxy/* to the target node so the browser never needs CORS.
- * Never displays prompts, outputs, or raw checkpoints.
- */
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -14,7 +9,6 @@ import { fetchWithTimeout, readResponseBytesWithLimit } from "@mesh/transport-ht
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const STATIC = path.join(ROOT, "static");
 
-/** Highest bindable TCP port. */
 const MAX_INSPECTOR_PORT = 65_535;
 
 const program = new Command();
@@ -82,7 +76,6 @@ program
 try {
   await program.parseAsync(process.argv);
 } catch (error) {
-  // Without this an operator typo surfaces as a Node stack trace.
   process.stderr.write(`mesh-inspector: ${(error as Error).message}\n`);
   process.exitCode = 1;
 }

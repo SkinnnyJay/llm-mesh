@@ -1,4 +1,3 @@
-/** One metadata panel per actor role. */
 import { Separator } from "@/components/ui/separator";
 import type {
   LabClientActor,

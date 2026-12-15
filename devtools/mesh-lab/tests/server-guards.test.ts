@@ -1,14 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { assertLabEnv, resolveLabBind, startLabServer } from "../src/server/index.js";
 
-/**
- * mesh-lab spawns real nodes and exposes their control surface with no
- * authentication, so it is deliberately hard to start: it refuses to run
- * without an explicit opt-in, and refuses to bind anywhere but loopback
- * without a second one. Those two functions are the whole protection and
- * nothing exercised them.
- */
-
 const labs: Array<Awaited<ReturnType<typeof startLabServer>>> = [];
 
 afterEach(async () => {
@@ -24,8 +16,6 @@ describe("assertLabEnv", () => {
   });
 
   it.each(["0", "", "true", "yes"])("treats MESH_LAB=%o as not opted in", (value) => {
-    // Anything looser would let a stray environment variable expose an
-    // unauthenticated control surface.
     vi.stubEnv("MESH_LAB", value);
 
     expect(() => assertLabEnv()).toThrow(/MESH_LAB=1/);
@@ -53,7 +43,6 @@ describe("resolveLabBind", () => {
   });
 
   it.each(["0.0.0.0", "192.168.1.5", "::"])("refuses to bind %s without the remote opt-in", (host) => {
-    // A wildcard bind here puts node lifecycle control on the LAN.
     vi.stubEnv("MESH_LAB_HOST", host);
     vi.stubEnv("MESH_LAB_ALLOW_REMOTE", undefined);
 
@@ -108,8 +97,6 @@ describe("lab read-only routes", () => {
   });
 
   it("seeds the demo mesh unless asked not to", async () => {
-    // seedDemo is opt-out (`!== false`), so the default lab is populated. A
-    // caller that passes nothing gets actors, not an empty canvas.
     const response = await (await lab(true)).app.inject({ method: "GET", url: "/api/topology" });
 
     expect(response.json().actors.length).toBeGreaterThan(0);

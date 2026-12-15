@@ -32,12 +32,10 @@ export interface MdnsDiscovery {
   close(): Promise<void>;
 }
 
-/** Minimal shape we need from a published service handle. */
 interface ServiceHandle {
   stop(cb?: () => void): void;
 }
 
-/** Minimal shape we need from a browser handle. */
 interface BrowserHandle {
   stop(): void;
 }
@@ -64,13 +62,6 @@ export function createMdnsDiscovery(options: MdnsDiscoveryOptions): MdnsDiscover
 
   let bonjour: InstanceType<typeof Bonjour> | null = null;
   let service: ServiceHandle | null = null;
-  /**
-   * Terminators for browses that are still running. Without this, close() could
-   * tear down the bonjour instance while an iterator still had done === false
-   * and pending waiters, so `for await (const peer of browse())` hung forever —
-   * and browse(signal?) makes the signal optional, so a signal-less browse had
-   * no termination path at all.
-   */
   const liveBrowses = new Set<() => void>();
 
   function getInstance(): InstanceType<typeof Bonjour> {
@@ -82,7 +73,7 @@ export function createMdnsDiscovery(options: MdnsDiscoveryOptions): MdnsDiscover
 
   return {
     async advertise(): Promise<void> {
-      if (service !== null) return; // idempotent
+      if (service !== null) return;
       const b = getInstance();
       service = b.publish({
         name,
@@ -145,8 +136,6 @@ export function createMdnsDiscovery(options: MdnsDiscoveryOptions): MdnsDiscover
           liveBrowses.add(finish);
 
           if (signal?.aborted === true) {
-            // One teardown path: the inline copy this replaced omitted listener
-            // removal and waiter draining.
             finish();
           } else if (signal !== undefined) {
             abortListener = finish;

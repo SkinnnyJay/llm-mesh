@@ -47,7 +47,6 @@ export class LabSupervisor {
       this.clients.refresh(id);
       return this.clients.actorFor(id);
     }
-    // An inference actor has no live fields of its own.
     return this.nodes.actorFor(id);
   }
 

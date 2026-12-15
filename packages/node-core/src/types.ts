@@ -1,4 +1,3 @@
-/** Options, bounds, and handles that make up the in-process node port. */
 import type { SessionId } from "@mesh/domain";
 import type { IdentityProvider } from "@mesh/identity";
 import type { MeshLogger } from "@mesh/logging";

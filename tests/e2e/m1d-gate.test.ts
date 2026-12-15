@@ -1,10 +1,3 @@
-/**
- * M1d gate — proves the Ollama executor path integrates correctly into the stack.
- *
- * G-fake: fake executor + chat() → naturally spaced joined text.
- * G-ollama-dead: Ollama executor with unreachable daemon → EXECUTOR_UNAVAILABLE failure event.
- */
-
 import net from "node:net";
 import { mkdtemp, rm } from "node:fs/promises";
 import { randomBytes } from "node:crypto";

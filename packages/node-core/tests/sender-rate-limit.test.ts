@@ -1,11 +1,3 @@
-/**
- * How much of a node one sender may use over time.
- *
- * The concurrency cap bounds requests in flight and says nothing about volume:
- * a principal that waits for each answer before sending the next never trips
- * it, however many it sends. Grants decide who may spend a node; this decides
- * how fast.
- */
 import { MeshErrorCode, asRequestId, asSessionId } from "@mesh/domain";
 import { createIdentityFromSeed, type IdentityProvider } from "@mesh/identity";
 import {
@@ -62,7 +54,6 @@ async function envelopeFrom(
   return { ...unsigned, signature: hex(await sender.sign(canonicalBytes(unsigned))) };
 }
 
-/** A clock the test moves by hand, so no case waits on real time. */
 function fakeClock(start = 1_000_000) {
   let now = start;
   return {
@@ -110,8 +101,6 @@ describe("per-sender rate limit", () => {
       );
     }
 
-    // Sequential, so the concurrency cap never sees more than one in flight —
-    // only a volume bound can refuse this.
     expect(refused(await drain(node.handle(await envelopeFrom(client, 3, clock.now()))))).toBe(
       true,
     );
@@ -129,7 +118,7 @@ describe("per-sender rate limit", () => {
       true,
     );
 
-    clock.advance(30_000); // half a window at six per minute: three back
+    clock.advance(30_000);
     expect(refused(await drain(node.handle(await envelopeFrom(client, 7, clock.now()))))).toBe(
       false,
     );
@@ -145,7 +134,6 @@ describe("per-sender rate limit", () => {
       await drain(node.handle(await envelopeFrom(client, i, clock.now())));
     }
 
-    // One sender exhausting itself must not spend anyone else's allowance.
     expect(refused(await drain(node.handle(await envelopeFrom(other, 9, clock.now()))))).toBe(
       false,
     );
@@ -164,8 +152,6 @@ describe("per-sender rate limit", () => {
   });
 
   it("defaults to a limit generous enough for a conversation", async () => {
-    // A person chatting sends a handful of turns a minute. The default has to
-    // be invisible to them and still bound a flood.
     const clock = fakeClock();
     const node = await nodeWith(clock.now);
     const client = await createIdentityFromSeed(CLIENT_SEED);
@@ -179,8 +165,6 @@ describe("per-sender rate limit", () => {
   });
 
   it("lets a refused envelope be retried once the allowance refills", async () => {
-    // A refusal for volume must not use up the message id, or the sender has
-    // to re-sign a request that never ran.
     const clock = fakeClock();
     const node = await nodeWith(clock.now, 1);
     const client = await createIdentityFromSeed(CLIENT_SEED);

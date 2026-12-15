@@ -1,9 +1,3 @@
-/**
- * A node adopting a checkpoint remembers the issuer's consumed message ids,
- * each until the expiry the checkpoint names. Replay memory never shortens an
- * entry, so an expiry past what any admissible envelope can have (ADR 0024)
- * would hold its row, and block its message id, for as long as it says.
- */
 import { createIdentityFromSeed } from "@mesh/identity";
 import {
   computePolicyDigest,

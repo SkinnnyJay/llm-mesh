@@ -1,11 +1,3 @@
-/**
- * Replay protection under concurrency.
- *
- * Admission checks replay memory early and the node records the message id
- * later, after the rate limit and the in-flight cap. Copies of one envelope
- * arriving together all pass the early check before any of them is recorded,
- * so the recording has to be the step that decides.
- */
 import { asRequestId, asSessionId } from "@mesh/domain";
 import { createIdentityFromSeed } from "@mesh/identity";
 import {

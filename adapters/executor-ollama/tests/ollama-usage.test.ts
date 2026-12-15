@@ -1,8 +1,3 @@
-/**
- * Ollama's final chunk carries its own accounting. The executor reports it as
- * a `usage` event, and reports only what Ollama said (ADR 0026): a missing
- * figure stays missing rather than becoming a zero someone would chart.
- */
 import { asRequestId } from "@mesh/domain";
 import type { ExecutionEvent } from "@mesh/node-core";
 import { describe, expect, it } from "vitest";

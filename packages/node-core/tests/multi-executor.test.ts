@@ -1,11 +1,3 @@
-/**
- * A node running several executors, and a request naming the one it wants.
- *
- * The interesting cases are all about *not* substituting: a node that cannot
- * serve the requested kind refuses, a tool-executing executor is never reached
- * by accident, and a grant that names one kind does not admit another just
- * because the node happens to run it.
- */
 import { MeshErrorCode, asRequestId, asSessionId } from "@mesh/domain";
 import { createIdentityFromSeed, type IdentityProvider } from "@mesh/identity";
 import {
@@ -35,7 +27,6 @@ function hex(bytes: Uint8Array): string {
   return Buffer.from(bytes).toString("hex");
 }
 
-/** Answers with its own name, so a test can tell which executor ran. */
 function namedExecutor(name: string): Executor {
   return {
     async *execute(request) {
@@ -133,7 +124,6 @@ describe("a node running several executors", () => {
   });
 
   it("refuses a kind it does not run rather than substituting", async () => {
-    // Silently running a prompt somewhere else is the surprise this avoids.
     const node = await nodeWith({ executors: pair() });
     const client = await createIdentityFromSeed(CLIENT_SEED);
 
@@ -156,22 +146,14 @@ describe("a node running several executors", () => {
 
     const events = await collect(node.handle(await signEnvelope(client, { messageId: "m4" })));
 
-    // Listed first, and still not what an unqualified request reaches.
     expect(answer(events)).toBe("from-fake");
   });
 
   it("still lets a node offer only a tool-executing executor", async () => {
-    // Configuring one executor is naming it: `--executor cli-agent` alone is a
-    // supported setup, guarded by the loopback rule rather than by refusing to
-    // start. The default rule exists to stop an unqualified prompt reaching
-    // shell access on a *mixed* node.
     const node = await nodeWith({
       executors: [
         { kind: "cli-agent", executor: namedExecutor("from-agent"), toolExecuting: true },
       ],
-      // The escape hatch a non-local caller needs on such a node; without it
-      // the tool-executing gate refuses, which is the behaviour that predates
-      // this change and still holds.
       allowCliAgentPublic: true,
     });
     const client = await createIdentityFromSeed(CLIENT_SEED);
@@ -182,8 +164,6 @@ describe("a node running several executors", () => {
   });
 
   it("refuses to construct a node whose executors are all tool-executing", async () => {
-    // Several, none of which can be the default: an operator finds out at
-    // startup rather than from every unqualified request being refused.
     await expect(
       (async () =>
         nodeWith({
@@ -223,9 +203,6 @@ describe("grants scope the requested executor", () => {
   }
 
   it("denies a kind the grant does not name, on a node that runs it", async () => {
-    // The case that could not exist before: the node has the executor, and the
-    // grant is what refuses it. Previously the scope was satisfied by whichever
-    // single executor the node happened to have.
     const client = await createIdentityFromSeed(CLIENT_SEED);
     const node = await gatedNode();
 
@@ -269,7 +246,6 @@ describe("grants scope the requested executor", () => {
       ),
     );
 
-    // The default is `fake`, which this grant does not name.
     expect(denial(events)).toBe(MeshErrorCode.PolicyDeny);
   });
 });

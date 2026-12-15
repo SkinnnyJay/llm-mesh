@@ -1,12 +1,3 @@
-/**
- * An envelope's lifetime is bounded (ADR 0024).
- *
- * Replay memory has to remember a message id until its envelope expires.
- * Without a cap, an envelope valid until 2099 holds a row until 2099, and a
- * bounded in-memory store can be flushed by fresh envelopes and then replayed.
- * A future-dated envelope is refused for the same reason a future-dated grant
- * is: it lets a sender pre-sign traffic for later.
- */
 import { MeshErrorCode, asRequestId, asSessionId } from "@mesh/domain";
 import { createIdentityFromSeed } from "@mesh/identity";
 import {
@@ -93,7 +84,6 @@ describe("envelope lifetime", () => {
   });
 
   it("refuses an envelope that expires before it is issued", async () => {
-    // Inside the skew allowance, so only this check stands in the way.
     const result = await admit(await envelope(NOW + 50_000, NOW + 10_000));
 
     expect(result.ok).toBe(false);

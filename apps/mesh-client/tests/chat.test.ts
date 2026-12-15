@@ -212,7 +212,6 @@ describe("chat", () => {
 });
 
 describe("chat identity persistence", () => {
-  /** Records the `sender` of every envelope it is given, then answers "ok". */
   async function startSenderRecorder(): Promise<{
     url: string;
     senders: string[];
@@ -306,8 +305,6 @@ describe("chat identity persistence", () => {
       await recorder.close();
     }
 
-    // The historical default is unchanged: without somewhere to keep a key,
-    // every request is a new principal.
     expect(recorder.senders[0]).not.toBe(recorder.senders[1]);
   });
 
@@ -326,8 +323,6 @@ describe("chat identity persistence", () => {
 
 describe("chat grant handling", () => {
   it("refuses a grant with no state dir, naming the real cause", async () => {
-    // Without a persistent key the sender changes every run, so a grant could
-    // never name it. Saying so beats a policy denial from the far end.
     await expect(
       chat({ url: "http://127.0.0.1:1", message: "hi", grantPath: "/nope.json" }),
     ).rejects.toThrow(/--grant requires --state-dir/);

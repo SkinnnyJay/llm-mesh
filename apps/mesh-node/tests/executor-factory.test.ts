@@ -2,17 +2,9 @@ import { describe, expect, it } from "vitest";
 import { EXECUTOR_KINDS } from "../src/options.js";
 import { selectExecutor, type ExecutorChoice } from "../src/executor-factory.js";
 
-/**
- * The point of the factory is that one value decides four things. These assert
- * the couplings that used to live in four separate branches in start.ts — in
- * particular that only the cli-agent is announced as tool-executing, since
- * peers route on that.
- */
 function choice(kind: ExecutorChoice["kind"]): ExecutorChoice {
   return {
     kind,
-    // An unreachable ollama url: the digest probe must stay best-effort, so
-    // selecting an executor cannot depend on the daemon being up.
     ollamaUrl: "http://127.0.0.1:1",
     model: "llama3.2",
     cliAgentBinary: "acpx",

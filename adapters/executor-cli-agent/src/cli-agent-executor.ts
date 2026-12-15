@@ -3,10 +3,6 @@ import { MeshErrorCode, publicError } from "@mesh/domain";
 import type { ExecutionEvent, Executor, ExecutorRequest } from "@mesh/node-core";
 import { MAX_MODEL_NAME_CHARS, type UsageEvent } from "@mesh/protocol";
 
-/**
- * Minimum env var allowlist: enough for the process to find its binary and
- * write temp files. Operators may extend via `allowedEnv`.
- */
 const BASE_ALLOWED_ENV = ["PATH", "HOME", "TMPDIR", "TMP", "TEMP"] as const;
 
 /**
@@ -128,7 +124,6 @@ export function createCliAgentExecutor(options: CliAgentExecutorOptions): Execut
         // that protocol nor safe to surface, so do not leave an undrained pipe
         // that could block a noisy child process.
         stdio: ["pipe", "pipe", "ignore"],
-        // detached = own process group so we can tree-kill on abort
         detached: true,
       });
 
@@ -138,7 +133,6 @@ export function createCliAgentExecutor(options: CliAgentExecutorOptions): Execut
         signal.addEventListener("abort", abortHandler, { once: true });
       }
 
-      // Write prompt to stdin; close it so the subprocess knows input is done.
       child.stdin.write(request.prompt, "utf8");
       child.stdin.end();
 
@@ -198,7 +192,6 @@ export function createCliAgentExecutor(options: CliAgentExecutorOptions): Execut
             }
           }
         } catch {
-          // stdout closed with an error (e.g. SIGKILL stream reset).
           if (isAborted()) {
             yield cancelled();
             return;
@@ -212,7 +205,6 @@ export function createCliAgentExecutor(options: CliAgentExecutorOptions): Execut
           return;
         }
 
-        // Process closed stdout without a done/error line.
         if (!finished) {
           const exitCode = await waitForExit(child);
           if (exitCode === 0) {
@@ -228,7 +220,6 @@ export function createCliAgentExecutor(options: CliAgentExecutorOptions): Execut
         if (abortHandler !== undefined && signal !== undefined) {
           signal.removeEventListener("abort", abortHandler);
         }
-        // Ensure the process is cleaned up even on early return.
         killTree(child.pid);
       }
     },
@@ -249,10 +240,6 @@ export function normalizeCliAgentName(raw: string): CliAgentName {
     `cli-agent executor: unknown agent "${raw}" (expected ${CLI_AGENT_NAMES.join(", ")}, or cursor-agent)`,
   );
 }
-
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
 
 interface NdjsonLine {
   type?: unknown;
@@ -284,7 +271,6 @@ export function parseCliAgentLine(
     return [];
   }
 
-  // Mesh-simplified protocol (fake binary / bridges).
   if (parsed.type === "text" && typeof parsed.text === "string" && parsed.text.length > 0) {
     return [{ requestId, sequence, type: "token", text: parsed.text }];
   }
@@ -308,7 +294,6 @@ export function parseCliAgentLine(
     ];
   }
 
-  // Current acpx --format json: ACP JSON-RPC session traffic.
   if (parsed.method === "session/update") {
     const params = asRecord(parsed.params);
     const update = asRecord(params?.["update"]);
@@ -361,7 +346,6 @@ const tokenCount = (value: unknown): number | undefined =>
 const amount = (value: unknown): number | undefined =>
   typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
 
-/** The first of several spellings an agent might use for one figure. */
 function pick<T>(
   record: Record<string, unknown>,
   keys: readonly string[],
@@ -374,12 +358,6 @@ function pick<T>(
   return undefined;
 }
 
-/**
- * What the agent reported about its own run (ADR 0026), from either the mesh's
- * simple `{"type":"usage"}` line or ACP's `result.usage`. Agents differ in
- * spelling, so both camel and snake case are read; nothing is estimated, and
- * a report with no token counts at all is no report.
- */
 function usageFrom(record: Record<string, unknown> | null): ReportedUsage | null {
   if (record === null) return null;
   const inputTokens = pick(record, ["inputTokens", "input_tokens"], tokenCount);
@@ -405,7 +383,6 @@ function usageFrom(record: Record<string, unknown> | null): ReportedUsage | null
   };
 }
 
-/** Point operators at `claude auth login` when ACPX reports auth failure. */
 function enrichAuthHint(message: string): string {
   if (!/auth/i.test(message)) return message;
   if (/claude auth login/i.test(message)) return message;
@@ -436,15 +413,12 @@ function killTree(pid: number | undefined): void {
       windowsHide: true,
     });
     taskkill.once("error", () => {
-      // The child may already have exited, or taskkill may be unavailable.
     });
     return;
   }
   try {
-    // Negative pid kills the entire process group (Unix/macOS).
     process.kill(-pid, "SIGKILL");
   } catch {
-    // Already dead or no permission — acceptable.
   }
 }
 

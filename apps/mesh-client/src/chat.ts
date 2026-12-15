@@ -26,12 +26,6 @@ import { fetchAndVerifyAttestation } from "./attest.js";
 
 const EXPIRES_IN_MS = 60_000;
 
-/**
- * Where a client keeps its signing key when it has somewhere to keep it.
- * Beside the checkpoint cache rather than under `$HOME`, so a run with a
- * throwaway state dir leaves nothing behind and the demo scripts stay
- * hermetic.
- */
 const CLIENT_IDENTITY_FILE = "client-identity.json";
 
 const ChatOptionsSchema = z
@@ -40,25 +34,9 @@ const ChatOptionsSchema = z
     message: z.string().min(1),
     sessionId: z.string().min(1).optional(),
     private: z.boolean().default(false),
-    /**
-     * When true, POST challenge–response attestation and verify before any
-     * prompt bytes leave this process. Off by default; software claims stay advisory.
-     */
     requireAttestation: z.boolean().default(false),
-    /** Optional pin checked after crypto verify. */
     expectedNodeId: z.string().min(1).optional(),
-    /**
-     * Where to persist this client's signing key. Without it the identity is
-     * per-invocation, which is the historical behaviour and fine for one-shot
-     * chats — but it means every request arrives from a different sender, so
-     * anything that names a client (a grant, a replay window) needs this set.
-     */
     stateDir: z.string().min(1).optional(),
-    /**
-     * Path to a grant file minted by `mesh-node grant issue`. Requires
-     * `stateDir`: a grant names a subject, and without a persistent key there
-     * is no stable subject to name.
-     */
     grantPath: z.string().min(1).optional(),
   })
   .strict();
@@ -119,8 +97,6 @@ export async function chat(
   }
   const baseUrl = url.replace(/\/+$/, "");
 
-  // Policy before plaintext: when opted in, prove speaker+freshness before
-  // signing or dialing. Does not feed admission on the node.
   if (requireAttestation) {
     await fetchAndVerifyAttestation(baseUrl, {
       ...(expectedNodeId !== undefined ? { expectedNodeId } : {}),
@@ -185,11 +161,6 @@ export async function chat(
   }
 }
 
-/**
- * Reads and validates a grant before any prompt bytes leave the process, so a
- * typo in the path or a truncated file is a clear local error rather than a
- * policy denial from a peer.
- */
 async function readGrantFile(grantPath: string): Promise<SignedGrant> {
   let raw: string;
   try {
@@ -197,9 +168,6 @@ async function readGrantFile(grantPath: string): Promise<SignedGrant> {
   } catch {
     throw new Error(`mesh-client: cannot read grant file at ${grantPath}`);
   }
-  // JSON.parse belongs inside the guard: a truncated file is exactly the case
-  // this function promises to report clearly, and letting a SyntaxError escape
-  // made the promise false.
   let parsed;
   try {
     parsed = SignedGrantSchema.safeParse(JSON.parse(raw));

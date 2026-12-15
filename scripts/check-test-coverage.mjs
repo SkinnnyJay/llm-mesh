@@ -1,13 +1,4 @@
 #!/usr/bin/env node
-/**
- * Asserts every test file in the working tree, committed or not, is type-checked by exactly one project.
- *
- * Test files were checked by nothing until tsconfig.tests.json existed, because
- * every package tsconfig includes `src/**` only. The same gap reopens silently
- * whenever a test lands somewhere the include patterns miss, so this asks tsc
- * itself which files each project actually loads rather than re-implementing
- * its glob semantics.
- */
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";

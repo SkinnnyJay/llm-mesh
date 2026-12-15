@@ -1,14 +1,3 @@
-/**
- * The useEffect ban has to fail on every way of writing it, or the gate is a
- * suggestion (ADR 0023). This lints probe files against the repository's own
- * `biome.json` and plugin, so loosening either one fails here.
- *
- * The probes live in a throwaway project under the OS temp dir, not in the
- * repo: a killed run cannot leave a banned file behind for the next lint to
- * trip over. Only the `vcs` block is dropped from the copied config, because
- * Biome refuses VCS integration outside a git checkout and it has nothing to
- * do with the rule.
- */
 import { spawnSync } from "node:child_process";
 import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
@@ -16,8 +5,6 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 const root = path.resolve(import.meta.dirname, "..");
-// The local binary, never `npx biome`: if it were missing, npx would fetch an
-// unrelated registry package called `biome` and run it.
 const BIOME = path.join(root, "node_modules", ".bin", "biome");
 const projects: string[] = [];
 

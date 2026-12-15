@@ -34,11 +34,9 @@ describe("loadOrCreateIdentity", () => {
   it("throws a clear error for corrupt or invalid identity files", async () => {
     const identityPath = await tempIdentityPath();
 
-    // totally corrupt
     await writeFile(identityPath, "not json", "utf8");
     await expect(loadOrCreateIdentity(identityPath)).rejects.toThrow();
 
-    // wrong version
     await writeFile(
       identityPath,
       JSON.stringify({ version: 2, algorithm: "ed25519", seedHex: "aa".repeat(32) }),
@@ -46,7 +44,6 @@ describe("loadOrCreateIdentity", () => {
     );
     await expect(loadOrCreateIdentity(identityPath)).rejects.toThrow(/invalid/i);
 
-    // wrong algorithm
     await writeFile(
       identityPath,
       JSON.stringify({ version: 1, algorithm: "rsa", seedHex: "aa".repeat(32) }),
@@ -54,7 +51,6 @@ describe("loadOrCreateIdentity", () => {
     );
     await expect(loadOrCreateIdentity(identityPath)).rejects.toThrow(/invalid/i);
 
-    // seed too short
     await writeFile(
       identityPath,
       JSON.stringify({ version: 1, algorithm: "ed25519", seedHex: "aa".repeat(16) }),
@@ -78,10 +74,6 @@ describe("loadOrCreateIdentitySeed concurrency and directories", () => {
   it("converges on one seed when two callers create it at once", async () => {
     const identityPath = await tempIdentityPath();
 
-    // Both readFile calls miss before either write lands — the same interleave
-    // two vitest forks hit on a shared path. Whoever loses the write must
-    // still return the seed that is actually on disk, or it signs with key
-    // material no verifier can look up.
     const [first, second] = await Promise.all([
       loadOrCreateIdentitySeed(identityPath),
       loadOrCreateIdentitySeed(identityPath),

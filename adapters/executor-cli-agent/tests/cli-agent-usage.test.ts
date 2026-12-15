@@ -1,8 +1,3 @@
-/**
- * An agent CLI reports its own usage, in one of two shapes: the mesh's simple
- * `{"type":"usage"}` line, or ACP's `result.usage` on the final response. Both
- * become one `usage` event, carrying only what the agent said (ADR 0026).
- */
 import { describe, expect, it } from "vitest";
 import { parseCliAgentLine } from "../src/index.js";
 

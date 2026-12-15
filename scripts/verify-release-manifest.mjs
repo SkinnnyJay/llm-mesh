@@ -1,15 +1,4 @@
 #!/usr/bin/env node
-/**
- * Verify a signed release manifest produced by @mesh/attest.
- *
- * Usage:
- *   node scripts/verify-release-manifest.mjs --manifest <signed.json> [--dist <file>]
- *
- * Exits 0 on success, 1 on failure.
- *
- * In CI, the production Cosign/Sigstore keyless path is a follow-up once
- * releases are published. This script covers the @mesh/attest Ed25519 path.
- */
 
 import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
@@ -27,7 +16,6 @@ if (!values.manifest) {
   process.exit(1);
 }
 
-// Dynamic import so the script works from the repo root after build.
 const { verifySignedManifest, assertManifestMatchesDist } = await import(
   "../packages/attest/dist/index.js"
 );

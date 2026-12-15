@@ -1,8 +1,3 @@
-/**
- * Resume serves output this node already produced. Whose output it was is a
- * separate question from whether the caller is admitted, and `requestId` is
- * chosen by the sender — so it cannot be the only thing the cache is keyed on.
- */
 import { MeshErrorCode, asRequestId, asSessionId } from "@mesh/domain";
 import { createIdentityFromSeed, type IdentityProvider } from "@mesh/identity";
 import {
@@ -44,7 +39,6 @@ async function envelopeFrom(
     expiresAtMs: 61_000,
     nonce: `nonce_${messageId}`,
     sessionId: asSessionId("session_resume"),
-    // The sender picks this, so anyone can name someone else's request.
     requestId: asRequestId(SHARED_REQUEST_ID),
     policyDigest: await computePolicyDigest(policy),
     payload: { prompt: "secret", policy },
@@ -52,11 +46,6 @@ async function envelopeFrom(
   return { ...unsigned, signature: hex(await sender.sign(canonicalBytes(unsigned))) };
 }
 
-/**
- * Names each run, so a cache hit is distinguishable from a fresh execution.
- * With a fixed reply the two are identical from the outside, and the test
- * would have proved nothing.
- */
 function countingExecutor(): Executor {
   let runs = 0;
   return {
@@ -92,7 +81,6 @@ describe("resume is bound to the sender whose output it is", () => {
       produced.filter((event) => event.type === "token").map((event) => event.text),
     ).toEqual(["run-1"]);
 
-    // A different principal, its own valid signature, naming the same request.
     const stranger = await createIdentityFromSeed(STRANGER_SEED);
     const replayed = await collect(
       node.handle(await envelopeFrom(stranger, "msg_stranger"), {
@@ -100,8 +88,6 @@ describe("resume is bound to the sender whose output it is", () => {
       }),
     );
 
-    // The stranger may be served by executing afresh; what it must never get
-    // is the run the author paid for.
     expect(
       replayed.some((event) => event.type === "token" && event.text === "run-1"),
     ).toBe(false);
@@ -123,9 +109,6 @@ describe("resume is bound to the sender whose output it is", () => {
       node.handle(await envelopeFrom(author, "msg_one"), { resumeFromSequence: 0 }),
     );
 
-    // Resume is what makes a dropped connection recoverable without
-    // re-executing, so the legitimate case has to keep working.
-    // Served from cache, not re-executed: the same run the author already saw.
     expect(
       resumed.filter((event) => event.type === "token").map((event) => event.text),
     ).toEqual(["run-1"]);

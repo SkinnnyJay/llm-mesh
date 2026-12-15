@@ -40,8 +40,6 @@ describe("signManifest + verifySignedManifest", () => {
     }
   });
 
-  // `signerNodeId` is what an allowlist would key on, so it has to be derived
-  // from the key that actually signed rather than taken at face value.
   it("a signerNodeId that does not match the signing key fails INVALID_SIGNATURE", async () => {
     const identity = await createWebCryptoIdentity();
     const signed = await signManifest(identity, validManifest);

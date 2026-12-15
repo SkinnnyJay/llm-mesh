@@ -1,21 +1,3 @@
-/**
- * Hostile traffic at volume, against a real node over real HTTP.
- *
- * The other pressure evals drive honest clients. These drive the requests a
- * public node actually receives from strangers, many at once, and check the
- * three things that have to survive them: every bad request is refused, the
- * node keeps serving an honest client, and memory does not grow with the
- * attack.
- *
- * L1: a flood of malformed, oversized, unsigned, expired and over-long
- *     envelopes is refused, and an honest request still succeeds afterwards
- * L2: one valid envelope sent fifty times at once over HTTP runs exactly once
- * L3: fifty connections that never finish their headers do not stop an
- *     honest request from being served, and the node closes all of them
- *     within its request timeout
- * L4: a hundred connections are held to the node's total connection cap,
- *     and it serves again once the attacker backs off
- */
 import { randomBytes, randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { connect, type Socket } from "node:net";
@@ -44,7 +26,6 @@ afterEach(async () => {
   while (dataDirs.length > 0) await rm(dataDirs.pop()!, { recursive: true, force: true });
 });
 
-/** L4's connection cap: well under the attack, well over what an honest client needs. */
 const CAP = 32;
 
 async function node(options: { maxConnections?: number } = {}): Promise<RunningNode> {
@@ -88,7 +69,6 @@ async function execute(baseUrl: string, envelope: Envelope): Promise<ExecutionEv
     }
     return events;
   } catch (error) {
-    // A refusal before the stream starts surfaces as a thrown PeerRefusedError.
     const code = (error as { error?: { code?: string } }).error?.code ?? "THROWN";
     return [{ type: "failed", error: { code } } as unknown as ExecutionEvent];
   } finally {
@@ -99,11 +79,6 @@ async function execute(baseUrl: string, envelope: Envelope): Promise<ExecutionEv
 const served = (events: ExecutionEvent[]): boolean =>
   events.some((event) => event.type === "token" && event.text === "PONG!");
 
-/**
- * The status a raw POST got, or 0 when the node hung up first. Hanging up on
- * an oversized upload before reading all of it is the refusal working, and the
- * client sees it as EPIPE.
- */
 async function rawPost(baseUrl: string, body: string): Promise<number> {
   try {
     const response = await fetch(`${baseUrl}/v1/execute`, {
@@ -126,17 +101,13 @@ describe("pressure — hostile traffic", () => {
     const now = Date.now();
 
     const kinds: Array<() => Promise<boolean>> = [
-      // Not JSON.
       async () => (await rawPost(target.baseUrl, "{not json")) >= 400,
-      // Far over the body limit: refused, or hung up on mid-upload.
       async () => {
         const status = await rawPost(target.baseUrl, "x".repeat(2 * 1024 * 1024));
         return status === 0 || status >= 400;
       },
-      // A tampered signature.
       async () =>
         !served(await execute(target.baseUrl, { ...valid, signature: "0".repeat(128) })),
-      // Expired.
       async () =>
         !served(
           await execute(
@@ -144,7 +115,6 @@ describe("pressure — hostile traffic", () => {
             await signed(attacker, { issuedAtMs: now - 120_000, expiresAtMs: now - 60_000 }),
           ),
         ),
-      // Valid until 2099.
       async () =>
         !served(
           await execute(
@@ -166,8 +136,6 @@ describe("pressure — hostile traffic", () => {
     expect((await fetch(`${target.baseUrl}/health`)).ok).toBe(true);
     const honest = await createIdentityFromSeed(randomBytes(32));
     expect(served(await execute(target.baseUrl, await signed(honest)))).toBe(true);
-    // A thousand refusals should cost the process close to nothing that it
-    // keeps. Generous, because RSS also moves with the test's own allocations.
     expect(grewBy).toBeLessThan(256 * 1024 * 1024);
   });
 
@@ -189,17 +157,14 @@ describe("pressure — hostile traffic", () => {
 
     await Promise.all(
       Array.from(
-        // Under the per-client cap: every client here is 127.0.0.1.
         { length: 50 },
         () =>
           new Promise<void>((resolve, reject) => {
             const socket = connect(Number(port), hostname, () => {
-              // Headers that never end: the classic slowloris request.
               socket.write("POST /v1/execute HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\n");
               resolve();
             });
             socket.on("error", reject);
-            // Drain the server's 408, or the paused socket never sees it hang up.
             socket.resume();
             hungUp.push(new Promise((closed) => socket.on("close", () => closed())));
             sockets.push(socket);
@@ -212,7 +177,6 @@ describe("pressure — hostile traffic", () => {
     expect(served(await execute(target.baseUrl, await signed(honest)))).toBe(true);
     expect(Date.now() - stalledAt).toBeLessThan(5_000);
 
-    // The default request timeout is ten seconds, checked every second.
     await Promise.all(hungUp);
     expect(Date.now() - stalledAt).toBeLessThan(15_000);
   });
@@ -228,7 +192,6 @@ describe("pressure — hostile traffic", () => {
           new Promise<boolean>((resolve) => {
             const socket = connect(Number(port), hostname, () => {
               socket.write("POST /v1/execute HTTP/1.1\r\nHost: x\r\n");
-              // Still open after a moment means the node kept it.
               setTimeout(() => resolve(!socket.destroyed), 300);
             });
             socket.on("error", () => {});
@@ -243,8 +206,6 @@ describe("pressure — hostile traffic", () => {
     expect(outcomes.filter(Boolean).length).toBeGreaterThan(0);
 
     while (sockets.length > 0) sockets.pop()!.destroy();
-    // The node frees a slot when it sees the close, which is not instant, so
-    // retry rather than guess how long that takes.
     const honest = await createIdentityFromSeed(randomBytes(32));
     let servedAgain = false;
     for (let attempt = 0; attempt < 40 && !servedAgain; attempt += 1) {

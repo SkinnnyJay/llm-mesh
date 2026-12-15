@@ -54,8 +54,6 @@ describe("live two-node gossip over a real gossipsub mesh", () => {
         });
       });
 
-      // A publishes when it sees a peer subscribe to the capabilities topic,
-      // which gossipsub reports once the connection carries the subscription.
       await b.transport.dial(a.address);
 
       const record = await fromA;

@@ -71,28 +71,11 @@ export const GrantScopesSchema = z
   })
   .strict();
 
-/**
- * Every field is required or optional-without-a-default, and that is load
- * bearing: `.default()` is applied at parse time, and admission canonicalizes
- * the parse *output*, so a defaulted field would re-canonicalize to bytes the
- * issuer never signed and the signature would fail. See ADR 0014.
- */
 const GrantFields = {
   protocol: ProtocolSchema,
-  /**
-   * Domain separation. The field sets of grant, profile, and announcement are
-   * already disjoint, so cross-type confusion is impossible by accident; this
-   * makes it a property of the format rather than a coincidence.
-   */
   type: z.literal("grant"),
-  /**
-   * The principal, bound by *full* public key rather than by `NodeId`. A
-   * `NodeId` is SHA-256 truncated to 128 bits — adequate for naming a peer,
-   * inadequate as the load-bearing binding in a credential (ADR 0014 §3).
-   */
   subjectPublicKey: PublicKeyHexSchema,
   scopes: GrantScopesSchema,
-  /** The fleet root. Nodes configure trusted roots as public keys, not ids. */
   issuerPublicKey: PublicKeyHexSchema,
   issuedAtMs: TimestampMsSchema,
   expiresAtMs: TimestampMsSchema,

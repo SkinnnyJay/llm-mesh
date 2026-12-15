@@ -1,8 +1,3 @@
-/**
- * The shape every config layer agrees on: the curated YAML allowlist, the
- * merged record the start action consumes, and the built-in defaults that sit
- * underneath all three sources.
- */
 import {
   DEFAULT_MAX_CONCURRENT_PER_SENDER,
   DEFAULT_MAX_REQUESTS_PER_MINUTE_PER_SENDER,

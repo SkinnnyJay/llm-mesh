@@ -1,4 +1,3 @@
-/** Per-session and per-request memory this node keeps, and how it stays bounded. */
 import type { ConsumedMessage, Envelope, ExecutionEvent, SessionCheckpoint } from "@mesh/protocol";
 import { MAX_CONSUMED_MESSAGES_PER_SESSION } from "./types.js";
 

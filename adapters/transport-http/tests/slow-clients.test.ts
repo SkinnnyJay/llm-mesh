@@ -1,10 +1,3 @@
-/**
- * A client that opens a connection and never finishes its request holds a
- * socket and a file descriptor for as long as the server lets it. Node's
- * defaults allow 60 seconds for headers and 5 minutes for the body, and check
- * those timers only every 30 seconds, so a few thousand stalled sockets exhaust
- * a node long before any of them is closed.
- */
 import { connect, type Socket } from "node:net";
 import { asRequestId, asSessionId } from "@mesh/domain";
 import { createIdentityFromSeed } from "@mesh/identity";
@@ -59,7 +52,6 @@ async function envelope(): Promise<Envelope> {
   return { ...unsigned, signature };
 }
 
-/** Opens a socket that sends half a request and then goes quiet. */
 async function stall(baseUrl: string, partial: string): Promise<Socket> {
   const { hostname, port } = new URL(baseUrl);
   const socket = await new Promise<Socket>((resolve, reject) => {
@@ -67,8 +59,6 @@ async function stall(baseUrl: string, partial: string): Promise<Socket> {
     opened.on("error", reject);
   });
   sockets.push(socket);
-  // Read whatever the server answers, or the socket stays paused and never
-  // sees the server hang up.
   socket.resume();
   socket.write(partial);
   return socket;
@@ -117,7 +107,6 @@ describe("slow clients", () => {
   });
 
   it("lets a running execution finish while it stops", { timeout: 10_000 }, async () => {
-    // Closing the stalled sockets must not cut a stream that is mid-answer.
     let release!: () => void;
     const gate = new Promise<void>((resolve) => {
       release = resolve;
@@ -135,7 +124,6 @@ describe("slow clients", () => {
     await stall(baseUrl, "POST /v1/execute HTTP/1.1\r\nHost: x\r\n");
 
     const stopping = transport.close();
-    // Late enough that shutdown has already dealt with the open sockets.
     setTimeout(release, 200);
     for (let next = await stream.next(); next.done !== true; next = await stream.next()) {
       events.push(next.value);

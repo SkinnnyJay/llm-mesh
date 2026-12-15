@@ -1,10 +1,3 @@
-/**
- * On-demand access to the libp2p transport.
- *
- * Importing @mesh/transport-libp2p at module scope cost every node the better
- * part of two seconds of module loading — including http-only nodes, which are
- * the default, and `--help`, which binds nothing at all.
- */
 import { toMultiaddr } from "./addresses.js";
 import type { Libp2pPeerTransport } from "@mesh/transport-libp2p";
 

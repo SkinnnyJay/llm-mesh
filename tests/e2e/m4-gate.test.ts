@@ -1,13 +1,3 @@
-/**
- * M4 gate (F6) — kill-node failover across real HTTP nodes:
- *   chat on B → export signed checkpoint → B dies → rehydrate on A → continue
- *
- * F6: the session survives the node; no acknowledged output is duplicated
- * F4: a checkpoint that disagrees with local policy is refused (POLICY_DENY)
- * F8: replay memory travels with the checkpoint, so an acknowledged envelope
- *     cannot be executed a second time on the replacement node
- */
-
 import { randomBytes, randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
@@ -44,7 +34,6 @@ afterEach(async () => {
   }
 });
 
-/** Signs a chat envelope the test can re-send verbatim to a second node. */
 async function signEnvelope(sessionId: string, prompt: string): Promise<Envelope> {
   const identity = await createWebCryptoIdentity();
   const issuedAtMs = Date.now();
@@ -97,13 +86,11 @@ async function start(dataDir: string): Promise<RunningNode> {
   return node;
 }
 
-/** Stops a node and forgets it, so cleanup does not stop it twice. */
 async function kill(node: RunningNode): Promise<void> {
   await node.stop();
   running.splice(running.indexOf(node), 1);
 }
 
-/** Writes a session record into a node's store before that node starts. */
 async function seedSession(
   dataDir: string,
   sessionId: string,
@@ -170,8 +157,6 @@ describe("M4 gate — kill-node checkpoint failover", () => {
     });
     expect(secondAnswer).toBe("next turn");
 
-    // Policy travelled with the session and was not renegotiated on failover,
-    // and the acknowledged first turn appears exactly once.
     const continued = await fetchCheckpoint(nodeA.baseUrl, sessionId);
     expect(continued).toMatchObject({
       sessionId,
@@ -205,7 +190,6 @@ describe("M4 gate — kill-node checkpoint failover", () => {
     await chat({ url: nodeB.baseUrl, message: "hello world", sessionId });
     const checkpoint = (await fetchCheckpoint(nodeB.baseUrl, sessionId))!;
 
-    // A already holds this session under a different policy than B's checkpoint.
     const dataDirA = await tempDataDir();
     await seedSession(dataDirA, sessionId, await computePolicyDigest({ localOnly: true }));
     const nodeA = await start(dataDirA);
@@ -244,7 +228,6 @@ describe("M4 gate — kill-node checkpoint failover", () => {
     const nodeA = await start(await tempDataDir());
     await rehydrate(nodeA.baseUrl, checkpoint);
 
-    // The same signed envelope must not buy a second execution on A.
     await expect(execute(nodeA.baseUrl, envelope)).resolves.toEqual([
       {
         requestId: envelope.requestId,

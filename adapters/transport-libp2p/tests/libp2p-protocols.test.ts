@@ -139,8 +139,6 @@ describe("/mesh/1/capabilities", () => {
   });
 
   it("gives up on a node that accepts the stream and never answers", async () => {
-    // Without a deadline this exchange waits forever, and a gateway probing
-    // that peer holds the stream open for as long as it runs.
     const listener = track(
       createLibp2pPeerTransport({ getCapabilities: () => new Promise(() => {}) }),
     );
@@ -161,8 +159,6 @@ describe("checkpoint protocols", () => {
     const listenerA = track(
       createLibp2pPeerTransport({
         seed: NODE_A_SEED,
-        // These cases are about the protocol, not the door. An absent policy
-        // now shuts the export route.
         checkpointExport: { mode: "open" },
         exportCheckpoint: (sessionId) =>
           nodeA.exportCheckpoint(asSessionId(sessionId)),
@@ -183,7 +179,6 @@ describe("checkpoint protocols", () => {
 
     const connection = await dialer.dial(addressA);
     for await (const _event of connection.execute(await buildEnvelope("PING!"))) {
-      // drain so node A finishes the session and checkpoints it
     }
     await connection.close();
 
@@ -204,10 +199,6 @@ describe("checkpoint protocols", () => {
   });
 
   it("carries a push proof over the real transport, and refuses a push without one", async () => {
-    // The HTTP half of this seam was where the proof got dropped between the
-    // transport hook and the node. The libp2p half had only a contract test,
-    // which does not run a node behind it — so it is asserted here against a
-    // real dial, a real stream, and a node that demands the proof.
     const nodeA = await makeNode(NODE_A_SEED);
     const nodeB = await makeNode(NODE_B_SEED, { requireCheckpointProof: true });
 
@@ -222,7 +213,6 @@ describe("checkpoint protocols", () => {
     const { baseUrl: addressB } = await listenerB.listen(async function* () {});
 
     for await (const _event of nodeA.handle(await buildEnvelope("PING!"))) {
-      // drain so node A checkpoints the session
     }
     const checkpoint = nodeA.exportCheckpoint(asSessionId(SESSION_ID))!;
     expect(checkpoint).not.toBeNull();
@@ -231,8 +221,6 @@ describe("checkpoint protocols", () => {
       rehydrateCheckpointLibp2p(dialer, addressB, checkpoint),
     ).resolves.toMatchObject({ ok: false });
 
-    // The pusher is the dialing node, not the checkpoint's author — the shape
-    // a gateway actually uses when it hands on a dead worker's session.
     const pusher = await createIdentityFromSeed(PUSHER_SEED);
     const proof = await signCheckpointPushProof(pusher, checkpoint, {
       nonce: "nonce_libp2p",
@@ -260,8 +248,6 @@ describe("checkpoint protocols", () => {
     ).resolves.toBeNull();
   });
 
-  // The libp2p link is encrypted, not authorized: any peer that can dial may
-  // ask for a session transcript unless the export is guarded.
   it("serves a guarded export only to the matching shared secret", async () => {
     const nodeA = await makeNode(NODE_A_SEED);
     const listener = track(
@@ -279,7 +265,6 @@ describe("checkpoint protocols", () => {
 
     const connection = await dialer.dial(baseUrl);
     for await (const _event of connection.execute(await buildEnvelope("PING!"))) {
-      // drain so node A checkpoints the session
     }
     await connection.close();
 
@@ -335,7 +320,6 @@ describe("checkpoint protocols", () => {
 
     const connection = await dialer.dial(addressA);
     for await (const _event of connection.execute(await buildEnvelope("PING!"))) {
-      // drain
     }
     await connection.close();
 
@@ -357,9 +341,6 @@ describe("libp2p host lifecycle", () => {
     await transport.listen(async function* () {});
     await transport.close();
 
-    // "Closed" has to be distinguishable from "not started yet". If both are a
-    // null handle, this dial silently builds a fresh host with no protocol
-    // handlers that nothing will ever stop.
     await expect(transport.dial("/ip4/127.0.0.1/tcp/1/p2p/12D3KooWTest")).rejects.toThrow(
       /closed/,
     );

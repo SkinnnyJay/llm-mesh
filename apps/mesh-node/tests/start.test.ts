@@ -50,12 +50,10 @@ async function tempDataDir(): Promise<string> {
   return dataDir;
 }
 
-/** A wildcard bind is reachable at 127.0.0.1; fetch wants a real address. */
 function loopbackUrl(baseUrl: string): string {
   return baseUrl.replace("0.0.0.0", "127.0.0.1");
 }
 
-/** Binds an ephemeral port and releases it, so nothing is listening there. */
 async function closedPortUrl(): Promise<string> {
   const server = net.createServer();
   const port = await new Promise<number>((resolve, reject) => {
@@ -182,8 +180,6 @@ describe("startNode bind hardening", () => {
   });
 });
 
-// Loopback keeps the frictionless first run; a node anyone can reach must say
-// whose session state it will take.
 describe("startNode non-loopback rehydrate gate", () => {
   it("refuses a non-loopback bind while any signer may rehydrate", async () => {
     await expect(
@@ -344,7 +340,6 @@ describe("startNode checkpoint routes", () => {
     await expect(response.json()).resolves.toMatchObject({ sessionId });
   });
 
-  // A reachable node with no shared secret would hand any caller a transcript.
   it("refuses to export beyond loopback until a token or an opt-out is set", async () => {
     const sessionId = `session_${randomUUID()}`;
     const node = await start({
@@ -426,8 +421,6 @@ describe("startNode checkpoint routes", () => {
 
     await executeAgainst(gateway.baseUrl, "PING!", sessionId);
 
-    // The gateway caches what it pulled from the worker, so its own export
-    // proves the guarded fetch succeeded.
     const cached = await fetch(`${gateway.baseUrl}/v1/sessions/${sessionId}/checkpoint`, {
       headers: { authorization: "Bearer s3cret" },
     });
@@ -472,7 +465,6 @@ describe("startNode attestation", () => {
     expect(evidence.nodeId).toBe(node.nodeId);
     expect(evidence.claims.executor).toBe("fake");
 
-    // A peer verifies with its own key material, never the issuer's.
     const peer = createSoftwareAttestationProvider({ identity: await createWebCryptoIdentity() });
     expect(await peer.verify(evidence)).toBe(true);
     expect(await peer.verify({ ...evidence, nodeId: "node_deadbeef" })).toBe(false);
@@ -577,7 +569,6 @@ describe("startNode transport selection", () => {
   });
 
   it("refuses a relay reservation without the circuit transport", async () => {
-    // Silently not reserving would leave the node believing it is reachable.
     await expect(
       startNode({
         port: 0,
@@ -607,7 +598,6 @@ describe("startNode transport selection", () => {
       dataDir: await tempDataDir(),
       transport: "libp2p",
       libp2pPort: 0,
-      // Circuit-shaped announce: not a bind port, so ephemeral libp2p is fine.
       announceAddresses: ["/dns4/localhost/tcp/9/p2p/12D3KooWEyoppNCUx8Yx66oV9fJnriXwCcXwDDUA2kj6vnc6iDEg/p2p-circuit"],
     });
 
@@ -693,9 +683,6 @@ describe("startNode transport selection", () => {
   });
 
   it("still forwards work to a libp2p peer with the dht on", async () => {
-    // The DHT dials peers nobody named, so both nodes are reachable by
-    // strangers and must say what they accept — the same refusal a
-    // --host 0.0.0.0 bind gets.
     const worker = await start({
       port: 0,
       dataDir: await tempDataDir(),
@@ -703,7 +690,6 @@ describe("startNode transport selection", () => {
       dht: true,
       allowOpenRehydrate: true,
     });
-    // No --bootstrap: the worker multiaddr passed as --peer seeds the table.
     const gateway = await start({
       port: 0,
       dataDir: await tempDataDir(),
@@ -723,7 +709,6 @@ describe("startNode transport selection", () => {
     ]);
   });
 
-  // An allowlist that quietly does nothing is worse than no allowlist.
   it("refuses a peer allowlist without a libp2p listener", async () => {
     await expect(
       startNode({
@@ -745,7 +730,6 @@ describe("startNode transport selection", () => {
       dataDir: await tempDataDir(),
       transport: "both",
       peers: [{ baseUrl: worker.baseUrl }],
-      // A real peer id, just not this worker's.
       allowedPeers: ["12D3KooWEyoppNCUx8Yx66oV9fJnriXwCcXwDDUA2kj6vnc6iDEg"],
     });
 
@@ -824,9 +808,6 @@ describe("startNode mDNS peers", () => {
     expect(stats.peerCount).toBe(0);
   });
 
-  // Anyone on the LAN can publish an mDNS record, so a discovered address is a
-  // claim, not a fact. Treating it as owned would hand private prompts to any
-  // machine that shouts on the local network.
   it("never forwards private work to a peer that only mDNS vouched for", async () => {
     const discovered = await start({ port: 0, dataDir: await tempDataDir() });
     const gateway = await start({
@@ -872,8 +853,6 @@ describe("startNode mDNS peers", () => {
 });
 
 describe("startNode nostr discovery", () => {
-  // A discovery feature with nowhere to speak is worse than one that is off,
-  // and there is no default relay set to fall back on (invariant 1).
   it("refuses --nostr without a relay", async () => {
     await expect(
       startNode({ port: 0, dataDir: await tempDataDir(), nostr: true }),
@@ -907,8 +886,6 @@ describe("startNode nostr discovery", () => {
     ]);
   });
 
-  // A relay is a pipe anyone can write to. Even a signature only proves which
-  // key spoke, so a relay-discovered peer is never trusted with private work.
   it("never forwards private work to a peer that only a relay vouched for", async () => {
     const discovered = await start({ port: 0, dataDir: await tempDataDir() });
     const gateway = await start({
@@ -959,8 +936,6 @@ describe("startNode nostr discovery", () => {
     expect(stats.peerCount).toBe(0);
   });
 
-  // Invariant 1: no relay is a required dependency. Every relay being dead has
-  // to cost an announcement, not the node.
   it("starts and serves work when every relay is unreachable", async () => {
     const node = await start({
       port: 0,
@@ -1061,7 +1036,6 @@ describe("startNode static peers", () => {
       sensitivity: "private",
     });
 
-    // A dial attempt would surface EXECUTOR_UNAVAILABLE from the closed port.
     expect(events).toEqual([
       {
         requestId: expect.any(String),
@@ -1093,10 +1067,6 @@ describe("startNode static peers", () => {
     ]);
   });
 });
-
-// ---------------------------------------------------------------------------
-// D0: cli-agent startup gate tests
-// ---------------------------------------------------------------------------
 
 describe("startNode — cli-agent D0 startup gate", () => {
   it("refuses to start cli-agent executor on non-loopback bind without --allow-cli-agent-public", async () => {

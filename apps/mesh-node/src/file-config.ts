@@ -1,8 +1,3 @@
-/**
- * The YAML layer, plus the merge that resolves argv over environment over file
- * over built-ins. The other two layers live in config-env.ts and config-cli.ts;
- * everything they share is in config-shape.ts.
- */
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { parseAllDocuments } from "yaml";
@@ -51,19 +46,6 @@ export function parseMeshNodeYaml(text: string): MeshNodeFileConfig {
   return MeshNodeFileConfigSchema.parse(raw);
 }
 
-/**
- * File keys the merged config carries as strings while the file schema also
- * accepts a number (`port: 8787` and `port: "8787"` are both valid YAML).
- *
- * One list decides both which keys skip the plain copy and which get
- * stringified. Splitting it in two lets a dual-typed key be added to the schema
- * and missed in one half, putting a raw number where the rest of the code
- * expects a string — and the copy below writes through an unchecked cast, so
- * nothing would catch it. `file-config-coercion.test.ts` guards the set.
- *
- * `mdnsPeersTimeoutMs` and `nostrPeersTimeoutMs` are absent on purpose: they
- * are plain numbers in both the file and the merged config.
- */
 const STRINGIFIED_FILE_KEYS: ReadonlySet<string> = new Set([
   "port",
   "libp2pPort",
@@ -90,8 +72,6 @@ function fileToOverlay(file: MeshNodeFileConfig): NodeConfigOverlay {
       ? String(value)
       : value;
   }
-  // Rebuilt rather than copied: the overlay carries only the two fields the
-  // rest of the code reads, not whatever else the file's peer entry held.
   if (file.peers !== undefined) {
     out.peers = file.peers.map((peer) => ({
       baseUrl: peer.baseUrl,

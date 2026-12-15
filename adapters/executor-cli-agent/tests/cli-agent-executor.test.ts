@@ -27,10 +27,6 @@ function makeExecutor(agent: "claude" | "codex" | "cursor" = "claude") {
   });
 }
 
-// ---------------------------------------------------------------------------
-// Security floor tests
-// ---------------------------------------------------------------------------
-
 describe("createCliAgentExecutor — security floors", () => {
   it.each(["--agent", "--mcp-config", "--cwd", "--approve-all"] as const)(
     "rejects agent names that look like flags (%s)",
@@ -115,8 +111,6 @@ describe("createCliAgentExecutor — security floors", () => {
     expect(events.at(-1)).toMatchObject({ type: "completed" });
   });
 
-  // The mesh-simplified dialect is still a supported bridge shape, so keep it
-  // covered now that it is no longer what the fake emits by default.
   it("still decodes the mesh-simplified text/done dialect", async () => {
     const executor = makeExecutor();
     const requestId = asRequestId("acp_simplified");
@@ -150,7 +144,6 @@ describe("createCliAgentExecutor — security floors", () => {
       type: "failed",
       error: { code: MeshErrorCode.ExecutorUnavailable },
     });
-    // Prompt must not appear in the serialised events (observability invariant 9).
     expect(JSON.stringify(events)).not.toContain("__error__");
   });
 
@@ -207,7 +200,6 @@ describe("createCliAgentExecutor — security floors", () => {
       }
     }
 
-    // The iterator must terminate (not hang) after abort, proving tree-kill works.
     expect(observed.at(-1)).toMatchObject({
       type: "failed",
       error: { code: MeshErrorCode.Cancelled },
@@ -215,17 +207,11 @@ describe("createCliAgentExecutor — security floors", () => {
   }, 5000);
 
   it("failover is unsupported — no continuable context survives abort", async () => {
-    // This test documents the explicit non-support: there is no resume API on
-    // the cli-agent executor. After cancellation the executor is stateless and
-    // a new call starts a fresh subprocess with no prior context. Callers that
-    // need failover must not use this executor (see spec §3).
     const executor = makeExecutor();
     const controller = new AbortController();
     controller.abort();
     const requestId = asRequestId("failover_unsupported");
 
-    // After abort the executor just yields cancelled — there is nothing to
-    // "resume" because no checkpoint was captured.
     const events = await collect(
       executor.execute({ requestId, prompt: "ping", signal: controller.signal }),
     );
@@ -233,10 +219,6 @@ describe("createCliAgentExecutor — security floors", () => {
     expect(events[0]).toMatchObject({ error: { code: MeshErrorCode.Cancelled } });
   });
 });
-
-// ---------------------------------------------------------------------------
-// Executor contract suite (behavioural invariants every Executor must honour)
-// ---------------------------------------------------------------------------
 
 it("surfaces a final error line that has no trailing newline", async () => {
   const executor = createCliAgentExecutor({
@@ -272,11 +254,6 @@ describeExecutorContract(
     }),
   { prompt: "one two three" },
 );
-
-// ---------------------------------------------------------------------------
- // Live path (only when MESH_CLI_AGENT_LIVE=1 and acpx is on PATH)
-// Agents: all of claude/codex/cursor unless MESH_CLI_AGENT_NAME filters to one.
-// ---------------------------------------------------------------------------
 
 const LIVE = process.env["MESH_CLI_AGENT_LIVE"] === "1";
 const LIVE_FILTER = process.env["MESH_CLI_AGENT_NAME"];

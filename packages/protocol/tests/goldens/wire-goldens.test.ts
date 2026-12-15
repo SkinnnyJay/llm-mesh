@@ -23,12 +23,6 @@ import {
   SignedGrantSchema,
 } from "../../src/index.js";
 
-/**
- * Locked wire goldens for a second language to verify against (invariant 10).
- * Seed and timestamps are fixed so signatures stay bit-stable across rewrites
- * of the TypeScript helpers — if canonicalization or signable stripping drifts,
- * these fail loud.
- */
 const fixture = JSON.parse(
   readFileSync(
     path.join(path.dirname(fileURLToPath(import.meta.url)), "wire-v1.json"),
@@ -122,10 +116,6 @@ describe("wire goldens v1", () => {
 });
 
 describe("wire goldens v1 — self-consistency", () => {
-  // The fixture is the cross-language contract, so every scalar in it should
-  // derive from something else in it. These three used to be asserted by fiat:
-  // nodeId and publicKey were read by nothing, and policyDigest was a constant
-  // with no preimage — the envelope carried no `policy` at all.
   it("derives nodeId from the published public key", async () => {
     await expect(
       deriveNodeIdFromPublicKey(Buffer.from(fixture.publicKey, "hex")),
@@ -183,8 +173,6 @@ describe("wire goldens v1 — grant", () => {
   it("leaves the envelope golden byte-identical when no grant is carried", () => {
     const envelope = EnvelopeSchema.parse(fixture.envelope);
 
-    // The compatibility claim for adding an optional signed field is a test,
-    // not a comment: absent must canonicalize exactly as it did before.
     expect(envelope.grant).toBeUndefined();
     expect(canonicalJson(buildSignableEnvelope(envelope))).toBe(
       fixture.envelopeCanonical,

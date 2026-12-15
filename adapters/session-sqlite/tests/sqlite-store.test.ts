@@ -158,9 +158,6 @@ it("releases the file when the mesh store is closed", async () => {
 
   store.close();
 
-  // Reopening the same path proves the handle was actually released — the
-  // mesh store is the sole owner now, rather than one of two objects each
-  // carrying its own closed flag.
   const reopened = createSqliteMeshStore(dbPath);
   try {
     await expect(reopened.sessionStore.get(asSessionId("session_reopen"))).resolves.toMatchObject(

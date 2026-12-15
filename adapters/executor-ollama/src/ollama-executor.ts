@@ -18,11 +18,9 @@ interface OllamaChunk {
   content: string | null;
   error: string | null;
   done: boolean;
-  /** What the final chunk says about the run, when it says anything. */
   usage: OllamaUsage | null;
 }
 
-/** The usage fields Ollama reports on its final chunk, in event units. */
 interface OllamaUsage {
   inputTokens: number;
   outputTokens: number;
@@ -177,10 +175,6 @@ export function createOllamaExecutor(options: OllamaExecutorOptions = {}): Execu
   };
 }
 
-/**
- * Prior turns replace the model state a checkpoint cannot carry: the recent
- * window the node kept is replayed as chat messages before the new prompt.
- */
 function chatMessages(
   request: ExecutorRequest,
 ): readonly { role: CheckpointRole; content: string }[] {
@@ -240,12 +234,6 @@ const millis = (nanos: unknown): number | undefined =>
     ? nanos / NANOS_PER_MS
     : undefined;
 
-/**
- * The model's own accounting from Ollama's final chunk (ADR 0026). Only what
- * Ollama reported is kept: a run that reports no token counts yields no usage
- * event at all, rather than one claiming zero. Ollama does not count thinking
- * tokens separately, so `reasoningTokens` is never set here.
- */
 function parseUsage(record: Record<string, unknown>): OllamaUsage | null {
   const inputTokens = count(record["prompt_eval_count"]);
   const outputTokens = count(record["eval_count"]);
@@ -260,7 +248,6 @@ function parseUsage(record: Record<string, unknown>): OllamaUsage | null {
   const promptMs = millis(record["prompt_eval_duration"]);
   const generateMs = millis(record["eval_duration"]);
   return {
-    // A prompt served entirely from Ollama's cache reports no prompt count.
     inputTokens: inputTokens ?? 0,
     outputTokens: outputTokens ?? 0,
     ...(model === undefined ? {} : { model }),
@@ -270,7 +257,6 @@ function parseUsage(record: Record<string, unknown>): OllamaUsage | null {
   };
 }
 
-/** Failure detail safe to surface: never derived from prompt or model output. */
 function reason(error: unknown): string {
   if (error instanceof Error) {
     return truncate(error.message);

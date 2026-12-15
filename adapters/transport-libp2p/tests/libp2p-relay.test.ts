@@ -8,10 +8,6 @@ import { createLibp2p } from "libp2p";
 import { afterEach, describe, expect, it } from "vitest";
 import { createLibp2pPeerTransport, type Libp2pPeerTransport } from "../src/index.js";
 
-/**
- * Schema-valid and nothing more: the handlers below are stubs, so what is
- * under test is whether the stream survives the relay, not admission.
- */
 const ENVELOPE = {
   protocol: "mesh/1",
   messageId: "msg_relay",
@@ -41,10 +37,6 @@ function track(transport: Libp2pPeerTransport): Libp2pPeerTransport {
   return transport;
 }
 
-/**
- * True when the node answers the relay hop protocol, i.e. it will accept
- * reservations from NAT'd peers.
- */
 async function offersRelayHop(address: string): Promise<boolean> {
   const dialer = await createLibp2p({
     transports: [tcp()],
@@ -102,19 +94,12 @@ describe("circuit relay v2", () => {
     );
     const { baseUrl } = await worker.listen(async function* () {});
 
-    // Reserving a slot is additive: the node is still reachable where it binds.
     expect(baseUrl).toMatch(/^\/ip4\/127\.0\.0\.1\/tcp\/\d+\/p2p\//);
     expect(worker.multiaddrs()).toContainEqual(
       expect.stringContaining(`${relayAddress}/p2p-circuit/`),
     );
   });
 
-  /**
-   * A relayed connection is limited, and libp2p refuses to run a protocol over
-   * a limited connection unless that protocol opts in on both ends. Without
-   * the opt-in the dial still succeeds and only the stream fails, so this is
-   * the assertion that tells the two apart.
-   */
   it("runs the execute protocol over the relayed address, not just the dial", async () => {
     const relay = track(createLibp2pPeerTransport({ relayServer: true }));
     const { baseUrl: relayAddress } = await relay.listen(async function* () {});
@@ -130,7 +115,6 @@ describe("circuit relay v2", () => {
       .multiaddrs()
       .find((address) => address.includes("/p2p-circuit"))!;
 
-    // This dialer is never told where the worker binds, only where to relay to.
     const dialer = track(createLibp2pPeerTransport({ relay: true }));
     const connection = await dialer.dial(relayed);
 
@@ -145,7 +129,6 @@ describe("circuit relay v2", () => {
   });
 
   it("resets an over-limit relayed stream instead of truncating the answer", { timeout: 30_000 }, async () => {
-    // Tiny data budget so a multi-chunk echo cannot finish under the hop cap.
     const DATA_LIMIT = 2_048;
     const relay = track(
       createLibp2pPeerTransport({
@@ -187,7 +170,6 @@ describe("circuit relay v2", () => {
     const bytes = events
       .filter((event): event is Extract<typeof event, { type: "token" }> => event.type === "token")
       .reduce((sum, event) => sum + event.text.length, 0);
-    // Must not deliver the full 8 KiB payload under a 2 KiB hop budget.
     expect(bytes).toBeLessThan(8 * 1_024);
   });
 

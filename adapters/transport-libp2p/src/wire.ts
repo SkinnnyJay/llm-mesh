@@ -80,7 +80,6 @@ export function encodeLine(value: unknown): Uint8Array {
 /** Mirrors the HTTP adapter body limit so one frame cannot exhaust memory. */
 export const MAX_LINE_BYTES = 1_048_576;
 
-/** Bytes we can decode from a libp2p stream chunk (avoids dual uint8arraylist brands). */
 type StreamChunk = { subarray(begin?: number, end?: number): Uint8Array };
 
 export async function* readLines(

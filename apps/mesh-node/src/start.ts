@@ -149,8 +149,6 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
   if ((relay || relayServer || relayPeers.length > 0) && !wantsLibp2p) {
     throw new Error("circuit relay is a libp2p feature; use --transport libp2p or both");
   }
-  // Reserving a slot means listening on `<relay>/p2p-circuit`, which only the
-  // circuit transport can bind.
   if (relayPeers.length > 0 && !relay) {
     throw new Error("--relay-peer reserves a slot on a relay; pass --relay too");
   }
@@ -167,19 +165,14 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
       "the DHT is a libp2p feature; use --transport libp2p or both",
     );
   }
-  // A seed list nothing reads still reads as "the DHT is on", which it is not.
   if (bootstrapPeers.length > 0 && !dht) {
     throw new Error("--bootstrap seeds the DHT routing table; pass --dht too");
   }
-  // Silently ignoring an allowlist is the dangerous direction, so an allowlist
-  // without a libp2p listener is a startup error rather than a no-op.
   if ((libp2pPort !== 0 || announceAddresses.length > 0) && !wantsLibp2p) {
     throw new Error(
       "--libp2p-port and --announce configure the libp2p listener; use --transport libp2p or both",
     );
   }
-  // A direct TCP announce that does not match the bind is an undialable lie.
-  // Circuit announces (`…/p2p-circuit`) are hop addresses, not bind ports.
   const announceNeedsFixedPort = announceAddresses.some(
     (address) => address.includes("/tcp/") && !address.includes("p2p-circuit"),
   );
@@ -218,16 +211,9 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     dht,
   });
 
-  // Read and validated at startup rather than at first push: a node that
-  // cannot present a credential should say so while an operator is watching,
-  // not the first time a peer dies.
   const nodeGrant =
     grantPath === undefined ? undefined : await readNodeGrant(grantPath);
 
-  // A root that is not a public key can never match a grant's issuer, so it
-  // would sit in the config looking like a security control while admitting
-  // nothing and denying everything. Same stance as --allowed-peer: a control
-  // that quietly does nothing is worse than an absent one.
   const malformedRoot = trustedGrantRoots.find(
     (root) => !/^[0-9a-f]{64}$/.test(root),
   );
@@ -237,10 +223,6 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     );
   }
 
-  // Same reasoning as the root check above, and the stakes are higher: with
-  // expiry as the only fleet-wide revocation, this list is the immediate
-  // cutoff for a stolen key. A mistyped id is compared verbatim against
-  // `envelope.sender`, matches nothing, and says nothing.
   const malformedDeny = deniedSenders.find(
     (sender) => !/^node_[0-9a-f]{32}$/.test(sender),
   );
@@ -260,9 +242,6 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     );
   }
 
-  // On loopback an empty issuer list only exposes this machine to itself. Once
-  // the node is reachable, "any valid signature" means any stranger's session
-  // state, so the operator names the issuers or accepts the risk out loud.
   if (reachable && allowedCheckpointIssuers.length === 0 && !allowOpenRehydrate) {
     throw new Error(
       "refusing to start beyond loopback with an open rehydrate door; pass --allowed-issuer <nodeId> (or MESH_ALLOWED_ISSUERS), or --allow-open-rehydrate to accept the risk",
@@ -271,8 +250,6 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
   if (mdns && !wantsHttp) {
     throw new Error("--mdns advertises an http url; use --transport http or both");
   }
-  // Nostr without a relay is a discovery feature with nowhere to speak, and
-  // this project ships no default relay set for it to fall back on.
   if ((nostr || nostrPeers) && nostrRelays.length === 0) {
     throw new Error(
       "--nostr and --nostr-peers need at least one --nostr-relay <wss://…> (or MESH_NOSTR_RELAYS); there is no default relay set",
@@ -288,13 +265,6 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
   if (os.platform() !== "win32") {
     await chmod(dataDir, 0o700);
   }
-  /**
-   * Teardown order, derived from construction order rather than restated. Every
-   * path — bind failure, discovery failure, normal stop() — drains this same
-   * stack, and every disposer runs exactly once even if an earlier one throws.
-   * That last part matters: `stop()` memoises its result, so a close that
-   * strands the HTTP listener or the SQLite handle strands them for good.
-   */
   const disposers: Array<() => Promise<void> | void> = [];
 
   async function disposeAll(): Promise<void> {
@@ -327,8 +297,6 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     ...(selectedAll.some((entry) => entry.toolExecuting) ? { toolExecuting: true } : {}),
   });
 
-  // One selection per kind: a node offering several builds several adapters,
-  // and the request path decides which one a prompt reaches (ADR 0019).
   const selectedAll = await Promise.all(
     executor.map((kind) =>
       selectExecutor({
@@ -348,16 +316,11 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
   // and the one whose claims describe this node in its signed profile.
   const selected = selectedAll.find((entry) => !entry.toolExecuting) ?? selectedAll[0]!;
 
-  // Signed self-report served at GET /v1/attestation. It proves which node id
-  // is speaking, not what that node actually runs (ADR 0004).
   const attestation = createSoftwareAttestationProvider({
     identity,
     claims: selected.claims,
   });
 
-  // Signed public profile served at GET /v1/profile: what this node says it
-  // is, freshly stamped on every fetch so the expiry means something. The
-  // fetcher's local policy still decides whether to believe any of it.
   const getProfile = () => {
     const capabilities = getCapabilities();
     return issueNodeProfile({
@@ -384,11 +347,9 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     checkpointToken,
     allowOpenCheckpoints,
   );
-  // The same secret authenticates this node to a peer that guards its own.
   const peerCheckpointAuth =
     checkpointToken === undefined ? undefined : { token: checkpointToken };
 
-  // Always built: it is also the dial path to http peers of a libp2p-only node.
   const httpTransport = createHttpPeerTransport({
     host,
     port,
@@ -414,8 +375,6 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     rehydrateCheckpoint,
   });
   disposers.push(() => httpTransport.close());
-  // An operator who already named libp2p peers has already named somewhere to
-  // start; --bootstrap exists for seeds that are not also work destinations.
   const dhtSeeds =
     bootstrapPeers.length > 0
       ? bootstrapPeers
@@ -448,8 +407,6 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
       })
     : null;
   if (libp2p !== null) disposers.push(() => libp2p.transport.close());
-  // Filled from signed capability gossip once the host is listening, so a peer
-  // with a live record is placed without a probe (ADR 0021).
   const gossiped = libp2p !== null && gossip ? createGossipedExecutors() : null;
 
   node = createInProcessNode({
@@ -482,9 +439,6 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
       return requireLibp2p(libp2p, peerUrl).transport.dial(toMultiaddr(peerUrl));
     },
     probe: healthProbe,
-    // What a peer says it runs, so placement can prefer one that serves the
-    // executor a request named (ADR 0019). A claim, not a fact — the node it
-    // reaches still enforces its own scopes.
     peerExecutors: async (peerUrl) => {
       if (!isLibp2pAddress(peerUrl)) return (await fetchCapabilities(peerUrl)).executors;
       return (
@@ -493,8 +447,6 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
           .executors
       );
     },
-    // Forwarding nodes cache the worker's checkpoint and install it on the
-    // next worker, so a failover continues the transcript, not just the calls.
     fetchPeerCheckpoint: (peerUrl, sessionId) =>
       isLibp2pAddress(peerUrl)
         ? requireLibp2p(libp2p, peerUrl).fetchCheckpoint(
@@ -545,7 +497,6 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
         port: boundPort,
         host: mdnsHost ?? host,
       });
-      // Advertise via mDNS after binding so the real port is known.
       disposers.push(() => mdnsDiscovery.close());
       await mdnsDiscovery.advertise();
     }
@@ -560,10 +511,6 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     }
 
     if (nostr) {
-    // A node only holds a relayed address because it asked for one with
-    // --relay-peer, and it asked because its direct address is not somewhere
-    // a stranger can dial. An announcement carrying the direct address would
-    // publish a location the readers of that relay cannot reach.
     const relayed = (libp2p?.transport.multiaddrs() ?? []).find((address) =>
       address.includes("/p2p-circuit"),
     );
@@ -573,14 +520,10 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
       baseUrl: relayed ?? resolvedBaseUrl,
       identity,
     });
-    // Nostr announces whatever address this node actually bound — an http url
-    // or a libp2p multiaddr — so it works for a node with no http listener.
     disposers.push(() => announcer.close());
     try {
       nostrRelaysAccepted = await announcer.advertise();
     } catch (error) {
-      // No relay is a required dependency (invariant 1): a node whose relays
-      // are all down keeps running on its static peers and mDNS.
       logger.warn({
         event: "nostr.advertise_failed",
         relayCount: nostrRelays.length,
@@ -646,7 +589,6 @@ function requireLibp2p(bundle: Libp2pBundle | null, peerUrl: string): Libp2pBund
   return bundle;
 }
 
-/** Loads this node's own grant, failing loudly on a path that is not one. */
 async function readNodeGrant(grantPath: string): Promise<SignedGrant> {
   let raw: string;
   try {

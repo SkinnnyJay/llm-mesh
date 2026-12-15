@@ -1,11 +1,9 @@
-/** Peer announcements: the browse seams, the health probe, and the merge. */
 import { createMdnsDiscovery } from "@mesh/discovery-mdns";
 import { createNostrDiscovery } from "@mesh/discovery-nostr";
 import { fetchWithTimeout } from "@mesh/transport-http";
 import { isLibp2pAddress, toMultiaddr } from "./addresses.js";
 import type { TrustProfile } from "@mesh/protocol";
 
-/** How long a peer has to answer /health before the merge drops it. */
 const HEALTH_PROBE_TIMEOUT_MS = 300;
 
 /**
@@ -16,13 +14,11 @@ const HEALTH_PROBE_TIMEOUT_MS = 300;
  */
 export const MAX_DISCOVERED_PEERS_PER_SOURCE = 64;
 
-/** 169.254.0.0/16 and fe80::/10: cloud metadata and other things never meant as a peer. */
 function isLinkLocal(host: string): boolean {
   const bare = host.replace(/^\[|\]$/g, "").toLowerCase();
   return /^169\.254\./.test(bare) || /^fe[89ab][0-9a-f]:/.test(bare);
 }
 
-/** The unspecified address, which dials this host on most stacks. */
 function isUnspecified(host: string): boolean {
   const bare = host.replace(/^\[|\]$/g, "");
   return bare === "0.0.0.0" || bare === "::";
@@ -77,7 +73,6 @@ export type BrowsePeers = (signal: AbortSignal) => AsyncIterable<PeerAnnouncemen
 
 
 export async function healthProbe(baseUrl: string): Promise<boolean> {
-  // libp2p peers have no cheap health route; a failed dial retires them instead.
   if (isLibp2pAddress(baseUrl)) return true;
   try {
     const res = await fetchWithTimeout(`${baseUrl}/health`, {}, HEALTH_PROBE_TIMEOUT_MS);
@@ -159,8 +154,6 @@ export async function mergeDiscoveredPeers(
       known.add(baseUrl);
       peers.push({ baseUrl, trustProfile: "public" });
       added += 1;
-      // Ending the browse here, not just ignoring the rest, stops paying to
-      // verify announcements this source can no longer add.
       if (added >= MAX_DISCOVERED_PEERS_PER_SOURCE) break;
     }
   } finally {

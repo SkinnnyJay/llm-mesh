@@ -1,4 +1,3 @@
-/** Writing a turn to the session store, under the session's tightest policy. */
 import type { SessionRecord } from "@mesh/sessions";
 import { ok, type PublicMeshError, type Result, type SessionId } from "@mesh/domain";
 import {

@@ -1,4 +1,3 @@
-/** Peer identity: deriving a libp2p host key from a mesh seed, and naming peers. */
 import { generateKeyPairFromSeed, publicKeyFromRaw } from "@libp2p/crypto/keys";
 import type { ConnectionGater, PeerId, PrivateKey } from "@libp2p/interface";
 import {
@@ -49,7 +48,6 @@ export function allowedPeerId(entry: string): string {
       return peerIdFromString(candidate).toString();
     }
   } catch {
-    // Shared error below; the entry is unusable either way.
   }
   throw new Error(
     `mesh libp2p transport: allowed peer "${entry}" is neither a peer id nor a multiaddr carrying /p2p/<peerId>`,

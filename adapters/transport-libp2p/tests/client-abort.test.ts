@@ -3,17 +3,6 @@ import type { Envelope } from "@mesh/protocol";
 import { describe, expect, it } from "vitest";
 import { streamExecute } from "../src/client.js";
 
-/**
- * A caller can cancel while the dial is still in flight, so `streamExecute`
- * routinely starts with a signal that is already aborted. An aborted signal
- * never emits "abort", so a listener alone would never hear it — the explicit
- * pre-check is what turns that into a reset stream instead of a read loop
- * parked on a peer nobody is listening to.
- *
- * The pending stream is a parameter, which makes both orderings addressable
- * without a real libp2p node.
- */
-
 
 const envelope = {
   requestId: asRequestId("req-abort"),
@@ -32,12 +21,8 @@ function fakeStream() {
     close: async () => {},
     abort: (error: Error) => {
       aborts.push(error);
-      // A real stream leaves "open" once aborted, which is what stops the
-      // cleanup in `finally` from aborting a second time.
       stream.status = "aborted";
     },
-    // Never yields and never ends: if the abort is not heard, the read loop
-    // parks here forever, which is the failure being guarded.
     [Symbol.asyncIterator]: async function* () {
       await new Promise<never>(() => {});
     },
@@ -56,7 +41,6 @@ describe("streamExecute — cancellation before the first read", () => {
     const controller = new AbortController();
     const { stream, aborts } = fakeStream();
 
-    // Resolves only after the caller has cancelled: exactly the window.
     const pending = Promise.resolve().then(() => {
       controller.abort();
       return stream as never;

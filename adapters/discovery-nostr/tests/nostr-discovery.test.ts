@@ -22,7 +22,6 @@ function tagValue(event: NostrEvent, name: string): string | undefined {
   return event.tags.find(([tag]) => tag === name)?.[1];
 }
 
-/** Collects at most `count` peers, or fewer if the browse ends first. */
 async function collect(
   peers: AsyncIterable<DiscoveredPeer>,
   count: number,
@@ -96,7 +95,6 @@ describe("advertise()", () => {
     const event = pool.accepted[0]!;
     expect(event.kind).toBe(MESH_NOSTR_KIND);
     expect(tagValue(event, "d")).toBe(MESH_NOSTR_D_TAG);
-    // NIP-40: relays that honour it drop the event when the claim dies.
     expect(Number(tagValue(event, "expiration"))).toBeGreaterThan(event.created_at);
     expect(verifyEvent(event)).toBe(true);
 
@@ -131,8 +129,6 @@ describe("advertise()", () => {
     await discovery.close();
   });
 
-  // An unreachable relay resolves with "connection failure: …" instead of
-  // rejecting, so a fulfilled publish is not by itself a published announcement.
   it("does not count an unreachable relay as having accepted", async () => {
     const pool = createFakeRelayPool();
     pool.faults.set(RELAY_A, "unreachable");
@@ -155,8 +151,6 @@ describe("advertise()", () => {
     await discovery.close();
   });
 
-  // Addressable events replace per (pubkey, kind, `d`), so a node that keeps
-  // restating itself leaves one current record rather than a growing pile.
   it("replaces its own previous announcement instead of adding one", async () => {
     const pool = createFakeRelayPool();
     const { discovery } = await nodeDiscovery(pool, 14, "http://10.0.0.7:8787");
@@ -224,7 +218,6 @@ describe("browse()", () => {
     const first = await iterator.next();
 
     expect((first.value as DiscoveredPeer).baseUrl).toBe("http://10.0.0.12:8787");
-    // A second peer would have to come from somewhere else; nothing else exists.
     const second = await Promise.race([
       iterator.next(),
       new Promise<"quiet">((resolve) => setTimeout(() => resolve("quiet"), 50)),
@@ -236,8 +229,6 @@ describe("browse()", () => {
     await browser.discovery.close();
   });
 
-  // Anyone can write to a relay, so a valid Nostr event proves the relay's
-  // pipe worked — not that the mesh node id inside it is real.
   it("ignores an event whose mesh claim is unsigned", async () => {
     const pool = createFakeRelayPool();
     const nowMs = Date.now();
@@ -409,9 +400,6 @@ describe("browse()", () => {
     await discovery.close();
   });
 
-  // Throughput-bound, not latency-bound: it verifies 300 signatures at the
-  // adapter's bounded concurrency before asserting the buffer cap, so under a
-  // loaded parallel suite the default 5s budget is not enough.
   it("bounds buffered relay events when a consumer is temporarily idle", { timeout: 30_000 }, async () => {
     const pool = createFakeRelayPool();
     const browser = await nodeDiscovery(pool, 34, "http://10.0.0.34:8787", {
@@ -466,7 +454,6 @@ describe("browse()", () => {
       _decodeAnnouncement: () => {
         started += 1;
         return new Promise(() => {
-          // Keep each verification pending so the test observes concurrent work.
         });
       },
     });
@@ -523,8 +510,6 @@ describe("browse() with named announcers", () => {
   });
 
   it("never spends a verification on a stranger", async () => {
-    // A flood of strangers would otherwise fill the verification queue and
-    // crowd a named announcer out of it.
     const pool = createFakeRelayPool();
     let verified = 0;
     const browser = await nodeDiscovery(pool, 44, "http://10.0.0.44:8787", {
@@ -571,7 +556,6 @@ describe("close()", () => {
     const pending = discovery.browse()[Symbol.asyncIterator]().next();
     await discovery.close();
 
-    // close() must terminate a signal-less browse, not leave it hanging.
     await expect(pending).resolves.toMatchObject({ done: true });
 
     expect(pool.destroyed).toBe(true);
@@ -587,10 +571,6 @@ describe("close()", () => {
   });
 });
 
-/**
- * Live relays are third-party infrastructure: they rate-limit, restrict kinds,
- * and go away. Nothing in CI depends on one.
- */
 describe.skipIf(process.env["MESH_NOSTR_LIVE"] !== "1")(
   "live relays (MESH_NOSTR_LIVE=1)",
   () => {

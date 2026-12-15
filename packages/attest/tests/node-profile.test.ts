@@ -40,7 +40,6 @@ describe("issueNodeProfile", () => {
     await expect(verifyNodeProfile(profile, 1_000)).resolves.toMatchObject({ ok: true });
   });
 
-  // The HTTP path must not force a node to publish its libp2p peer id.
   it("carries no peerId or transport address", async () => {
     const profile = await issue();
 
@@ -94,8 +93,6 @@ describe("verifyNodeProfile", () => {
     });
   });
 
-  // The node id is what an allowlist keys on, so it is re-derived rather than
-  // taken at face value.
   it("rejects a nodeId that does not match the signing key", async () => {
     const profile = await issue();
 

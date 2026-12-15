@@ -1,18 +1,3 @@
-/**
- * Live CLI-agent gate — mesh-node HTTP + mesh-client against real ACPX agents.
- *
- * Skip by default. Enable with:
- *   MESH_CLI_AGENT_LIVE=1 npm run test:e2e -- tests/e2e/cli-agent-gate.test.ts
- *
- * Optional filter:
- *   MESH_CLI_AGENT_NAME=claude|codex|cursor
- *
- * Notes:
- * - mesh-client uses a distinct identity, so `--allow-cli-agent-public` is required
- *   even on loopback (owned-caller / toolExecuting gate).
- * - Default permissions are `--deny-all` (chat-only; no tool shell).
- */
-
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";

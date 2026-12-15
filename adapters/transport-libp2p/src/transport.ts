@@ -1,4 +1,3 @@
-/** The libp2p PeerTransport factory. */
 import { noise } from "@chainsafe/libp2p-noise";
 import { yamux } from "@chainsafe/libp2p-yamux";
 import { autoNAT } from "@libp2p/autonat";
@@ -61,18 +60,7 @@ export function createLibp2pPeerTransport(
   const listenAddress = options.listenAddress ?? "/ip4/127.0.0.1/tcp/0";
   const allowedPeers = new Set((options.allowedPeers ?? []).map(allowedPeerId));
   let node: Libp2p | null = null;
-  /**
-   * The in-flight creation, memoised. `ensureNode` awaits before assigning
-   * `node`, so without this two concurrent first calls each build a host: one
-   * assignment wins and the other host is orphaned on the wire, sharing the
-   * peer id and surviving close().
-   */
   let starting: Promise<Libp2p> | null = null;
-  /**
-   * Distinguishes "shut down" from "not started yet", which `node === null`
-   * alone cannot. A dial arriving after close() must fail, not build a second
-   * host with no protocol handlers that nobody will ever stop.
-   */
   let closed = false;
 
   async function resolvePrivateKey(): Promise<PrivateKey | undefined> {
@@ -99,18 +87,12 @@ export function createLibp2pPeerTransport(
 
     starting = (async () => {
       const privateKey = await resolvePrivateKey();
-      // AutoNAT and DCUtR both work off the addresses identify observes.
       const needsIdentify =
         options.relay === true ||
         options.gossip === true ||
         options.autoNat === true ||
         options.dcutr === true ||
         options.dht === true;
-      // libp2p service factories express inter-service dependencies through a
-      // single generic map. This configuration is deliberately conditional
-      // (for example DHT adds both ping and identify), which its type cannot
-      // model without making every optional service mandatory. Keep that
-      // external boundary explicit; individual values remain library factories.
       const services: Record<string, unknown> = {
         ...(needsIdentify ? { identify: identify() } : {}),
         ...(options.relayServer === true
@@ -134,7 +116,6 @@ export function createLibp2pPeerTransport(
         ...(options.dcutr === true ? { dcutr: dcutr() } : {}),
         ...(options.dht === true
           ? {
-              // kad-dht declares identify and ping as service dependencies.
               ping: ping(),
               dht: kadDHT({
                 protocol: KAD_DHT_PROTOCOL,
@@ -214,8 +195,6 @@ export function createLibp2pPeerTransport(
       if (node !== null) {
         throw new Error("libp2p transport: listen() must be the first call");
       }
-      // A `<relay>/p2p-circuit` listen address is what makes the transport
-      // reserve a slot; the relay flag alone only buys the ability to dial one.
       const relayListen = (options.relayPeers ?? []).map(
         (relay) => `${relay}/p2p-circuit`,
       );
@@ -303,7 +282,6 @@ export function createLibp2pPeerTransport(
         const pubsub = getPubSub(libp2p);
         if (pubsub !== null) {
           pubsub.subscribe(GOSSIP_CAPABILITIES_TOPIC);
-          // Publish when a peer subscribes to our topic (more reliable than peer:connect).
           pubsub.addEventListener(
             "subscription-change",
             (event: CustomEvent<{ subscriptions: Array<{ topic: string; subscribe: boolean }> }>) => {
@@ -319,16 +297,12 @@ export function createLibp2pPeerTransport(
         }
       }
 
-      // Sequential and bounded: a bootstrap list is operator-sized, and a peer
-      // that is down must cost a timeout, not a hung startup.
       for (const peer of options.bootstrapPeers ?? []) {
         try {
           await libp2p.dial(multiaddr(peer), {
             signal: AbortSignal.timeout(BOOTSTRAP_DIAL_TIMEOUT_MS),
           });
         } catch {
-          // A mesh whose bootstrap peer is offline still serves its own work;
-          // the DHT just has nowhere to start until that peer returns.
         }
       }
 
@@ -397,8 +371,6 @@ export function createLibp2pPeerTransport(
       if (node === null) throw new Error("libp2p transport: not started");
       if (options.dht !== true) throw new Error("libp2p transport: dht not enabled");
 
-      // libp2p throws NotFoundError when the query completes without an
-      // answer; "nobody in this mesh knows" is a result, not a failure.
       const info = await node.peerRouting
         .findPeer(peerIdFromString(peerId), findOptions)
         .catch(() => null);
@@ -420,7 +392,6 @@ export function createLibp2pPeerTransport(
 
     async close() {
       closed = true;
-      // A create that is still in flight must be awaited, or its host leaks.
       const pending = starting;
       if (pending !== null) {
         const started = await pending.catch(() => null);

@@ -1,11 +1,3 @@
-/**
- * M1b layer gate — proves the full stack collaborates correctly:
- *   client → HTTP transport → in-process node → fake executor → SQLite session store
- *
- * G1 (JCS/signatures) is already unit-tested in m1a-gate — skipped here.
- * G2 (import/run) is covered by m1a-gate remaining in the suite.
- */
-
 import { randomBytes } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
@@ -24,11 +16,9 @@ import { createFakeExecutor } from "@mesh/testing";
 import { createHttpPeerTransport } from "@mesh/transport-http";
 import { afterEach, describe, expect, it } from "vitest";
 
-// Fixed seeds for deterministic identities across tests
 const CLIENT_SEED = Uint8Array.from({ length: 32 }, (_, i) => i + 1);
 const NODE_SEED = Uint8Array.from({ length: 32 }, (_, i) => i + 101);
 
-// Frozen clock so envelopes never expire
 const CLOCK = 1_000;
 const EXPIRES = CLOCK + 60_000;
 
@@ -74,8 +64,6 @@ async function buildEnvelope(
   return { ...base, signature: hex(signature) };
 }
 
-// ─── shared transport teardown ──────────────────────────────────────────────
-
 const openTransports: PeerTransport[] = [];
 
 afterEach(async () => {
@@ -83,8 +71,6 @@ afterEach(async () => {
     await openTransports.pop()!.close();
   }
 });
-
-// ─── G5/G8: PING → PONG over HTTP/SSE ──────────────────────────────────────
 
 describe("G5/G8 — PING→PONG streams over HTTP/SSE", () => {
   it("client executes PING! through HTTP transport and receives PONG! events", async () => {
@@ -133,8 +119,6 @@ describe("G5/G8 — PING→PONG streams over HTTP/SSE", () => {
   });
 });
 
-// ─── G4: SQLite session persisted after successful ping ──────────────────────
-
 describe("G4 — SQLite session persisted after ping", () => {
   it("sessionStore holds user PING! message after successful execution", async () => {
     const nodeIdentity = await createIdentityFromSeed(NODE_SEED);
@@ -168,8 +152,6 @@ describe("G4 — SQLite session persisted after ping", () => {
   });
 });
 
-// ─── G7: Replay rejection ────────────────────────────────────────────────────
-
 describe("G7 — replay rejection", () => {
   it("second execution of the same signed envelope yields MeshErrorCode.Replay", async () => {
     const nodeIdentity = await createIdentityFromSeed(NODE_SEED);
@@ -189,14 +171,11 @@ describe("G7 — replay rejection", () => {
     const { baseUrl } = await transport.listen((env, opts) => node.handle(env, opts));
     const connection = await transport.dial(baseUrl);
 
-    // Build envelope with unique IDs for this test
     const envelope = await buildEnvelope("PING!", "session_g7", "req_g7", "msg_g7");
 
-    // First execution succeeds
     const first = await collect(connection.execute(envelope));
     expect(first.at(-1)).toMatchObject({ type: "checkpoint" });
 
-    // Second execution of the same envelope is rejected as replay
     const second = await collect(connection.execute(envelope));
     await connection.close();
     sessionStore.close();

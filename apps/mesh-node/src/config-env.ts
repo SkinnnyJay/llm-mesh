@@ -1,4 +1,3 @@
-/** The MESH_* layer: only variables actually present in the environment. */
 import type { NodeConfigOverlay } from "./config-shape.js";
 
 function splitList(value: string): string[] {

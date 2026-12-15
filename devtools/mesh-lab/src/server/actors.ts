@@ -1,4 +1,3 @@
-/** Building an actor payload from what the supervisor knows plus a live probe. */
 import { fetchNodeProfile } from "mesh-client";
 import {
   type LabClientActor,
@@ -25,9 +24,6 @@ export function peerRefsFor(
       ...(peer?.running.baseUrl !== undefined
         ? { baseUrl: peer.running.baseUrl }
         : {}),
-      // Liveness is a property of the peer, not of registry membership: a
-      // node whose restart failed stays in `nodes` with isRunning false and
-      // actor.status "down".
       healthy: peer?.isRunning === true,
     };
   });

@@ -1,4 +1,3 @@
-/** The argv layer: Commander option names mapped onto merge keys. */
 import type { MergedNodeConfig, NodeConfigOverlay } from "./config-shape.js";
 
 /** Map Commander camelCase option names → merge keys when source === "cli". */
@@ -106,10 +105,6 @@ export function pickNodeCliOverrides(
 
   if (out.port !== undefined) out.port = String(out.port);
 
-  // `--executor` is repeatable (ADR 0019), so this drops the whole value when
-  // *any* name is unknown rather than when the value is not one known name.
-  // Written as a scalar check it silently discarded every list, which is a
-  // guard rejecting the shape it was meant to validate.
   if (out.executor !== undefined) {
     const named = Array.isArray(out.executor) ? out.executor : [out.executor];
     const known = new Set(["fake", "ollama", "cli-agent"]);

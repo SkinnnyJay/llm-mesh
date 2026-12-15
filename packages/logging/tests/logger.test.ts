@@ -45,8 +45,6 @@ describe("createMemoryLogger", () => {
   });
 
   it("drops the value of a field nobody allowlisted", () => {
-    // The denylist can only censor names someone thought of. A new call site
-    // inventing a field is the case it cannot cover.
     const { logger, entries } = createMemoryLogger();
 
     logger.info({ event: "node.started", transcriptSoFar: "ultra-secret-xyzzy" });
@@ -56,8 +54,6 @@ describe("createMemoryLogger", () => {
   });
 
   it("drops a non-primitive value even on an allowlisted field", () => {
-    // A spread bypasses excess-property checks, so TypeScript does not stop
-    // `{ event, ...checkpoint }` — the value rule does.
     const { logger, entries } = createMemoryLogger();
 
     logger.info({
@@ -243,10 +239,6 @@ describe("createSilentLogger", () => {
 });
 
 describe("redaction of content fields", () => {
-  // `text` is the protocol's content field: ExecutionEvent token text and
-  // SessionCheckpoint/SessionRecord transcript turns both use it. It was absent
-  // from REDACT_PATHS at every depth, so a single log call could have written
-  // model output to disk.
   it.each([
     ["top-level text", { event: "token.emitted", text: "zebra-orbit-9f3c" }],
     [

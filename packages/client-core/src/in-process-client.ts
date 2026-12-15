@@ -41,8 +41,6 @@ export interface InProcessClient {
 export function createInProcessClient(
   options: InProcessClientOptions,
 ): InProcessClient {
-  // Nodes refuse a longer lifetime (ADR 0024); failing here names the cause
-  // instead of every request coming back POLICY_DENY.
   const { expiresInMs } = options;
   if (
     expiresInMs !== undefined &&
@@ -107,7 +105,6 @@ async function* streamChat(
   })) {
     settled ||= event.type === "completed" || event.type === "failed";
     if (event.type === "checkpoint") {
-      // The event carries only a digest; the blob comes from the node itself.
       lastCheckpoint = options.node.exportCheckpoint(sessionId);
     }
     const updatedRecord = {

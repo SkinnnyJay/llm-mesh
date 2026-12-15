@@ -5,11 +5,6 @@ import { describe, expect, it } from "vitest";
 // @ts-expect-error -- plain .mjs build script, no declarations
 import { buildOrder } from "../scripts/build-topo.mjs";
 
-/**
- * Asserts the derived build order really is topological. A wrong order surfaces
- * as "cannot find module" from whichever workspace built too early — a failure
- * a long way from its cause, so it is worth catching here instead.
- */
 const repoRoot = fileURLToPath(new URL("../", import.meta.url));
 
 function workspaceDependencies(): Map<string, string[]> {

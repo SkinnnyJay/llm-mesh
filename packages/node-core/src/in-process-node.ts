@@ -1,4 +1,3 @@
-/** The in-process node: admit an envelope, route or execute it, checkpoint it. */
 import {
   MeshErrorCode,
   publicError,
@@ -59,14 +58,8 @@ export function createInProcessNode(
     throw new TypeError("mesh node: peers configured without a dial function");
   }
 
-  // Throws when the set is empty, names a kind twice, or has no default —
-  // each of which is an operator finding out at startup rather than a user
-  // finding out from a refusal.
   const executors = resolveExecutors(options);
 
-  // A scope naming executor kinds cannot be enforced by a node that will not
-  // say which one it runs. Refusing at construction keeps the alternative —
-  // silently admitting everything the grants were meant to bound — impossible.
   if (
     options.trustedGrantRoots !== undefined &&
     options.trustedGrantRoots.length > 0 &&
@@ -80,10 +73,6 @@ export function createInProcessNode(
 
   const historyByRequestId = new Map<string, CachedRequestHistory>();
   const sessions = new Map<string, SessionCache>();
-  /**
-   * In-flight requests per sender. Entries are deleted at zero, so this is
-   * bounded by concurrent senders rather than by senders ever seen.
-   */
   const inFlightBySender = new Map<string, number>();
   const rateLimiter = createSenderRateLimiter(
     options.maxRequestsPerMinutePerSender ?? DEFAULT_MAX_REQUESTS_PER_MINUTE_PER_SENDER,
@@ -129,16 +118,6 @@ export function createInProcessNode(
 }
 
 
-/**
- * Why this sender may not reach the executor this node is about to run, or
- * null when it may.
- *
- * With roots configured the answer comes from the grant's scopes; without them
- * it falls back to the original tool-executing gate, so a node that has not
- * opted in behaves exactly as before. A local sender is exempt from both:
- * `sender === localNodeId` is a same-key proof, stronger than any delegated
- * credential this node would issue itself.
- */
 async function executorScopeDenial(
   admitted: AdmittedEnvelope,
   options: InProcessNodeOptions,
@@ -167,7 +146,6 @@ async function executorScopeDenial(
   return null;
 }
 
-/** How many peers a node asks about executors at once. See ADR 0020. */
 const MAX_CONCURRENT_PEER_PROBES = 8;
 /**
  * How long one probe may take before the peer counts as unknown. A peer that
@@ -188,25 +166,10 @@ type PeerExecutorLookup = (
 ) => Promise<PeerRef[]>;
 
 interface CachedProbe {
-  /** Infinity while the probe is in flight, so concurrent requests share it. */
   expiresAtMs: number;
   executors: Promise<readonly string[] | undefined>;
 }
 
-/**
- * Fills in what each peer says it runs, where the node has a way to ask.
- *
- * Concurrent requests share one in-flight probe. Answers are reused for
- * PEER_PROBE_TTL_MS, failures for FAILED_PEER_PROBE_TTL_MS. A probe that fails
- * or takes longer than PEER_PROBE_TIMEOUT_MS leaves the peer unknown, which
- * placement treats as "might serve it", so an unreachable peer is routed to as
- * it was before placement knew about executors.
- *
- * Probing stops at the first peer known to run the requested kind. Placement
- * puts that peer ahead of every unknown one, so asking the rest of the mesh
- * cannot change who is tried first, and peers left unasked stay unknown,
- * still eligible as failover behind it.
- */
 function createPeerExecutorLookup(options: InProcessNodeOptions): PeerExecutorLookup {
   const ask = options.peerExecutors;
   if (ask === undefined) return async (peers) => [...peers];
@@ -221,8 +184,6 @@ function createPeerExecutorLookup(options: InProcessNodeOptions): PeerExecutorLo
       timer.unref?.();
     });
     const entry: CachedProbe = { expiresAtMs: Number.POSITIVE_INFINITY, executors: deadline };
-    // `.then` rather than calling `ask` directly, so a hook that throws
-    // synchronously becomes a failed probe instead of failing the request.
     entry.executors = Promise.race([Promise.resolve(baseUrl).then(ask), deadline])
       .catch(() => undefined)
       .then((executors) => {
@@ -240,7 +201,6 @@ function createPeerExecutorLookup(options: InProcessNodeOptions): PeerExecutorLo
     if (entry === undefined || entry.expiresAtMs <= now()) {
       cache.delete(peer.baseUrl);
       if (cache.size >= MAX_CACHED_PEER_PROBES) {
-        // Map iteration is insertion order, so this drops the oldest probe.
         cache.delete(cache.keys().next().value!);
       }
       entry = start(peer.baseUrl);
@@ -252,10 +212,6 @@ function createPeerExecutorLookup(options: InProcessNodeOptions): PeerExecutorLo
 
   return (peers, executor) =>
     new Promise((resolve) => {
-      // Paced rather than a `Promise.all` over the whole list: with discovery
-      // on, the peer list is as large as the mesh, and one socket per peer to
-      // answer one routing question is the exhaustion the project refuses to
-      // build.
       const probed = [...peers];
       let next = 0;
       let found = false;
@@ -264,8 +220,6 @@ function createPeerExecutorLookup(options: InProcessNodeOptions): PeerExecutorLo
           probed[i] = await probe(peers[i]!);
           if (probed[i]!.executors?.includes(executor) === true && !found) {
             found = true;
-            // A snapshot: probes still in flight finish into the cache, not
-            // into a list placement is already ranking.
             resolve([...probed]);
           }
         }
@@ -277,11 +231,6 @@ function createPeerExecutorLookup(options: InProcessNodeOptions): PeerExecutorLo
     });
 }
 
-/**
- * Whether this caller may be served from cache. The sender is compared as well
- * as the request id, because the id is the sender's own choice — before
- * admission it is a claim, and admission proves it before anything is served.
- */
 function isResumeWithCache(
   resumeFromSequence: number | undefined,
   requestId: string,
@@ -395,8 +344,6 @@ async function* handleEnvelope(
   // back. A leak here would be a slow, self-inflicted denial of service.
   const senderId = admitted.value.sender;
 
-  // Volume before parallelism: a sender over its rate is refused whether or
-  // not it has anything in flight, and the check is cheaper than the one below.
   if (!rateLimiter.admit(senderId, options.clock?.() ?? Date.now())) {
     const denial = publicError(
       MeshErrorCode.ResourceExceeded,
@@ -468,9 +415,6 @@ async function* handleEnvelope(
   inFlightBySender.set(senderId, inFlight + 1);
   try {
 
-    // Expiry is the only fleet-wide revocation there is, so a grant running out
-    // has to be visible while there is still time to reissue. Warning after the
-    // fact would just narrate an outage.
     const presentedGrant = admitted.value.grant;
     if (
       presentedGrant !== undefined &&
@@ -498,9 +442,6 @@ async function* handleEnvelope(
 
     if (!policy.localOnly) {
       const wanted = admitted.value.payload.executor;
-      // Trust first, so private work never spends a probe on a peer it could
-      // not be sent to. Probing only matters when the request names an
-      // executor: otherwise the answer cannot change the routing.
       const trusted = selectPeers({ peers, policy: effectivePolicy });
       const eligible =
         wanted === undefined
@@ -534,9 +475,6 @@ async function* handleEnvelope(
         return;
       }
       if (peers.length > 0) {
-        // Trusted peers exist but none runs the kind: that is a capacity
-        // problem, and the client may try elsewhere. A trust miss is a policy
-        // decision it must not shop around.
         if (wanted !== undefined && trusted.length > 0) {
           yield* denyNoPeerRunsExecutor(log, admitted.value.requestId, sessionId, wanted);
         } else {
@@ -590,9 +528,6 @@ async function* handleEnvelope(
       return;
     }
 
-    // Continuation is re-sent chat history, not migrated executor state: whatever
-    // this node holds for the session — its own turns, or a rehydrated peer's
-    // checkpoint — is what the model gets as context (ADR 0001 §5).
     const current = await options.sessionStore.get(
       admitted.value.sessionId as SessionId,
     );
@@ -694,9 +629,6 @@ async function* handleEnvelope(
       session,
     );
   } finally {
-    // Release however this request ended — completed, denied, threw, or the
-    // consumer stopped reading. Deleting at zero keeps the map bounded by
-    // concurrent senders rather than by senders ever seen.
     const remaining = (inFlightBySender.get(senderId) ?? 1) - 1;
     if (remaining > 0) inFlightBySender.set(senderId, remaining);
     else inFlightBySender.delete(senderId);

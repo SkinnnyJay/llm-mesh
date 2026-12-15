@@ -19,7 +19,6 @@ function ndjsonResponse(lines: readonly string[], status = 200): Response {
   return new Response(body, { status });
 }
 
-/** Emits the given text verbatim — no trailing newline is appended. */
 function rawResponse(text: string, status = 200): Response {
   const encoder = new TextEncoder();
   const body = new ReadableStream<Uint8Array>({

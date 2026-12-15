@@ -1,7 +1,3 @@
-/**
- * Optional-feature #3 gate: YAML config seeds a node; client ping works;
- * static --peer still works without any registry (invariant 1).
- */
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";

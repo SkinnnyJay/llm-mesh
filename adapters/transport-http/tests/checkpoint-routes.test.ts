@@ -52,7 +52,6 @@ describe("GET /v1/sessions/:sessionId/checkpoint", () => {
   it("returns the signed checkpoint the node exported", async () => {
     const checkpoint = await buildCheckpoint();
     const baseUrl = await listen({
-      // About the route, not the door: an absent policy now shuts it.
       checkpointExport: { mode: "open" },
       exportCheckpoint: (sessionId) =>
         sessionId === checkpoint.sessionId ? checkpoint : null,
@@ -88,8 +87,6 @@ describe("GET /v1/sessions/:sessionId/checkpoint", () => {
   });
 });
 
-// A checkpoint is the transcript. On a node anyone can reach, the export route
-// must not answer a bare GET.
 describe("GET /v1/sessions/:sessionId/checkpoint under a token policy", () => {
   async function listenGuarded(
     checkpointExport: HttpPeerTransportOptions["checkpointExport"],
@@ -155,9 +152,6 @@ describe("GET /v1/sessions/:sessionId/checkpoint under a token policy", () => {
   });
 
   it("shuts when no policy is configured", async () => {
-    // A transport wired without a policy used to serve the transcript to
-    // anyone who asked. Forwarding this field is a spread, so a refactor that
-    // dropped it would have opened the route silently; now it closes it.
     const checkpoint = await buildCheckpoint();
     const baseUrl = await listenGuarded(undefined, checkpoint);
 

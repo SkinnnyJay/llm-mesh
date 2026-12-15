@@ -34,8 +34,6 @@ export function describeSessionStoreContract(
     };
   }
 
-  // Same shape as the ReplayMemory contract: the factory runs per case and
-  // cleanup is guaranteed, without every adapter repeating hook wiring.
   async function withStore(
     body: (store: SessionStore) => Promise<void>,
   ): Promise<void> {
@@ -87,8 +85,6 @@ export function describeSessionStoreContract(
 
     it("refuses a stale write and leaves the newer record intact", async () => {
       await withStore(async (store) => {
-        // The failover case: two nodes both read version 1 and both try to write
-        // 2. Losing has to mean losing, or an acknowledged turn disappears.
         await store.put(recordAt(1), 0);
         await store.put(recordAt(2, "winner"), 1);
 
@@ -118,8 +114,6 @@ export function describeSessionStoreContract(
 
     it("does not hand out a reference a caller can mutate", async () => {
       await withStore(async (store) => {
-        // A store that returns its own record lets a caller edit the session by
-        // accident, and the two implementations must not differ on that.
         await store.put(recordAt(1), 0);
 
         const first = (await store.get(SESSION))!;

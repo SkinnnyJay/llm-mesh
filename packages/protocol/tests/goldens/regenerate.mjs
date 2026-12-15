@@ -1,15 +1,4 @@
 #!/usr/bin/env node
-/**
- * Regenerates the signed values in wire-v1.json from the locked seed.
- *
- * The goldens are the cross-language wire contract (invariant 10), so their
- * signatures must never be hand-edited: run this instead. It only rewrites the
- * derived fields — canonical strings, digests and signatures — from the record
- * bodies already in the file, so a deliberate change to a record body is made
- * there and re-signed here.
- *
- *   node packages/protocol/tests/goldens/regenerate.mjs
- */
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -39,9 +28,6 @@ const hex = (bytes) => Buffer.from(bytes).toString("hex");
 fixture.nodeId = nodeId;
 fixture.publicKey = publicKey;
 
-// --- envelope -------------------------------------------------------------
-// policyDigest covers the policy exactly as it travels on the wire, before any
-// schema defaults are applied.
 fixture.policyDigest = await computePolicyDigest(fixture.envelope.payload.policy);
 fixture.envelope.sender = nodeId;
 fixture.envelope.senderPublicKey = publicKey;
@@ -50,7 +36,6 @@ const signableEnvelope = buildSignableEnvelope(fixture.envelope);
 fixture.envelopeCanonical = canonicalJson(signableEnvelope);
 fixture.envelope.signature = hex(await identity.sign(canonicalBytes(signableEnvelope)));
 
-// --- checkpoint -----------------------------------------------------------
 fixture.checkpoint.issuerNodeId = nodeId;
 fixture.checkpoint.issuerPublicKey = publicKey;
 fixture.checkpoint.policyDigest = fixture.policyDigest;
@@ -60,7 +45,6 @@ fixture.checkpoint.signature = hex(
   await identity.sign(canonicalCheckpointBytes(signableCheckpoint)),
 );
 
-// --- attestation ----------------------------------------------------------
 fixture.attestation.nodeId = nodeId;
 fixture.attestation.publicKey = publicKey;
 const signableAttestation = buildSignableAttestationEvidence(fixture.attestation);
@@ -69,10 +53,6 @@ fixture.attestation.signature = hex(
   await identity.sign(canonicalAttestationEvidenceBytes(signableAttestation)),
 );
 
-// --- grant ----------------------------------------------------------------
-// The subject is the same locked identity every other record uses; the issuer
-// is a second locked seed, because a grant is only meaningful when the signer
-// is somebody other than the subject.
 const rootIdentity = await createIdentityFromSeed(
   Buffer.from(fixture.grantRootSeedHex, "hex"),
 );

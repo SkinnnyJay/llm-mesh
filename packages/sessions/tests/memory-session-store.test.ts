@@ -67,8 +67,6 @@ it("refuses a version-regressing overwrite", async () => {
 
   await store.put({ ...base, version: 7 }, 0);
 
-  // Compare-and-set is now the only write mode. The blind write this replaces
-  // would have accepted a stale record and destroyed six turns of transcript.
   await expect(store.put({ ...base, version: 1 }, 0)).resolves.toMatchObject({
     ok: false,
   });

@@ -84,7 +84,6 @@ describe("mesh-node --config", () => {
     const { baseUrl, stdout } = await startWithArgs(["--config", configPath], {
       MESH_NODE_PORT: undefined,
     });
-    // Clear inherited MESH_NODE_PORT from the parent test env if present.
     expect(stdout).toContain(`using config ${configPath}`);
     expect(baseUrl.startsWith("http://127.0.0.1:")).toBe(true);
   });
@@ -103,7 +102,6 @@ describe("mesh-node --config", () => {
       MESH_NODE_PORT: "0",
     });
     expect(baseUrl.startsWith("http://127.0.0.1:")).toBe(true);
-    // Port 1 would fail to bind for non-root; reaching listen proves env/cli path used 0.
   });
 
   it("lets --port beat YAML and env", { timeout: 20_000 }, async () => {

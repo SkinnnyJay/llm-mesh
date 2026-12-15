@@ -4,14 +4,6 @@ import { describe, expect, it } from "vitest";
 import { createCliAgentExecutor } from "../src/index.js";
 import { fakeChild, scriptedStdout } from "./fake-child.js";
 
-/**
- * The executor reads two wire shapes off one stdout: the mesh-simplified NDJSON
- * a bridge or fake binary emits, and the ACP JSON-RPC traffic current acpx
- * produces. Its parser is not exported, and the fake binary only ever emits
- * well-formed mesh lines, so the JSON-RPC branches and every malformed-input
- * path were unreached. A subprocess's stdout is untrusted input like any other.
- */
-
 async function run(lines: readonly string[], exitCode = 0): Promise<ExecutionEvent[]> {
   const executor = createCliAgentExecutor({
     agent: "claude",
@@ -56,7 +48,6 @@ describe("cli-agent stdout — mesh-simplified NDJSON", () => {
   });
 
   it("ignores an empty text line rather than emitting an empty token", async () => {
-    // A zero-length token is indistinguishable from a stall downstream.
     const events = await run([`{"type":"text","text":""}`, `{"type":"done"}`]);
 
     expect(tokens(events)).toEqual([]);
@@ -89,8 +80,6 @@ describe("cli-agent stdout — ACP JSON-RPC", () => {
   });
 
   it("ignores a result without a stopReason", async () => {
-    // An initialize/authenticate reply is a result too; treating it as the end
-    // of the turn would truncate the response.
     const events = await run([
       JSON.stringify({ result: { protocolVersion: 1 } }),
       chunk("after"),
@@ -124,7 +113,6 @@ describe("cli-agent stdout — ACP JSON-RPC", () => {
 
 describe("cli-agent stdout — malformed input", () => {
   it("skips unparseable lines instead of failing the request", async () => {
-    // A diagnostic that leaks onto stdout must not take down a healthy turn.
     const events = await run(["not json at all", "", `{"type":"text","text":"ok"}`, `{"type":"done"}`]);
 
     expect(tokens(events)).toEqual(["ok"]);
@@ -140,8 +128,6 @@ describe("cli-agent stdout — malformed input", () => {
   it("truncates an overlong error message", async () => {
     const events = await run([`{"type":"error","message":"${"x".repeat(5_000)}"}`]);
 
-    // Bounded so a peer-visible error cannot be used to push an arbitrary
-    // payload through this node's logs and responses.
     expect(JSON.stringify(events.at(-1)).length).toBeLessThan(1_000);
   });
 

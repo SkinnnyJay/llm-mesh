@@ -5,10 +5,6 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 
-/**
- * mDNS advertises fine but refuses to close. Isolated in its own file because
- * vi.mock is module-wide.
- */
 vi.mock("@mesh/discovery-mdns", () => ({
   createMdnsDiscovery: () => ({
     advertise: async () => {},
@@ -54,12 +50,6 @@ async function freePort(): Promise<number> {
   return port;
 }
 
-/**
- * Every disposer must run even when an earlier one throws, while the error
- * still reaches the caller (cli.ts maps it to exit 1). Closing in sequence
- * without that guarantee strands the HTTP listener and the SQLite handle — and
- * `stop()` memoises its result, so no retry frees them either.
- */
 it("releases every resource even when one close rejects", async () => {
   const port = await freePort();
   const node = await startNode({
@@ -71,7 +61,6 @@ it("releases every resource even when one close rejects", async () => {
 
   await expect(node.stop()).rejects.toThrow("simulated discovery close failure");
 
-  // Rebinding the same port proves the HTTP listener was still released.
   const replacement = await startNode({
     host: "127.0.0.1",
     port,

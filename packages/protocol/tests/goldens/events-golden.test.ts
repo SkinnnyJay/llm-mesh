@@ -4,11 +4,6 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { canonicalJson, ExecutionEventSchema } from "../../src/index.js";
 
-/**
- * Locked execution-event shapes for a second language to check against
- * (invariant 10). Events are not signed, so this pins what they look like and
- * how they canonicalise, including every optional `usage` field (ADR 0026).
- */
 const fixture = JSON.parse(
   readFileSync(
     path.join(path.dirname(fileURLToPath(import.meta.url)), "events-v1.json"),

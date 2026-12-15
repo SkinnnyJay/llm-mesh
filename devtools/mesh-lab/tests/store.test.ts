@@ -48,8 +48,6 @@ describe("lab store", () => {
   it("does not animate a replayed event as a live packet", () => {
     useLabStore.getState().setTopology(topology("node_a", "node_b"));
 
-    // The SSE route replays the recent buffer on connect; those events can be
-    // far older than the packet TTL.
     useLabStore.getState().pushEvent({
       kind: "wire",
       from: "node_a",

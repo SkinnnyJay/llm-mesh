@@ -1,4 +1,3 @@
-/** What the supervisor holds for each thing it supervises, and how it probes a node. */
 import { fetchWithTimeout, readJsonWithLimit } from "@mesh/transport-http";
 import type { RunningNode } from "mesh-node";
 import type {

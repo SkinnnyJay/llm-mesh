@@ -16,12 +16,6 @@ import {
  * enforced by every transport through the shared schema.
  */
 export const MAX_CHECKPOINT_BYTES = 512 * 1024;
-/**
- * What a signature adds to the wire form: the hex signature itself, plus the
- * `,"signature":""` JSON around it with headroom. The signature half is taken
- * from the schema that bounds it, so raising that bound cannot silently break
- * this arithmetic.
- */
 const SIGNATURE_JSON_OVERHEAD_BYTES = 32;
 const MAX_SIGNATURE_FIELD_BYTES =
   MAX_SIGNATURE_HEX_CHARS + SIGNATURE_JSON_OVERHEAD_BYTES;
@@ -58,11 +52,6 @@ const SignableCheckpointFieldsSchema = z
     version: z.number().int().positive(),
     policyDigest: NonEmptyStringSchema,
     recentMessages: z.array(CheckpointMessageSchema).max(1024),
-    /**
-     * Envelope ids this session already consumed. A node that rehydrates the
-     * checkpoint seeds its replay memory from this list, so work acknowledged
-     * on the dead node cannot be executed twice on the replacement.
-     */
     consumedMessages: z.array(ConsumedMessageSchema).max(1024).default([]),
     updatedAtMs: TimestampMsSchema,
     issuerNodeId: NonEmptyStringSchema,
@@ -90,7 +79,6 @@ export const SessionCheckpointSchema = SignableCheckpointFieldsSchema.extend({
       withinCheckpointByteLimit(body, MAX_SIGNABLE_CHECKPOINT_BYTES),
     `checkpoint body exceeds ${MAX_SIGNABLE_CHECKPOINT_BYTES} byte budget`,
   )
-  // Kept explicit because MAX_CHECKPOINT_BYTES is what the transports quote.
   .refine(
     (checkpoint) => withinCheckpointByteLimit(checkpoint, MAX_CHECKPOINT_BYTES),
     `checkpoint exceeds ${MAX_CHECKPOINT_BYTES} byte wire budget`,

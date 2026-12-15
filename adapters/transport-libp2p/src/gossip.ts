@@ -37,19 +37,6 @@ export interface CapabilityGossipPubSub {
   removeEventListener(event: string, listener: (event: CustomEvent) => void): void;
 }
 
-/**
- * Gossip is untrusted input, so the parsed shape must be exactly as narrow as
- * what verification assumes. Three things are load-bearing here:
- *
- * - `.strict()`, because a non-strict object strips unknown keys before
- *   canonicalization, letting them ride along unsigned.
- * - Exact hex lengths, because `Buffer.from` drops a trailing odd nibble, so
- *   two different signature strings would otherwise verify as one record.
- * - The closed `trustProfile` union, matching the sibling signed records.
- *
- * Fields are declared once and shared because `.extend()` cannot follow
- * `.refine()` in zod 4.
- */
 const capabilityRecordFields = {
   protocol: ProtocolSchema,
   nodeId: NonEmptyStringSchema,
@@ -110,8 +97,6 @@ export async function verifyCapabilityRecord(
   const publicKeyBytes = Buffer.from(record.publicKeyHex, "hex");
   const signatureBytes = Buffer.from(signatureHex, "hex");
 
-  // The node id is a claim until it is re-derived from the key that signed —
-  // the same binding node profiles and checkpoints require.
   if ((await deriveNodeIdFromPublicKey(publicKeyBytes)) !== record.nodeId) {
     return err(
       publicError(MeshErrorCode.InvalidSignature, "nodeId does not match publicKey"),
@@ -197,7 +182,6 @@ export function subscribeCapabilityRecords(
         if (!stopped && record !== null) onRecord(record);
       })
       .catch(() => {
-        // Bad gossip must not cause an unhandled rejection in the event loop.
       })
       .finally(() => {
         pendingVerifications -= 1;

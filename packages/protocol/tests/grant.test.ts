@@ -89,10 +89,6 @@ describe("grant", () => {
   }
 
   it("canonicalizes identically before and after a schema parse", async () => {
-    // The rule ADR 0014 states: no `.default()` in a signed schema. Admission
-    // canonicalizes the parse *output*, so if parsing ever added or rewrote a
-    // field, every grant on the wire would stop verifying. This is the test
-    // that would catch someone adding one.
     const grant = await signGrant();
     const parsed = SignedGrantSchema.parse(structuredClone(grant));
 
@@ -119,8 +115,6 @@ describe("scopesAdmitExecutor", () => {
   });
 
   it("never lets the wildcard admit a tool-executing executor", () => {
-    // Fails closed on purpose: a grant signed today cannot know what a node
-    // will be running tomorrow, so shell access must be named out loud.
     expect(scopesAdmitExecutor(scopes(["*"]), "cli-agent", true)).toBe(false);
   });
 
@@ -135,8 +129,6 @@ describe("executor scopes across a fleet", () => {
   const scopes = (executors: string[]) => ({ executors, checkpointPush: false });
 
   it("admits a principal at each node running a kind the grant names", () => {
-    // The reason the scope is an array while a node runs one executor: one
-    // grant is presented to a whole fleet, and the fleet is not uniform.
     const grant = scopes(["ollama", "fake"]);
 
     expect(scopesAdmitExecutor(grant, "ollama", false)).toBe(true);
@@ -145,7 +137,6 @@ describe("executor scopes across a fleet", () => {
   });
 
   it("still refuses a tool-executing kind the grant does not name outright", () => {
-    // Naming several kinds must not become a way to smuggle in shell access.
     expect(scopesAdmitExecutor(scopes(["ollama", "fake", "*"]), "cli-agent", true)).toBe(
       false,
     );

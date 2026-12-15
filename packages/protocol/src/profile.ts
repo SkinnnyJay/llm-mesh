@@ -8,22 +8,9 @@ import {
 import { TrustProfileSchema } from "./schemas.js";
 import { SignatureHexSchema } from "./schemas.js";
 
-/**
- * What a node publishes about itself at `GET /v1/profile`: enough for an
- * operator or client to decide whether to talk to it, and nothing more.
- *
- * Every field is a *claim*. A verified signature proves the claim came from
- * the node id that owns `publicKey` and was not altered in flight; it does not
- * prove the node runs those executors, and `trustProfile` is the node's own
- * posture, not the fetcher's judgement. Local policy still wins.
- *
- * Executor and model names are bounded free-form strings rather than a closed
- * enum so a newer peer's profile stays parseable by an older reader.
- */
 const NodeProfileFields = {
   protocol: ProtocolSchema,
   nodeId: NonEmptyStringSchema,
-  /** Ed25519 public key the verifier re-derives `nodeId` from. */
   publicKey: z
     .string()
     .regex(/^[0-9a-f]{64}$/, "publicKey must be 64 lowercase hex chars"),

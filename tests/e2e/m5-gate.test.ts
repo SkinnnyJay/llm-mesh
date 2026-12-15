@@ -1,12 +1,3 @@
-/**
- * M5 gate — trust profiles decide where private work may run:
- *   client → gateway (admit + place) → worker (execute) — or nowhere at all.
- *
- * P4: gateway whose only peer is public + private chat → POLICY_DENY, no dial
- * P5: gateway with an owned peer + private chat → forwards to the owned worker
- * P6: a public peer still receives normal (non-private) work
- */
-
 import { randomBytes, randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
@@ -145,8 +136,6 @@ describe("M5 gate — private work never reaches a public node", () => {
     ]);
 
     await stopNodes();
-    // The public worker never saw the prompt, and the gateway did not quietly
-    // run it locally instead.
     await expect(readSession(workerDir, sessionId)).resolves.toBeNull();
     await expect(readSession(gatewayDir, sessionId)).resolves.toBeNull();
   });

@@ -113,8 +113,6 @@ describe("grant admission", () => {
   it("ignores grants entirely when no roots are configured", async () => {
     const client = await createIdentityFromSeed(CLIENT_SEED);
 
-    // The default must stay byte-identical to a node that has never heard of
-    // grants, or turning the feature on becomes a silent behaviour change.
     const result = await admit(await signEnvelope(client));
 
     expect(result.ok).toBe(true);
@@ -144,8 +142,6 @@ describe("grant admission", () => {
   });
 
   it("refuses a grant stolen from another principal's envelope", async () => {
-    // The property that makes a grant safe to put on the wire: it names the
-    // key that must sign the envelope carrying it.
     const victim = await createIdentityFromSeed(CLIENT_SEED);
     const thief = await createIdentityFromSeed(OTHER_CLIENT_SEED);
     const stolen = await issueGrant(victim);
@@ -163,8 +159,6 @@ describe("grant admission", () => {
     const signed = await signEnvelope(client, await issueGrant(client));
     const { grant: _removed, ...stripped } = signed;
 
-    // The envelope signature covers the grant, so removing it must break the
-    // envelope, not merely lose a field.
     const result = await admit(stripped as Envelope, {
       trustedGrantRoots: await trustedRoots(),
     });
@@ -204,8 +198,6 @@ describe("grant admission", () => {
   });
 
   it("refuses a grant whose lifetime exceeds the verifier's maximum", async () => {
-    // Expiry is the only fleet-wide revocation, so the verifier must not take
-    // the issuer's word for how long that is.
     const client = await createIdentityFromSeed(CLIENT_SEED);
     const envelope = await signEnvelope(
       client,
@@ -238,15 +230,10 @@ describe("grant admission", () => {
     });
 
     expect(result.ok).toBe(false);
-    // Not EXPIRED: a not-yet-valid grant is a clock problem, and calling it
-    // expiry sends an operator to renew a grant that is already fresh.
     if (!result.ok) expect(result.error.code).toBe(MeshErrorCode.PolicyDeny);
   });
 
   it("exempts the node's own envelopes from needing a grant", async () => {
-    // sender === localNodeId is a same-key proof, strictly stronger than a
-    // delegated credential. Without this, enabling grants denies the operator's
-    // own CLI and every demo script.
     const node = await createIdentityFromSeed(NODE_SEED);
 
     const result = await admit(await signEnvelope(node), {
@@ -270,7 +257,6 @@ describe("grant admission", () => {
   });
 
   it("applies a local deny even with no roots configured", async () => {
-    // Invariant 3: an operator's deny is not contingent on a feature flag.
     const client = await createIdentityFromSeed(CLIENT_SEED);
 
     const result = await admit(await signEnvelope(client), {
@@ -357,8 +343,6 @@ describe("grant scope gate", () => {
   });
 
   it("never lets a wildcard reach a tool-executing executor", async () => {
-    // The rule that lets an operator add a shell-capable executor without
-    // every wildcard grant already in the fleet silently gaining shell access.
     const node = await nodeWith({ executorKind: "cli-agent", toolExecuting: true });
 
     const events = await run(node, ["*"], "cli-agent");
@@ -370,9 +354,6 @@ describe("grant scope gate", () => {
   });
 
   it("admits a remote sender to a tool-executing executor named literally", async () => {
-    // This is what replaces --allow-cli-agent-public's all-or-nothing hatch:
-    // a named scope, for one principal, instead of opening the door to every
-    // sender at once.
     const node = await nodeWith({ executorKind: "cli-agent", toolExecuting: true });
 
     const events = await run(node, ["cli-agent"], "cli-agent");
@@ -417,7 +398,6 @@ describe("grant expiry warning", () => {
     });
     const client = await createIdentityFromSeed(CLIENT_SEED);
     for await (const _event of node.handle(await signEnvelope(client, grant, messageId))) {
-      // drain
     }
     return entries.filter((entry) => entry.event === "grant.expiring");
   }
@@ -443,10 +423,6 @@ describe("grant expiry warning", () => {
 
 describe("resume does not bypass the scope gate", () => {
   it("refuses to re-serve cached output to a grant that no longer admits the executor", async () => {
-    // Cached history only exists where this node executed, so the scope that
-    // governed producing the output must govern re-serving it. Otherwise a
-    // narrower grant — or anyone who learned the requestId — could pull output
-    // past the check that denies them the executor.
     const echo: Executor = {
       async *execute(request) {
         yield { requestId: request.requestId, sequence: 0, type: "accepted" };
@@ -472,8 +448,6 @@ describe("resume does not bypass the scope gate", () => {
     );
     expect(admitted.some((event) => event.type === "failed")).toBe(false);
 
-    // Same requestId, so the cache is hit — but this grant names a different
-    // executor than the one that produced it.
     const narrowed = await issueGrant(client, { executors: ["ollama"] });
     const resumed = await collectEvents(
       node.handle(await signEnvelope(client, narrowed, "m1"), { resumeFromSequence: 0 }),

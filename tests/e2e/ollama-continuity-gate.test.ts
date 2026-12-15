@@ -1,14 +1,3 @@
-/**
- * T1 gate — checkpoint continuation against a real model.
- *
- * A checkpoint carries no executor state (ADR 0001 §5), so continuation is the
- * recent window being re-sent as chat history. This proves the honest version
- * of that claim end to end: a fact stated on node A is still answerable by a
- * fresh node B that only ever saw A's signed checkpoint.
- *
- * Opt-in: needs `MESH_OLLAMA_LIVE=1` and a reachable daemon; skipped otherwise.
- */
-
 import { randomBytes, randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";

@@ -50,10 +50,6 @@ export function describeReplayMemoryContract(
     });
 
     it("still recognises it at the exact expiry instant", async () => {
-      // The boundary that diverged. An envelope is admissible while
-      // `now <= expiresAtMs`, so replay memory must still refuse it at
-      // `now === expiresAtMs` — otherwise there is one millisecond in which
-      // the same envelope passes admission twice.
       await withMemory(async (memory) => {
         await memory.remember("node_a", "msg_edge", NOW + 1_000, NOW);
 
@@ -79,8 +75,6 @@ export function describeReplayMemoryContract(
     });
 
     it("reports a new id as claimed and a live one as not", async () => {
-      // The check and the write are one step, so this result, not `has`, is
-      // what decides which of two copies of an envelope runs.
       await withMemory(async (memory) => {
         expect(await memory.remember("node_a", "msg_1", NOW + 1_000, NOW)).toBe(true);
         expect(await memory.remember("node_a", "msg_1", NOW + 1_000, NOW)).toBe(false);
@@ -106,7 +100,6 @@ export function describeReplayMemoryContract(
     });
 
     it("never shortens a live entry", async () => {
-      // A shorter-lived record of the same id must not reopen the window early.
       await withMemory(async (memory) => {
         await memory.remember("node_a", "msg_1", NOW + 5_000, NOW);
         await memory.remember("node_a", "msg_1", NOW + 1_000, NOW);

@@ -1,12 +1,3 @@
-/**
- * Command-line flag declarations, kept apart from the actions that consume
- * them.
- *
- * `start` alone declares more than fifty, which as a preamble buried the five
- * command bodies that follow it. Separating them also makes the list
- * importable, so a test can ask which flags exist instead of spawning the
- * binary to read its own --help.
- */
 import type { Command } from "commander";
 
 /** Commander reducer for repeatable flags: append rather than overwrite. */

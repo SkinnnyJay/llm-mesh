@@ -14,7 +14,6 @@ import {
   type Executor,
 } from "../src/index.js";
 
-// Fixed clock: envelopes are valid between 1_000 and 2_000.
 const CLOCK = (): number => 1_000;
 
 function bytesToHex(bytes: Uint8Array): string {
@@ -37,7 +36,6 @@ async function collect<T>(iterable: AsyncIterable<T>): Promise<T[]> {
   return values;
 }
 
-/** Create a signed envelope from a specific seed identity. */
 async function signedEnvelope(options: {
   senderSeed: Uint8Array;
   sessionId?: string;
@@ -68,9 +66,7 @@ async function signedEnvelope(options: {
   return { ...base, signature: bytesToHex(sig) };
 }
 
-// Seed for the node (receiver).
 const NODE_SEED = Uint8Array.from({ length: 32 }, (_, i) => i + 200);
-// Seed for an external caller (different identity).
 const EXTERNAL_SEED = Uint8Array.from({ length: 32 }, (_, i) => i + 1);
 
 describe("D0 tool-executing gate", () => {
@@ -86,7 +82,6 @@ describe("D0 tool-executing gate", () => {
       allowCliAgentPublic: false,
     });
 
-    // Envelope is signed by EXTERNAL (not the node itself).
     const envelope = await signedEnvelope({ senderSeed: EXTERNAL_SEED });
 
     const events = await collect(node.handle(envelope));
@@ -112,7 +107,6 @@ describe("D0 tool-executing gate", () => {
       allowCliAgentPublic: false,
     });
 
-    // Envelope signed by the node's own identity.
     const localEnvelope = await signedEnvelope({ senderSeed: NODE_SEED });
 
     const events = await collect(node.handle(localEnvelope));
@@ -134,7 +128,6 @@ describe("D0 tool-executing gate", () => {
     const externalEnvelope = await signedEnvelope({ senderSeed: EXTERNAL_SEED });
 
     const events = await collect(node.handle(externalEnvelope));
-    // Gate bypassed → execution runs normally.
     expect(events.some((e) => e.type === "completed")).toBe(true);
   });
 
@@ -146,7 +139,6 @@ describe("D0 tool-executing gate", () => {
       replayMemory: createMemoryReplayMemory(),
       sessionStore: createMemorySessionStore(),
       clock: CLOCK,
-      // toolExecutingExecutor not set → gate is off
     });
 
     const externalEnvelope = await signedEnvelope({

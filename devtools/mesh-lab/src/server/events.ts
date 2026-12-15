@@ -33,13 +33,6 @@ export {
 export class LabEventBus {
   private readonly recent: LabEvent[] = [];
   private readonly maxRecent = 200;
-  /**
-   * The one subscriber registry: it both enforces the cap and does the
-   * delivering. Splitting those across a Set and an EventEmitter lets them
-   * disagree — Set.add de-duplicates and emitter.on does not, so the same
-   * listener registered twice survives one unsubscribe as a live writer the
-   * cap cannot see.
-   */
   private readonly subscribers = new Set<(event: LabEvent) => void>();
 
   emit(event: LabEvent): void {
@@ -47,8 +40,6 @@ export class LabEventBus {
     if (this.recent.length > this.maxRecent) {
       this.recent.splice(0, this.recent.length - this.maxRecent);
     }
-    // Snapshot: a listener may unsubscribe during dispatch (the SSE route does
-    // exactly that when its socket closes).
     for (const listener of [...this.subscribers]) listener(event);
   }
 

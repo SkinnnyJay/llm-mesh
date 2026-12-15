@@ -1,4 +1,3 @@
-/** Minting fleet capability grants offline. See ADR 0014. */
 import { loadOrCreateIdentity } from "@mesh/identity";
 import {
   MAX_GRANT_TTL_MS,
@@ -70,8 +69,6 @@ export async function issueGrant(
   if (!Number.isInteger(options.ttlSeconds) || options.ttlSeconds < 1) {
     throw new Error("--ttl-seconds must be a positive integer");
   }
-  // The verifier enforces this bound too. Refusing here as well means an
-  // operator finds out when they mint the grant, not when a node rejects it.
   if (options.ttlSeconds * 1_000 > MAX_GRANT_TTL_MS) {
     throw new Error(
       `--ttl-seconds must not exceed ${MAX_GRANT_TTL_MS / 1_000} (${MAX_GRANT_TTL_MS / 86_400_000} days)`,

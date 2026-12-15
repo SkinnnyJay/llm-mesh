@@ -17,20 +17,9 @@ import { TrustProfileSchema } from "@mesh/protocol";
 import type { TrustProfile } from "@mesh/protocol";
 import { SignatureHexSchema } from "@mesh/protocol";
 
-/**
- * What a node says about itself on a Nostr relay: who it is, where to reach it,
- * and how long the claim is good for.
- *
- * Every field is a claim. A verified signature proves the announcement came
- * from the node id that owns `publicKey` and was not altered by a relay; it
- * proves nothing about what that node will actually do with a request, and
- * `trustProfile` is the announcer's own posture, not the reader's judgement.
- * Local policy still decides where work may run (invariants 2 and 3).
- */
 const AnnouncementFields = {
   protocol: z.literal("mesh/1"),
   nodeId: z.string().min(1).max(128),
-  /** HTTP(S) base url, or a libp2p multiaddr. Bounded: relays carry it. */
   baseUrl: z.string().min(1).max(512),
   trustProfile: TrustProfileSchema,
   issuedAtMs: z.number().int().positive(),
@@ -38,7 +27,6 @@ const AnnouncementFields = {
 };
 
 const SignedOnlyFields = {
-  /** Ed25519 public key the reader re-derives `nodeId` from. */
   publicKey: z
     .string()
     .regex(/^[0-9a-f]{64}$/, "publicKey must be 64 lowercase hex chars"),

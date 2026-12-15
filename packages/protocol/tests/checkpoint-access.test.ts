@@ -7,9 +7,6 @@ describe("decideCheckpointExport", () => {
   });
 
   it("shuts when no policy was configured at all", () => {
-    // A transport wired without a policy used to serve the transcript to
-    // anyone who asked — the exact failure this route guards against, and one
-    // that a dropped field during a refactor would reintroduce silently.
     expect(decideCheckpointExport(undefined, undefined)).toBe("closed");
     expect(decideCheckpointExport(undefined, "any-token")).toBe("closed");
   });

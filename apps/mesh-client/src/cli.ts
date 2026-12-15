@@ -35,11 +35,6 @@ const configPath = peekConfigPath();
 const loadedFile = await loadMeshClientFileConfig(
   configPath === undefined ? {} : { configPath },
 );
-/**
- * The node url may legitimately come from a flag, YAML, or MESH_NODE_URL, so
- * the requirement is enforced here rather than by Commander: a `requiredOption`
- * carrying a config-derived default can never fire its own mandatory check.
- */
 function requireUrl(merged: MergedClientConfig): string {
   if (merged.url === undefined) {
     throw new Error("required option '--url <url>' not specified");
@@ -98,7 +93,6 @@ function writeStdout(text: string): Promise<void> {
 }
 
 function withConfigOption(command: Command): Command {
-  // Absorbs `--config` after the subcommand; loading already happened via argv peek.
   return command.option(
     "--config <path>",
     "YAML config file (default: ./mesh-client.yaml or .yml if present)",
@@ -297,9 +291,6 @@ withConfigOption(
       ...(typeof options.challenge === "string"
         ? { challenge: options.challenge }
         : {}),
-      // From merged config, not the raw flag: expectNodeId is a documented
-      // YAML key and MESH_EXPECT_NODE_ID, and attest is the one command whose
-      // job is verifying node identity — it must honour a configured pin.
       ...(merged.expectNodeId !== undefined
         ? { expectedNodeId: merged.expectNodeId }
         : {}),
@@ -453,9 +444,6 @@ withLogOptions(
           ...(merged.expectNodeId !== undefined
             ? { expectedNodeId: merged.expectNodeId }
             : {}),
-          // A continued turn is admitted like any other, so it needs the same
-          // credential. Without this, enabling grants broke `failover`
-          // outright, with no flag to fix it.
           ...(merged.stateDir !== undefined ? { stateDir: merged.stateDir } : {}),
           ...(merged.grant !== undefined ? { grantPath: merged.grant } : {}),
         },

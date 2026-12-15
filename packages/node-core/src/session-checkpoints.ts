@@ -1,4 +1,3 @@
-/** Issuing this node's checkpoint, and admitting one offered by a peer. */
 import {
   err,
   MeshErrorCode,
@@ -44,8 +43,6 @@ export async function issueCheckpoint(
   options: InProcessNodeOptions,
   session: SessionCache,
 ): Promise<ExecutionEvent> {
-  // Expired ids are rejected by admission anyway, so dropping them keeps the
-  // travelling replay memory bounded for long-lived sessions.
   const now = options.clock?.() ?? Date.now();
   const consumedMessages = session.consumed.filter(
     (consumed) => consumed.expiresAtMs >= now,
@@ -90,15 +87,6 @@ export async function issueCheckpoint(
   };
 }
 
-/**
- * Why this delivery may not be honoured, or null when it may.
- *
- * Separate from `verifyCheckpoint`, which answers who *wrote* the record. A
- * signed document can be copied, and on a session this node has never seen
- * nothing else stands between a copied one and being adopted whole — including
- * its `consumedMessages`, which would pre-consume message ids and suppress the
- * legitimate traffic carrying them. See ADR 0017.
- */
 async function refusePush(
   checkpoint: SessionCheckpoint,
   proof: CheckpointPushProof | undefined,
@@ -115,12 +103,6 @@ async function refusePush(
   // issuing a grant to each gateway — a control changing a path the operator
   // did not touch. The two are enabled together instead.
   const gatesPush = trustedRoots.length > 0 && options.requireCheckpointProof === true;
-  // `null` as well as `undefined`: this is a package-public entry point on the
-  // one route reachable without authentication, and the same discipline
-  // `verifyEd25519` states applies — a caller here expects a decision, never a
-  // thrown TypeError. The transport schema refuses `null` before this, which
-  // is exactly why relying on that alone would be relying on someone else's
-  // door being shut.
   if (proof === undefined || proof === null) {
     return options.requireCheckpointProof === true
       ? publicError(MeshErrorCode.PolicyDeny, "checkpoint push requires a proof")
@@ -130,8 +112,6 @@ async function refusePush(
     return publicError(MeshErrorCode.PolicyDeny, "invalid push proof");
   }
 
-  // A proof that is present is always checked, configured or not: presenting a
-  // bad one is worse than presenting none.
   if (proof.sessionId !== checkpoint.sessionId) {
     return publicError(MeshErrorCode.PolicyDeny, "push proof names another session");
   }
@@ -156,8 +136,6 @@ async function refusePush(
     return publicError(MeshErrorCode.PolicyDeny, "invalid push proof signature");
   }
 
-  // The deliverer is a principal in its own right, and an operator's deny has
-  // to reach it: the issuer allowlist only ever described the author.
   const pusherNodeId = await deriveNodeIdFromPublicKey(pusherKey);
   if (options.deniedSenders?.includes(pusherNodeId) === true) {
     return publicError(MeshErrorCode.PolicyDeny, "checkpoint pusher denied by local policy");
@@ -183,16 +161,8 @@ async function refusePush(
   return null;
 }
 
-/** Same window admission allows a grant, and for the same clock-skew reason. */
 const PROOF_CLOCK_SKEW_MS = 60_000;
 
-/**
- * Whether a grant authorises this pusher to install session state here.
- *
- * Deliberately narrower than the grant admission does for execution: a
- * principal allowed to run work is not thereby allowed to hand a node a
- * transcript, so `checkpointPush` has to say so.
- */
 async function refuseGrantForPush(
   grant: SignedGrant | undefined,
   pusherPublicKey: string,
@@ -205,8 +175,6 @@ async function refuseGrantForPush(
   if (!trustedRoots.includes(grant.issuerPublicKey)) {
     return publicError(MeshErrorCode.PolicyDeny, "push grant issuer is not a trusted root");
   }
-  // The pairing that makes this safe: the proof already showed the pusher holds
-  // this key, so a grant lifted from another node cannot be presented here.
   if (grant.subjectPublicKey !== pusherPublicKey) {
     return publicError(MeshErrorCode.PolicyDeny, "push grant subject is not the pusher");
   }
@@ -291,8 +259,6 @@ export async function rehydrateCheckpoint(
     );
   }
 
-  // A checkpoint that is not newer than local state would roll the session
-  // back, so accept it as a no-op instead.
   if (current !== null && current.version >= checkpoint.version) {
     return ok(undefined);
   }

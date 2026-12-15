@@ -1,21 +1,3 @@
-/**
- * M7d gate — optional Nostr discovery, and the trust it does not confer:
- *
- * N1: a node announces itself on a relay, a second node reads that relay and
- *     merges the peer, and real client work then executes on the announcer —
- *     proven by which node's session store holds the transcript
- * N2: an announcement claiming a node id it cannot prove never becomes a peer;
- *     a relay is a pipe, not an authority (ADR 0009)
- * N3: a relay-discovered peer never receives private work — discovery widens
- *     the candidate set and never loosens policy
- * N4: (live relays only, MESH_NOSTR_LIVE=1) the same round trip over real
- *     third-party relays
- *
- * The always-on gates run the real adapter — real Ed25519 announcements, real
- * Nostr events, real verification — against an in-memory relay, so the only
- * absent piece is the websocket.
- */
-
 import { randomBytes, randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
@@ -72,7 +54,6 @@ async function start(
   return node;
 }
 
-/** Announces a running node the way `--nostr` does, with that node's own key. */
 async function announce(
   pool: FakeRelayPool,
   node: RunningNode,
@@ -89,7 +70,6 @@ async function announce(
   return discovery;
 }
 
-/** Reads the relay through the real adapter, the way `--nostr-peers` does. */
 function browseThroughRelay(pool: FakeRelayPool) {
   return async function* browse(signal: AbortSignal) {
     const discovery = createNostrDiscovery({
@@ -158,7 +138,6 @@ describe("M7d gate — optional Nostr discovery", () => {
     await announcer.close();
     await stopNodes();
 
-    // The announcer executed and persisted; the gateway only forwarded.
     await expect(transcriptOf(workerDir, sessionId)).resolves.toMatchObject({
       recentMessages: [
         { role: "user", text: "PING!" },
@@ -168,8 +147,6 @@ describe("M7d gate — optional Nostr discovery", () => {
     await expect(transcriptOf(gatewayDir, sessionId)).resolves.toBeNull();
   });
 
-  // The signature is the only thing standing between "a relay said so" and
-  // "this node now forwards work there".
   it("N2: an announcement that cannot prove its node id never becomes a peer", async () => {
     const pool = createFakeRelayPool();
     const victim = await createIdentityFromSeed(new Uint8Array(32).fill(9));
@@ -208,7 +185,6 @@ describe("M7d gate — optional Nostr discovery", () => {
     const gateway = await startGateway(pool);
 
     expect(await peerCount(gateway.baseUrl)).toBe(0);
-    // The relay did carry the event; the mesh layer is what refused it.
     expect(pool.storedEvents()).toHaveLength(1);
   });
 
@@ -260,7 +236,6 @@ describe("M7d gate — hostile / degraded relays (controlled mock)", () => {
 
     const workerDir = await tempDir("n6-worker");
     const worker = await start({ dataDir: workerDir });
-    // advertise "succeeds" (OK) but nothing is stored for browsers.
     const discovery = createNostrDiscovery({
       relays: [RELAY],
       nodeId: worker.nodeId,

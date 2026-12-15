@@ -70,8 +70,6 @@ describe("signed announcements", () => {
     expect(result.ok && result.value.trustProfile).toBe("public");
   });
 
-  // A relay is a dumb pipe anyone can write to, so the wire has to be the thing
-  // that catches an altered address — not the relay's good behaviour.
   it("rejects an announcement whose baseUrl was rewritten in flight", async () => {
     const identity = await createIdentityFromSeed(seed(4));
     const announcement = await signNodeAnnouncement(fields(), identity);
@@ -86,8 +84,6 @@ describe("signed announcements", () => {
     expect(!result.ok && result.error.code).toBe(MeshErrorCode.InvalidSignature);
   });
 
-  // The whole point of the binding: an attacker cannot advertise a fresh
-  // address under a node id the reader already trusts.
   it("rejects an announcement claiming another node's id", async () => {
     const victim = await createIdentityFromSeed(seed(5));
     const attacker = await createIdentityFromSeed(seed(6));

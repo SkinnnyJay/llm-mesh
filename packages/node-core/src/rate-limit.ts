@@ -1,9 +1,6 @@
-/** Bounding how fast one sender may spend a node, as distinct from how much. */
-
 const WINDOW_MS = 60_000;
 
 interface Bucket {
-  /** Allowance remaining, in requests. Fractional between refills. */
   tokens: number;
   lastRefillMs: number;
 }
@@ -42,17 +39,12 @@ export function createSenderRateLimiter(
       );
 
       if (refilled < 1) {
-        // Record the refill even when refusing, so the next attempt is measured
-        // from now rather than from the last admitted request.
         buckets.set(sender, { tokens: refilled, lastRefillMs: now });
         return false;
       }
 
       buckets.set(sender, { tokens: refilled - 1, lastRefillMs: now });
 
-      // Bounded by senders seen, so a flood of distinct identities cannot grow
-      // this without limit. A full bucket is indistinguishable from an absent
-      // one, so dropping the oldest costs a sender nothing.
       if (buckets.size > maxSenders) {
         const oldest = buckets.keys().next();
         if (!oldest.done) buckets.delete(oldest.value);

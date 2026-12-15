@@ -1,9 +1,3 @@
-/**
- * What a node owes a client when the durable write fails after the answer has
- * already been streamed. The north star's promise is that a session continues
- * without duplicating acknowledged output — which means a turn the store never
- * recorded must not come back later looking like one it did.
- */
 import { MeshErrorCode, asRequestId, asSessionId } from "@mesh/domain";
 import { createIdentityFromSeed, type IdentityProvider } from "@mesh/identity";
 import {
@@ -58,7 +52,6 @@ const executor: Executor = {
   },
 };
 
-/** A store that accepts reads and refuses every write. */
 function refusingStore() {
   const inner = createMemorySessionStore();
   return {
@@ -96,10 +89,6 @@ describe("a turn whose durable write failed", () => {
   });
 
   it("does not come back as a success when the client resumes", async () => {
-    // The cache is what a resume answers from. Filling it before the write
-    // succeeded meant a resumed request replayed the token stream without the
-    // failure that followed it — the client would be told the turn worked, and
-    // no store anywhere would have it.
     const node = createInProcessNode({
       identity: await createIdentityFromSeed(NODE_SEED),
       executor,

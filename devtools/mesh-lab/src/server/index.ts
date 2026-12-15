@@ -11,18 +11,11 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 const WEB_DIST = path.join(ROOT, "dist/web");
 const MAX_LAB_MESSAGE_CHARS = 8_192;
 
-/**
- * Actor ids the lab mints itself — `node_<hex>`, `client_<hex>`,
- * `inf_node_<hex>`. Bounded here because a path parameter is untrusted input
- * even on a loopback devtool: the value is echoed into event payloads and back
- * out to every connected browser.
- */
 const MAX_ACTOR_ID_CHARS = 64;
 const ActorId = z.string().min(1).max(MAX_ACTOR_ID_CHARS).regex(/^[A-Za-z0-9_-]+$/);
 
 const ActorParams = z.object({ id: ActorId }).strict();
 
-/** Reads `:id` from a route, or answers 400 and returns null. */
 function actorIdOf(
   request: { params: unknown },
   reply: { code(status: number): { send(body: unknown): unknown } },
@@ -63,7 +56,6 @@ const WorkflowBody = z
   })
   .strict();
 
-/** Highest bindable TCP port. */
 const MAX_LAB_PORT = 65_535;
 
 export type LabServerOptions = {

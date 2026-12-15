@@ -58,8 +58,6 @@ describe("createSoftwareAttestationProvider", () => {
     expect(await attestation.verify({ ...evidence, issuedAtMs: 0 })).toBe(false);
   });
 
-  // The node id is what an allowlist keys on, so it must be re-derived from
-  // the key that actually signed rather than taken at face value.
   it("rejects a nodeId that does not match the signing key", async () => {
     const attestation = await provider();
     const evidence = await attestation.issue();
@@ -91,8 +89,6 @@ describe("createSoftwareAttestationProvider", () => {
     expect(await attestation.verify({ ...evidence, extra: "field" })).toBe(false);
   });
 
-  // Hardware evidence needs a hardware verifier; the software backend must not
-  // wave through a quote it cannot check.
   it("rejects evidence claiming a hardware kind", async () => {
     const attestation = await provider();
     const evidence = await attestation.issue();

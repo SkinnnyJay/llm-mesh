@@ -1,12 +1,3 @@
-/**
- * Capability grant gate — the whole path, with real nodes.
- *
- * A node with `trustedGrantRoots` set executes only for principals its fleet
- * root vouched for: a granted client streams, an ungranted one is refused, a
- * grant from a stranger's root is refused, and an expired one is refused with
- * a code that says to renew rather than to give up.
- */
-
 import { randomBytes, randomUUID } from "node:crypto";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
@@ -161,8 +152,6 @@ describe("grant gate — a node executes only for principals its root vouched fo
   });
 
   it("keeps serving ungranted clients when no root is configured", async () => {
-    // Off by default: enabling grants must be the only thing that changes
-    // behaviour, or every existing deployment breaks on upgrade.
     const node = await startNode({ port: 0, dataDir: await tempDir() });
     running.push(node);
 
@@ -176,9 +165,6 @@ describe("grant gate — a node executes only for principals its root vouched fo
   });
 
   it("forwards a granted client's work to a worker that checks the same grant", async () => {
-    // A gateway hands the peer the *original* client envelope, so the worker
-    // authorizes the client rather than the gateway. If that ever stopped
-    // being true, this fails: the gateway holds no grant of its own.
     const rootKey = path.join(await tempDir(), "fleet-root.json");
     const rootPublicKey = await grantRoot(rootKey);
 
@@ -231,8 +217,6 @@ describe("grant gate — a node executes only for principals its root vouched fo
     });
     running.push(gateway);
 
-    // The gateway does not enforce grants; the worker does. Policy travels
-    // with the executing node, not with whoever routed the work.
     const client = await createIdentityFromSeed(
       Uint8Array.from({ length: 32 }, (_, i) => i + 29),
     );
@@ -243,10 +227,6 @@ describe("grant gate — a node executes only for principals its root vouched fo
   });
 
   it("lets a gateway forward work scoped to the worker's executor, not its own", async () => {
-    // The gateway runs `fake` and the grant names only `ollama`. The gateway
-    // executes nothing, so its own executor must not be what the scope is
-    // judged against — otherwise routing a request through a node changes
-    // whether it is allowed, which is not what the scope means.
     const rootKey = path.join(await tempDir(), "fleet-root.json");
     const rootPublicKey = await grantRoot(rootKey);
 
@@ -276,8 +256,6 @@ describe("grant gate — a node executes only for principals its root vouched fo
 
     const events = await executeAgainst(gateway.baseUrl, await signEnvelope(client, grant));
 
-    // The worker runs `fake` and the grant names `fake`, so the request is
-    // served; the gateway never gets to veto it on its own executor.
     expect(denialCode(events)).toBeUndefined();
   });
 
@@ -322,9 +300,6 @@ describe("grant gate — a node executes only for principals its root vouched fo
 
 describe("grant configuration is never decorative", () => {
   it("refuses to start with a deny-sender that is not a node id", async () => {
-    // The list is compared verbatim against envelope.sender, so a typo is a
-    // cutoff that matches nothing — and it is the *only* immediate cutoff a
-    // fleet has, since revocation is otherwise expiry alone.
     await expect(
       startNode({
         port: 0,
@@ -372,8 +347,6 @@ describe("failover does not weaken policy (invariant 8)", () => {
     );
     expect(denialCode(first)).toBeUndefined();
 
-    // The worker holding the session dies; the gateway must install its cached
-    // checkpoint on the replacement and carry the same grant there.
     await worker3.stop();
     running.splice(running.indexOf(worker3), 1);
 
@@ -386,9 +359,6 @@ describe("failover does not weaken policy (invariant 8)", () => {
       second.filter((event) => event.type === "token").map((event) => event.text),
     ).toEqual(["PONG!"]);
 
-    // And the replacement is not a softer door than the one that died: an
-    // ungranted sender is refused there too. Failover that widened admission
-    // would be the silent policy downgrade the design forbids.
     const stranger = await createIdentityFromSeed(
       Uint8Array.from({ length: 32 }, (_, i) => i + 41),
     );
@@ -402,9 +372,6 @@ describe("failover does not weaken policy (invariant 8)", () => {
 
 describe("checkpoint push proof (ADR 0017)", () => {
   it("keeps failover working when every node demands proof of who pushed", async () => {
-    // The gateway signs the proof, because it is the one delivering — the
-    // checkpoint itself was written by the worker that died. If those two were
-    // required to be the same key, this is the test that would fail.
     const worker3 = await startNode({
       port: 0,
       dataDir: await tempDir(),
@@ -458,7 +425,6 @@ describe("checkpoint push proof (ADR 0017)", () => {
     });
     running.push(node);
 
-    // A bare checkpoint is exactly what a captured one would be replayed as.
     const response = await fetch(`${node.baseUrl}/v1/sessions/rehydrate`, {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -482,10 +448,6 @@ describe("checkpoint push proof (ADR 0017)", () => {
 
 describe("checkpointPush scope end to end", () => {
   it("lets a granted gateway hand a session on, and refuses one without the scope", async () => {
-    // The whole point of the scope: a gateway may be trusted to route work and
-    // still not be trusted to install a transcript, and the two are now
-    // separable. Proof of possession is what makes the grant safe here — it
-    // names the gateway's key, and the proof shows the gateway holds it.
     const dir = await tempDir();
     const rootKey = path.join(dir, "fleet-root.json");
     const rootPublicKey = await grantRoot(rootKey);
@@ -498,7 +460,6 @@ describe("checkpointPush scope end to end", () => {
     });
     running.push(worker);
 
-    // The gateway needs a grant of its own, issued to the key it signs with.
     const gatewayIdentityPath = path.join(await tempDir(), "identity.json");
     const { loadOrCreateIdentity } = await import("@mesh/identity");
     const gatewayIdentity = await loadOrCreateIdentity(gatewayIdentityPath);

@@ -1,9 +1,3 @@
-/**
- * Closing a stalled request after the request timeout bounds how long one
- * socket lives, not how many there are. Inside that window one address could
- * open as many sockets as the operating system allows, and every one costs the
- * node a file descriptor. These caps bound the count.
- */
 import { connect, type Socket } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 import { connectionKey } from "../src/connection-limits.js";
@@ -23,10 +17,6 @@ async function listen(options: HttpPeerTransportOptions = {}): Promise<string> {
   return (await transport.listen(async function* () {})).baseUrl;
 }
 
-/**
- * Opens a socket and reports whether the server kept it. One the server
- * refuses is closed straight after it connects.
- */
 async function open(baseUrl: string): Promise<{ socket: Socket; kept: boolean }> {
   const { hostname, port } = new URL(baseUrl);
   const socket = connect(Number(port), hostname);
@@ -35,7 +25,6 @@ async function open(baseUrl: string): Promise<{ socket: Socket; kept: boolean }>
   socket.on("error", () => {});
   const closed = new Promise<boolean>((resolve) => socket.once("close", () => resolve(true)));
   await new Promise<void>((resolve) => socket.once("connect", () => resolve()));
-  // Half a request, so the socket is busy and only a cap can close it.
   socket.write("POST /v1/execute HTTP/1.1\r\nHost: x\r\n");
   const refused = await Promise.race([
     closed,
@@ -119,7 +108,6 @@ describe("connection limits", () => {
   });
 
   it("reads an IPv4-mapped entry as its IPv4 range", async () => {
-    // As IPv6, ::ffff:127.0.0.0/8 would be ::/8, and exempt every client.
     const baseUrl = await listen({ maxConnectionsPerAddress: 1, uncappedAddresses: ["::ffff:10.0.0.0/8"] });
 
     expect([(await open(baseUrl)).kept, (await open(baseUrl)).kept]).toEqual([true, false]);
@@ -198,7 +186,6 @@ describe("connectionKey", () => {
   });
 
   it("keeps two link-local peers apart", () => {
-    // Every peer on a LAN shares fe80::/64; one bucket would cap the whole mesh.
     expect(connectionKey("fe80::a")).not.toBe(connectionKey("fe80::b"));
   });
 });

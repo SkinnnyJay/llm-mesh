@@ -28,12 +28,6 @@ import {
 const BODY_LIMIT_BYTES = 1_048_576;
 const DEFAULT_MAX_CONCURRENT_EXECUTIONS = 32;
 const DEFAULT_EXECUTION_TIMEOUT_MS = 120_000;
-/**
- * How long a client has to send its whole request, headers and body. It does
- * not limit the response, so a long execution stream is unaffected. Node's own
- * defaults (60 seconds for headers, 5 minutes overall, checked every 30
- * seconds) let a few thousand stalled sockets hold a node's file descriptors.
- */
 const DEFAULT_REQUEST_TIMEOUT_MS = 10_000;
 
 const AttestationChallengeBodySchema = z
@@ -98,21 +92,17 @@ export async function startHttpServer(
   if (!Number.isInteger(requestTimeoutMs) || requestTimeoutMs < 1) {
     throw new TypeError("requestTimeoutMs must be a positive integer");
   }
-  // Node checks these timers on an interval, so a stalled socket lives up to
-  // one interval past its deadline. A quarter of the timeout keeps that small.
   const slowClientLimits = {
     headersTimeout: requestTimeoutMs,
     connectionsCheckingInterval: Math.max(50, Math.min(1_000, Math.floor(requestTimeoutMs / 4))),
   };
   const app = Fastify({
     bodyLimit: BODY_LIMIT_BYTES,
-    // Fastify sets the server's request timeout from this, overriding Node's.
     requestTimeout: requestTimeoutMs,
     ...(options.https !== undefined
       ? { https: { ...options.https, ...slowClientLimits } }
       : { http: slowClientLimits }),
   });
-  // Connection caps, and the half-sent requests shutdown has to cut.
   const connections = trackConnections(app.server, connectionLimits);
   await app.register(fastifySSE);
   const maxConcurrentExecutions =
@@ -204,11 +194,6 @@ export async function startHttpServer(
     );
   }
 
-  /**
-   * The wrapped form carries a push proof (ADR 0017); the bare checkpoint is
-   * what every node sent before it existed and still works, so a fleet can be
-   * upgraded a node at a time.
-   */
   const RehydrateRequestSchema = z.union([
     z
       .object({
@@ -273,8 +258,6 @@ export async function startHttpServer(
         return;
       }
 
-      // Response "close" fires on normal completion and on premature client
-      // disconnect; the handler is already done in the former case.
       const controller = new AbortController();
       const abortOnClose = () => controller.abort();
       reply.raw.on("close", abortOnClose);

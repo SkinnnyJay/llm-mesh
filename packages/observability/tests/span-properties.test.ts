@@ -1,8 +1,3 @@
-/**
- * Spans are exported to a collector, so anything a caller can put in one leaves
- * the process. `setError` is the single field a caller supplies freely, which
- * makes it the one place prose could ride out under invariant 9.
- */
 import { trace } from "@opentelemetry/api";
 import fc from "fast-check";
 import { afterEach, describe, expect, it } from "vitest";
@@ -12,7 +7,6 @@ afterEach(() => {
   trace.disable();
 });
 
-/** Records what actually reaches the exporter. */
 function recordingProvider() {
   const statuses: { code: number; message?: string }[] = [];
   const attributes: Record<string, unknown>[] = [];
@@ -44,7 +38,6 @@ describe("span properties", () => {
           span.end();
 
           const message = statuses.at(-1)?.message;
-          // Either the code shape was honoured verbatim, or nothing was said.
           if (message !== undefined) {
             expect(message).toMatch(/^[A-Z][A-Z0-9_]{0,63}$/);
             expect(message).toBe(text);
@@ -72,8 +65,6 @@ describe("span properties", () => {
               } as never)
               .end();
 
-            // Exported under a mesh.* namespace, and only these three: an
-            // unknown key handed in must not reach the collector at all.
             const seen = Object.keys(attributes.at(-1) ?? {});
             expect(
               seen.every((key) =>

@@ -60,9 +60,6 @@ describe("mesh-inspector", () => {
     const page = await (await fetch(`http://127.0.0.1:${inspectorPort}/`)).text();
     expect(page).toContain("mesh-inspector");
 
-    // The page's PATHS map and the server's /proxy prefix are separate
-    // literals; nothing else checks they still agree. Fetch each panel URL the
-    // page would use and require it to reach the node.
     const paths = Array.from(page.matchAll(/"(\/proxy\/[^"]+)"/g), (m) => m[1]!);
     expect(paths.length).toBeGreaterThan(0);
     for (const proxyPath of paths) {

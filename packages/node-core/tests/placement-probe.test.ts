@@ -1,8 +1,3 @@
-/**
- * The other half of executor-aware placement: a node has to actually ask its
- * peers what they run, or the routing rule is a pure function nothing calls.
- * This exercises the forwarding path end to end — probe, prefer, forward.
- */
 import { MeshErrorCode, asRequestId, asSessionId } from "@mesh/domain";
 import { createIdentityFromSeed } from "@mesh/identity";
 import {
@@ -116,14 +111,11 @@ async function nodeWithPeers(options: {
 
 async function drain(events: AsyncIterable<ExecutionEvent>): Promise<void> {
   for await (const _event of events) {
-    // The routing decision is what is under test, not the transcript.
   }
 }
 
 describe("a node routing by what its peers run", () => {
   it("probes its peers and forwards to the one running the requested kind", async () => {
-    // FAKE is first in placement order only because the probe demoted OLLAMA's
-    // neighbour; without the probe the node would dial the list head instead.
     const dialed: string[] = [];
     const node = await nodeWithPeers({
       dialed,
@@ -137,8 +129,6 @@ describe("a node routing by what its peers run", () => {
   });
 
   it("asks each peer once, however many requests arrive", async () => {
-    // A probe per forward would put a round trip in front of every request to
-    // learn something that only changes when a peer restarts.
     const dialed: string[] = [];
     const probed: string[] = [];
     const node = await nodeWithPeers({
@@ -166,9 +156,6 @@ describe("a node routing by what its peers run", () => {
   });
 
   it("never has more than eight probes in flight", async () => {
-    // With discovery on the peer list is as large as the mesh. A socket per
-    // peer to answer one routing question is the exhaustion this project
-    // refuses to build, so the fan-out is paced rather than unbounded.
     const identity = await createIdentityFromSeed(
       Uint8Array.from({ length: 32 }, (_, index) => index + 101),
     );
@@ -206,8 +193,6 @@ describe("a node routing by what its peers run", () => {
   });
 
   it("still forwards to a peer it could not probe", async () => {
-    // An unreachable peer is unknown, not incapable. Dropping it would make a
-    // request that names an executor fail on a mesh that would have served it.
     const dialed: string[] = [];
     const node = await nodeWithPeers({
       dialed,
@@ -222,10 +207,6 @@ describe("a node routing by what its peers run", () => {
   });
 
   it("says the kind is unavailable, not that the peer is untrusted", async () => {
-    // A gateway with peers does not fall back to local execution, so this
-    // request is refused. EXECUTOR_UNAVAILABLE, not POLICY_DENY: nothing
-    // refused the work on policy grounds, and a client stops retrying on a
-    // policy denial.
     const identity = await createIdentityFromSeed(
       Uint8Array.from({ length: 32 }, (_, index) => index + 101),
     );
@@ -277,8 +258,6 @@ describe("a node routing by what its peers run", () => {
   });
 
   it("gives up on a probe that never answers and still forwards", async () => {
-    // A peer that accepts the connection and never replies would otherwise
-    // hold up every request that names an executor, for good.
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const dialed: string[] = [];
     let asked!: () => void;
@@ -401,8 +380,6 @@ describe("a node routing by what its peers run", () => {
   });
 
   it("forgets the oldest peer rather than remembering every address it saw", async () => {
-    // Discovery lets anyone announce an address, so an unbounded cache grows
-    // for as long as the node runs.
     const peers = Array.from({ length: MAX_CACHED_PEER_PROBES + 1 }, (_, i) => ({
       baseUrl: `http://127.0.0.1:${10_000 + i}`,
     }));
@@ -410,7 +387,6 @@ describe("a node routing by what its peers run", () => {
     const node = await nodeWithPeers({
       dialed: [],
       peers,
-      // Nobody runs the requested kind, so every request walks the whole list.
       peerExecutors: async (baseUrl) => {
         probed.push(baseUrl);
         return ["fake"];
@@ -431,13 +407,10 @@ describe("a node routing by what its peers run", () => {
     probed.length = 0;
     await send(2);
 
-    // The newest peer pushed out the oldest, so the oldest is asked again.
     expect(probed[0]).toBe(peers[0]!.baseUrl);
   });
 
   it("stops asking once a peer runs the requested kind", async () => {
-    // That peer is tried first whatever the rest answer, so waiting on them,
-    // a dead one included, would only delay the forward.
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const peers = [
       { baseUrl: OLLAMA },
@@ -450,13 +423,10 @@ describe("a node routing by what its peers run", () => {
       peers,
       peerExecutors: (baseUrl) => {
         probed.push(baseUrl);
-        // Every peer but the head hangs until the probe deadline.
         return baseUrl === OLLAMA ? Promise.resolve(["ollama"]) : new Promise(() => {});
       },
     });
 
-    // No timers are advanced: if the node waited on the hanging probes, this
-    // would never finish.
     await drain(node.handle(await signedEnvelope({ executor: "ollama" })));
 
     expect(dialed).toEqual([OLLAMA]);

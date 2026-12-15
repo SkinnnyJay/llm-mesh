@@ -32,7 +32,6 @@ function track(transport: Libp2pPeerTransport): Libp2pPeerTransport {
   return transport;
 }
 
-/** A listening worker; `allowedPeers` gates who may reach it. */
 async function listeningWorker(allowedPeers?: string[]): Promise<string> {
   const worker = track(
     createLibp2pPeerTransport({
@@ -70,7 +69,6 @@ describe("peer allowlist (connection gating)", () => {
     const gateway = track(
       createLibp2pPeerTransport({
         seed: GATEWAY_SEED,
-        // Operators paste the same multiaddr they pass as --peer.
         allowedPeers: [address],
       }),
     );

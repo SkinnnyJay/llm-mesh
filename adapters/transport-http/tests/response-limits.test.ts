@@ -5,19 +5,9 @@ import {
   readResponseBytesWithLimit,
 } from "../src/client.js";
 
-/**
- * These are the byte budgets that stop a peer from making this process buffer
- * an unbounded body. Only the honestly-declared case was covered before, which
- * is the one a hostile peer would not use: Content-Length is a claim, and the
- * streaming counter is what actually holds when the claim is a lie.
- */
-
-/** Streams `size` bytes while declaring whatever `declared` says (or nothing). */
 function bodyOf(size: number, declared?: string): Response {
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
-      // Several chunks, so the running total — not a single oversized read —
-      // is what trips the limit.
       const chunk = new Uint8Array(Math.max(1, Math.ceil(size / 4))).fill(0x61);
       let sent = 0;
       while (sent < size) {
@@ -35,16 +25,12 @@ function bodyOf(size: number, declared?: string): Response {
 
 describe("readResponseBytesWithLimit", () => {
   it("stops a peer that under-declares its Content-Length", async () => {
-    // The header says 5 bytes; the body is 10_000. Trusting the header here
-    // would buffer the whole thing.
     await expect(readResponseBytesWithLimit(bodyOf(10_000, "5"), 100)).rejects.toThrow(
       "byte budget",
     );
   });
 
   it("stops a peer that sends no Content-Length at all", async () => {
-    // Chunked responses have no header to check, so the counter is the only
-    // thing standing between a peer and process memory.
     await expect(readResponseBytesWithLimit(bodyOf(10_000), 100)).rejects.toThrow("byte budget");
   });
 
@@ -53,7 +39,6 @@ describe("readResponseBytesWithLimit", () => {
   });
 
   it("accepts a body exactly at the limit", async () => {
-    // Off-by-one here would reject legitimate responses that sit on the bound.
     const bytes = await readResponseBytesWithLimit(bodyOf(100), 100);
 
     expect(bytes.byteLength).toBe(100);
@@ -68,8 +53,6 @@ describe("readResponseBytesWithLimit", () => {
   });
 
   it.each([0, -1, 1.5, Number.NaN])("refuses a maxBytes of %s", async (maxBytes) => {
-    // A budget of 0 or NaN would compare falsely and disable the bound rather
-    // than tighten it, so this fails loudly instead.
     await expect(readResponseBytesWithLimit(bodyOf(10), maxBytes)).rejects.toThrow(TypeError);
   });
 
@@ -95,8 +78,6 @@ describe("readJsonWithLimit", () => {
 
 describe("fetchWithTimeout", () => {
   it.each([0, -1, 1.5, Number.NaN])("refuses a timeout of %s", (timeoutMs) => {
-    // AbortSignal.timeout accepts these and never fires, so an invalid budget
-    // would silently mean "no timeout" — the opposite of what a caller asked.
     expect(() => fetchWithTimeout("http://mesh.test/health", {}, timeoutMs)).toThrow(TypeError);
   });
 

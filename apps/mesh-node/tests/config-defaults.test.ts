@@ -2,18 +2,6 @@ import { describe, expect, it } from "vitest";
 import { NODE_BUILTINS } from "../src/file-config.js";
 import { StartNodeOptionsSchema } from "../src/options.js";
 
-/**
- * The same 30 defaults are declared twice: once as Zod `.default(...)` on the
- * option schema that `startNode` validates against, and once in NODE_BUILTINS,
- * the bottom layer of the config merge. Nothing links them, so changing one
- * leaves the merged config disagreeing with what actually gets validated —
- * silently, because both sides still parse.
- *
- * Six numeric fields are carried as strings through the merge (see
- * STRINGIFIED_NODE_FILE_KEYS), so the comparison is on value, not type.
- */
-// dataDir is the one option with no default — the operator must choose where
-// state lives. Anything else the schema fills in is a default under test.
 const parsed = StartNodeOptionsSchema.parse({
   dataDir: NODE_BUILTINS.dataDir,
 }) as Record<string, unknown>;
@@ -39,8 +27,6 @@ describe("mesh-node config defaults", () => {
   });
 
   it("covers enough fields to be worth asserting", () => {
-    // Guards the test itself: if the key sets stop overlapping, the case above
-    // passes vacuously.
     const shared = Object.keys(builtins).filter((key) => key in parsed);
 
     expect(shared.length).toBeGreaterThanOrEqual(25);

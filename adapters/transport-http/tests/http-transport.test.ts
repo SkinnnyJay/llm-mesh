@@ -169,15 +169,10 @@ describe("createHttpPeerTransport", () => {
       body: JSON.stringify({ protocol: "mesh/1" }),
     });
     expect(raw.status).toBe(400);
-    // The rejection body must be a protocol-legal PublicMeshError: a peer in
-    // another language validates it against this schema (invariant 10).
     const rejection = (await raw.json()) as { error: unknown };
     expect(PublicMeshErrorSchema.safeParse(rejection.error).success).toBe(true);
 
     const connection = await transport.dial(baseUrl);
-    // A refusal must reach the caller as the peer's own code, not an opaque
-    // status: a forwarding node routes around a refusal and gives up on a
-    // dead peer, and it can only tell them apart from this.
     const refusal = await collect(
       connection.execute({ protocol: "mesh/1" } as unknown as Envelope),
     ).then(
@@ -270,11 +265,6 @@ describe("createHttpPeerTransport", () => {
   it("aborts a stalled execution at its configured deadline", async () => {
     let aborted = false;
     const handler: IncomingExecuteHandler = async function* (envelope, options) {
-      // An already-aborted signal never emits "abort", and this handler is a
-      // lazy generator: with a 20ms deadline the timer can fire before the body
-      // runs at all. Checking `aborted` first is the contract for consuming an
-      // AbortSignal, and skipping it made this test fail as "expected false to
-      // be true" rather than catching anything about the transport.
       const abortedPromise = new Promise<void>((resolve) => {
         if (options?.signal?.aborted === true) {
           aborted = true;
@@ -302,9 +292,6 @@ describe("createHttpPeerTransport", () => {
     await expect(
       collect(connection.execute(await buildEnvelope("deadline", "req_deadline", "msg_deadline"))),
     ).rejects.toThrow(/timeout/i);
-    // The assertion is that the deadline aborts the handler at all, not how
-    // fast. The default 1s poll budget is a throughput measurement on a loaded
-    // machine, which is what made this flake in CI-like conditions.
     await expect.poll(() => aborted, { timeout: 15_000 }).toBe(true);
     await connection.close();
   });
@@ -399,8 +386,6 @@ describe("createHttpPeerTransport", () => {
     await expect(response.json()).resolves.toEqual(caps);
   });
 
-  // getStats was the last hook the transport forwards with no test, which is
-  // how a dropped line in the old hand-written mapping could have gone unseen.
   it("serves GET /v1/stats with the provided stats object", async () => {
     const stats = { nodeId: "node_test123", sessionCount: 2, peerCount: 1 };
     const transport = track(createHttpPeerTransport({ getStats: () => stats }));

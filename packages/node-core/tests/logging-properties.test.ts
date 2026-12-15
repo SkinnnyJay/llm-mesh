@@ -1,9 +1,3 @@
-/**
- * Invariant 9 says observability is content-free by default. The existing
- * cases prove it for one fixed secret; these prove it for text nobody chose,
- * which is what catches a path that leaks only certain shapes — a long prompt,
- * one that survives truncation, one that lands in a field somebody added later.
- */
 import { asRequestId, asSessionId } from "@mesh/domain";
 import { createIdentityFromSeed, type IdentityProvider } from "@mesh/identity";
 import { createMemoryLogger, MESH_LOG_FIELD_NAMES } from "@mesh/logging";
@@ -30,7 +24,6 @@ function hex(bytes: Uint8Array): string {
   return Buffer.from(bytes).toString("hex");
 }
 
-/** Echoes the prompt, so one marker covers both the request and the answer. */
 const echo: Executor = {
   async *execute(request) {
     yield { requestId: request.requestId, sequence: 0, type: "accepted" };
@@ -63,7 +56,6 @@ async function signedEnvelope(
   return { ...unsigned, signature: hex(await sender.sign(canonicalBytes(unsigned))) };
 }
 
-/** A marker no logged field could contain by coincidence. */
 const marker = fc.stringMatching(/^[0-9a-f]{24}$/).map((s) => `SECRET-${s}`);
 
 describe("logging is content-free for text nobody chose", () => {
@@ -84,7 +76,6 @@ describe("logging is content-free for text nobody chose", () => {
         for await (const _event of node.handle(
           await signedEnvelope(client, `tell me about ${secret}`),
         )) {
-          // drain: the whole turn, including the checkpoint it writes
         }
 
         expect(JSON.stringify(entries)).not.toContain(secret);
@@ -94,8 +85,6 @@ describe("logging is content-free for text nobody chose", () => {
   });
 
   it("never writes it on the paths that refuse the work either", async () => {
-    // Denials log more than admissions do, and an error message is the easiest
-    // place for content to end up by accident.
     await fc.assert(
       fc.asyncProperty(marker, async (secret) => {
         const { logger, entries } = createMemoryLogger();
@@ -110,21 +99,16 @@ describe("logging is content-free for text nobody chose", () => {
         const client = await createIdentityFromSeed(CLIENT_SEED);
         const prompt = `tell me about ${secret}`;
 
-        // expired, then replayed, then tampered: three different refusals
         for await (const _e of node.handle(
           await signedEnvelope(client, prompt, { expiresAtMs: NOW - 1 }),
         )) {
-          // drain
         }
         const good = await signedEnvelope(client, prompt);
         for await (const _e of node.handle(good)) {
-          // drain
         }
         for await (const _e of node.handle(good)) {
-          // drain: same message id, refused as replay
         }
         for await (const _e of node.handle({ ...good, signature: "0".repeat(128) })) {
-          // drain: signature no longer verifies
         }
 
         expect(JSON.stringify(entries)).not.toContain(secret);
@@ -134,15 +118,8 @@ describe("logging is content-free for text nobody chose", () => {
   });
 
   it("survives any field name, including ones that shadow Object.prototype", async () => {
-    // Found by this property: a field called `valueOf` made pino throw while
-    // serialising, and `__proto__` would have reparented the record instead of
-    // adding a field. Logging runs on the admission path, so it has to be
-    // total for whatever key a caller picks.
     await fc.assert(
       fc.property(
-        // A listed field carries its primitive value by design (`to`, `from`,
-        // `message`), so the property is about every name nobody listed.
-        // Without this filter a short random key like "to" fails it.
         fc
           .string({ minLength: 1, maxLength: 24 })
           .filter((k) => !k.includes('"') && !MESH_LOG_FIELD_NAMES.includes(k)),

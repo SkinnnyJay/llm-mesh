@@ -45,7 +45,6 @@ export function parseBearerToken(header: string | undefined): string | undefined
   return match?.[1];
 }
 
-/** Constant time over equal-length secrets; length itself is not a secret. */
 function secretsMatch(expected: string, presented: string): boolean {
   if (expected.length !== presented.length) {
     return false;

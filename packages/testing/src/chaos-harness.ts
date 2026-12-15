@@ -1,15 +1,3 @@
-/**
- * A mesh under concurrent load and randomised faults, checked against the
- * properties it promises rather than against a scripted outcome.
- *
- * The existing chaos coverage runs one client through a fixed script and kills
- * a node between turns. That leaves the window this harness aims at: several
- * clients in flight at once, and a fault arriving *during* a request — after
- * admission, after tokens have been acknowledged, before the turn is durable.
- *
- * Every run is driven by a seed, so a failure is a number you can replay rather
- * than a story about a bad afternoon.
- */
 import { asRequestId, asSessionId, type SessionId } from "@mesh/domain";
 import { createIdentityFromSeed, type IdentityProvider } from "@mesh/identity";
 import {
@@ -92,8 +80,6 @@ export async function runTurn(
   try {
     for await (const event of handle(envelope)) events.push(event);
   } catch {
-    // A thrown stream is a legitimate outcome under fault injection; what the
-    // client saw before it threw is still evidence.
   }
   const failed = events.some((event) => event.type === "failed");
   return {
@@ -126,8 +112,6 @@ export async function checkInvariants(
     violations.push({ invariant, detail });
   };
 
-  // 1. A request never streams the same sequence number twice. Duplicated
-  //    acknowledged output is the failure the north-star demo exists to avoid.
   for (const turn of turns) {
     const seen = new Set<number>();
     for (const event of turn.events) {
@@ -154,9 +138,6 @@ export async function checkInvariants(
     }
   }
 
-  // 2b. Sequence numbers never go backwards. A client resumes from the highest
-  //     it has seen, so an event numbered below one already delivered is an
-  //     event that client can never be shown.
   for (const turn of turns) {
     for (let i = 1; i < turn.events.length; i += 1) {
       if (turn.events[i]!.sequence <= turn.events[i - 1]!.sequence) {
@@ -169,9 +150,6 @@ export async function checkInvariants(
     }
   }
 
-  // 3. An acknowledged turn is durable somewhere. If the client was told the
-  //    turn completed, a store holds its prompt — otherwise the mesh
-  //    acknowledged work it then lost.
   for (const turn of turns.filter((t) => t.acknowledged)) {
     let found = false;
     for (const store of stores) {
@@ -189,8 +167,6 @@ export async function checkInvariants(
     }
   }
 
-  // 4. A session's transcript never contains the same user turn twice — the
-  //    other half of "no duplicated acknowledged tokens", on the durable side.
   for (const store of stores) {
     for (const sessionId of new Set(turns.map((t) => t.sessionId))) {
       const record = await store.get(asSessionId(sessionId) as SessionId);
@@ -204,7 +180,6 @@ export async function checkInvariants(
     }
   }
 
-  // 5. Version and policy digest are per session, not per writer.
   for (const store of stores) {
     for (const sessionId of new Set(turns.map((t) => t.sessionId))) {
       const record = await store.get(asSessionId(sessionId) as SessionId);
@@ -272,7 +247,6 @@ export async function runTurnWithHangup(
       }
     }
   } catch {
-    // Under fault injection a thrown stream is an outcome, not a test failure.
   }
   const failed = events.some((event) => event.type === "failed");
   const hungUp = hangUpAfter !== null && events.length > hangUpAfter;
@@ -282,7 +256,6 @@ export async function runTurnWithHangup(
     messageId: envelope.messageId,
     prompt,
     events,
-    // A turn the client walked away from was never acknowledged to anyone.
     acknowledged:
       !failed && !hungUp && events.some((event) => event.type === "completed"),
     tokens: events.flatMap((event) => (event.type === "token" ? [event.text] : [])),

@@ -1,8 +1,4 @@
 #!/usr/bin/env node
-/**
- * mesh-lab — local insecure debug visualizer + supervisor.
- * Requires MESH_LAB=1. Binds loopback by default.
- */
 import { Command } from "commander";
 import {
   assertLabEnv,

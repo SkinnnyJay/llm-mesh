@@ -1,21 +1,3 @@
-/**
- * N3 gate — three real nodes: N1 (client entry) + N2 + N3, work runs on N3,
- * N3 dies, the session keeps going on N2.
- *
- * N1: the gateway a client always dials; peers [N3, N2] in that order
- * N2: the fallback worker
- * N3: the preferred worker, killed mid-scenario
- *
- * G10a: gateway path — N1 skips the dead N3 and answers via N2, carrying N3's
- *       checkpoint onto N2 so the transcript continues
- * G10b: client path  — chat --fallback-url rehydrates N2 from N3's checkpoint
- * G10c: every worker dead → EXECUTOR_UNAVAILABLE instead of a hang
- * G10d: private work whose only owned worker died never lands on the public one
- * G10e: ping/stats report on the gateway itself, not the executing worker
- * G10f: secret-like turn (no --private) never hands its transcript to a public peer
- * G10g: after a secret turn, a later normal turn may use a public peer without the transcript
- */
-
 import { randomBytes } from "node:crypto";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import os from "node:os";
@@ -58,7 +40,6 @@ async function tempDir(label: string): Promise<string> {
   return dir;
 }
 
-/** Stops a node and forgets it, so cleanup does not stop it twice. */
 async function kill(node: RunningNode): Promise<void> {
   await node.stop();
   running.splice(running.indexOf(node), 1);
@@ -73,10 +54,6 @@ async function readSession(dataDir: string, sessionId: string) {
   }
 }
 
-/**
- * chatWithFailover caches the checkpoint after the answer is returned, so the
- * test waits for that write before killing the node that produced it.
- */
 async function waitForCachedCheckpoint(
   stateDir: string,
   sessionId: string,
@@ -113,7 +90,6 @@ describe("N3 gate — N1 + N2 + N3, kill N3, continue on N2", () => {
       "turn one",
     );
 
-    // N3 is first in the peer list, so it owns the session; N2 saw nothing.
     await expect(fetchCheckpoint(n3.baseUrl, sessionId)).resolves.toMatchObject({
       issuerNodeId: n3.nodeId,
       version: 1,
@@ -125,9 +101,6 @@ describe("N3 gate — N1 + N2 + N3, kill N3, continue on N2", () => {
     await expect(chat({ url: n1.baseUrl, message: "turn two", sessionId })).resolves.toBe(
       "turn two",
     );
-    // N1 cached N3's checkpoint and installed it on N2 before forwarding, so
-    // N2 continues N3's transcript instead of starting an empty session — and
-    // the turn N3 already acknowledged is not replayed onto N2.
     await expect(fetchCheckpoint(n2.baseUrl, sessionId)).resolves.toMatchObject({
       issuerNodeId: n2.nodeId,
       version: 2,
@@ -233,8 +206,6 @@ describe("N3 gate — N1 + N2 + N3, kill N3, continue on N2", () => {
 
       await kill(n3);
 
-      // Owned worker is dead and a public peer survives — POLICY_DENY, not
-      // EXECUTOR_UNAVAILABLE, so clients know the refusal is policy, not outage.
       await expect(
         chat({ url: n1.baseUrl, message: "turn two", sessionId, private: true }),
       ).rejects.toThrow(/POLICY_DENY/);
@@ -289,7 +260,6 @@ describe("N3 gate — N1 + N2 + N3, kill N3, continue on N2", () => {
 
       const sessionId = "e2e-n3-secret";
       const secret = "my api key is sk-abcdefghijklmnopqrstuvwxyz here";
-      // Client signs secret-like prompts as private (no --private flag).
       await expect(chat({ url: n1.baseUrl, message: secret, sessionId })).resolves.toBe(
         secret,
       );
@@ -298,8 +268,6 @@ describe("N3 gate — N1 + N2 + N3, kill N3, continue on N2", () => {
 
       await kill(n3);
 
-      // Owned worker is dead; public peer must not receive the secret transcript
-      // (and private placement refuses the public peer for a secret-like prompt).
       await expect(
         chat({ url: n1.baseUrl, message: secret, sessionId }),
       ).rejects.toThrow(/POLICY_DENY/);
@@ -337,8 +305,6 @@ describe("N3 gate — N1 + N2 + N3, kill N3, continue on N2", () => {
 
       await kill(n3);
 
-      // Normal follow-up is placeable on the public peer, but N1 must not push
-      // the secret-bearing checkpoint there.
       await expect(
         chat({ url: n1.baseUrl, message: "hello after secret", sessionId }),
       ).resolves.toBe("hello after secret");

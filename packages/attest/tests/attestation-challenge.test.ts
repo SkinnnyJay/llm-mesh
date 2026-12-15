@@ -80,12 +80,9 @@ describe("maxAgeMs enforcement", () => {
     const identity = await createWebCryptoIdentity();
     const staleProvider = createSoftwareAttestationProvider({ identity });
 
-    // Issue evidence, then forge an old timestamp after signing.
     const evidence = await staleProvider.issue({ challenge: "stale-ch" });
     const stale = { ...evidence, issuedAtMs: Date.now() - 120_000 };
 
-    // Stale evidence also fails the signature check (issuedAtMs is signed),
-    // but we test maxAge independently of signature.
     await expect(
       staleProvider.verify(stale, { expectedChallenge: "stale-ch", maxAgeMs: 60_000 }),
     ).resolves.toBe(false);
@@ -141,14 +138,11 @@ it("does not let a forged copy burn the (nodeId, challenge) pair", async () => {
   const challenge = "challenge-burn-test";
 
   const genuine = await verifier.issue({ challenge });
-  // Same nodeId and challenge, tampered claim: authentic-looking, not authentic.
   const forged = { ...genuine, claims: { ...genuine.claims, platform: "spoofed" } };
 
   await expect(verifier.verify(forged, { expectedChallenge: challenge })).resolves.toBe(
     false,
   );
-  // The genuine evidence must still be accepted — the forgery must not have
-  // consumed the replay slot.
   await expect(
     verifier.verify(genuine, { expectedChallenge: challenge }),
   ).resolves.toBe(true);

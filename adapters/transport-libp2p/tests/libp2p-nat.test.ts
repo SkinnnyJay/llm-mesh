@@ -18,7 +18,6 @@ import { createLibp2p } from "libp2p";
 import { afterEach, describe, expect, it } from "vitest";
 import { createLibp2pPeerTransport, type Libp2pPeerTransport } from "../src/index.js";
 
-/** AutoNAT v1, the version `@libp2p/autonat` speaks. */
 const AUTONAT_CODEC = "/libp2p/autonat/1.0.0";
 
 const CLOCK = 1_000;
@@ -38,7 +37,6 @@ function track(transport: Libp2pPeerTransport): Libp2pPeerTransport {
   return transport;
 }
 
-/** True when the node serves `protocol` to a stranger that dials it. */
 async function answers(address: string, protocol: string): Promise<boolean> {
   const dialer = await createLibp2p({
     transports: [tcp()],
@@ -80,12 +78,6 @@ async function buildEnvelope(prompt: string): Promise<Envelope> {
   return { ...base, signature: Buffer.from(signature).toString("hex") };
 }
 
-/**
- * These tests run on loopback, where every node is already directly dialable.
- * They prove the services are registered and that turning them on does not
- * break the mesh protocols — not that a hole punch through a real NAT works.
- * That needs two hosts behind separate routers (ADR 0007).
- */
 describe("AutoNAT + DCUtR", () => {
   it("answers neither protocol by default", async () => {
     const transport = track(createLibp2pPeerTransport());
@@ -111,8 +103,6 @@ describe("AutoNAT + DCUtR", () => {
     await expect(answers(baseUrl, AUTONAT_CODEC)).resolves.toBe(false);
   });
 
-  // Both services need identify's observed addresses, so a node that enables
-  // them without a relay must still speak identify.
   it("speaks identify when only the nat services are enabled", async () => {
     const transport = track(
       createLibp2pPeerTransport({ autoNat: true, dcutr: true }),

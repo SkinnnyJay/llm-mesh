@@ -24,8 +24,6 @@ describe("SqliteReplayMemory", () => {
     return store;
   }
 
-  // The boundary must match packages/node-core/src/replay-memory.ts and the
-  // expiry rule in admission.ts: an entry is live while now <= expiresAtMs.
   it("treats an entry as live at exactly its expiry instant", async () => {
     const { replayMemory } = makeStore();
     const T = 1_000_000;

@@ -4,14 +4,6 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { MESH_LOG_FIELD_NAMES } from "@mesh/logging";
 
-/**
- * The logging allowlist is only as good as its completeness: a field that is
- * logged but not listed is silently replaced with `[UNLISTED]`, so the log
- * quietly loses information nobody notices until an incident.
- *
- * This derives the logged surface from the source rather than a hand-written
- * list, and asserts on field NAMES only, so it can never print a value.
- */
 const repoRoot = fileURLToPath(new URL("../", import.meta.url));
 const ROOTS = ["packages", "adapters", "apps", "devtools"];
 const SKIP = new Set(["node_modules", "dist", "tests", ".git", ".logs"]);
@@ -27,7 +19,6 @@ async function sourceFiles(dir: string): Promise<string[]> {
   return found;
 }
 
-/** Top-level keys of one object literal, including shorthand and `...{ x }`. */
 function keysOf(body: string): string[] {
   const parts: string[] = [];
   let depth = 0;
@@ -58,7 +49,6 @@ function keysOf(body: string): string[] {
   return keys;
 }
 
-/** Body of the object literal that starts at `open`. */
 function literalAt(source: string, open: number): string {
   let depth = 0;
   for (let i = open; i < source.length; i++) {

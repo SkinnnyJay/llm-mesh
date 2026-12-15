@@ -1,12 +1,3 @@
-/**
- * M6c gate — a node publishes a signed profile that anyone can check:
- *
- * P1: a running node serves a profile the client verifies end to end
- * P2: a tampered profile is refused, so the answer is "no", not a warning
- * P3: the profile matches what the same node advertises at /v1/capabilities
- * P4: an operator can read the node id off the profile without a peer id leak
- */
-
 import { randomBytes } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
@@ -85,8 +76,6 @@ describe("M6c gate — signed public node profiles", () => {
     expect(profile.models).toEqual(["llama3.2"]);
   });
 
-  // The HTTP profile is for operators and clients; it must not force a node to
-  // publish its libp2p peer id or any dial address.
   it("P4: the profile leaks no peer id or transport address", async () => {
     const node = await start({ transport: "both" });
 

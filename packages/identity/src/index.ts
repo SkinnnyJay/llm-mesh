@@ -142,9 +142,6 @@ export async function loadOrCreateIdentitySeed(
   const existing = await readSeedFile(identityPath);
   if (existing !== null) return existing;
 
-  // The caller may name a directory that does not exist yet: `mesh-node`
-  // creates its data dir before calling here, but a client pointed at a fresh
-  // state dir has nothing to write into.
   await mkdir(path.dirname(identityPath), { recursive: true, mode: 0o700 });
 
   const seed = randomBytes(32);
@@ -179,7 +176,6 @@ export async function loadOrCreateIdentitySeed(
   }
 }
 
-/** Null when the file is absent; throws when it is present and unreadable. */
 async function readSeedFile(identityPath: string): Promise<Uint8Array | null> {
   let raw: string;
   try {

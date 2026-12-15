@@ -1,15 +1,4 @@
 #!/usr/bin/env node
-/**
- * Keeps the test count the docs advertise honest.
- *
- * docs/STATUS.md and docs/SETUP.md quote a number as evidence of what is covered,
- * and it drifted 300 tests behind before anyone noticed — the same class as the
- * config tables, which are gated, and the doc links, which are gated. This is
- * a script rather than a vitest test because it enumerates the suite, and a
- * suite that enumerates itself is a suite that runs twice.
- *
- *   node scripts/check-test-count.mjs
- */
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 

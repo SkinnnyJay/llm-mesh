@@ -1,12 +1,3 @@
-/**
- * A gateway routing to workers that keep dying, at points nobody chose.
- *
- * The failover gates kill a worker cleanly between turns. This kills it while
- * the gateway is mid-forward — the case where the gateway has already streamed
- * part of an answer to the client and then loses the machine producing it.
- * Continuing there would duplicate acknowledged output, which is the one thing
- * the north-star demo promises not to do.
- */
 import { createIdentityFromSeed } from "@mesh/identity";
 import {
   createInProcessNode,
@@ -30,13 +21,6 @@ const GATEWAY_SEED = Uint8Array.from({ length: 32 }, (_, i) => i + 1);
 
 type PeerState = "healthy" | "refuses" | "dies-mid-stream" | "undialable";
 
-/**
- * A connection to a real worker node, with the fault the run has chosen laid
- * over it. The worker is a genuine in-process node with its own store, because
- * a gateway does not persist work it forwards — the worker owns the session,
- * and a fake peer with no store would make the durability invariant untestable
- * rather than satisfied.
- */
 function peerConnection(
   stateOf: () => PeerState,
   worker: ReturnType<typeof createInProcessNode>,
@@ -52,8 +36,6 @@ function peerConnection(
       }
       let seen = 0;
       for await (const event of worker.handle(envelope, options ?? {})) {
-        // Dies after the first event: the client has been handed something,
-        // and the gateway must not start again elsewhere.
         if (state === "dies-mid-stream" && seen === 1) {
           throw new Error(`${label} died mid-stream`);
         }
@@ -128,8 +110,6 @@ async function churn(seed: number, turns: number) {
   const client = await makeClient(0);
   const outcomes: TurnOutcome[] = [];
   for (let t = 0; t < turns; t += 1) {
-    // Re-roll both workers before each turn: the mesh has to cope with the
-    // shape it finds, not the shape it had last time.
     for (const url of state.keys()) {
       state.set(url, STATES[Math.floor(random() * STATES.length)]!);
     }
@@ -155,8 +135,6 @@ describe("pressure — gateway churn", () => {
   }, 60_000);
 
   it("never streams a partial answer and then a second whole one", async () => {
-    // A worker dying mid-stream must retire the request, not restart it
-    // elsewhere: the client has already been handed those tokens.
     for (let seed = 100; seed <= 140; seed += 1) {
       const { outcomes } = await churn(seed, 6);
       for (const turn of outcomes) {
@@ -172,8 +150,6 @@ describe("pressure — gateway churn", () => {
   }, 60_000);
 
   it("serves the turn when at least one worker is healthy", async () => {
-    // Degradation has a floor: a refusing or unreachable peer is routed
-    // around, so a single healthy worker is enough.
     const { outcomes } = await churn(7, 10);
     expect(outcomes.some((turn) => turn.acknowledged)).toBe(true);
   }, 60_000);

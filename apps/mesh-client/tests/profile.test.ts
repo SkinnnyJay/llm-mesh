@@ -35,7 +35,6 @@ async function startTestNode(): Promise<RunningNode> {
   return running;
 }
 
-/** Serves whatever body a hostile or broken peer might return. */
 async function startStub(body: unknown): Promise<string> {
   stub = createServer((_request, response) => {
     response.writeHead(200, { "content-type": "application/json" });

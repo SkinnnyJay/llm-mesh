@@ -25,12 +25,6 @@ export interface ChatWithFailoverOptions {
   expectedNodeId?: string;
 }
 
-/**
- * A node that answers with an error code has admitted and judged the request,
- * and only an unavailable executor says another node might do better. Retrying
- * a refusal elsewhere would let the client route around the policy the node
- * just enforced, so every other code ends the attempt.
- */
 function mayTryAnotherNode(error: unknown): boolean {
   return (
     !(error instanceof NodeRejectedError) ||
@@ -67,27 +61,18 @@ export async function chatWithFailover(
     assertSafeCacheSessionId(sessionId);
   }
 
-  /**
-   * Best effort, but sequenced: a detached promise meant the turn returned
-   * while the on-disk resume cursor was still being decided, so callers that
-   * exited promptly lost it and tests had to sleep and hope. A guarded or
-   * unreachable export must still never fail a successful turn.
-   */
   async function cacheCheckpoint(url: string): Promise<void> {
     if (stateDir === undefined) return;
     try {
       const checkpoint = await fetchCheckpoint(url, sessionId, auth);
       if (checkpoint !== null) await saveCheckpoint(stateDir, sessionId, checkpoint);
     } catch {
-      // non-fatal
     }
   }
 
-  // We checked urls.length > 0 above.
   const primaryUrl = urls[0]!;
   const fallbackUrls = urls.slice(1);
 
-  // --- Happy path: try primary ---
   try {
     const answer = await chat(
       {
@@ -105,10 +90,8 @@ export async function chatWithFailover(
     return answer;
   } catch (error) {
     if (!mayTryAnotherNode(error)) throw error;
-    // Primary failed — fall through to failover logic below.
   }
 
-  // --- Obtain checkpoint ---
   const checkpoint = await loadCheckpoint(
     primaryUrl,
     fallbackUrls,
@@ -122,7 +105,6 @@ export async function chatWithFailover(
     );
   }
 
-  // --- Try each fallback ---
   const errors: string[] = [];
   for (const url of fallbackUrls) {
     try {
@@ -159,10 +141,6 @@ export async function chatWithFailover(
   );
 }
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
 async function loadCheckpoint(
   primaryUrl: string,
   fallbackUrls: string[],
@@ -170,19 +148,16 @@ async function loadCheckpoint(
   stateDir: string | undefined,
   auth: { token?: string },
 ): Promise<SessionCheckpoint | null> {
-  // 1. Disk cache (fastest and works when primary is dead)
   if (stateDir !== undefined) {
     const cached = await loadCheckpointFromDisk(stateDir, sessionId);
     if (cached !== null) return cached;
   }
 
-  // 2. Try to fetch from the primary (it may have died mid-request but stored the cp)
   const fromPrimary = await fetchCheckpoint(primaryUrl, sessionId, auth).catch(
     () => null,
   );
   if (fromPrimary !== null) return fromPrimary;
 
-  // 3. Try fetching from any fallback that is still up
   for (const url of fallbackUrls) {
     const cp = await fetchCheckpoint(url, sessionId, auth).catch(() => null);
     if (cp !== null) return cp;

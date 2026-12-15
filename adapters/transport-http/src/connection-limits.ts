@@ -22,18 +22,11 @@ export interface ConnectionLimits {
   uncappedAddresses?: readonly string[];
 }
 
-/**
- * Sent to a refused socket before it is closed, so a client sees a policy
- * refusal it can back off from rather than a reset that looks like a network
- * fault and invites an immediate retry.
- */
 const REFUSAL =
   "HTTP/1.1 503 Service Unavailable\r\nRetry-After: 1\r\nConnection: close\r\nContent-Length: 0\r\n\r\n";
 
-/** The eight 16-bit groups of an IPv6 address, or null when it is not one. */
 function ipv6Groups(address: string): number[] | null {
   let text = address.toLowerCase().split("%")[0]!;
-  // A trailing dotted quad (::ffff:1.2.3.4, 64:ff9b::1.2.3.4) is two groups.
   const dotted = /(\d{1,3}(?:\.\d{1,3}){3})$/.exec(text);
   if (dotted !== null) {
     if (!isIPv4(dotted[1]!)) return null;
@@ -154,7 +147,6 @@ export function trackConnections(
   limits: ResolvedLimits,
 ): ConnectionTracker {
   const { maxConnectionsPerAddress, maxConnections, uncapped } = limits;
-  // Node drops a socket over this before emitting "connection" at all.
   if (maxConnections > 0) server.maxConnections = maxConnections;
   const perClient = new Map<string, number>();
   const unanswered = new Set<Socket>();

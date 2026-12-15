@@ -42,9 +42,6 @@ export function describeExecutorContract(
     });
 
     it("reports usage at most once, before the end, in a shape the wire accepts", async () => {
-      // ADR 0026: usage is optional, but an executor that reports it must
-      // report it once, ahead of the terminal event, so a node can record it
-      // and a client never sees a figure after the stream has ended.
       const executor = await factory();
       const requestId = asRequestId("contract_usage");
 

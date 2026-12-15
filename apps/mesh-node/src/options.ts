@@ -1,5 +1,3 @@
-/** The `mesh-node start` option schema, and the two guards that read it. */
-
 /** Executors a node can be started with. */
 export const EXECUTOR_KINDS = ["fake", "ollama", "cli-agent"] as const;
 export const ExecutorKindSchema = z.enum(EXECUTOR_KINDS);

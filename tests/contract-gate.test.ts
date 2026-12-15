@@ -3,20 +3,10 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-/**
- * The `contract` vitest project is the adapter-interchangeability gate named in
- * AGENTS.md. Its `include` list is hand-maintained, so this test proves it
- * still selects every file that actually runs a shared contract suite.
- *
- * Before this existed, `test:contract` was a path glob that matched 1 of the 5
- * consumers — an adapter could break the Executor or PeerTransport contract and
- * the gate stayed green having never loaded the file.
- */
 const repoRoot = fileURLToPath(new URL("../", import.meta.url));
 const CONTRACT_MARKERS = /describeExecutorContract|describePeerTransportContract/;
 const SEARCH_ROOTS = ["packages", "adapters", "apps", "devtools"];
 
-/** Minimal glob matcher: the include patterns only ever use `*`. */
 function globToRegExp(pattern: string): RegExp {
   const escaped = pattern.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, "[^/]*");
   return new RegExp(`^${escaped}$`);

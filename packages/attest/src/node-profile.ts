@@ -88,7 +88,6 @@ export async function verifyNodeProfile(
   }
 
   const publicKey = Buffer.from(parsed.data.publicKey, "hex");
-  // The node id is a claim until it is re-derived from the key that signed.
   if ((await deriveNodeIdFromPublicKey(publicKey)) !== parsed.data.nodeId) {
     return err(
       publicError(

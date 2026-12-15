@@ -29,8 +29,6 @@ const open: Array<{ close(): Promise<void> }> = [];
 
 afterEach(async () => {
   while (open.length > 0) {
-    // libp2p TCP teardown can throw transient `reset EINVAL` under parallel
-    // close; the suite only cares that we release the ports.
     await open.pop()!.close().catch(() => {});
   }
 });
@@ -40,7 +38,6 @@ function track(transport: Libp2pPeerTransport): Libp2pPeerTransport {
   return transport;
 }
 
-/** True when the node serves `protocol` to a stranger that dials it. */
 async function answers(address: string, protocol: string): Promise<boolean> {
   const dialer = await createLibp2p({
     transports: [tcp()],
@@ -67,15 +64,9 @@ function peerIdOf(address: string): string {
   return value;
 }
 
-/** Bounded so the retry budget stays well inside each test's timeout. */
 const QUERY_TIMEOUT_MS = 2_000;
 const FIND_ATTEMPTS = 5;
 
-/**
- * A freshly bootstrapped node's routing table fills asynchronously (the dial
- * returns before identify names the peer's protocols), so the first query can
- * legitimately find nothing. Retry rather than sleep on a guess.
- */
 async function findPeerEventually(
   transport: Libp2pPeerTransport,
   peerId: string,
@@ -113,15 +104,6 @@ async function buildEnvelope(prompt: string): Promise<Envelope> {
   return { ...base, signature: Buffer.from(signature).toString("hex") };
 }
 
-/**
- * These run on loopback with an operator-supplied bootstrap node standing in
- * for whatever a real deployment uses. They prove routing works over a mesh
- * DHT the three nodes form themselves — not that it scales, resists eclipse,
- * or survives churn (ADR 0008).
- *
- * Every case starts real libp2p nodes and some run bounded DHT queries, so
- * none of them fit vitest's 5s default budget under load.
- */
 describe("Kad-DHT peer routing", () => {
   it("does not answer the mesh kad protocol by default", { timeout: 20_000 }, async () => {
     const transport = track(createLibp2pPeerTransport());
@@ -135,7 +117,6 @@ describe("Kad-DHT peer routing", () => {
     const { baseUrl } = await transport.listen(async function* () {});
 
     await expect(answers(baseUrl, KAD_DHT_PROTOCOL)).resolves.toBe(true);
-    // Joining the public Amino DHT is a different decision than joining a mesh.
     await expect(answers(baseUrl, "/ipfs/kad/1.0.0")).resolves.toBe(false);
   });
 
@@ -147,7 +128,6 @@ describe("Kad-DHT peer routing", () => {
       .rejects.toThrow("dht not enabled");
   });
 
-  // The point of the milestone: C was never told about B.
   it("routes a node to a peer it was never configured with", { timeout: 20_000 }, async () => {
     const bootstrap = track(createLibp2pPeerTransport({ dht: true }));
     const { baseUrl: bootstrapUrl } = await bootstrap.listen(async function* () {});
@@ -167,12 +147,10 @@ describe("Kad-DHT peer routing", () => {
 
     expect(found).not.toBeNull();
     expect(found).toContain(targetPeerId);
-    // Routing is only useful if what comes back can be dialed.
     const connection = await seeker.dial(found!);
     await connection.close().catch(() => {});
   });
 
-  // The honest half of the feature: a DHT with no bootstrap peer knows nobody.
   it("finds nothing without a bootstrap peer, however alive the target is", { timeout: 20_000 }, async () => {
     const target = track(createLibp2pPeerTransport({ dht: true }));
     const { baseUrl: targetUrl } = await target.listen(async function* () {});
@@ -205,7 +183,6 @@ describe("Kad-DHT peer routing", () => {
     const transport = track(
       createLibp2pPeerTransport({
         dht: true,
-        // Nothing is listening here; a dead seed must not block startup.
         bootstrapPeers: [
           "/ip4/127.0.0.1/tcp/1/p2p/12D3KooWEyoppNCUx8Yx66oV9fJnriXwCcXwDDUA2kj6vnc6iDEg",
         ],
@@ -242,8 +219,6 @@ describe("Kad-DHT peer routing", () => {
     expect(texts).toEqual(["PONG!"]);
   });
 
-  // The allowlist is the local trust boundary (ADR 0005); a peer the DHT
-  // happens to name is still a stranger.
   it("keeps the peer allowlist in force over dht-discovered peers", { timeout: 20_000 }, async () => {
     const bootstrap = track(createLibp2pPeerTransport({ dht: true }));
     const { baseUrl: bootstrapUrl } = await bootstrap.listen(async function* () {});
@@ -253,7 +228,6 @@ describe("Kad-DHT peer routing", () => {
     );
     const { baseUrl: targetUrl } = await target.listen(async function* () {});
 
-    // Allows the bootstrap node, so the DHT works, but not the target.
     const seeker = track(
       createLibp2pPeerTransport({
         dht: true,
@@ -265,7 +239,6 @@ describe("Kad-DHT peer routing", () => {
 
     const found = await findPeerEventually(seeker, peerIdOf(targetUrl));
 
-    // Routing names the peer; the allowlist still refuses to talk to it.
     expect(found).not.toBeNull();
     await expect(seeker.dial(found!)).rejects.toThrow();
   });

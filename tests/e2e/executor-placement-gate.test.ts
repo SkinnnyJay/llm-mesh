@@ -1,19 +1,3 @@
-/**
- * G1 gate — a gateway asks its peers what they run and routes accordingly.
- *
- * The unit tests prove `selectPeers` ranks correctly and that a node probes;
- * this proves the probe is a real HTTP call to `/v1/capabilities` that changes
- * which node gets the work. Placement is only useful if the wiring survives
- * the trip through config, transport, and the node's own option forwarding —
- * the seam where this project has lost a parameter more than once.
- *
- * The decoy sits at the head of the peer list and answers /health, so a
- * gateway that ignored capabilities would forward to it. It answers
- * /v1/execute with a refusal that would be routed around, which is exactly
- * why the assertion is on the *attempt count*: without it the request would
- * still succeed and the gate would prove nothing.
- */
-
 import { randomBytes, randomUUID } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -55,11 +39,6 @@ async function tempDataDir(): Promise<string> {
   return dataDir;
 }
 
-/**
- * A healthy peer that runs the wrong executor. Real enough to pass the
- * liveness probe and answer for itself, which is the only way it can be
- * skipped for the right reason.
- */
 async function startDecoyPeer(options: {
   executors: string[];
   capabilities?: boolean;
@@ -181,7 +160,6 @@ describe("G1 gate — placement prefers a peer that runs the requested executor"
     );
 
     expect(decoy.capabilityRequests()).toBeGreaterThan(0);
-    // Never dialled: skipped on what it said, not on a refusal after the fact.
     expect(decoy.executeAttempts()).toBe(0);
     expect(
       events.filter((event) => event.type === "token").map((event) => event.text),
@@ -196,16 +174,10 @@ describe("G1 gate — placement prefers a peer that runs the requested executor"
     await executeAgainst(gateway.baseUrl, await signEnvelope(identity, "PING!"));
 
     expect(decoy.capabilityRequests()).toBe(0);
-    // Unchanged behaviour: list order decides, so the decoy is tried first.
     expect(decoy.executeAttempts()).toBe(1);
   });
 
   it("still tries a peer whose capabilities it could not read", async () => {
-    // A peer that cannot answer is unknown, not incapable — dropping it would
-    // break every mesh whose peers predate the capabilities endpoint. It is
-    // the only candidate here on purpose: with a peer that *does* answer in
-    // the list, the known match outranks it and the gate would pass without
-    // ever showing the unprobed peer was still eligible.
     const decoy = await startDecoyPeer({ executors: ["fake"], capabilities: false });
     const gateway = await startNode({
       port: 0,

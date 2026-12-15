@@ -1,12 +1,3 @@
-/**
- * Chooses the executor a node runs, and everything that choice implies.
- *
- * The kind of executor decides four separate things: which adapter to build,
- * whether the node advertises tool-executing capability, which models it names
- * in its profile, and what its signed self-report claims. Those were four
- * branches on the same value in four places in start.ts, so adding an executor
- * meant finding all of them. They are one decision, made once, here.
- */
 import { createCliAgentExecutor, normalizeCliAgentName } from "@mesh/executor-cli-agent";
 import { createOllamaExecutor, probeOllamaModelDigest } from "@mesh/executor-ollama";
 import type { Executor } from "@mesh/node-core";
@@ -47,8 +38,6 @@ export async function selectExecutor(
   const toolExecuting = kind === "cli-agent";
   const models = kind === "ollama" ? [choice.model] : [];
 
-  // Probed rather than declared: the digest says which weights answered, which
-  // is the one executor claim a peer can independently corroborate.
   const modelDigest =
     kind === "ollama"
       ? await probeOllamaModelDigest({ baseUrl: choice.ollamaUrl, model: choice.model })

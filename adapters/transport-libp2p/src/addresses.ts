@@ -1,4 +1,3 @@
-/** Multiaddr classification and dial-address ranking. */
 import type { Multiaddr } from "@multiformats/multiaddr";
 
 function isLoopbackAddress(address: Multiaddr): boolean {
@@ -33,7 +32,6 @@ export function pickDialAddress(
   const withPeer = addresses.map((address) => {
     const last = address.getComponents().at(-1);
     if (last?.name === "p2p" && last.value === peerId) return address;
-    // Already ends at a different peer id — do not stack another /p2p/.
     if (last?.name === "p2p") return address;
     return address.encapsulate(`/p2p/${peerId}`);
   });

@@ -1,8 +1,3 @@
-/**
- * Who handed this node a checkpoint (ADR 0017). `verifyCheckpoint` answers who
- * wrote one; a signed document can be copied, and on a session this node has
- * never seen nothing else stands between a copy and being adopted whole.
- */
 import { MeshErrorCode } from "@mesh/domain";
 import { createIdentityFromSeed, type IdentityProvider } from "@mesh/identity";
 import {
@@ -73,7 +68,6 @@ async function nodeWith(
 
 describe("checkpoint push proof", () => {
   it("accepts a bare checkpoint when no proof is required", async () => {
-    // A fleet upgrades a node at a time; the old shape has to keep working.
     const node = await nodeWith();
     const checkpoint = await checkpointFrom(await createIdentityFromSeed(ISSUER_SEED));
 
@@ -91,8 +85,6 @@ describe("checkpoint push proof", () => {
   });
 
   it("accepts a proof from a pusher who is not the issuer", async () => {
-    // A gateway hands on a checkpoint a third node wrote. Requiring the two
-    // keys to match would break failover, which is the whole demo.
     const node = await nodeWith({ requireProof: true });
     const checkpoint = await checkpointFrom(await createIdentityFromSeed(ISSUER_SEED));
     const pusher = await createIdentityFromSeed(PUSHER_SEED);
@@ -107,8 +99,6 @@ describe("checkpoint push proof", () => {
   });
 
   it("refuses a replayed proof, so a captured push works exactly once", async () => {
-    // The attack this exists to stop: capture one legitimate push, replay it
-    // across the fleet to plant a transcript and pre-consume message ids.
     const node = await nodeWith({ requireProof: true });
     const checkpoint = await checkpointFrom(await createIdentityFromSeed(ISSUER_SEED));
     const pusher = await createIdentityFromSeed(PUSHER_SEED);
@@ -127,10 +117,6 @@ describe("checkpoint push proof", () => {
   });
 
   it("lets one proof through once when copies arrive together", async () => {
-    // Both copies pass the early replay check before either is recorded, so
-    // recording has to be the step that decides.
-    // A store whose answer takes a moment to come back, as one on disk can,
-    // so every copy has looked before any has been recorded.
     const memory = createMemoryReplayMemory();
     const slowLookup: ReplayMemory = {
       async has(...args) {
@@ -162,8 +148,6 @@ describe("checkpoint push proof", () => {
     const node = await nodeWith({ requireProof: true });
     const issuer = await createIdentityFromSeed(ISSUER_SEED);
     const pusher = await createIdentityFromSeed(PUSHER_SEED);
-    // Two checkpoints for the same session, both properly signed — so the
-    // only thing that can separate them is the digest the proof carries.
     const covered = await checkpointFrom(issuer, "session_covered", 1);
     const other = await checkpointFrom(issuer, "session_covered", 2);
     const proof = await signCheckpointPushProof(pusher, covered, {
@@ -209,7 +193,6 @@ describe("checkpoint push proof", () => {
   });
 
   it("checks a proof that is present even when none is required", async () => {
-    // Presenting a bad proof is worse than presenting none.
     const node = await nodeWith();
     const checkpoint = await checkpointFrom(await createIdentityFromSeed(ISSUER_SEED));
     const pusher = await createIdentityFromSeed(PUSHER_SEED);
@@ -270,8 +253,6 @@ describe("checkpointPush scope", () => {
       clock: () => NOW,
       trustedGrantRoots: [hex(await root.getPublicKey())],
       executorKind: "fake",
-      // Grants gate this route only where the operator has also demanded a
-      // proof: enabling grants is a decision about execution.
       requireCheckpointProof: true,
     });
   }
@@ -298,8 +279,6 @@ describe("checkpointPush scope", () => {
   });
 
   it("refuses a push from a principal whose grant withholds it", async () => {
-    // The scope is the point: a principal allowed to run work is not thereby
-    // allowed to install session state.
     const pusher = await createIdentityFromSeed(PUSHER_SEED);
     const node = await nodeTrusting();
 
@@ -318,8 +297,6 @@ describe("checkpointPush scope", () => {
   });
 
   it("refuses a grant issued to somebody other than the pusher", async () => {
-    // What proof of possession buys: the grant names a key, and the proof shows
-    // the pusher holds it, so a grant lifted from another node is inert.
     const other = await createIdentityFromSeed(NODE_SEED);
     const node = await nodeTrusting();
 
@@ -344,7 +321,6 @@ describe("checkpointPush scope", () => {
   });
 
   it("ignores grants on this route when no roots are configured", async () => {
-    // Off by default, like every other authorization control here.
     const node = await nodeWith();
     const issuer = await createIdentityFromSeed(ISSUER_SEED);
     const pusher = await createIdentityFromSeed(PUSHER_SEED);

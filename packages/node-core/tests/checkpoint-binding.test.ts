@@ -13,16 +13,6 @@ import {
 } from "../src/forwarding.js";
 import { verifyCheckpoint } from "../src/index.js";
 
-/**
- * A checkpoint names the session it belongs to, and that name is what the
- * receiving side files it under. Nothing checked it against the session that
- * was actually requested.
- *
- * `verifyCheckpoint` cannot catch this: it derives the issuer from the key
- * embedded in the checkpoint, so a peer signing its own reply always passes.
- * The signature proves who wrote it, never that it answers the question asked.
- */
-
 function bytesToHex(bytes: Uint8Array): string {
   return Buffer.from(bytes).toString("hex");
 }
@@ -48,7 +38,6 @@ async function signedCheckpoint(sessionId: string, text: string): Promise<Sessio
   return { ...body, signature };
 }
 
-/** The node doing the handing over; it signs the push proof (ADR 0017). */
 const pusherIdentity = await createIdentityFromSeed(new Uint8Array(32).fill(9));
 
 function contextFor(
@@ -60,8 +49,6 @@ function contextFor(
     sessionId,
     session: { checkpoint: null, consumed: [], ownedHandOverOnly: false },
     peers: [{ baseUrl: "http://peer.test", trustProfile }],
-    // handOverCheckpoint signs a push proof with this node's key (ADR 0017),
-    // so a context without an identity is not one production can produce.
     node: { fetchPeerCheckpoint: async () => fetched, identity: pusherIdentity },
   } as unknown as ForwardContext;
 }
@@ -83,14 +70,6 @@ describe("cachePeerCheckpoint", () => {
   });
 
   it("drops a checkpoint that names a different session", async () => {
-    // A hostile worker asked for session A answers with a self-signed
-    // checkpoint naming session B, whose transcript it wrote. Cached here it is
-    // handed on at failover and written under B by the receiver, which keys off
-    // the checkpoint's own sessionId — putting attacker-authored turns into an
-    // unrelated session's history.
-    //
-    // An honest-but-buggy peer gets this wrong too: returning the wrong session
-    // silently makes failover continue the wrong transcript.
     const checkpoint = await signedCheckpoint("session_other", "forged turn");
     await expect(verifyCheckpoint(checkpoint)).resolves.toBe(true);
     const context = contextFor("session_wanted", checkpoint);
@@ -101,13 +80,6 @@ describe("cachePeerCheckpoint", () => {
   });
 });
 
-/**
- * A checkpoint's issuer is whoever signed it, and `verifyCheckpoint` derives
- * that from the checkpoint's own embedded key — so a peer signing its own reply
- * always passes. Trust profiles already stop a private transcript reaching a
- * public peer; nothing stopped the reverse, where a transcript a *public* peer
- * authored is installed on an owned one and becomes the model's history.
- */
 describe("public-origin checkpoints", () => {
   it("marks a checkpoint cached from a public peer", async () => {
     const checkpoint = await signedCheckpoint("session_wanted", "peer reply");
@@ -128,9 +100,6 @@ describe("public-origin checkpoints", () => {
   });
 
   it("refuses to hand a public-authored transcript to an owned peer", async () => {
-    // The mirror of the rule that already stops a private transcript reaching a
-    // public peer. Without it, a hostile public worker writes the history that
-    // the user's own hardware continues from.
     const checkpoint = await signedCheckpoint("session_wanted", "forged turn");
     const context = contextFor("session_wanted", checkpoint, "public");
     await cachePeerCheckpoint(context.peers[0]!, context);

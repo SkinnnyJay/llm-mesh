@@ -1,4 +1,3 @@
-/** Execution events a node emits that did not come from an executor. */
 import type { PublicMeshError } from "@mesh/domain";
 import type { ExecutionEvent } from "@mesh/protocol";
 

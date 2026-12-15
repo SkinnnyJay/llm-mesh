@@ -140,10 +140,6 @@ export function describePeerTransportContract(
     });
 
     it("carries a capability grant to the handler byte-for-byte", async () => {
-      // A grant lives inside the signed envelope, so any transport that
-      // reorders, drops, or re-encodes a field breaks every signature on the
-      // wire. Asserting the handler sees the exact grant is how an adapter
-      // proves it did not.
       const grant = await buildGrant();
       let seen: SignedGrant | undefined;
       const handler: IncomingExecuteHandler = async function* (envelope) {
@@ -232,10 +228,6 @@ export function describePeerTransportContract(
     });
 
     it("aborts the handler when the caller stops reading without a signal", async () => {
-      // A client that just hangs up passes no AbortSignal — the disconnect is
-      // the only notice the handler gets. Every transport must turn it into an
-      // abort, or a handler blocked on its executor leaks for the process's
-      // lifetime.
       let aborted = false;
       const handler: IncomingExecuteHandler = async function* (envelope, options) {
         yield { requestId: envelope.requestId, sequence: 0, type: "accepted" };

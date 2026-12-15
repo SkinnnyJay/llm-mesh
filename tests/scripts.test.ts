@@ -1,8 +1,3 @@
-/**
- * Sanity checks for scripts that operators are expected to run.
- * No cosign binary is required; these tests only verify that the scripts
- * are present and executable.
- */
 import { afterEach, describe, it, expect } from "vitest";
 import { accessSync, constants } from "node:fs";
 import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -12,11 +7,6 @@ import { resolve } from "node:path";
 
 const root = resolve(import.meta.dirname, "..");
 
-/**
- * Operator-facing scripts. `executable` is data rather than an omitted test, so
- * "deliberately not executable" is distinguishable from "we forgot to check".
- * scripts/lib/local-mesh.sh is sourced, never run, hence 0644.
- */
 const OPERATOR_SCRIPTS = [
   { path: "scripts/cosign-verify-blob.sh", executable: true },
   { path: "scripts/chaos-local-mesh.sh", executable: true },
@@ -96,10 +86,6 @@ describe("scripts/typecheck.sh", () => {
     const fakeTsc = resolve(tempDir, "tsc");
     await writeFile(fakeTsc, `#!/usr/bin/env bash\nprintf '%s\\n' \"$*\" >> \"${calls}\"\n`);
     await chmod(fakeTsc, 0o755);
-    // Stub npm on PATH so an accidental `npm run build` lands somewhere
-    // observable. The old assertion searched the tsc recorder — which npm never
-    // writes to — using an asymmetric matcher with toContain, which on an array
-    // falls back to strict equality and so could never fail.
     const fakeNpm = resolve(tempDir, "npm");
     await writeFile(
       fakeNpm,
@@ -125,11 +111,6 @@ describe("scripts/typecheck.sh", () => {
 });
 
 describe("workspace build graph", () => {
-  // prebuild lists were hand-maintained and had drifted: packages/sessions and
-  // apps/mesh-inspector had none at all despite importing workspace siblings,
-  // so `npm run build --workspace mesh-inspector` failed on a clean checkout
-  // with TS2307. This derives the expectation from each package's own
-  // dependencies rather than a second copy of the graph.
   it("declares every workspace dependency in prebuild", async () => {
     const { readdir } = await import("node:fs/promises");
     const roots = ["packages", "apps", "adapters", "devtools"];

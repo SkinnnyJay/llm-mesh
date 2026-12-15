@@ -1,4 +1,3 @@
-/** Pino numeric levels to the labels that appear in markdown headings. */
 const LEVEL_LABELS: Record<number, string> = {
   10: "TRACE",
   20: "DEBUG",
@@ -8,7 +7,6 @@ const LEVEL_LABELS: Record<number, string> = {
   60: "FATAL",
 };
 
-/** Fields that appear in the heading (or in pino plumbing), not as bullets. */
 const HEADING_FIELDS = new Set(["level", "time", "event", "msg"]);
 
 /**
@@ -48,7 +46,6 @@ function headingText(record: Record<string, unknown>): string {
   return "log";
 }
 
-/** One bullet per field, so newlines in a value must not split the entry. */
 function renderValue(value: unknown): string {
   const text =
     typeof value === "string" ? value : JSON.stringify(value) ?? String(value);

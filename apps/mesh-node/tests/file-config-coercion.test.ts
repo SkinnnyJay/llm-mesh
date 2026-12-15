@@ -6,15 +6,6 @@ import {
   NODE_BUILTINS,
 } from "../src/file-config.js";
 
-/**
- * `fileToOverlay` converts some file fields to strings and copies the rest
- * through an unchecked cast. The set of converted keys therefore has to match
- * the set the schema lets you write as a number — and nothing about the types
- * enforces that, because the copy goes through `Record<string, unknown>`.
- *
- * This derives the expected set by probing the schema rather than restating it,
- * so adding a `number | string` field and forgetting the conversion fails here.
- */
 function acceptsBothNumberAndString(key: string): boolean {
   const asNumber = MeshNodeFileConfigSchema.safeParse({ [key]: 1 });
   const asString = MeshNodeFileConfigSchema.safeParse({ [key]: "1" });

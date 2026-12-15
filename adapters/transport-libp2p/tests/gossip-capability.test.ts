@@ -31,7 +31,6 @@ function makeSignable(overrides?: Partial<SignableCapabilityRecord>): SignableCa
   };
 }
 
-/** A record whose nodeId and publicKey both belong to `identity`. */
 async function signableFor(
   identity: IdentityProvider,
   overrides?: Partial<SignableCapabilityRecord>,
@@ -85,14 +84,10 @@ describe("signCapabilityRecord + verifyCapabilityRecord", () => {
     }
   });
 
-  // A capability record is only worth anything if the nodeId on it is the key
-  // that signed it. Otherwise any peer can advertise itself under a node id
-  // the receiver already allowlists.
   it("nodeId that is not derived from publicKey → INVALID_SIGNATURE", async () => {
     const attacker = await createIdentityFromSeed(SEED_A);
     const victim = await createIdentityFromSeed(SEED_B);
 
-    // Correctly signed by the attacker's key, but labelled as the victim.
     const forged = await signCapabilityRecord(
       await signableFor(attacker, { nodeId: await victim.getNodeId() }),
       attacker,
@@ -135,9 +130,6 @@ describe("signCapabilityRecord + verifyCapabilityRecord", () => {
     const identity = await createIdentityFromSeed(SEED_A);
 
     const record = await signCapabilityRecord(await signableFor(identity), identity);
-    // Tamper a field that is still schema-valid, so this proves the signature
-    // check rather than the schema. ("attested" is no longer a legal
-    // trustProfile, which would make the record fail before verification.)
     const tampered: CapabilityRecord = { ...record, peerId: `${record.peerId}-x` };
     const bytes = encodeCapabilityRecord(tampered);
 
@@ -165,7 +157,6 @@ describe("subscribeCapabilityRecords", () => {
       () => {
         started += 1;
         return new Promise(() => {
-          // Keep verification pending so the concurrent admission limit is observable.
         });
       },
     );
@@ -222,14 +213,6 @@ describe("CapabilityRecordSchema bounds", () => {
   });
 });
 
-/**
- * A capability record carries two names for the same node: the mesh `nodeId`
- * and the libp2p `peerId` a reader would dial. Only the first was bound to the
- * signing key, so a record could bind its own nodeId honestly and point the
- * peerId at somebody else — a signed instruction to send that node's work
- * elsewhere. ADR 0002 makes both deterministic functions of the same key, so
- * the second binding costs nothing to check.
- */
 describe("capability record peerId binding", () => {
   it("refuses a record whose peerId belongs to another key", async () => {
     const identity = await createIdentityFromSeed(SEED_A);

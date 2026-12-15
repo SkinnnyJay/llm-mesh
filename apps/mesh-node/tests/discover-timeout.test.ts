@@ -6,12 +6,6 @@ import { describe, expect, it } from "vitest";
 const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
 const nodeCli = path.join(repoRoot, "apps/mesh-node/dist/cli.js");
 
-/**
- * `discover --timeout` becomes the delay on the setTimeout that ends the mDNS
- * browse. setTimeout treats NaN as 0, so an unparseable value used to abort on
- * the first tick and print "no mesh nodes found" — indistinguishable from a
- * healthy but empty network, and exit 0 either way.
- */
 function run(args: string[]): Promise<{ code: number; stderr: string; stdout: string }> {
   return new Promise((resolve) => {
     execFile(process.execPath, [nodeCli, ...args], (error, stdout, stderr) => {
@@ -31,8 +25,6 @@ describe("mesh-node discover --timeout", () => {
       const result = await run(["discover", "--timeout", timeout]);
 
       expect(result.stderr).toContain("--timeout must be a positive integer");
-      // The failure mode this guards against: a confident, wrong, zero-exit
-      // answer that looks exactly like success.
       expect(result.stdout).not.toContain("no mesh nodes found");
       expect(result.code).not.toBe(0);
     },

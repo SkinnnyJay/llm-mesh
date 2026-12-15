@@ -1,4 +1,3 @@
-/** Choosing a peer, handing it the session, and what to do when none will take it. */
 import { randomUUID } from "node:crypto";
 import { MeshErrorCode, publicError } from "@mesh/domain";
 import type { MeshLogger } from "@mesh/logging";
@@ -232,7 +231,6 @@ export async function handOverCheckpoint(
   const cached = context.session.checkpoint;
   if (push === undefined || cached === undefined) return true;
 
-  // The peer that issued the cached checkpoint already holds it.
   if (context.session.preferredPeerBaseUrl === peer.baseUrl) {
     return true;
   }
@@ -256,8 +254,6 @@ export async function handOverCheckpoint(
   }
 
   try {
-    // Signed here rather than by the issuer: this node is the one delivering,
-    // and a gateway hands on a checkpoint a third node wrote (ADR 0017).
     const proof = await signCheckpointPushProof(context.node.identity, cached, {
       nonce: `push_${randomUUID()}`,
       ...(context.node.clock === undefined ? {} : { now: context.node.clock() }),
@@ -307,9 +303,6 @@ export async function cachePeerCheckpoint(
   if (checkpoint.sessionId !== context.sessionId) return;
 
   context.session.checkpoint = checkpoint;
-  // Who signed it is not who may be trusted to write this session's history.
-  // Recorded here rather than checked here: a public peer's transcript is
-  // still the right thing to continue on another public peer.
   context.session.publicOriginCheckpoint =
     (peer.trustProfile ?? DEFAULT_TRUST_PROFILE) === "public";
   if (transcriptContainsSecretLike(checkpoint.recentMessages)) {

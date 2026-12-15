@@ -1,4 +1,3 @@
-/** Address predicates shared by option validation and the start path. */
 import { z } from "zod";
 
 
@@ -29,7 +28,6 @@ export function isIpv4(host: string): boolean {
   return /^\d{1,3}(\.\d{1,3}){3}$/.test(host);
 }
 
-/** A multiaddr that names only this machine, so announcing it reaches nobody. */
 function isLoopbackMultiaddr(address: string): boolean {
   const value = toMultiaddr(address);
   return (
@@ -73,7 +71,6 @@ export function reachesBeyondLoopback(options: {
   // Only libp2p behaves this way. An http peer url is a place this node sends
   // requests, never a way in.
   if (!(options.transport === "libp2p" || options.transport === "both")) return false;
-  // The DHT dials peers nobody named, so its reach cannot be read off a list.
   if (options.dht) return true;
   return [...options.peers, ...options.bootstrapPeers]
     .filter(isLibp2pAddress)

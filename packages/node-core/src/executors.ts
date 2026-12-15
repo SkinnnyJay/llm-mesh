@@ -1,4 +1,3 @@
-/** Resolving which executor a request reaches, on a node that offers several. */
 import type { NodeExecutor } from "./types.js";
 
 export interface ResolvedExecutors {
@@ -47,11 +46,6 @@ export function resolveExecutors(options: {
     throw new TypeError(`mesh node: executor kind "${duplicate.kind}" listed twice`);
   }
 
-  // On a node offering one executor, configuring it *is* naming it: an
-  // operator who starts a node with only the CLI agent has made the deliberate
-  // choice the rule below exists to require. The rule guards a mixed node,
-  // where an unqualified prompt could otherwise land on shell access by
-  // accident rather than by request.
   const fallback =
     list.length === 1 ? list[0]! : list.find((entry) => entry.toolExecuting !== true);
   if (fallback === undefined) {

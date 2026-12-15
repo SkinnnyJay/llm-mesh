@@ -7,10 +7,6 @@ import {
 import { SpanStatusCode, trace } from "@opentelemetry/api";
 import { getMeshTracer, noopTracer } from "../src/index.js";
 
-// ---------------------------------------------------------------------------
-// Test helpers
-// ---------------------------------------------------------------------------
-
 let provider: BasicTracerProvider | null = null;
 let exporter: InMemorySpanExporter;
 
@@ -26,15 +22,10 @@ function setupInMemoryProvider(): InMemorySpanExporter {
 afterEach(async () => {
   if (provider !== null) {
     await provider.shutdown();
-    // Reset back to noop provider so test isolation is maintained.
     trace.disable();
     provider = null;
   }
 });
-
-// ---------------------------------------------------------------------------
-// noopTracer
-// ---------------------------------------------------------------------------
 
 describe("noopTracer", () => {
   it("never throws when starting spans repeatedly", () => {
@@ -52,14 +43,10 @@ describe("noopTracer", () => {
     expect(() => {
       span.setError("ERR");
       span.end();
-      span.end(); // idempotent
+      span.end();
     }).not.toThrow();
   });
 });
-
-// ---------------------------------------------------------------------------
-// getMeshTracer — default (no SDK registered)
-// ---------------------------------------------------------------------------
 
 describe("getMeshTracer — no SDK", () => {
   it("returns a working tracer without any SDK registered", () => {
@@ -72,11 +59,6 @@ describe("getMeshTracer — no SDK", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// Privacy gate — runtime allowlist filter
-// ---------------------------------------------------------------------------
-
-/** Serialise only the observable parts of a span (name + attributes). */
 function spansToSafeJson(spans: ReturnType<InMemorySpanExporter["getFinishedSpans"]>): string {
   return JSON.stringify(
     spans.map((s) => ({ name: s.name, attributes: s.attributes, status: s.status })),
@@ -91,9 +73,6 @@ describe("privacy gate", () => {
   });
 
   it("strips a prompt smuggled through setError at runtime", () => {
-    // setError is the one span field a caller supplies freely. It is meant to
-    // carry a MeshErrorCode; nothing stopped it carrying a prompt, and the
-    // status is exported to the collector like any other span data.
     const tracer = getMeshTracer("mesh-privacy-status-test");
     const span = tracer.startSpan("mesh.client.request", { requestId: "req_priv_2" });
     span.setError(`EXECUTOR_UNAVAILABLE: ${DISTINCTIVE_PROMPT}`);
@@ -102,7 +81,6 @@ describe("privacy gate", () => {
     const spans = exporter.getFinishedSpans();
     expect(spans).toHaveLength(1);
     expect(spansToSafeJson(spans)).not.toContain(DISTINCTIVE_PROMPT);
-    // The error itself must still be recorded — only the prose is dropped.
     expect(spans[0]!.status.code).toBe(SpanStatusCode.ERROR);
   });
 
@@ -118,7 +96,6 @@ describe("privacy gate", () => {
   it("strips unknown attribute keys (including prompt-shaped fields) at runtime", () => {
     const tracer = getMeshTracer("mesh-privacy-filter-test");
 
-    // Simulate a buggy caller smuggling prompt text past TypeScript.
     tracer
       .startSpan("mesh.client.request", {
         requestId: "req_priv_1",
@@ -142,10 +119,6 @@ describe("privacy gate", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// Attribute allowlist
-// ---------------------------------------------------------------------------
-
 describe("attribute allowlist", () => {
   beforeEach(() => {
     setupInMemoryProvider();
@@ -168,7 +141,6 @@ describe("attribute allowlist", () => {
     expect(attrKeys).toEqual(
       expect.arrayContaining(["mesh.request_id", "mesh.session_id", "mesh.peer"]),
     );
-    // No extra keys that could carry sensitive data
     expect(attrKeys.every((k) => k.startsWith("mesh."))).toBe(true);
   });
 
@@ -185,10 +157,6 @@ describe("attribute allowlist", () => {
     expect(attrKeys).not.toContain("mesh.peer");
   });
 });
-
-// ---------------------------------------------------------------------------
-// Export failure isolation
-// ---------------------------------------------------------------------------
 
 describe("export failure isolation", () => {
   it("end() does not throw even when the span was ended before", () => {

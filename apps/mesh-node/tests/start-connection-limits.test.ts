@@ -1,9 +1,3 @@
-/**
- * The connection caps are enforced by the HTTP transport. This pins that
- * `startNode` hands them over, since a cap set on the command line and dropped
- * on the way to the transport would look configured and protect nothing.
- * Every client here is loopback, which is capped like any other address.
- */
 import { mkdtemp, rm } from "node:fs/promises";
 import { connect, type Socket } from "node:net";
 import os from "node:os";
@@ -21,7 +15,6 @@ afterEach(async () => {
   while (dataDirs.length > 0) await rm(dataDirs.pop()!, { recursive: true, force: true });
 });
 
-/** Whether the node is still holding a fresh socket a moment after accepting it. */
 async function kept(baseUrl: string): Promise<boolean> {
   const { hostname, port } = new URL(baseUrl);
   const socket = connect(Number(port), hostname);
@@ -73,8 +66,6 @@ describe("startNode connection limits", () => {
   });
 
   it("hands --trusted-proxy to the HTTP listener", async () => {
-    // An entry the transport cannot parse fails startup, which it can only do
-    // if the list reached it.
     await expect(nodeWith({ trustedProxies: ["not-an-address"] })).rejects.toThrow(
       "uncapped address is not an IP address or CIDR range",
     );

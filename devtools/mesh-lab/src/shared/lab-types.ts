@@ -1,5 +1,3 @@
-/** Shared lab wire types — imported by server and web (do not duplicate). */
-
 export type ActorRole = "client" | "node" | "inference";
 
 /**
@@ -61,7 +59,6 @@ export type LabPeerRef = {
   healthy?: boolean;
 };
 
-/** What every actor has, whatever it is. */
 type LabActorCommon = {
   id: string;
   label: string;

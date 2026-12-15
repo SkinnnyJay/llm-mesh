@@ -1,18 +1,3 @@
-/**
- * Logging gate — file logs are opt-in, one markdown file per process, and they
- * carry operational events without ever carrying prompt or answer text.
- *
- * L1: gateway/worker/client each get their own .md with the expected events
- * L2: no file is written unless a log directory is named
- * L3: a policy denial is recorded with its error code, not the prompt
- * L4: an exhausted peer list is recorded as peer.unavailable
- * L5: failover records checkpoint.handover on the gateway and
- *     checkpoint.rehydrated on the peer that takes over
- * L6: the client records client.failover when it switches nodes itself
- * L7: MESH_LOG_DIR alone turns logs on for the real CLIs, and the terminal
- *     still shows human output only
- */
-
 import { randomBytes } from "node:crypto";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
@@ -28,7 +13,6 @@ const repoRoot = fileURLToPath(new URL("../../", import.meta.url));
 const nodeCli = path.join(repoRoot, "apps/mesh-node/dist/cli.js");
 const clientCli = path.join(repoRoot, "apps/mesh-client/dist/cli.js");
 
-/** Distinctive enough that a substring search proves it never leaked. */
 const SECRET_PROMPT = "zebra-orbit-9f3c launch code";
 const ISO_HEADING = /^## \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z {2}[A-Z]+ {2}\S+$/m;
 
@@ -69,7 +53,6 @@ async function readLogFile(logDir: string, name: string): Promise<string> {
   return readFile(path.join(logDir, `${name}.md`), "utf8");
 }
 
-/** chatWithFailover caches the checkpoint after it returns the answer. */
 async function waitForCachedCheckpoint(
   stateDir: string,
   sessionId: string,
@@ -276,7 +259,6 @@ describe("logging gate — markdown audit files without prompt text", () => {
       chatWithFailover({ urls, message: "turn two", sessionId, stateDir }, logger),
     ).resolves.toBe("turn two");
 
-    // File writes are queued; on a loaded machine the read beat the write.
     await logger.flush();
     const clientLog = await readLogFile(logDir, "client");
     expect(events(clientLog)).toContain("client.failover");
@@ -338,7 +320,6 @@ describe("logging gate — markdown audit files without prompt text", () => {
         );
 
         expect(client.code).toBe(0);
-        // The answer belongs on the terminal; the log entries do not.
         expect(client.stdout).toContain(SECRET_PROMPT);
         expect(client.stdout).not.toContain("client.request");
         expect(nodeStdout).not.toContain("node.started");

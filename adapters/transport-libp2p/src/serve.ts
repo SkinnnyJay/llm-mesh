@@ -1,4 +1,3 @@
-/** Server half of the libp2p transport: one handler per mesh protocol id. */
 import type { Stream } from "@libp2p/interface";
 import { MeshErrorCode, publicError, type PublicMeshError } from "@mesh/domain";
 import type { IncomingExecuteHandler } from "@mesh/protocol";
@@ -38,8 +37,6 @@ export async function serveStream(
   stream: Stream,
   handler: IncomingExecuteHandler,
 ): Promise<void> {
-  // A premature client disconnect and normal completion both close the stream;
-  // in the latter case the handler has already finished.
   const controller = new AbortController();
   stream.addEventListener("close", () => controller.abort());
 

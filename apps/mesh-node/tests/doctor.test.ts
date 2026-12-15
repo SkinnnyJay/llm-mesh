@@ -355,7 +355,6 @@ describe("runDoctor checkCliAgent", () => {
       env: { PATH: process.env.PATH, HOME: process.env.HOME },
     });
     if (probe.error || probe.status !== 0) {
-      // CI may not install acpx; the missing-binary case below still gates the flag.
       return;
     }
     const dataDir = await tempDataDir();
@@ -378,9 +377,6 @@ describe("runDoctor checkCliAgent", () => {
 });
 
 describe("doctor result consistency", () => {
-  // The exit code and the printed rows must stay two views of one list of
-  // check records. Tracked separately, a missed update prints "fail …" and
-  // still reports healthy — and the release scripts read only the exit code.
   it.each([
     ["a healthy data dir", async () => ({ dataDir: await tempDataDir() })],
     [

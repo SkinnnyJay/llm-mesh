@@ -27,17 +27,10 @@ export function ActorPanel() {
   const refreshActor = useLabStore((s) => s.refreshActor);
   const setTopology = useLabStore((s) => s.setTopology);
   const events = useLabStore((s) => s.events);
-  // Derived, not a second copy: a local LabActor beside selectedId and
-  // topology.actors is a third thing that can disagree with the other two, and
-  // the way it disagrees is rendering Restart/Stop for an id the supervisor has
-  // already deleted. `find` returns the stored reference, so this selector is
-  // reference-stable.
   const actor = useLabStore(
     (s) => s.topology.actors.find((candidate) => candidate.id === s.selectedId) ?? null,
   );
   const [message, setMessage] = useState("hello from mesh lab");
-  // Keyed by the actor that answered, so selecting another one hides it
-  // without a reset step.
   const [lastReply, setLastReply] = useState<{ actorId: string; text: string } | null>(
     null,
   );
@@ -61,7 +54,6 @@ export function ActorPanel() {
       open={!!selectedId}
       onOpenChange={(open) => {
         if (open) return;
-        // Closing the panel ends the conversation shown in it.
         setLastReply(null);
         select(null);
       }}

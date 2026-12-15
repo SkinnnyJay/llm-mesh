@@ -1,15 +1,3 @@
-/**
- * Resilience evals — timing + revive scenarios not covered as budgets in e2e.
- *
- * Behavioral gates live in `tests/e2e/n3-failover-gate.test.ts` (G10*).
- * This project asserts wall-clock budgets and kill/revive paths:
- *   C2 failover timing, C3 revive worker, C4 unavailable timing, C5 revive gateway.
- *
- * Default: fake executor. Live: MESH_CLI_AGENT_LIVE=1 (+ optional MESH_CLI_AGENT_NAME).
- * mesh-client identity ≠ node identity, so LIVE needs allowCliAgentPublic on every
- * node that executes (gateway and workers when work is forwarded).
- */
-
 import { randomBytes } from "node:crypto";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import os from "node:os";
@@ -23,12 +11,6 @@ const LIVE = process.env["MESH_CLI_AGENT_LIVE"] === "1";
 const AGENT = (process.env["MESH_CLI_AGENT_NAME"] ?? "claude") as "claude" | "codex" | "cursor";
 
 const FAILOVER_BUDGET_MS = 5_000;
-/**
- * C3 and C5 time `start()` — identity load, SQLite open, attestation issuance,
- * Fastify listen. That shares no code path with request-path failover, so a
- * failover regression cannot fail them and a failure here should not send
- * anyone reading the routing code. Same value; only the name is a claim.
- */
 const NODE_BOOT_BUDGET_MS = 5_000;
 const UNAVAILABLE_BUDGET_MS = 5_000;
 
@@ -67,7 +49,6 @@ function executorOpts(dataDir: string): Parameters<typeof startNode>[0] {
     cliAgentAgent: AGENT,
     cliAgentWorkspaceRoot: dataDir,
     cliAgentTimeoutSeconds: AGENT === "cursor" ? 180 : 120,
-    // Required: mesh-client (and peer gateways) are not the worker's identity.
     allowCliAgentPublic: true,
   };
 }

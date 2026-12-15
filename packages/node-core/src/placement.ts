@@ -42,23 +42,14 @@ export function selectPeers(options: {
 
   if (options.executor === undefined) return trusted;
 
-  // Trust first, capability second: a peer running exactly the right executor
-  // is still the wrong place for private work, so this only ever reorders and
-  // narrows what the trust filter already allowed.
   const runsIt: PeerRef[] = [];
   const unprobed: PeerRef[] = [];
   for (const peer of trusted) {
     if (peer.executors === undefined) {
-      // Never having asked a peer what it runs is not evidence it cannot serve
-      // the request. Dropping it would make an unprobed mesh unusable the
-      // moment a client names an executor.
       unprobed.push(peer);
     } else if (peer.executors.includes(options.executor)) {
       runsIt.push(peer);
     }
-    // A peer that answered and did not name this kind is skipped: the worst
-    // case is passing over one that was lying, and one lying the other way is
-    // refused on arrival anyway.
   }
   return [...runsIt, ...unprobed];
 }

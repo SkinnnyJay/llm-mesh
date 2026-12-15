@@ -19,9 +19,6 @@ const ENVELOPE = {
   requestId: "req_bp",
   policyDigest: "digest",
   payload: { prompt: "hi" },
-  // Not a real signature: these cases exercise transport framing, not
-  // admission. It must still be present — an unsigned envelope is not an
-  // envelope, so the schema refuses it at parse.
   signature: "00".repeat(64),
 } as unknown as Envelope;
 
@@ -65,7 +62,6 @@ describe("libp2p execute backpressure", () => {
     for await (const event of connection.execute(ENVELOPE)) {
       if (event.type === "token") {
         tokens += 1;
-        // Slow consumer: give the producer a chance to hit writableNeedsDrain.
         await new Promise((resolve) => setTimeout(resolve, 2));
       }
       if (event.type === "completed") completed = true;
@@ -80,19 +76,11 @@ describe("libp2p execute backpressure", () => {
     const CAP = 2;
     const server = track(createLibp2pPeerTransport({ maxInboundExecuteStreams: CAP }));
     const { baseUrl } = await server.listen(async function* (_envelope, opts) {
-      // Hold the stream open until aborted so slots stay occupied.
       await new Promise<void>((resolve) => {
-        // The handler is a lazy generator: its body runs on the first pull, by
-        // which point the signal may already have aborted. An aborted signal
-        // never emits "abort", so without this check the backstop below is the
-        // only thing that would ever resolve it.
         if (opts?.signal?.aborted === true) {
           resolve();
           return;
         }
-        // Backstop so a missed abort fails the test rather than hanging it.
-        // Cleared on the normal path, otherwise every occupied slot leaves a
-        // 15s timer holding the event loop open long after the test is done.
         const backstop = setTimeout(resolve, 15_000);
         opts?.signal?.addEventListener(
           "abort",
@@ -126,16 +114,11 @@ describe("libp2p execute backpressure", () => {
     await connection.close().catch(() => {});
 
     const failures = results.filter((result) => result.status === "rejected");
-    // At least the excess streams beyond CAP should fail to open/complete.
     expect(failures.length).toBeGreaterThanOrEqual(1);
   });
 });
 
 describe("libp2p dial handle ownership", () => {
-  // libp2p dedupes dials, so two handles to the same peer share one Connection.
-  // A handle that closes the Connection tears down its sibling's live stream —
-  // and node-core dials and closes per request, so that surfaces as a spurious
-  // mid-stream EXECUTOR_UNAVAILABLE.
   it("keeps a sibling handle's stream alive when one handle closes", { timeout: 30_000 }, async () => {
     let release: (() => void) | undefined;
     const held = new Promise<void>((resolve) => {

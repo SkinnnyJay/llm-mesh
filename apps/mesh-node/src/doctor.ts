@@ -65,7 +65,6 @@ export interface DoctorResult {
   lines: string[];
 }
 
-/** Every check reports one of these; `ok` is derived from the set below. */
 type CheckStatus = "ok" | "warn" | "fail";
 
 function row(status: CheckStatus, check: string, detail?: string): string {
@@ -73,19 +72,9 @@ function row(status: CheckStatus, check: string, detail?: string): string {
   return detail ? `${tag} ${check.padEnd(10)} ${detail}` : `${tag} ${check}`;
 }
 
-/**
- * Descriptors the node needs beyond its listener sockets: SQLite, log files,
- * outbound peer connections, executor connections.
- */
 const DESCRIPTOR_HEADROOM = 256;
-/** libp2p's own connection cap, which `--max-connections` does not change. */
 const LIBP2P_MAX_CONNECTIONS = 300;
 
-/**
- * This process's open-file limit, as a child shell inherits it. Node raises
- * its soft limit to the hard limit at startup, so this is the figure a node
- * started the same way would get. `null` when it cannot be read.
- */
 function readDescriptorLimit(): number | "unlimited" | null {
   try {
     const text = execFileSync("/bin/sh", ["-c", "ulimit -n"], { encoding: "utf8" }).trim();
@@ -121,12 +110,6 @@ export async function runDoctor(
     maxConnections: rawMaxConnections,
     libp2p,
   } = DoctorOptionsSchema.parse(options);
-  /**
-   * Check results, not rendered strings, so `ok` can be derived from them at
-   * the end. Tracking the exit code separately from the printed output means a
-   * missed update prints a failing check and still exits 0 — and the release
-   * scripts read only the exit code.
-   */
   const checks: { status: CheckStatus; check: string; detail?: string }[] = [];
   const add = (
     status: CheckStatus,
@@ -136,10 +119,6 @@ export async function runDoctor(
     checks.push(detail === undefined ? { status, check } : { status, check, detail });
   };
 
-  // 0. descriptors: the connection cap only protects the node if the process
-  // runs out of sockets after the cap fires, not before (ADR 0025). This is
-  // the limit on the host doctor runs on, which is the node's own only when
-  // doctor runs where the node does. Windows has no ulimit to read.
   if (process.platform !== "win32" || dependencies.descriptorLimit !== undefined) {
     const maxConnections = Number(rawMaxConnections);
     if (!Number.isInteger(maxConnections) || maxConnections < 0) {
@@ -165,7 +144,6 @@ export async function runDoctor(
     }
   }
 
-  // 1. data-dir: must exist (or be creatable) and writable
   try {
     await mkdir(dataDir, { recursive: true });
     const probe = path.join(dataDir, `.doctor-probe-${process.pid}`);
@@ -176,13 +154,11 @@ export async function runDoctor(
     add("fail", "data-dir", (err as Error).message);
   }
 
-  // 2. identity: warn if missing, fail if corrupt
   const identityPath = path.join(dataDir, "identity.json");
   let nodeId: string | undefined;
   let identity: IdentityProvider | undefined;
   try {
     await access(identityPath, constants.F_OK);
-    // File exists — load and validate (won't create since file is present)
     identity = await loadOrCreateIdentity(identityPath);
     nodeId = await identity.getNodeId();
     add("ok", "identity", nodeId);
@@ -194,14 +170,12 @@ export async function runDoctor(
     }
   }
 
-  // 3. sqlite: warn if missing, fail if corrupt
   const dbPath = path.join(dataDir, "sessions.sqlite");
   let sqliteExists = false;
   try {
     await access(dbPath, constants.F_OK);
     sqliteExists = true;
   } catch {
-    // missing is expected before first start
   }
 
   if (sqliteExists) {
@@ -218,7 +192,6 @@ export async function runDoctor(
     add("warn", "sqlite", "missing (ok before first start)");
   }
 
-  // 4. rehydrate door: an empty allowlist takes session state from any signer
   if (allowedIssuers.length === 0) {
     add(
       "warn",
@@ -229,9 +202,6 @@ export async function runDoctor(
     add("ok", "issuers", `${allowedIssuers.length} allowlisted`);
   }
 
-  // 5. authorization: whether this node checks who may spend its executor.
-  // Reported because "off by default" is otherwise invisible — an operator has
-  // no other way to tell an unconfigured node from a configured one.
   if (trustedGrantRoots.length === 0) {
     add(
       "warn",
@@ -249,9 +219,6 @@ export async function runDoctor(
     }
   }
 
-  // 5a. checkpoint push. An unproven push is how a captured checkpoint gets
-  // planted on a node that has never seen the session — where neither the
-  // version nor the policy-digest check applies.
   if (requireCheckpointProof) {
     add("ok", "push", "checkpoint pushes must prove who delivered them");
   } else {
@@ -262,10 +229,6 @@ export async function runDoctor(
     );
   }
 
-  // 5b. optional grant-file check. `grant verify` was folded in here rather
-  // than shipped as its own subcommand, so this is where an operator finds out
-  // a grant is malformed, expired, or signed by a root this node does not
-  // trust — before a peer tells them with a policy denial.
   if (grantFile !== undefined) {
     try {
       const parsed = SignedGrantSchema.safeParse(
@@ -300,7 +263,6 @@ export async function runDoctor(
     }
   }
 
-  // 6. optional health check
   if (url !== undefined) {
     try {
       const response = await fetchWithTimeout(`${url}/health`);
@@ -327,7 +289,6 @@ export async function runDoctor(
     }
   }
 
-  // 6. optional manifest verification
   if (requireManifest !== undefined) {
     try {
       const raw = await readFile(requireManifest, "utf8");
@@ -354,7 +315,6 @@ export async function runDoctor(
     }
   }
 
-  // 7. attestation: the self-report this node would hand a peer about itself
   if (identity === undefined) {
     add(
       requireAttestation ? "fail" : "warn",
@@ -377,9 +337,6 @@ export async function runDoctor(
     }
   }
 
-  // 8. profile: can this node sign and verify the profile it serves at
-  // /v1/profile? The probe never leaves the process, so its executor list is
-  // a placeholder rather than a claim about what this node runs.
   if (identity === undefined) {
     add("warn", "profile", "no identity to sign a profile with");
   } else {
@@ -396,7 +353,6 @@ export async function runDoctor(
     }
   }
 
-  // 9. optional ACPX / cli-agent PATH probe — fail when explicitly requested
   if (checkCliAgent) {
     const { spawnSync } = await import("node:child_process");
     const binary = cliAgentBinary ?? "acpx";

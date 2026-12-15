@@ -88,11 +88,9 @@ describe("createInProcessTransport", () => {
 
     const envelope = await buildEnvelope("hello mesh world");
 
-    // First full execution
     const first = await collect(conn.execute(envelope));
-    expect(first).toHaveLength(6); // accepted + 3 tokens + completed + checkpoint
+    expect(first).toHaveLength(6);
 
-    // Resume from sequence 1 → skip accepted (seq 0) and first token (seq 1)
     const resumed = await collect(conn.execute(envelope, { resumeFromSequence: 1 }));
     expect(resumed).toEqual([
       { requestId: envelope.requestId, sequence: 2, type: "token", text: " mesh" },
@@ -105,10 +103,6 @@ describe("createInProcessTransport", () => {
   });
 });
 
-// The in-process transport is the reference PeerTransport and lives in the same
-// package as the suite, yet was the one implementation never run against it.
-// It dials itself, which is exactly the self-dial case PeerTransportPair
-// documents.
 describePeerTransportContract("in-process", async () => {
   const transport = createInProcessTransport();
   return { listener: transport, dialer: transport };

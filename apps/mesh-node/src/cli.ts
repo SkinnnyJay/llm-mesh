@@ -127,8 +127,6 @@ defineStartCommand(program)
         nostrAnnouncers: merged.nostrAnnouncers,
       });
       process.stdout.write(`listening ${node.baseUrl}\n`);
-      // Every libp2p address, so an operator who reserved a relay slot can see
-      // the relayed address peers should dial.
       for (const address of node.libp2pUrls ?? []) {
         if (address !== node.baseUrl) {
           process.stdout.write(`listening ${address}\n`);
@@ -156,9 +154,6 @@ program
   .option("--timeout <ms>", "how long to listen for peers (milliseconds)", "2000")
   .action(async (options: { timeout: string }) => {
     const timeoutMs = Number(options.timeout);
-    // setTimeout treats NaN as 0, so an unparseable --timeout would abort the
-    // browse on the first tick and report "no mesh nodes found" — the same
-    // answer a healthy empty network gives.
     if (!Number.isInteger(timeoutMs) || timeoutMs < 1) {
       throw new Error(`--timeout must be a positive integer of milliseconds, got "${options.timeout}"`);
     }
@@ -233,10 +228,6 @@ program
       process.exitCode = 1;
       return;
     }
-    // Reads the config file too, not just env and flags. Reporting "grants are
-    // not enforced" for a node whose mesh-node.yaml trusts a root would be
-    // worse than saying nothing: it is a wrong answer to the one question this
-    // check exists to answer.
     const loaded = await loadMeshNodeFileConfig({});
     const merged = mergeNodeConfig({
       builtIns: NODE_BUILTINS,
@@ -260,7 +251,6 @@ program
       requireCheckpointProof: merged.requireCheckpointProof,
       requireAttestation: options.requireAttestation,
       checkCliAgent: options.checkCliAgent,
-      // Raw, so doctor can report a bad value instead of crashing on it.
       maxConnections: options.maxConnections ?? merged.maxConnections,
       libp2p: merged.transport !== "http",
       ...(options.cliAgentBinary !== undefined

@@ -1,5 +1,3 @@
-/** Duration formatting for the lab's metadata rows. */
-
 const MS_PER_SECOND = 1_000;
 export function fmtMs(ms: number | undefined): string {
   if (ms === undefined) return "—";

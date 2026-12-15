@@ -104,8 +104,6 @@ export async function verifySignedManifest(
   const signature = Buffer.from(signatureHex, "hex");
   const message = canonicalBytes(manifest);
 
-  // The node id is a claim until it is re-derived from the key that signed,
-  // the same binding `verifyCheckpoint` enforces.
   if ((await deriveNodeIdFromPublicKey(publicKey)) !== signerNodeId) {
     return err(
       publicError(

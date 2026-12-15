@@ -1,25 +1,4 @@
 #!/usr/bin/env node
-/**
- * Fake ACPX binary for executor-cli-agent tests.
- *
- * Accepts the same argv shape as acpx 0.5+:
- *   fake-acpx [--format json] [--deny-all] [--json-strict] [--auth-policy fail] <agent> exec [-f -]
- *
- * Reads the prompt from stdin and, by default, emits the SAME dialect current
- * `acpx --format json` emits: ACP JSON-RPC `session/update` notifications with
- * an `agent_message_chunk`, terminated by a `result.stopReason`. That is what
- * the Executor contract suite exercises, so the contract runs against the wire
- * shape production actually receives rather than a test-only simplification.
- *
- * Special prompts:
- *   "__simplified__"   → mesh-simplified NDJSON (text/done), the bridge dialect
- *   "__error__"        → ACP JSON-RPC error, exits 1
- *   "__auth_error__"   → ACP error "Authentication required" (login-hint path)
- *   "__unterminated_error__" → error line with NO trailing newline, exits 0
- *   "__hang__"         → writes one token then hangs forever (tests tree-kill)
- *   "__oversized_line__" → writes an unterminated stdout line (tests memory cap)
- *   "__stderr_flood__" → writes noisy diagnostics before completing
- */
 
 import { createInterface } from "node:readline";
 
@@ -39,7 +18,6 @@ if (execIdx < 0) {
 
 const line = (value) => process.stdout.write(JSON.stringify(value) + "\n");
 
-/** ACP JSON-RPC: one streamed assistant chunk. */
 const acpChunk = (text) =>
   line({
     jsonrpc: "2.0",
@@ -49,10 +27,8 @@ const acpChunk = (text) =>
     },
   });
 
-/** ACP JSON-RPC: terminal result. */
 const acpDone = () => line({ jsonrpc: "2.0", id: 2, result: { stopReason: "end_turn" } });
 
-/** ACP JSON-RPC: terminal error. */
 const acpError = (message) =>
   line({ jsonrpc: "2.0", id: 2, error: { code: -32000, message } });
 
@@ -75,8 +51,6 @@ rl.once("close", async () => {
   }
 
   if (prompt === "__unterminated_error__") {
-    // No trailing newline, and a clean exit code: the executor must still
-    // surface the error rather than reporting success.
     process.stdout.write(
       JSON.stringify({ jsonrpc: "2.0", id: 2, error: { code: -32000, message: "unterminated failure" } }),
     );
@@ -84,7 +58,6 @@ rl.once("close", async () => {
   }
 
   if (prompt === "__hang__") {
-    // Emit one token and then hang indefinitely to test orphan kill.
     acpChunk("token ");
     return;
   }
@@ -101,7 +74,6 @@ rl.once("close", async () => {
   }
 
   if (prompt === "__simplified__") {
-    // The mesh-simplified bridge dialect, kept covered on its own prompt.
     process.stdout.write(JSON.stringify({ type: "text", text: "bridge " }) + "\n");
     process.stdout.write(JSON.stringify({ type: "done" }) + "\n");
     return;

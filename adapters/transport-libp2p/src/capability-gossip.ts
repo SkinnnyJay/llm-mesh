@@ -1,4 +1,3 @@
-/** Publishing this node's signed capability record over GossipSub. */
 import type { Libp2p } from "@libp2p/interface";
 import {
   encodeCapabilityRecord,
@@ -7,7 +6,6 @@ import {
 } from "./gossip.js";
 import type { Libp2pPeerTransportOptions } from "./types.js";
 
-/** Minimal pubsub surface we use from gossipsub's service instance. */
 interface PubSubHandle {
   publish(topic: string, data: Uint8Array): Promise<unknown>;
   subscribe(topic: string): void;

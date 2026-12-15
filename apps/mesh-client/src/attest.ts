@@ -59,8 +59,6 @@ export async function fetchAndVerifyAttestation(
   }
 
   const body = await readJsonWithLimit(response);
-  // Verify-only: the check runs against the evidence's own public key, so no
-  // local identity is involved.
   const provider = createSoftwareAttestationProvider({});
   const ok = await provider.verify(
     body,

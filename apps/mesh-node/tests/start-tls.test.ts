@@ -1,9 +1,3 @@
-/**
- * TLS-specific tests for startNode. This file deliberately sets
- * NODE_TLS_REJECT_UNAUTHORIZED=0 so that self-signed test certs are accepted
- * by globalThis.fetch. It is isolated in its own fork (vitest pool:"forks")
- * so the flag does not bleed into other test files.
- */
 process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
 
 import { execSync } from "node:child_process";

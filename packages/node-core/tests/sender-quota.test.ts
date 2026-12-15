@@ -1,8 +1,3 @@
-/**
- * Per-sender concurrency. Grants decide who may spend this node; nothing in
- * them decides how much, and the transport's own cap is per node — so without
- * this one authorized principal can hold every slot.
- */
 import { MeshErrorCode, asRequestId, asSessionId } from "@mesh/domain";
 import { createIdentityFromSeed, type IdentityProvider } from "@mesh/identity";
 import {
@@ -50,7 +45,6 @@ async function envelopeFrom(
   return { ...unsigned, signature: hex(await sender.sign(canonicalBytes(unsigned))) };
 }
 
-/** An executor that parks until released, so requests can be held in flight. */
 function blockingExecutor() {
   let release!: () => void;
   const gate = new Promise<void>((resolve) => {
@@ -77,11 +71,6 @@ async function nodeWith(executor: Executor, maxConcurrentPerSender?: number) {
   });
 }
 
-/**
- * Starts a request and returns once it has yielded its first event, so a
- * caller can inspect whether it was admitted without draining a stream that
- * cannot finish until the executor is released.
- */
 async function startInFlight(
   node: ReturnType<typeof createInProcessNode>,
   envelope: Envelope,
@@ -118,10 +107,6 @@ describe("per-sender concurrency", () => {
       error: { code: MeshErrorCode.ResourceExceeded },
     });
 
-    // A different principal is unaffected while the first is still held: the
-    // cap is per sender, not a second global limit wearing a different name.
-    // Only the opening event is inspected — draining would wait on the same
-    // executor the first request is holding.
     const otherHeld = await startInFlight(node, await envelopeFrom(other, "m3"));
     expect(otherHeld.first).toMatchObject({ type: "accepted" });
 
@@ -163,10 +148,6 @@ describe("per-sender concurrency", () => {
 
 describe("the slot is returned however the request ends", () => {
   it("releases when the consumer abandons the stream early", async () => {
-    // A client that hangs up mid-stream is ordinary, not exceptional. If the
-    // slot leaked here, a node would throttle a sender for requests nobody is
-    // waiting on any more — a self-inflicted denial of service that only
-    // appears under real traffic.
     const { executor, release } = blockingExecutor();
     const node = await nodeWith(executor, 1);
     const client = await createIdentityFromSeed(CLIENT_SEED);
@@ -198,8 +179,6 @@ describe("the slot is returned however the request ends", () => {
     await collectQuietly(node.handle(await envelopeFrom(client, "m1")));
     const after = await collectQuietly(node.handle(await envelopeFrom(client, "m2")));
 
-    // Whatever the second request does, it must not be refused for capacity a
-    // failed request never gave back.
     expect(
       after.some(
         (event) =>
@@ -214,8 +193,6 @@ describe("the slot is returned however the request ends", () => {
     const node = await nodeWith(executor, 1);
     const client = await createIdentityFromSeed(CLIENT_SEED);
 
-    // Same message id twice: the second is refused as a replay, from inside
-    // the window where a slot is held.
     const envelope = await envelopeFrom(client, "m1");
     const held = await startInFlight(node, envelope);
     await collectQuietly(node.handle(envelope));
@@ -240,7 +217,6 @@ async function collectQuietly(
   try {
     for await (const event of source) events.push(event);
   } catch {
-    // The node reports executor failure as an event; a throw is also fine.
   }
   return events;
 }

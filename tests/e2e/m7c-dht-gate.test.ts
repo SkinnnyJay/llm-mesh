@@ -1,13 +1,3 @@
-/**
- * M7c gate — Kademlia peer routing, and the bootstrap it depends on:
- *
- * D1: a node started with `--dht` resolves a worker's peer id into a dialable
- *     address it was never configured with, and real client work then flows to
- *     that address
- * D2: the same query finds nothing without a bootstrap peer — the DHT is not a
- *     way to discover a mesh you have no way into (ADR 0008)
- */
-
 import { randomBytes } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
@@ -51,7 +41,6 @@ async function start(options: Parameters<typeof startNode>[0]): Promise<RunningN
   return node;
 }
 
-/** A node on the DHT with a listener, started the way an operator starts one. */
 async function startDhtNode(
   label: string,
   bootstrapPeers: string[] = [],
@@ -62,13 +51,10 @@ async function startDhtNode(
     transport: "libp2p",
     dht: true,
     bootstrapPeers,
-    // The DHT dials peers nobody named, so these nodes are reachable by
-    // strangers and must say what they accept before they will start.
     allowOpenRehydrate: true,
   });
 }
 
-/** A DHT-joined transport the test queries with, standing in for a peer. */
 async function seeker(bootstrapPeers: string[]): Promise<Libp2pPeerTransport> {
   const transport = createLibp2pPeerTransport({ dht: true, bootstrapPeers });
   dialers.push(transport);
@@ -84,11 +70,9 @@ function peerIdOf(address: string): string {
   return value;
 }
 
-/** Bounded so the retry budget stays well inside each test's timeout. */
 const QUERY_TIMEOUT_MS = 2_000;
 const FIND_ATTEMPTS = 5;
 
-/** The routing table fills asynchronously after a bootstrap dial. */
 async function findPeerEventually(
   transport: Libp2pPeerTransport,
   peerId: string,
@@ -105,7 +89,6 @@ async function findPeerEventually(
 
 describe("M7c gate — Kad-DHT peer routing", () => {
   it("D1: routes to a worker nobody configured, then runs real work over it", { timeout: 30_000 }, async () => {
-    // The operator's own bootstrap node. Nothing public, nothing hosted.
     const seed = await startDhtNode("seed");
     const worker = await startDhtNode("worker", [seed.libp2pUrl!]);
 
@@ -115,8 +98,6 @@ describe("M7c gate — Kad-DHT peer routing", () => {
     );
     expect(found).not.toBeNull();
 
-    // The gateway is handed an address the DHT produced, not one an operator
-    // typed, and it carries a real client turn to the worker.
     const gateway = await start({
       port: 0,
       dataDir: await tempDir("gateway"),
@@ -133,12 +114,6 @@ describe("M7c gate — Kad-DHT peer routing", () => {
     ).resolves.toBe("hello over a routed peer");
   });
 
-  /**
-   * D1 resolves the address and then hands it to a gateway. Here the gateway
-   * is configured with the peer id itself — an identity, not a location — and
-   * has to do the resolving, which is how a node is configured when nobody
-   * knows where the worker will be.
-   */
   it("D3: routes work to a peer configured by id alone", { timeout: 30_000 }, async () => {
     const seed = await startDhtNode("id-seed");
     const worker = await startDhtNode("id-worker", [seed.libp2pUrl!]);

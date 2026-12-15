@@ -1,27 +1,3 @@
-/**
- * M7e gate — Nostr discovery against a relay that is trying to hurt you.
- *
- * ADR 0009 shipped the adapter with its untested surface named: no hostile
- * relay, no scale. This gate is that test. The relay is the in-memory stand-in
- * the M7d gate uses, taught to misbehave. Every announcement in it is validly
- * signed, because signatures are free to make and the interesting attacks are
- * the ones that survive verification.
- *
- * H1: a relay streaming thousands of valid announcements cannot grow the
- *     gateway's peer list past its discovery budget
- * H2: an announced address the gateway should never dial (link-local,
- *     credentials, a path, a non-http scheme) never becomes a peer
- * H3: a relay that accepts the subscription and sends nothing cannot stall
- *     startup past the browse window
- * H4: a relay that ignores the filter and sends other kinds and garbage yields
- *     no peers and no crash
- * H6: with `--nostr-announcer`, a node named by the operator is found even
- *     behind a flood that would otherwise have spent the whole budget
- *
- * That an announcement cannot change how a configured peer is trusted is
- * covered where the merge is unit tested (discovery-merge.test.ts).
- */
-
 import { randomBytes } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
@@ -63,7 +39,6 @@ async function tempDir(label: string): Promise<string> {
   return dir;
 }
 
-/** A validly signed announcement, by default from a fresh node. */
 async function announcement(
   baseUrl: string,
   identity?: IdentityProvider,
@@ -145,8 +120,6 @@ describe("M7e gate — a hostile Nostr relay", () => {
       Array.from({ length: 600 }, (_, i) => announcement(`http://127.0.0.1:${20_000 + i}`)),
     );
 
-    // Trickled during the browse window rather than stored up front: a burst
-    // is cut by the adapter's verification queue, a stream is not.
     const gatewayStarting = startGateway(pool, { nostrPeersTimeoutMs: 3_000 });
     for (let i = 0; i < flood.length; i += 50) {
       await publish(pool, flood.slice(i, i + 50));
@@ -231,8 +204,6 @@ describe("M7e gate — a hostile Nostr relay", () => {
       ),
     );
     const named = await createIdentityFromSeed(randomBytes(32));
-    // The flood is stored first, so it is replayed first: without a named
-    // announcer it alone would spend the budget.
     await publish(pool, flood);
     await publish(pool, [await announcement("http://127.0.0.1:8787", named)]);
 

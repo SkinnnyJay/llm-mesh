@@ -88,9 +88,6 @@ describe("SessionCheckpointSchema", () => {
   });
 
   it("rejects a signed checkpoint whose body could never have been signed", () => {
-    // The window between the two budgets: total under the wire budget, body
-    // over the signable one. Accepting it means rehydrating a checkpoint this
-    // implementation could not itself have issued.
     const byteLength = (value: unknown): number =>
       new TextEncoder().encode(JSON.stringify(value)).byteLength;
     const message = (length: number) => ({
@@ -110,7 +107,6 @@ describe("SessionCheckpointSchema", () => {
     };
     const signed = { ...withoutSignature, signature: checkpoint.signature };
 
-    // Guard the fixture: the case is only meaningful inside the window.
     expect(byteLength(withoutSignature)).toBe(MAX_SIGNABLE_CHECKPOINT_BYTES + 1);
     expect(byteLength(signed)).toBeLessThanOrEqual(MAX_CHECKPOINT_BYTES);
 

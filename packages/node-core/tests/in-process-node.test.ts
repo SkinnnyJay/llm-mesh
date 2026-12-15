@@ -246,14 +246,6 @@ describe("createInProcessNode", () => {
   });
 
   it("rejects replay without calling signature verify on second attempt", async () => {
-    // Admission order (CLAUDE.md): the replay check is cheap and must come
-    // before the expensive Ed25519 verify, or a replayed envelope still costs
-    // a signature check per delivery.
-    //
-    // The spy has to be on the real `verifyEd25519`, not on a hand-rolled
-    // IdentityProvider: a counter nothing increments makes the assertion
-    // `0 === 0`, true whatever admission does. The first assertion below is
-    // what catches that.
     const identity = await createIdentityFromSeed(
       Uint8Array.from({ length: 32 }, (_, index) => index + 101),
     );
@@ -344,15 +336,12 @@ describe("createInProcessNode", () => {
       await collect(node.handle(envelope));
     }
 
-    // The newest two requests still resume from cache.
     await expect(
       collect(node.handle(envelopes[2]!, { resumeFromSequence: 3 })),
     ).resolves.toEqual([
       { requestId: "request_3", sequence: 4, type: "completed" },
     ]);
 
-    // The oldest was evicted, so its events are gone and the turn is refused
-    // as a replay rather than executed a second time.
     await expect(
       collect(node.handle(envelopes[0]!, { resumeFromSequence: 3 })),
     ).resolves.toEqual([
@@ -720,11 +709,6 @@ describe("createInProcessNode with static peers", () => {
       },
     });
 
-    // Acknowledged output must never be duplicated on another peer, so a
-    // refusal that arrives after the first event retires the request. The
-    // failure continues the stream's numbering rather than restarting at 0 —
-    // a client resumes from the highest sequence it saw, so a terminal event
-    // numbered below the events before it is one it would filter away.
     await expect(collect(node.handle(envelope))).resolves.toEqual([
       { requestId: envelope.requestId, sequence: 0, type: "accepted" },
       {
@@ -767,7 +751,6 @@ describe("createInProcessNode with static peers", () => {
 
     await expect(collect(node.handle(envelope))).resolves.toEqual([
       { requestId: envelope.requestId, sequence: 0, type: "accepted" },
-      // Continues after the accepted event above rather than restarting at 0.
       {
         requestId: envelope.requestId,
         sequence: 1,
@@ -797,9 +780,6 @@ describe("createInProcessNode with static peers", () => {
     ).toThrow(/dial/);
   });
 
-  // Guards in-process-node's `if (!policy.localOnly)` gate. Admission only
-  // accepts localOnly work from the local node, so the node shares the
-  // sender's identity here.
   it("runs local-only work locally even when peers are configured", async () => {
     const selfIdentity = await createIdentityFromSeed(
       Uint8Array.from({ length: 32 }, (_, index) => index + 1),
@@ -884,9 +864,6 @@ describe("createInProcessNode with static peers", () => {
     await expect(sessionStore.get(asSessionId("session_1"))).resolves.toBeNull();
   });
 
-  // The two POLICY_DENY paths — filtered-to-nothing, and every eligible peer
-  // exhausted — must stay the same refusal. This one reaches the second path
-  // via a failing probe rather than a failing dial, which nothing covered.
   it("denies with POLICY_DENY when the only owned peer fails its probe", async () => {
     const nodeIdentity = await createIdentityFromSeed(
       Uint8Array.from({ length: 32 }, (_, index) => index + 101),
@@ -1192,15 +1169,12 @@ describe("createInProcessNode with static peers", () => {
       },
     });
 
-    // First call: peer-a listed first → dialed first → becomes sticky
     await collect(node.handle(envelope1));
     expect(dialOrder).toEqual(["http://peer-a.example:8001"]);
 
-    // Reverse so peer-b is now first in list
     peersList.reverse();
     dialOrder.length = 0;
 
-    // Second call, same session: sticky promotes peer-a ahead of peer-b
     await collect(node.handle(envelope2));
     expect(dialOrder[0]).toBe("http://peer-a.example:8001");
   });
@@ -1243,23 +1217,18 @@ describe("createInProcessNode with static peers", () => {
       probe: async (url) => (url.includes("peer-a") ? peerAAlive : true),
     });
 
-    // Turn 1: peer-a is alive and first → sticky = peer-a
     await collect(node.handle(envelope1));
     expect(dialOrder).toEqual(["http://peer-a.example:8001"]);
 
-    // Peer-a goes down
     peerAAlive = false;
     dialOrder.length = 0;
 
-    // Turn 2: probe skips peer-a, dials peer-b → sticky = peer-b
     await collect(node.handle(envelope2));
     expect(dialOrder).toEqual(["http://peer-b.example:8002"]);
 
-    // Peer-a comes back but peer-b is now sticky
     peerAAlive = true;
     dialOrder.length = 0;
 
-    // Turn 3: sticky = peer-b → peer-b dialed first despite peer-a being listed first
     await collect(node.handle(envelope3));
     expect(dialOrder[0]).toBe("http://peer-b.example:8002");
   });
@@ -1303,14 +1272,11 @@ describe("createInProcessNode with static peers", () => {
       },
     });
 
-    // Turn 1: public policy → public peer eligible → dialed → sticky = public peer
     await collect(node.handle(envelope1));
     expect(dialedUrls).toEqual(["http://public.example:8790"]);
 
     dialedUrls.length = 0;
 
-    // Turn 2: private policy → only owned peer eligible → sticky public peer is not in eligible
-    // → owned peer is dialed, not the sticky public peer
     await collect(node.handle(envelope2));
     expect(dialedUrls).toEqual(["http://owned.example:8791"]);
   });
@@ -1439,7 +1405,6 @@ describe("gateway checkpoint hand-over", () => {
   const peerA = "http://peer-a.example:8001";
   const peerB = "http://peer-b.example:8002";
 
-  /** The checkpoint peer-a would export after answering the first turn. */
   async function workerCheckpoint(policyDigest: string): Promise<SessionCheckpoint> {
     const workerIdentity = await createIdentityFromSeed(
       Uint8Array.from({ length: 32 }, (_, index) => index + 201),
@@ -1516,7 +1481,6 @@ describe("gateway checkpoint hand-over", () => {
     calls.length = 0;
 
     await collect(node.handle(envelope2));
-    // peer-b receives the transcript before it is asked to execute.
     expect(calls).toEqual([`push ${peerB}`, `dial ${peerB}`]);
   });
 
@@ -1593,16 +1557,10 @@ describe("gateway checkpoint hand-over", () => {
     calls.length = 0;
 
     await collect(node.handle(envelope2));
-    // Owned peers may continue the transcript across a sensitivity change;
-    // public peers are filtered separately.
     expect(calls).toEqual([`push ${peerB}`, `dial ${peerB}`]);
   });
 
   it("does not export a transcript a public peer authored", async () => {
-    // exportCheckpoint feeds the client's failover cache, and a client pushes
-    // what it holds to any --fallback-url, including an owned node. Serving a
-    // public peer's transcript here walks straight around the hand-over rule
-    // that refuses to install it on owned hardware directly.
     const envelope = await createSignedEnvelope("hello public worker");
     const checkpoint = await workerCheckpoint(envelope.policyDigest);
     const calls: string[] = [];
@@ -1621,7 +1579,6 @@ describe("gateway checkpoint hand-over", () => {
   });
 
   it("exports a transcript an owned peer authored", async () => {
-    // The guard must be about origin, not a blanket refusal to export.
     const envelope = await createSignedEnvelope("hello owned worker");
     const checkpoint = await workerCheckpoint(envelope.policyDigest);
     const calls: string[] = [];
@@ -1677,17 +1634,11 @@ describe("gateway checkpoint hand-over", () => {
     expect(calls).toEqual([`dial ${peerB}`]);
   });
 
-  // Session-keyed caches that evict independently let a checkpoint outlive its
-  // "private, owned peers only" marker. The marker is set on every private
-  // turn; the checkpoint only when a peer returns a verifiable one — so they
-  // fill at different rates and evict in different orders. With a small bound
-  // this is reachable in a handful of turns.
   it("keeps the private marker for as long as it keeps the checkpoint", async () => {
     const MAX_SESSIONS = 2;
     const privatePolicy = { localOnly: false, sensitivity: "private" as const };
     const calls: string[] = [];
     let peerAAlive = true;
-    // Only session_1 gets a checkpoint back; the filler sessions do not.
     let servingCheckpointFor: string | null = "session_1";
 
     const checkpoint = await workerCheckpoint(
@@ -1712,7 +1663,6 @@ describe("gateway checkpoint hand-over", () => {
       calls,
     );
 
-    // Private turn on session_1: sets the marker AND caches a checkpoint.
     await collect(
       node.handle(
         await createSignedEnvelope("confidential brief", {
@@ -1722,8 +1672,6 @@ describe("gateway checkpoint hand-over", () => {
       ),
     );
 
-    // Private turns on other sessions that yield no checkpoint: these grow the
-    // marker cache only, evicting session_1 from it while its checkpoint stays.
     servingCheckpointFor = null;
     for (let index = 0; index < MAX_SESSIONS + 1; index += 1) {
       await collect(
@@ -1739,8 +1687,6 @@ describe("gateway checkpoint hand-over", () => {
       );
     }
 
-    // A later normal turn on session_1 with the owned peer down. The transcript
-    // is not textually secret-like, so only the marker can refuse the public peer.
     peerAAlive = false;
     calls.length = 0;
     await collect(
@@ -1807,15 +1753,10 @@ describe("gateway checkpoint hand-over", () => {
     peerAAlive = false;
     calls.length = 0;
 
-    // Turn two is normal, so the public peer is eligible for the new prompt —
-    // but must not receive the secret-bearing transcript.
     await collect(node.handle(envelope2));
     expect(calls).toEqual([`dial ${peerB}`]);
   });
   it("refuses an envelope that carries no signature at all", async () => {
-    // Refused at parse, not at the signature check: `signature` is required on
-    // EnvelopeSchema, so an unsigned envelope never reaches verification. That
-    // is the cheaper rejection and the reason SCHEMA_INVALID is the code.
     const nodeIdentity = await createIdentityFromSeed(
       Uint8Array.from({ length: 32 }, (_, index) => index + 101),
     );

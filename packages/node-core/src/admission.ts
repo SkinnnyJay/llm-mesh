@@ -62,12 +62,6 @@ export interface AdmissionOptions {
   deniedSenders?: readonly string[];
 }
 
-/**
- * Why this grant may not be honoured, or null when it may. Split out so the
- * ordering is readable: cheap structural checks first, the second Ed25519
- * verification last, and the lifetime bound ahead of the expiry check so an
- * over-long grant is refused as policy instead of reported as merely expired.
- */
 async function refuseGrant(
   grant: SignedGrant | undefined,
   senderPublicKey: string,
@@ -80,9 +74,6 @@ async function refuseGrant(
   if (!trustedRoots.includes(grant.issuerPublicKey)) {
     return publicError(MeshErrorCode.PolicyDeny, "grant issuer is not a trusted root");
   }
-  // The whole anti-theft property: a grant names the key that must have signed
-  // the envelope carrying it, and the envelope signature already proved the
-  // sender holds that key.
   if (grant.subjectPublicKey !== senderPublicKey) {
     return publicError(MeshErrorCode.PolicyDeny, "grant subject is not the sender");
   }
@@ -92,8 +83,6 @@ async function refuseGrant(
   if (now >= grant.expiresAtMs) {
     return publicError(MeshErrorCode.Expired, "grant expired");
   }
-  // Not EXPIRED: a grant from the future is a clock problem, and calling it
-  // expiry sends an operator off to renew something that is already fresh.
   if (now < grant.issuedAtMs - GRANT_CLOCK_SKEW_MS) {
     return publicError(MeshErrorCode.PolicyDeny, "grant is not yet valid");
   }
@@ -139,8 +128,6 @@ export async function admitEnvelope(
   } satisfies AdmittedEnvelope;
 
   const now = options.clock?.() ?? Date.now();
-  // Ahead of the expiry check, as for grants: an over-long envelope is a
-  // policy refusal, not one that merely happens to have expired (ADR 0024).
   if (envelope.expiresAtMs - envelope.issuedAtMs > MAX_ENVELOPE_LIFETIME_MS) {
     return err(
       publicError(MeshErrorCode.PolicyDeny, "envelope lifetime exceeds the maximum"),
@@ -149,12 +136,9 @@ export async function admitEnvelope(
   if (envelope.expiresAtMs < now) {
     return err(publicError(MeshErrorCode.Expired, "envelope expired"));
   }
-  // Every other signed record must expire after it is issued; so must this.
-  // After the expiry check, so an envelope already past is still EXPIRED.
   if (envelope.expiresAtMs <= envelope.issuedAtMs) {
     return err(publicError(MeshErrorCode.PolicyDeny, "envelope expires before it is issued"));
   }
-  // Not EXPIRED: an envelope from the future is a clock problem.
   if (now < envelope.issuedAtMs - ENVELOPE_CLOCK_SKEW_MS) {
     return err(publicError(MeshErrorCode.PolicyDeny, "envelope is not yet valid"));
   }
@@ -184,7 +168,6 @@ export async function admitEnvelope(
     );
   }
 
-  // Present by schema; still rejected here if it is not valid hex.
   const signature = hexToBytes(envelope.signature);
   if (signature === null) {
     return err(

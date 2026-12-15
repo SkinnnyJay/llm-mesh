@@ -311,7 +311,6 @@ describe("envelope lifetime", () => {
   }
 
   it("refuses a lifetime that every node would refuse", async () => {
-    // Otherwise every request comes back POLICY_DENY with no hint why.
     await expect(clientWith(MAX_ENVELOPE_LIFETIME_MS + 1)).rejects.toThrow(
       "expiresInMs must be an integer",
     );

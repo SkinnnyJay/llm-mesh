@@ -1,7 +1,3 @@
-/**
- * The node emits content-free operational events. These tests pin the event
- * names other tooling greps for and prove the prompt never reaches a log.
- */
 import { asRequestId, asSessionId } from "@mesh/domain";
 import { createIdentityFromSeed } from "@mesh/identity";
 import { createMemoryLogger } from "@mesh/logging";

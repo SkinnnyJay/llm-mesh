@@ -146,7 +146,6 @@ export function mergeClientConfig(layers: {
     ...layers.fromEnvPresent,
     ...layers.fromCli,
   };
-  // exactOptionalPropertyTypes: omit keys rather than assign undefined.
   const out: MergedClientConfig = {
     fallbackUrls:
       layers.fromCli.fallbackUrls ??

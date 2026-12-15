@@ -1,11 +1,3 @@
-/**
- * The lab clients, each bound to one gateway node for the life of its session.
- *
- * A client is meaningless without its gateway, so this registry reads the node
- * registry rather than holding node state of its own — the gateway is looked up
- * on every build, which is what makes a client whose gateway has gone show as
- * unlinked instead of pointing at an id nobody has.
- */
 import { randomUUID } from "node:crypto";
 import {
   colorForId,

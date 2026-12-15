@@ -21,17 +21,11 @@ import { DEFAULT_TRUST_PROFILE, TrustProfileSchema } from "@mesh/protocol";
  */
 export const MESH_NOSTR_KIND = 30078;
 
-/** Nostr timestamps are unix seconds; mesh timestamps are milliseconds. */
 const MS_PER_SECOND = 1_000;
 
 /** Scopes the address to this protocol so mesh events do not collide with other apps. */
 export const MESH_NOSTR_D_TAG = "mesh/1/node";
 
-/**
- * Domain string signed once to derive this node's relay-facing secp256k1 key.
- * Ed25519 signatures are deterministic, so the same mesh identity always
- * derives the same Nostr pubkey without a second key file to manage.
- */
 const NOSTR_KEY_DOMAIN = "mesh/1/nostr-discovery-key/v1";
 const MAX_BUFFERED_DISCOVERED_PEERS = 256;
 const MAX_SEEN_EVENT_IDS = 4_096;
@@ -48,45 +42,18 @@ const RelayUrlSchema = z
 
 const NostrDiscoveryOptionsSchema = z
   .object({
-    /**
-     * Relays to publish to and read from. Operator-supplied and required —
-     * there is no default relay set, because a default would be a central
-     * service the mesh depends on (invariant 1).
-     */
     relays: z.array(RelayUrlSchema).min(1, "at least one relay url is required"),
-    /**
-     * The self-claimed node id, used only when there is no identity to derive
-     * one from. With an identity the signed announcement takes its id from the
-     * key that signs, so passing a different value here is a contradiction
-     * rather than an override — it is rejected at advertise() time.
-     *
-     * Optional so a browse-only handle need not invent one.
-     */
     nodeId: z.string().min(1).optional(),
-    /** HTTP(S) base url or libp2p multiaddr peers should dial. */
     baseUrl: z.string().min(1),
-    /** Signs the announcement so readers can bind `nodeId` to a key. */
     identity: z
       .custom<IdentityProvider>((value) => typeof value === "object" && value !== null)
       .optional(),
-    /** Self-declared posture written into the announcement. */
     trustProfile: TrustProfileSchema.default(DEFAULT_TRUST_PROFILE),
-    /** How long an announcement stays valid; it is republished at half this. */
     ttlMs: z.number().int().positive().default(600_000),
-    /** Drop announcements that carry no Ed25519 signature while browsing. */
     requireSigned: z.boolean().default(true),
-    /** How long a relay may take to answer a publish or an initial read. */
     timeoutMs: z.number().int().positive().default(5_000),
-    /**
-     * When set, a browse accepts announcements only from these node ids
-     * (ADR 0022). Checked before signature verification, so a flood of
-     * strangers cannot crowd a named announcer out of the verification queue.
-     * The id is still bound to its key by verification afterwards.
-     */
     announcers: z.array(z.string().min(1)).optional(),
-    /** Internal testing seam — production callers omit this. */
     _pool: z.custom<NostrRelayPool>((value) => typeof value === "object" && value !== null).optional(),
-    /** Internal testing seam — production callers omit this. */
     _decodeAnnouncement: z
       .custom<typeof decodeAndVerifyNodeAnnouncement>((value) => typeof value === "function")
       .optional(),
@@ -95,11 +62,6 @@ const NostrDiscoveryOptionsSchema = z
 
 export type NostrDiscoveryOptions = z.input<typeof NostrDiscoveryOptionsSchema>;
 
-/**
- * The node id an announcement claims, read without verifying it. Only for
- * deciding whether verification is worth paying for: the claim is bound to a
- * key afterwards, so a stranger naming an allowed id still fails there.
- */
 function announcedNodeId(content: string): string | undefined {
   try {
     const parsed: unknown = JSON.parse(content);
@@ -157,11 +119,6 @@ export function createNostrDiscovery(options: NostrDiscoveryOptions): NostrDisco
 
   let pool: NostrRelayPool | null = null;
   let refreshTimer: ReturnType<typeof setInterval> | null = null;
-  /**
-   * Terminators for browses that are still running — `finish()`, not the raw
-   * subscription. Closing the subscription alone leaves the iterator's `done`
-   * false with its waiters unresolved, so a signal-less browse never returns.
-   */
   const liveBrowses = new Set<() => void>();
   const decodeAnnouncement = _decodeAnnouncement ?? decodeAndVerifyNodeAnnouncement;
 
@@ -170,7 +127,6 @@ export function createNostrDiscovery(options: NostrDiscoveryOptions): NostrDisco
     return pool;
   }
 
-  // Derived once and reused, so every announcement lands on the same address.
   const secretKey = (async () => {
     if (identity === undefined) return generateSecretKey();
     const proof = await identity.sign(new TextEncoder().encode(NOSTR_KEY_DOMAIN));
@@ -207,7 +163,6 @@ export function createNostrDiscovery(options: NostrDiscoveryOptions): NostrDisco
       created_at: Math.floor(nowMs / MS_PER_SECOND),
       tags: [
         ["d", MESH_NOSTR_D_TAG],
-        // NIP-40: relays that honour it drop the event when the claim dies.
         ["expiration", String(Math.floor(fields.expiresAtMs / MS_PER_SECOND))],
       ],
       content: encodeNodeAnnouncement(announcement),
@@ -215,11 +170,6 @@ export function createNostrDiscovery(options: NostrDiscoveryOptions): NostrDisco
     return finalizeEvent(template, await secretKey);
   }
 
-  /**
-   * A relay that refused rejects, but one that could not be reached *resolves*
-   * with a "connection failure: …" string — so a fulfilled promise is not by
-   * itself an accepted announcement.
-   */
   function describePublish(result: PromiseSettledResult<string>): string | null {
     if (result.status === "rejected") {
       const reason = result.reason as Error | undefined;
@@ -228,7 +178,6 @@ export function createNostrDiscovery(options: NostrDiscoveryOptions): NostrDisco
     return result.value.startsWith("connection failure:") ? result.value : null;
   }
 
-  /** Returns the relays that accepted; rejects only when every relay refused. */
   async function publishToAnyRelay(): Promise<string[]> {
     const event = await buildEvent(Date.now());
     const results = await Promise.allSettled(getPool().publish(relays, event));
@@ -248,10 +197,8 @@ export function createNostrDiscovery(options: NostrDiscoveryOptions): NostrDisco
     async advertise(): Promise<string[]> {
       const accepted = await publishToAnyRelay();
       if (refreshTimer === null) {
-        // An announcement expires on purpose, so a live node has to restate it.
         refreshTimer = setInterval(() => {
           void publishToAnyRelay().catch(() => {
-            // A relay that went away is not this node's problem to crash over.
           });
         }, Math.max(MS_PER_SECOND, Math.floor(ttlMs / 2)));
         refreshTimer.unref?.();
@@ -315,7 +262,6 @@ export function createNostrDiscovery(options: NostrDiscoveryOptions): NostrDisco
                   if (result.ok) emit(result.value);
                 })
                 .catch(() => {
-                  // Invalid relay data must not surface as an unhandled rejection.
                 })
                 .finally(() => {
                   pendingVerifications -= 1;
@@ -345,7 +291,6 @@ export function createNostrDiscovery(options: NostrDiscoveryOptions): NostrDisco
               ) {
                 return;
               }
-              // The same announcement arrives once per relay that has it.
               if (seenEventIds.has(event.id)) return;
               seenEventIds.add(event.id);
               if (seenEventIds.size > MAX_SEEN_EVENT_IDS) {

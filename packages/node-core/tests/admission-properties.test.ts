@@ -1,8 +1,3 @@
-/**
- * Admission is the boundary hostile input reaches first, and CLAUDE.md's
- * pyramid has named a property/fuzz tier since M1 without one existing. These
- * are the properties the rest of the node is entitled to assume.
- */
 import { MeshErrorCode, asRequestId, asSessionId } from "@mesh/domain";
 import { createIdentityFromSeed, type IdentityProvider } from "@mesh/identity";
 import {
@@ -59,14 +54,10 @@ async function validEnvelope(
   return { ...unsigned, signature: hex(await sender.sign(canonicalBytes(unsigned))) };
 }
 
-/** Every code admission is allowed to answer with. */
 const PUBLIC_CODES = new Set<string>(Object.values(MeshErrorCode));
 
 describe("admission properties", () => {
   it("never throws, whatever it is handed", async () => {
-    // Total by contract: a transport calls this on unauthenticated input, and
-    // an escaping exception is a crashed handler or a leaked stack trace
-    // rather than a refusal.
     await fc.assert(
       fc.asyncProperty(fc.anything(), async (input) => {
         const result = await admit(input);
@@ -88,8 +79,6 @@ describe("admission properties", () => {
         fc.oneof(fc.string(), fc.integer(), fc.constant(null)),
         async (field, value) => {
           const tampered = { ...signed, [field]: value };
-          // Changing a field either breaks the schema or breaks the signature;
-          // which one is not the point, being refused is.
           const result = await admit(tampered);
           expect(result.ok).toBe(false);
         },
@@ -113,7 +102,6 @@ describe("admission properties", () => {
   });
 
   it("refuses an extra field rather than ignoring it", async () => {
-    // Strictness is what stops a sender smuggling meaning past the signature.
     const client = await createIdentityFromSeed(CLIENT_SEED);
     const signed = await validEnvelope(client);
 
@@ -130,7 +118,6 @@ describe("admission properties", () => {
   });
 
   it("admits a prompt of any shape once it is signed", async () => {
-    // The other direction: strictness must not make ordinary text unsendable.
     const client = await createIdentityFromSeed(CLIENT_SEED);
 
     await fc.assert(
@@ -162,8 +149,6 @@ describe("rehydrate properties", () => {
   }
 
   it("never throws on arbitrary input", async () => {
-    // This route is reachable without authentication by design, so it is the
-    // one place in the node where "whatever arrives" is the literal contract.
     const target = await node();
 
     await fc.assert(
@@ -194,7 +179,6 @@ describe("rehydrate properties", () => {
     await fc.assert(
       fc.asyncProperty(fc.anything(), async (proof) => {
         const result = await target.rehydrateCheckpoint(checkpoint, proof as never);
-        // A garbage proof must be refused, never honoured and never fatal.
         expect(typeof result.ok).toBe("boolean");
       }),
       { numRuns: 200 },

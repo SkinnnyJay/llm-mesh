@@ -1,7 +1,3 @@
-/**
- * The refusals `mesh-node grant issue` makes. An operator meets these before a
- * peer ever does, so each one has to name the flag and what it wanted.
- */
 import { randomBytes } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
@@ -37,8 +33,6 @@ describe("grant issue", () => {
 
     const first = await grantRoot(keyPath);
     expect(first).toMatch(/^[0-9a-f]{64}$/);
-    // Same file, same fleet: minting a new root here would silently orphan
-    // every grant already issued.
     await expect(grantRoot(keyPath)).resolves.toBe(first);
   });
 
@@ -65,8 +59,6 @@ describe("grant issue", () => {
   });
 
   it("refuses a lifetime the verifier would reject anyway", async () => {
-    // Checked here as well as at admission so an operator finds out when they
-    // mint the grant, not when a node refuses it.
     await expect(
       issueGrant({
         rootKeyPath: await rootKeyPath(),
@@ -112,8 +104,6 @@ describe("resolveGrantTtlSeconds", () => {
   });
 
   it("refuses a value that is not a positive integer instead of falling back", () => {
-    // Quietly issuing a week-long grant when someone asked for an hour is the
-    // wrong kind of helpful.
     for (const bad of ["abc", "0", "-5", "1.5"]) {
       expect(() => resolveGrantTtlSeconds(bad)).toThrow(/positive integer/);
     }

@@ -6,14 +6,6 @@ import {
   presentClientEnvOverrides,
 } from "../src/file-config.js";
 
-/**
- * `pickClientCliOverrides` is the only path by which a command-line flag
- * reaches the merged client config. A mapping dropped here does not fail — the
- * flag still parses, and the operator's value is silently replaced by whatever
- * the YAML file or a built-in says.
- */
-
-/** Every flag this layer forwards, with the merge key it must land under. */
 const STRING_MAPPINGS: ReadonlyArray<readonly [cli: string, key: string]> = [
   ["url", "url"],
   ["stateDir", "stateDir"],
@@ -37,8 +29,6 @@ describe("pickClientCliOverrides", () => {
   });
 
   it.each(STRING_MAPPINGS)("ignores %s when Commander did not source it from argv", (cli) => {
-    // A default-valued option reports source "default". Forwarding it anyway
-    // would let a built-in outrank the config file it is supposed to lose to.
     expect(pickClientCliOverrides(() => "default", { [cli]: "value" })).toEqual({});
   });
 
@@ -51,13 +41,10 @@ describe("pickClientCliOverrides", () => {
   });
 
   it("drops a non-repeatable --fallback-url rather than merging a bare string", () => {
-    // fallbackUrls is spread into a peer list downstream; a string there would
-    // spread per character.
     expect(pickClientCliOverrides(fromCli("fallbackUrl"), { fallbackUrl: "http://a" })).toEqual({});
   });
 
   it("treats --require-attestation as present-or-absent, never a parsed string", () => {
-    // A security gate must not be satisfiable by any truthy-looking value.
     expect(pickClientCliOverrides(fromCli("requireAttestation"), { requireAttestation: true })).toEqual(
       { requireAttestation: true },
     );
@@ -89,7 +76,6 @@ describe("peekConfigPath", () => {
   });
 
   it("rejects --config followed by another flag", () => {
-    // Without this, `--config --json` would silently read a file named --json.
     expect(() => peekConfigPath(["node", "cli", "--config", "--json"])).toThrow(
       /--config requires a path/,
     );
@@ -100,7 +86,6 @@ describe("peekConfigPath", () => {
   });
 });
 
-/** Variables the client reads, with the merge key each lands under. */
 const ENV_SCALARS: ReadonlyArray<readonly [envVar: string, key: string]> = [
   ["MESH_NODE_URL", "url"],
   ["MESH_CHECKPOINT_TOKEN", "checkpointToken"],
@@ -120,8 +105,6 @@ describe("presentClientEnvOverrides", () => {
     expect(presentClientEnvOverrides({ MESH_REQUIRE_ATTESTATION: "1" })).toEqual({
       requireAttestation: true,
     });
-    // A gate that turns itself off for "true" is confusing; one that turns
-    // itself on for anything non-empty is dangerous. Strict wins.
     for (const value of ["true", "yes", "0", ""]) {
       expect(presentClientEnvOverrides({ MESH_REQUIRE_ATTESTATION: value })).toEqual({
         requireAttestation: false,
@@ -155,8 +138,6 @@ describe("presentClientEnvOverrides", () => {
 
 describe("parseMeshClientYaml", () => {
   it("rejects a multi-document file", () => {
-    // Only the first document would ever be read, so the rest would be config
-    // the operator wrote and the client silently ignored.
     expect(() => parseMeshClientYaml("url: http://a\n---\nurl: http://b")).toThrow(
       /single YAML document/,
     );

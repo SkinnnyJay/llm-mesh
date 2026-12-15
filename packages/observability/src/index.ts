@@ -25,7 +25,6 @@ export interface MeshSpan {
   setError(code: string): void;
 }
 
-/** Wire error codes are SCREAMING_SNAKE and short; prompts are not. */
 const ERROR_CODE_PATTERN = /^[A-Z][A-Z0-9_]{0,63}$/;
 
 /** Thin tracing port. Core packages accept this interface; they do not import OTel SDK types. */
@@ -57,8 +56,6 @@ function wrapOtelTracer(otelTracer: Tracer): MeshTracer {
           try {
             span.end();
           } catch {
-            // Export failure must not propagate to callers (invariant: mesh operation cannot be
-            // interrupted by an observability side-effect).
           }
         },
         setError(code) {
@@ -69,7 +66,6 @@ function wrapOtelTracer(otelTracer: Tracer): MeshTracer {
                 : { code: SpanStatusCode.ERROR },
             );
           } catch {
-            // Same guard.
           }
         },
       };

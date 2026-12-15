@@ -56,10 +56,6 @@ export function resolveLoggerOptions(
   };
 }
 
-/**
- * Defense in depth only. The primary control is never putting prompts, model
- * output, secrets, raw checkpoints, or private keys into a log object.
- */
 const REDACT_PATHS = [
   "prompt",
   "prompts",
@@ -90,24 +86,6 @@ const REDACT_PATHS = [
   "*.envelope",
 ];
 
-/**
- * Every field a mesh log record may carry, and the primary control.
- *
- * REDACT_PATHS is a denylist: it can only censor names someone thought of, and
- * `docs/research/2026-07-27-opentelemetry.md` says not to rely on that. This is
- * the allowlist the sibling observability package already applies to span
- * attributes — a field nobody listed here cannot leak, whatever it is called.
- *
- * The emitted surface is small and closed (about 40 call sites across 18 event
- * names) and every value is a primitive, so the rule is both parts: the key
- * must be listed AND the value must be a primitive. That second half is what
- * stops `{ event, ...checkpoint }` or `{ event, session: record }` — a spread
- * bypasses excess-property checks, so TypeScript alone would not.
- *
- * Adding a field is one line here. The key survives with its value replaced,
- * so an unlisted field shows up as `[UNLISTED]` in the log rather than
- * vanishing silently.
- */
 const MESH_LOG_FIELDS = new Set([
   "baseUrl",
   "checkpointVersion",
@@ -155,22 +133,12 @@ function isPrimitive(value: unknown): boolean {
   );
 }
 
-/**
- * Field names that cannot be written onto the record as-is. Shadowing
- * `valueOf` with a string makes pino throw while serialising, and assigning
- * `__proto__` on a plain object reparents it instead of adding a field — so a
- * caller could crash logging, or change the shape of the record, by choosing a
- * key. None of these is ever a legitimate mesh log field, and dropping them
- * silently would defeat the point of keeping unlisted keys visible, so they
- * are surfaced under a name that is safe to write.
- */
 const PROTOTYPE_FIELD_NAMES = new Set(Object.getOwnPropertyNames(Object.prototype));
 
 function writableKey(key: string): string {
   return PROTOTYPE_FIELD_NAMES.has(key) ? `unlisted_${key}` : key;
 }
 
-/** Keeps listed primitives; every other field keeps its key and loses its value. */
 function safeFields(obj: object): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(obj)) {
@@ -180,7 +148,6 @@ function safeFields(obj: object): Record<string, unknown> {
   return out;
 }
 
-/** Bound queued file writes so a slow filesystem cannot grow process memory. */
 const MAX_PENDING_FILE_LOG_WRITES = 1_024;
 
 const SILENT_LOGGER: MeshLogger = {
@@ -208,7 +175,6 @@ export function createLogger(options: CreateLoggerOptions = {}): MeshLogger {
   assertLogName(name);
   const filePath = path.join(options.logDir, `${name}.md`);
   mkdirSync(options.logDir, { recursive: true, mode: 0o700 });
-  // Logs can expose topology and operational metadata, even with redaction.
   chmodSync(options.logDir, 0o700);
   if (existsSync(filePath)) chmodSync(filePath, 0o600);
 
@@ -236,7 +202,6 @@ function createFileLogSink(filePath: string): {
       pending = pending
         .then(() => appendFile(filePath, markdown, { encoding: "utf8", mode: 0o600 }))
         .catch(() => {
-          // Logging is optional; a full or unavailable log volume must not stop mesh work.
         })
         .finally(() => {
           pendingWrites -= 1;
@@ -298,7 +263,6 @@ function createPino(
   return pino(
     {
       level,
-      // Drops pid/hostname; mesh logs bind their own component/nodeId.
       base: null,
       redact: { paths: REDACT_PATHS, censor: "[redacted]" },
     },

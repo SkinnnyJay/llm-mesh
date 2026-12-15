@@ -1,11 +1,4 @@
 #!/usr/bin/env node
-/**
- * Fails on a relative markdown link that points at nothing.
- *
- * Docs are the first thing a reader touches and the last thing anyone runs, so
- * a moved file leaves a dead link nobody notices. Only relative targets are
- * checked — external URLs would make this a network test.
- */
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";

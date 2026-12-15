@@ -2,10 +2,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { createMdnsDiscovery } from '../src/mdns-discovery.js';
 import type { DiscoveredPeer } from '../src/mdns-discovery.js';
 
-// ---------------------------------------------------------------------------
-// Helpers to build minimal Bonjour mocks
-// ---------------------------------------------------------------------------
-
 function makeServiceMock() {
   return {
     stop: vi.fn((cb?: () => void) => {
@@ -42,10 +38,6 @@ function makeBonjourMock() {
 
   return bonjour;
 }
-
-// ---------------------------------------------------------------------------
-// advertise()
-// ---------------------------------------------------------------------------
 
 describe('advertise()', () => {
   it('calls bonjour.publish with correct type, port, host and TXT record', async () => {
@@ -125,10 +117,6 @@ describe('advertise()', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// browse()
-// ---------------------------------------------------------------------------
-
 describe('browse()', () => {
   it('yields a DiscoveredPeer when a matching service fires', async () => {
     const mock = makeBonjourMock();
@@ -204,7 +192,6 @@ describe('browse()', () => {
     const controller = new AbortController();
     const iter = discovery.browse(controller.signal)[Symbol.asyncIterator]();
 
-    // Abort before any service fires
     const nextPromise = iter.next();
     controller.abort();
 
@@ -283,10 +270,6 @@ describe('browse()', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// close()
-// ---------------------------------------------------------------------------
-
 describe('close()', () => {
   it('stops the service and destroys bonjour after advertise', async () => {
     const mock = makeBonjourMock();
@@ -327,19 +310,12 @@ describe('close()', () => {
     await discovery.close();
     await expect(discovery.close()).resolves.toBeUndefined();
 
-    // destroy called exactly once
     expect(mock.destroy).toHaveBeenCalledOnce();
   });
 });
 
-// ---------------------------------------------------------------------------
-// Live test — runs only when MESH_MDNS_LIVE=1
-// Advertises and browses on the same host using real multicast DNS.
-// ---------------------------------------------------------------------------
-
 describe.skipIf(process.env['MESH_MDNS_LIVE'] !== '1')('live mDNS (MESH_MDNS_LIVE=1)', () => {
   it('discovers an advertised mesh node on localhost within 3 s', async () => {
-    // Use two separate discovery instances — one to advertise, one to browse.
     const advertiser = createMdnsDiscovery({
       nodeId: 'live-test-node',
       port: 17890,
@@ -383,8 +359,6 @@ it('resolves a pending browse when close() runs', async () => {
   const pending = discovery.browse()[Symbol.asyncIterator]().next();
   await discovery.close();
 
-  // Without a registry of live browses, close() destroyed the bonjour instance
-  // while this iterator still had done === false and a pending waiter.
   await expect(pending).resolves.toMatchObject({ done: true });
   expect(mock._browser.stop).toHaveBeenCalled();
 });

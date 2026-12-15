@@ -16,19 +16,13 @@ import { z } from "zod";
 
 const SoftwareAttestationOptionsSchema = z
   .object({
-    /**
-     * Required to `issue()`. Verification needs no local key, so a verify-only
-     * caller may omit it rather than minting a keypair it never uses.
-     */
     identity: z
       .custom<IdentityProvider>(
         (value) => typeof value === "object" && value !== null,
         "identity must be an IdentityProvider",
       )
       .optional(),
-    /** Merged over the platform claims this provider always reports. */
     claims: AttestationClaimsSchema.default({}),
-    /** Bound replay records; requests fail closed when the guard is full. */
     maxReplayEntries: z.number().int().positive().default(4_096),
   })
   .strict();
@@ -37,7 +31,6 @@ export type SoftwareAttestationOptions = z.input<
   typeof SoftwareAttestationOptionsSchema
 >;
 
-/** Key format for replay tracking: `nodeId:challenge`. */
 function replayKey(nodeId: string, challenge: string): string {
   return `${nodeId}:${challenge}`;
 }
@@ -56,10 +49,6 @@ export function createSoftwareAttestationProvider(
 ): AttestationProvider {
   const { identity, claims, maxReplayEntries } = SoftwareAttestationOptionsSchema.parse(options);
 
-  /**
-   * In-memory replay guard: maps `nodeId:challenge` → expiry timestamp (ms).
-   * Only populated when a `challenge` was bound into the evidence.
-   */
   const seen = new Map<string, number>();
 
   function purgeExpired(nowMs: number): void {
@@ -104,13 +93,10 @@ export function createSoftwareAttestationProvider(
 
       const data = parsed.data;
 
-      // Challenge check: if the caller expects one, the evidence must carry it
-      // and it must match exactly.
       if (verifyOptions?.expectedChallenge !== undefined) {
         if (data.challenge !== verifyOptions.expectedChallenge) return false;
       }
 
-      // Freshness check: if maxAgeMs is provided the evidence must be recent.
       if (verifyOptions?.maxAgeMs !== undefined) {
         if (Date.now() - data.issuedAtMs > verifyOptions.maxAgeMs) return false;
       }
@@ -132,7 +118,6 @@ export function createSoftwareAttestationProvider(
       }
 
       const publicKey = Buffer.from(data.publicKey, "hex");
-      // The node id is a claim until it is re-derived from the key that signed.
       if ((await deriveNodeIdFromPublicKey(publicKey)) !== data.nodeId) {
         return false;
       }
@@ -148,7 +133,6 @@ export function createSoftwareAttestationProvider(
 
       if (replay !== undefined) {
         if (seen.size >= maxReplayEntries) return false;
-        // Record with an expiry so the set does not grow unboundedly.
         seen.set(replay, nowMs + (verifyOptions?.maxAgeMs ?? 300_000));
       }
 

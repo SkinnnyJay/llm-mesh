@@ -1,8 +1,3 @@
-/**
- * Continuation is re-sent chat history, not migrated executor state: the node
- * hands the executor the session's recent window so a rehydrated node answers
- * in the same conversation. See docs/research/research-03-continuation.md.
- */
 import { asRequestId, asSessionId } from "@mesh/domain";
 import { createIdentityFromSeed } from "@mesh/identity";
 import {
@@ -31,7 +26,6 @@ async function collect<T>(iterable: AsyncIterable<T>): Promise<T[]> {
   return values;
 }
 
-/** Answers with the prompt so the transcript is predictable, and records what it saw. */
 function createRecordingExecutor(seen: ExecutorRequest[]): Executor {
   return {
     async *execute(request) {

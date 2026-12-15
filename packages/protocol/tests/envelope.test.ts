@@ -40,9 +40,6 @@ describe("EnvelopeSchema", () => {
   });
 
   it("refuses an envelope with no signature", () => {
-    // An unsigned envelope is not an envelope. Refusing it at parse is both
-    // the honest type and the cheaper rejection — CLAUDE.md's admission order
-    // puts parse ahead of the signature check.
     expect(() => EnvelopeSchema.parse(minimalEnvelope)).toThrow();
   });
 

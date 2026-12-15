@@ -1,30 +1,3 @@
-/**
- * M7 multi-host gate — the discovery paths across networks that cannot see
- * each other (ADR 0010).
- *
- * The always-on half proves the piece the topology is built out of: the
- * in-compose Nostr relay, driven by the real adapter over a real websocket.
- * Every other Nostr test in this repo swaps the socket for an in-memory pool
- * (`fake-relay-pool.ts`), so without this one the wire itself is unproven.
- *
- * The gated half needs Docker. `scripts/prove-m7-multihost.sh` builds the
- * topology, runs the scenarios, and writes the evidence; this file asserts on
- * that evidence, so the orchestration lives in one place and the claims are
- * checked in a test:
- *
- *   M0: the gateway cannot dial the worker at all — without this, none of the
- *       paths below prove anything about crossing a boundary
- *   M1: relay path — chat succeeds through a circuit; the worker owns the
- *       session and the gateway does not re-issue any cached checkpoint
- *   M2: DHT path — the gateway is given a peer id and a bootstrap peer, never
- *       a worker address, and work still lands on the worker
- *   M3: Nostr path — the gateway starts with no peers, learns one from a relay
- *       inside the topology, executes there, and still refuses it private work
- *   M4: negative — the same DHT query with no bootstrap peer reaches nobody
- *
- * Run with: MESH_MULTIHOST_LIVE=1 npm test  (or ./scripts/prove-m7-multihost.sh)
- */
-
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
@@ -39,10 +12,6 @@ import { chat, NodeRejectedError } from "../../apps/mesh-client/src/index.js";
 import { startNode, type RunningNode } from "../../apps/mesh-node/src/start.js";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-
-// ---------------------------------------------------------------------------
-// Always on: the relay mock, over a real socket
-// ---------------------------------------------------------------------------
 
 const running: RunningNode[] = [];
 const dataDirs: string[] = [];
@@ -86,8 +55,6 @@ describe("M7 multi-host gate — the in-compose nostr relay", () => {
     const workerDir = await tempDir("worker");
     const worker = await start({ port: 0, dataDir: workerDir, nostrRelays: [relayUrl], nostr: true });
 
-    // The relay accepted a signed event, so the socket, the framing, and the
-    // signature check all held — none of which the in-memory pool exercises.
     expect(worker.nostrRelaysAccepted).toEqual([relayUrl]);
     expect(relay.storedEvents()).toHaveLength(1);
 
@@ -105,16 +72,11 @@ describe("M7 multi-host gate — the in-compose nostr relay", () => {
       chat({ url: gateway.baseUrl, message: "PING!", sessionId }),
     ).resolves.toBe("PONG!");
 
-    // Discovered is public, whatever the relay carried.
     await expect(
       chat({ url: gateway.baseUrl, message: "secret", private: true }),
     ).rejects.toThrow(NodeRejectedError);
   });
 });
-
-// ---------------------------------------------------------------------------
-// Gated: the compose topology
-// ---------------------------------------------------------------------------
 
 interface ScenarioReport {
   topology: {
@@ -154,7 +116,6 @@ interface ScenarioReport {
 
 const live = process.env["MESH_MULTIHOST_LIVE"] === "1";
 
-/** A daemon that is not running is a skip, not a failure (the plan's rule). */
 function dockerReachable(): boolean {
   try {
     execFileSync("docker", ["info"], { stdio: "ignore" });
@@ -169,8 +130,6 @@ describe.skipIf(!live || !dockerReachable())(
   () => {
     let report: ScenarioReport;
 
-    // Reuses a report from an earlier run when one is pointed at, so an
-    // operator can run the script once and assert on it repeatedly.
     beforeAll(() => {
       const reportPath =
         process.env["MESH_MULTIHOST_REPORT"] ??
@@ -187,8 +146,6 @@ describe.skipIf(!live || !dockerReachable())(
 
     it("M0: the gateway cannot dial the worker directly", () => {
       const { topology } = report;
-      // Measured verdicts from the script — not literals. Positive control
-      // first: the dual-homed relay must reach the pinned worker port.
       expect(topology.relayCanDialWorkerDirectly).toBe(true);
       expect(topology.gatewayDirectDial).toBe("UNREACHABLE");
       expect(topology.gatewayCanDialWorkerDirectly).toBe(false);
@@ -202,8 +159,6 @@ describe.skipIf(!live || !dockerReachable())(
       const { relay } = report.scenarios;
       expect(relay.answer).toBe(relay.prompt);
       expect(relay.sessionIssuerNodeId).toBe(report.topology.workerNodeId);
-      // Forwarding may cache the worker-signed checkpoint for resume; it must
-      // not re-issue. "none" is also fine — gateway-as-issuer is the failure.
       expect([report.topology.workerNodeId, "none"]).toContain(
         relay.gatewaySessionIssuerNodeId,
       );
@@ -226,7 +181,6 @@ describe.skipIf(!live || !dockerReachable())(
     it("M4: without a bootstrap peer the DHT reaches nobody", () => {
       const { dhtWithoutBootstrap } = report.scenarios;
       expect(dhtWithoutBootstrap.chatRefused).toBe(true);
-      // Nothing ran on the worker under that session id either.
       expect(dhtWithoutBootstrap.sessionIssuerNodeId).toBe("none");
     });
 

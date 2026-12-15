@@ -3,12 +3,6 @@ import { LabEventBus } from "../src/server/events.js";
 import { ClientRegistry } from "../src/server/client-registry.js";
 import { NodeRegistry } from "../src/server/node-registry.js";
 
-/**
- * The registries exist so node and client lifetimes can be exercised without
- * standing up a supervisor. These are the couplings the split has to preserve:
- * an inference actor lives exactly as long as its node, and a client is
- * meaningless without a registered gateway.
- */
 const registries: NodeRegistry[] = [];
 
 afterEach(async () => {
@@ -87,7 +81,6 @@ describe("ClientRegistry", () => {
 
     await nodeRegistry.stop(gateway.id);
 
-    // The client is still registered; it just has nothing to point at.
     expect(registry.actors()).toHaveLength(1);
     expect(registry.links()).toEqual([]);
   });

@@ -12,24 +12,10 @@ import {
   presentClientEnvOverrides,
 } from "../apps/mesh-client/src/file-config.js";
 
-/**
- * `.env.example` and the two example YAMLs are the user-facing contract for the
- * config code, and nothing else in the repo loads them — so they drifted
- * silently. This test derives the expected env-var set from the code that
- * actually reads it, rather than from a hand-written list.
- *
- * It asserts on variable NAMES only, never values, so it can never print a
- * secret.
- */
 const repoRoot = fileURLToPath(new URL("../", import.meta.url));
 
-/**
- * Vars read outside the four resolver functions: the OTel bootstrap, and the
- * grant-issuing CLI, which stamps a lifetime rather than merging node config.
- */
 const EXTRA_RUNTIME_VARS = ["MESH_OTEL_ENDPOINT", "MESH_GRANT_TTL_SECONDS"];
 
-/** Records every MESH_* key the resolvers ask for. */
 function recordingEnv(seen: Set<string>): NodeJS.ProcessEnv {
   return new Proxy(
     {},
@@ -95,23 +81,11 @@ describe("example YAML configs", () => {
   });
 });
 
-/**
- * §4.1 of the YAML config spec is the reviewed list of keys the file layer
- * accepts. That matters more than an ordinary doc table: the file is a
- * lower-trust source than argv, which is why §4.2 keeps five keys off it
- * entirely, so a key entering the schema without landing in this table is a
- * trust decision nobody reviewed.
- *
- * It drifted exactly that way — the cli-agent keys reached the schema while the
- * table still described `executor` as `fake | ollama`, quietly putting the
- * choice of which binary the node executes into the file layer.
- */
 const SPEC_PATH = `${repoRoot}docs/specs/2026-07-27-yaml-config-spec.md`;
 
 describe("YAML config spec §4.1", () => {
   it("lists every key the node file schema accepts", async () => {
     const text = await readFile(SPEC_PATH, "utf8");
-    // Rows look like: | `key` | `--flag` |
     const documented = new Set(
       Array.from(text.matchAll(/^\|\s*`([A-Za-z0-9]+)`\s*\|/gm), (match) => match[1]!),
     );
@@ -127,8 +101,6 @@ describe("YAML config spec §4.1", () => {
   });
 
   it("lists every key the client file schema accepts", async () => {
-    // The node half of this table was gated and the client half was not, so it
-    // drifted: three accepted keys had no row. Same derivation, same spec.
     const text = await readFile(SPEC_PATH, "utf8");
     const documented = new Set(
       Array.from(text.matchAll(/^\|\s*`([A-Za-z0-9]+)`\s*\|/gm), (match) => match[1]!),

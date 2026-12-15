@@ -1,17 +1,3 @@
-/**
- * G0 gate — a peer that *refuses* is routed around, not treated as fatal.
- *
- * The motivating case is a mixed-version mesh: a node that predates a new
- * optional envelope field rejects the envelope with 400 SCHEMA_INVALID. Before
- * this gate the gateway turned that into EXECUTOR_UNAVAILABLE and gave up
- * without trying the next candidate, so one stale peer at the head of the list
- * killed every request instead of failing over.
- *
- * The refuser answers /health so it survives the liveness probe and is refused
- * at execute — otherwise the gateway would skip it for the wrong reason and
- * this gate would pass without proving anything.
- */
-
 import { randomBytes, randomUUID } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -55,7 +41,6 @@ async function tempDataDir(): Promise<string> {
   return dataDir;
 }
 
-/** Stands in for a peer that answers, is healthy, and says no. */
 async function startRefusingPeer(): Promise<{ baseUrl: string; executeAttempts: () => number }> {
   let executeAttempts = 0;
   const server = createServer((request, response) => {
@@ -150,8 +135,6 @@ describe("G0 gate — a refusing peer is skipped, not fatal", () => {
       await signEnvelope(identity, "PING!"),
     );
 
-    // The refuser was genuinely tried — otherwise the probe skipped it and
-    // this proves nothing about refusal handling.
     expect(refuser.executeAttempts()).toBe(1);
     expect(
       events.filter((event) => event.type === "token").map((event) => event.text),

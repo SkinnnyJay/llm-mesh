@@ -7,17 +7,6 @@ import type {
 
 const IN_PROCESS_URL = "inprocess://local";
 
-/**
- * Drives `source` eagerly, the way a networked transport's server side does,
- * and republishes its events to a single consumer.
- *
- * Handing the handler's generator straight to the caller looked simpler, but it
- * made this transport the only PeerTransport that is pull-driven: a handler
- * suspended at `yield` never reached the code after it, so a caller's abort
- * could not reach a signal listener the handler had not registered yet. HTTP
- * and libp2p both run the handler on the server side independently of how fast
- * the client reads, and the PeerTransport contract encodes that.
- */
 function pump(
   source: AsyncIterable<ExecutionEvent>,
   stop: () => void,
@@ -55,7 +44,6 @@ function pump(
           await new Promise<void>((resolve) => waiters.push(resolve));
         }
       } finally {
-        // The consumer stopped early: cancel the handler and let it unwind.
         stop();
         await drained.catch(() => undefined);
       }

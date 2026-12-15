@@ -171,8 +171,6 @@ export async function rehydrateCheckpointHttp(
     return ok(undefined);
   }
 
-  // The peer's own code travels in the body; keep it so callers can tell a
-  // policy refusal from a broken checkpoint.
   const body = (await readJsonWithLimit(response).catch(() => null)) as {
     error?: unknown;
   } | null;
@@ -245,9 +243,6 @@ async function* streamExecute(
   });
 
   if (!response.ok || response.body === null) {
-    // The peer's own code travels in the body, exactly as on the rehydrate
-    // route. Keeping it lets a forwarding node tell a refusal it should route
-    // around from a peer that died — discarding it made the two identical.
     const body = (await readJsonWithLimit(response).catch(() => null)) as {
       error?: unknown;
     } | null;

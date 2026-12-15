@@ -24,7 +24,5 @@ export const ChatRequestPayloadSchema = z
   })
   .strict();
 
-// The declared policy as it travels on the wire: `sensitivity` is optional and
-// only filled in by parsing, so senders that predate it still hash what they sent.
 export type DataPolicy = z.input<typeof DataPolicySchema>;
 export type ChatRequestPayload = z.infer<typeof ChatRequestPayloadSchema>;

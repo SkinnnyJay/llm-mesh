@@ -1,7 +1,3 @@
-/**
- * The total connection cap only protects a node if the process runs out of
- * sockets after the cap fires, not before (ADR 0025). Doctor compares the two.
- */
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -49,13 +45,11 @@ describe("doctor descriptor check", () => {
   });
 
   it("counts libp2p's own cap when libp2p runs too", async () => {
-    // 1024 HTTP + 300 libp2p + 256 headroom = 1580.
     expect(await fdsLine(1_500, undefined, false)).toMatch(/ok/);
     expect(await fdsLine(1_500, undefined, true)).toMatch(/warn.*1024 HTTP \+ 300 libp2p/);
   });
 
   it("fails, rather than crashing, on a malformed cap", async () => {
-    // MESH_MAX_CONNECTIONS=abc in .env reaches doctor as a string.
     expect(await fdsLine(65_536, "abc")).toMatch(/fail.*not a non-negative integer: abc/);
   });
 

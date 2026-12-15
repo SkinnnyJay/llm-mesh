@@ -1,4 +1,3 @@
-/** Public shape of the libp2p transport: what an operator configures and gets back. */
 import type { PrivateKey } from "@libp2p/interface";
 import type { PublicMeshError, Result } from "@mesh/domain";
 import type { IdentityProvider } from "@mesh/identity";

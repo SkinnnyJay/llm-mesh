@@ -37,7 +37,6 @@ async function makeTmpDir(): Promise<string> {
   return dir;
 }
 
-/** Remove node from the running list without stopping (caller already stopped). */
 function forget(node: RunningNode): void {
   const idx = running.indexOf(node);
   if (idx !== -1) running.splice(idx, 1);
@@ -93,7 +92,6 @@ describe("chatWithFailover", () => {
     const sessionId = `session_${randomUUID()}`;
     const stateDir = await makeTmpDir();
 
-    // First turn on B, checkpoint saved to stateDir.
     const firstAnswer = await chatWithFailover({
       urls: [nodeB.baseUrl, nodeC.baseUrl],
       message: "hello world",
@@ -103,11 +101,9 @@ describe("chatWithFailover", () => {
     expect(firstAnswer).toContain("hello");
 
 
-    // Kill B — C is the fallback.
     await nodeB.stop();
     forget(nodeB);
 
-    // Auto-failover should rehydrate C from the cached checkpoint and continue.
     const secondAnswer = await chatWithFailover({
       urls: [nodeB.baseUrl, nodeC.baseUrl],
       message: "next turn",
@@ -116,7 +112,6 @@ describe("chatWithFailover", () => {
     });
     expect(secondAnswer).toContain("next");
 
-    // Verify C now holds the session with both turns.
     const checkpoint = await fetchCheckpoint(nodeC.baseUrl, sessionId);
     expect(checkpoint).toMatchObject({
       protocol: "mesh/1",
@@ -165,8 +160,6 @@ describe("chatWithFailover", () => {
     expect(await fetchCheckpoint(fallback.baseUrl, sessionId)).toBeNull();
   });
 
-  // A denial is a decision, not an outage. Retrying it elsewhere would let a
-  // client route around the policy the admitting node just enforced.
   it("does not try a fallback when the primary refuses the work on policy", async () => {
     const publicWorker = await startFakeNode();
     const gateway = await startFakeNode({
@@ -176,8 +169,6 @@ describe("chatWithFailover", () => {
     const sessionId = `session_${randomUUID()}`;
     const stateDir = await makeTmpDir();
 
-    // Turn one is normal work, so the gateway routes it to the public worker
-    // and the client caches the resulting checkpoint.
     await chatWithFailover({
       urls: [gateway.baseUrl, fallback.baseUrl],
       message: "hello world",
@@ -185,7 +176,6 @@ describe("chatWithFailover", () => {
       stateDir,
     });
 
-    // Turn two is private and the gateway has no owned peer, so it denies.
     await expect(
       chatWithFailover({
         urls: [gateway.baseUrl, fallback.baseUrl],
@@ -196,7 +186,6 @@ describe("chatWithFailover", () => {
       }),
     ).rejects.toThrow(/POLICY_DENY/);
 
-    // The fallback must not have been rehydrated or asked to run the prompt.
     expect(await fetchCheckpoint(fallback.baseUrl, sessionId)).toBeNull();
   }, 30_000);
 
@@ -207,12 +196,10 @@ describe("chatWithFailover", () => {
     const sessionId = `session_${randomUUID()}`;
     const stateDir = await makeTmpDir();
 
-    // Chat so there IS a checkpoint, then kill B.
     await chatWithFailover({ urls: [deadUrl], message: "hello", sessionId, stateDir });
     await nodeB.stop();
     forget(nodeB);
 
-    // Primary dead, fallback unreachable → all fail.
     await expect(
       chatWithFailover({ urls: [deadUrl, deadFallback], message: "next", sessionId, stateDir }),
     ).rejects.toThrow(/all fallback nodes failed/i);
@@ -232,8 +219,6 @@ describe("chatWithFailover checkpoint cache", () => {
       stateDir,
     });
 
-    // No sleep: the write is sequenced into the turn, so the cursor is present
-    // the moment chatWithFailover resolves.
     const raw = await readFile(
       path.join(stateDir, "checkpoints", `${sessionId}.json`),
       "utf8",

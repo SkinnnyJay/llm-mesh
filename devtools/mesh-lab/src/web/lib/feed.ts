@@ -1,12 +1,3 @@
-/**
- * The lab's connection to its supervisor: the topology, the live event stream,
- * and the timer that ages packets off the ring.
- *
- * These are subscriptions to things outside React, so they live outside React.
- * `main.tsx` connects once before the first render and the connection lasts as
- * long as the page, which also keeps StrictMode's double render from opening a
- * second event stream.
- */
 import { useLabStore } from "./store";
 import type { LabEvent, Topology } from "./types";
 
@@ -24,7 +15,6 @@ function refreshTopology(): void {
       if (request === latestRequest) useLabStore.getState().setTopology(data);
     })
     .catch(() => {
-      // Supervisor unreachable: keep the last topology; the next event retries.
     });
 }
 
@@ -39,7 +29,6 @@ export function connectLabFeed(): void {
       useLabStore.getState().pushEvent(event);
       if (event.kind === "actor.up" || event.kind === "actor.down") refreshTopology();
     } catch {
-      // ignore malformed SSE
     }
   };
 

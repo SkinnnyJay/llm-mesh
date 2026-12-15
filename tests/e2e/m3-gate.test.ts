@@ -1,11 +1,3 @@
-/**
- * M3 gate — static two-node placement over real HTTP nodes:
- *   client → gateway (admit + forward) → worker (execute + persist)
- *
- * T3/T4: PING! via gateway → PONG!; only worker owns the session
- * T5: duplicate envelope to gateway → REPLAY (HTTP level)
- */
-
 import { randomBytes, randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
@@ -141,7 +133,7 @@ describe("M3 gate — static two-node placement", () => {
       port: 0,
       dataDir: gatewayDir,
       peers: [
-        { baseUrl: "http://127.0.0.1:19999" }, // unreachable port
+        { baseUrl: "http://127.0.0.1:19999" },
         { baseUrl: worker.baseUrl },
       ],
     });

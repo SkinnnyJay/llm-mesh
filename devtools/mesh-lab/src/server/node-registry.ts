@@ -1,10 +1,3 @@
-/**
- * The nodes the lab supervises, and the inference actor each one owns.
- *
- * Inference actors are not a third registry: one is created with its node and
- * deleted with it, and its whole identity is `inf_${nodeActorId}`. Keeping them
- * here is what makes that lifetime impossible to get wrong.
- */
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -22,7 +15,6 @@ import {
 import { peerRefsFor, probeNodeActor } from "./actors.js";
 import type { ManagedInference, ManagedNode } from "./state.js";
 
-/** Every lab node binds an ephemeral loopback port; nothing here is reachable. */
 const LAB_HOST = "127.0.0.1";
 const EPHEMERAL_PORT = 0;
 
@@ -223,8 +215,6 @@ export class NodeRegistry {
       });
       managed.isRunning = true;
     } catch (error) {
-      // The restart failed: the node is not running, and everything derived
-      // from liveness must agree with that.
       managed.isRunning = false;
       managed.actor = { ...managed.actor, status: "down" };
       throw error;
@@ -252,7 +242,6 @@ export class NodeRegistry {
     return managed;
   }
 
-  /** Peers as mesh-node wants them: a dialable url plus how it is trusted. */
   private peerAddresses(
     peerIds: readonly string[],
   ): { baseUrl: string; trustProfile: TrustProfile }[] {

@@ -6,11 +6,6 @@ import { describe, expect, it } from "vitest";
 const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
 const inspectorCli = path.join(repoRoot, "apps/mesh-inspector/dist/cli.js");
 
-/**
- * --port goes straight to server.listen, which rejects NaN with an internal
- * RangeError and a Node stack trace. An operator typo should get a sentence,
- * not a core dump, and the process should not exit 0 either way.
- */
 function run(args: string[]): Promise<{ code: number; stderr: string; stdout: string }> {
   return new Promise((resolve) => {
     execFile(process.execPath, [inspectorCli, ...args], (error, stdout, stderr) => {

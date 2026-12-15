@@ -13,12 +13,6 @@ const clientCli = path.join(repoRoot, "apps/mesh-client/dist/cli.js");
 
 let streamingServer: Server | null = null;
 
-/**
- * Teardown runs from afterEach, which vitest still executes when a test times
- * out — unlike a test-body `finally`, which an abandoned body never reaches.
- * Resources register here BEFORE anything that can block, so a node that is
- * slow to print "listening" cannot be leaked.
- */
 const cleanups: Array<() => Promise<void>> = [];
 
 afterEach(async () => {
@@ -33,22 +27,11 @@ afterEach(async () => {
 
 interface SpawnedNode {
   url: string;
-  /** Idempotent: safe from a test body and again during teardown. */
   stop(): Promise<void>;
 }
 
 const LISTENING_TIMEOUT_MS = 20_000;
 
-/**
- * Every test here spawns a real mesh-node and waits up to LISTENING_TIMEOUT_MS
- * for it to bind. The enclosing test budget has to exceed that or the helper's
- * own timeout is unreachable — vitest's 5s default killed the test first, which
- * showed up as an occasional whole-file failure under a loaded parallel suite
- * rather than as the "never printed listening" message the helper would give.
- *
- * `cli-config.test.ts`, the other file that spawns nodes, sets 20s per test for
- * the same reason.
- */
 vi.setConfig({ testTimeout: LISTENING_TIMEOUT_MS + 15_000 });
 
 async function spawnNode(
@@ -79,7 +62,6 @@ async function spawnNode(
     }
   };
 
-  // Registered before the await below, so a hang cannot strand the process.
   cleanups.push(async () => {
     await stop();
     if (owned) await rm(dir, { recursive: true, force: true });
@@ -126,7 +108,6 @@ async function startNodeCli(extraArgs: string[] = []): Promise<string> {
   return (await spawnNode(extraArgs)).url;
 }
 
-/** Derives the Ed25519 public key the client will sign with from its seed. */
 function subjectPublicKeyFrom(seedHex: string): string {
   return Buffer.from(ed25519.getPublicKey(Buffer.from(seedHex, "hex"))).toString("hex");
 }
@@ -413,11 +394,9 @@ describe("mesh-client checkpoint CLI", () => {
     const sourceDir = await mkdtemp(path.join(os.tmpdir(), "mesh-cprehy-src-"));
     const targetDir = await mkdtemp(path.join(os.tmpdir(), "mesh-cprehy-tgt-"));
     const cpFile = path.join(sourceDir, "checkpoint.json");
-    // Use a second nodeProcess for the target node
     try {
       const sessionId = "session_rehydrate_cli";
 
-      // Chat on the source node (already started in afterEach's nodeProcess)
       const sourceUrl = await startNodeCli();
       await runClientCli([
         "chat",
@@ -429,7 +408,6 @@ describe("mesh-client checkpoint CLI", () => {
         sessionId,
       ]);
 
-      // Save checkpoint to file
       await runClientCli([
         "checkpoint",
         "get",
@@ -441,7 +419,6 @@ describe("mesh-client checkpoint CLI", () => {
         cpFile,
       ]);
 
-      // Start a fresh target node
       const target = await spawnNode([], { dataDir: targetDir, label: "target node" });
       const targetUrl = target.url;
 
@@ -457,7 +434,6 @@ describe("mesh-client checkpoint CLI", () => {
       expect(result.code).toBe(0);
       expect(result.stderr).toContain("rehydrated session");
 
-      // Verify the session is available on the target
       const getResult = await runClientCli([
         "checkpoint",
         "get",
@@ -480,7 +456,6 @@ describe("mesh-client failover CLI", () => {
   it("migrates a session and continues chat on the replacement node", async () => {
     const nodeADir = await mkdtemp(path.join(os.tmpdir(), "mesh-fo-a-"));
     try {
-      // Start node B (source) — this uses afterEach's nodeProcess
       const nodeBUrl = await startNodeCli();
       const sessionId = "session_failover_cli";
       await runClientCli([
@@ -493,11 +468,9 @@ describe("mesh-client failover CLI", () => {
         sessionId,
       ]);
 
-      // Start node A (replacement)
       const nodeA = await spawnNode([], { dataDir: nodeADir, label: "node A" });
       const nodeAUrl = nodeA.url;
 
-      // Run failover: fetch from B, rehydrate onto A, continue chat
       const result = await runClientCli([
         "failover",
         "--from",
@@ -523,7 +496,6 @@ describe("mesh-client failover CLI", () => {
     const cpFile = path.join(tmpDir, "cp.json");
     const nodeADir = await mkdtemp(path.join(os.tmpdir(), "mesh-fo-a2-"));
     try {
-      // Start node B, chat, save checkpoint, kill B
       const nodeB = await spawnNode();
       const nodeBUrl = nodeB.url;
       const sessionId = "session_failover_file_cli";
@@ -547,10 +519,8 @@ describe("mesh-client failover CLI", () => {
         cpFile,
       ]);
 
-      // Kill node B
       await nodeB.stop();
 
-      // Start node A (replacement)
       const nodeA = await spawnNode([], { dataDir: nodeADir, label: "node A" });
       const nodeAUrl = nodeA.url;
 
@@ -575,8 +545,6 @@ describe("mesh-client failover CLI", () => {
     }
   }, 30_000);
 
-  // Failing over must not renegotiate the policy the session was running under,
-  // so the continued turn has to be able to stay private.
   it("keeps the turn private when --private is passed", async () => {
     const gatewayDir = await mkdtemp(path.join(os.tmpdir(), "mesh-fo-priv-"));
     try {
@@ -592,7 +560,6 @@ describe("mesh-client failover CLI", () => {
         sessionId,
       ]);
 
-      // The gateway's only peer is public, so private work must be denied.
       const gateway = await spawnNode(["--public-peer", workerUrl], { dataDir: gatewayDir, label: "gateway" });
       const gatewayUrl = gateway.url;
 
@@ -637,7 +604,6 @@ describe("mesh-client chat --fallback-url CLI (auto-failover)", () => {
     const nodeADir = await mkdtemp(path.join(os.tmpdir(), "mesh-af-cli-a-"));
     const stateDir = await mkdtemp(path.join(os.tmpdir(), "mesh-af-cli-state-"));
     try {
-      // Start node B (primary) and chat once to build a checkpoint in stateDir.
       const nodeB = await spawnNode();
       const nodeBUrl = nodeB.url;
       const sessionId = "session_af_cli";
@@ -648,18 +614,16 @@ describe("mesh-client chat --fallback-url CLI (auto-failover)", () => {
         "--message", "hello world",
         "--session-id", sessionId,
         "--state-dir", stateDir,
-        "--fallback-url", "http://127.0.0.1:1", // placeholder — not needed yet
+        "--fallback-url", "http://127.0.0.1:1",
       ]);
       expect(firstResult.code).toBe(0);
       expect(firstResult.stdout.trim()).toBeTruthy();
 
       await nodeB.stop();
 
-      // Start fresh node A as the fallback.
       const nodeA = await spawnNode([], { dataDir: nodeADir, label: "node A" });
       const nodeAUrl = nodeA.url;
 
-      // Second turn: primary B is dead, fallback A has the checkpoint from stateDir.
       const secondResult = await runClientCli([
         "chat",
         "--url", nodeBUrl,
@@ -776,7 +740,6 @@ describe("mesh-client --url resolution", () => {
 });
 
 describe("capability grants through the real binaries", () => {
-  /** Runs a `mesh-node` subcommand to completion and returns its stdout. */
   function runNodeCli(args: string[]): Promise<{ code: number | null; stdout: string }> {
     return new Promise((resolve) => {
       const child = spawn(process.execPath, [nodeCli, ...args]);
@@ -789,9 +752,6 @@ describe("capability grants through the real binaries", () => {
   }
 
   it("denies an ungranted client and serves a granted one", async () => {
-    // Drives the flags, not startNode(): the whole feature was once parsed,
-    // validated, merged and then dropped before reaching the node, and only a
-    // test that goes through the CLI could see it.
     const dir = await mkdtemp(path.join(os.tmpdir(), "mesh-cli-grant-"));
     cleanups.push(async () => {
       await rm(dir, { recursive: true, force: true });
@@ -817,7 +777,6 @@ describe("capability grants through the real binaries", () => {
     expect(denied.code).not.toBe(0);
     expect(denied.stderr).toMatch(/no grant presented/);
 
-    // The client's key exists now, so it can be named as a grant's subject.
     const identity = JSON.parse(
       await readFile(path.join(stateDir, "client-identity.json"), "utf8"),
     ) as { seedHex: string };
