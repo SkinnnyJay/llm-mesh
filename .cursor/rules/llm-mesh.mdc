@@ -4,7 +4,7 @@ alwaysApply: true
 ---
 
 Full guide: `AGENTS.md` at the repository root. Read it before non-trivial work —
-it carries the milestone order, the deferred-by-design list, and the reasoning
+it carries the scope limits, the deferred-by-design list, and the reasoning
 these rules compress.
 
 ## Invariants (never violate)
@@ -35,7 +35,7 @@ these rules compress.
 - Validate with Zod at every public boundary; trust inside.
 - Write the smallest failing test first. A test that passes before the fix is
   not a test.
-- `npm run verify` is the only gate that runs — CI is configured but does not.
+- `npm run verify` is the full gate; CI workflows are started by hand.
   Enable the local hook with `git config core.hooksPath .githooks`.
 - Do not add dependencies outside the adopt matrix in `docs/LIBRARIES.md`
   without an ADR.

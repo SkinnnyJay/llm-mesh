@@ -21,7 +21,7 @@ see [what this is not yet](GOAL.md#what-this-is-not-yet).
 ## Evidence
 
 `npm run verify` — clean install, build, typecheck, the full suite, and an
-attestation smoke test — passes, and is the only gate that runs (see
+attestation smoke test — is the full gate (see
 [CONTRIBUTING](../CONTRIBUTING.md)).
 
 - **1,488 tests** across protocol, identity, sessions, admission, placement, trust,

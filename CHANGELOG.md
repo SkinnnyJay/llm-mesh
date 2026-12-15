@@ -349,5 +349,14 @@ operator enables it, grant revocation is by expiry rather than a feed, there is
 no hardware-rooted attestation, and Nostr discovery has never been tested
 against a hostile relay.
 
+[1.9.0]: https://github.com/SkinnnyJay/llm-mesh/releases/tag/v1.9.0
+[1.8.0]: https://github.com/SkinnnyJay/llm-mesh/releases/tag/v1.8.0
+[1.7.0]: https://github.com/SkinnnyJay/llm-mesh/releases/tag/v1.7.0
+[1.6.0]: https://github.com/SkinnnyJay/llm-mesh/releases/tag/v1.6.0
+[1.5.0]: https://github.com/SkinnnyJay/llm-mesh/releases/tag/v1.5.0
+[1.4.0]: https://github.com/SkinnnyJay/llm-mesh/releases/tag/v1.4.0
+[1.3.0]: https://github.com/SkinnnyJay/llm-mesh/releases/tag/v1.3.0
+[1.2.0]: https://github.com/SkinnnyJay/llm-mesh/releases/tag/v1.2.0
+[1.1.0]: https://github.com/SkinnnyJay/llm-mesh/releases/tag/v1.1.0
 [1.0.1]: https://github.com/SkinnnyJay/llm-mesh/releases/tag/v1.0.1
 [1.0.0]: https://github.com/SkinnnyJay/llm-mesh/releases/tag/v1.0.0

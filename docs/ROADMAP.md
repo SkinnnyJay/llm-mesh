@@ -40,9 +40,3 @@ These are refusals with reasons, not omissions.
 ## Known limitations
 
 Kept in [`../SECURITY.md`](../SECURITY.md), where they are easier to find.
-
-One is worth repeating here: **continuous integration is configured but does not
-run.** Every GitHub Actions dispatch is refused before starting because the
-account's Actions billing is unsettled, so the workflows are `workflow_dispatch`
-only and `npm run verify` is the gate that actually runs. See
-[`../CONTRIBUTING.md`](../CONTRIBUTING.md).

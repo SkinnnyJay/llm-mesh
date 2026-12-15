@@ -42,8 +42,9 @@ In scope — these map to the invariants in [`AGENTS.md`](AGENTS.md):
 
 Out of scope:
 
-- Anything reachable only with `--insecure-dev`. That flag exists to make the
-  identity ladder visible during development and is documented as unsafe.
+- Exposure that needs an explicit opt-out flag (`--insecure`,
+  `--allow-open-rehydrate`, `--allow-open-checkpoints`,
+  `--allow-cli-agent-public`). These are documented as unsafe.
 - An operator configuring a public peer and then sending it private work with
   `sensitivity` unset. Sensitivity is the operator's declaration; the mesh
   enforces it, it does not infer it.
@@ -69,11 +70,10 @@ These are documented, not hidden, and are not treated as vulnerabilities:
   for Nostr. See [ADR 0022](docs/adr/0022-discovered-peer-budget.md).
 - **P2P is not production-hardened.** The DHT is gated on loopback, relay
   discovery is tested against an in-memory relay, and the NAT services are
-  exercised where there is no NAT. See the README's "Production P2P" section.
+  exercised where there is no NAT. See [the walkthrough](docs/WALKTHROUGH.md#production-p2p-m7).
 - **No hardware-rooted attestation.** Reserved deliberately; see ADR 0004.
 - **Resume serves cached output only to the sender that produced it.** A
-  `requestId` is chosen by the sender, so the cache is keyed on both; before
-  that fix a caller naming someone else's request id was handed their tokens.
+  `requestId` is chosen by the sender, so the cache is keyed on both.
 - **An envelope can be replayed across nodes.** Replay memory is per node, so
   the same signed envelope can be executed once on each node in a mesh while it
   is still fresh. Every node is behaving correctly; the bound is the envelope's

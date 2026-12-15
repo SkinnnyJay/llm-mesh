@@ -1,30 +1,20 @@
 # LLM Mesh
 
-[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
-[![Node](https://img.shields.io/badge/node-%E2%89%A5%2020.19.3-brightgreen.svg)](package.json)
-[![Status](https://img.shields.io/badge/status-proof%20of%20concept-orange.svg)](docs/STATUS.md)
+Run AI inference across machines you own, and keep the conversation going when one of them dies.
 
-Run AI inference across machines you own, and keep the conversation alive when
-one of them dies.
+A proof of concept, not a product ([what that means](docs/GOAL.md#what-this-is-not-yet)).
 
-You have a desktop with a GPU and a laptop you actually work from. You want to
-chat from the laptop, have the desktop do the work, and keep talking when the
-desktop sleeps, reboots, or falls off the wifi — without renting a server or
-handing your prompts to anyone.
+## What it is
 
-That is what this does. Nodes find each other, decide locally what work they
-will accept, stream results back, and hand a live session to another machine
-when one goes away. **No part of it requires a central service:** static peers
-and a direct link always work, and every registry, relay, and discovery
-mechanism is optional.
+- A protocol and TypeScript runtime: `mesh-node` serves requests, `mesh-client` sends them.
+- No required central service. Static peers and direct links always work; discovery and relays are optional.
+- Signed requests, admitted by local policy on each node; private work stays off public nodes.
+- Sessions move to another node through signed checkpoints when one disappears.
+- Executors: a fake echo (default), [Ollama](https://ollama.com), or a CLI coding agent.
 
-> **The demo it was built for:** start a streamed chat on one node, kill that
-> node, and watch another pick the same conversation up from a signed portable
-> checkpoint — with no duplicated output and no weakening of policy.
+## Setup
 
-A proof of concept, not a product — [what that means](docs/GOAL.md#what-this-is-not-yet).
-
-## Install
+Needs Node.js 20.19.3 or later, npm, and git. Ollama is optional.
 
 ```bash
 git clone https://github.com/SkinnnyJay/llm-mesh.git
@@ -33,108 +23,47 @@ npm ci
 npm run build
 ```
 
-## Quick start
+## Commands
 
-Two terminals. The default executor echoes your prompt, so nothing else is
-needed to see the whole path work:
+| Command | Does |
+|---|---|
+| `npm run mesh-node -- start --port 8787` | Start a node |
+| `npm run mesh-node -- doctor --data-dir ./.mesh-data` | Readiness report |
+| `npm run mesh-client -- ping --url http://127.0.0.1:8787` | Signed ping |
+| `npm run mesh-client -- chat --url http://127.0.0.1:8787 --message "hi"` | Chat with a node |
+| `./scripts/demo-local-mesh.sh` | Failover demo: two nodes, a kill, a continued session |
+| `npm test` | Full test suite |
+| `npm run lint` | Build, typecheck, Biome |
+| `npm run verify` | Full gate: clean install, build, typecheck, test, attestation smoke test |
+
+## Example
+
+The default executor echoes your prompt, so nothing else is needed to see the whole path work.
 
 ```bash
-# terminal 1 — a node
+# terminal 1
 npm run mesh-node -- start --port 8787
 # listening http://127.0.0.1:8787
 
-# terminal 2 — a signed request
+# terminal 2
 npm run mesh-client -- chat --url http://127.0.0.1:8787 --message "hello mesh"
-# sessionId=session_9f2c…    (stderr — reuse it with --session-id)
-# hello mesh                 (stdout — the fake executor echoes)
+# sessionId=session_...   (stderr; reuse it with --session-id)
+# hello mesh              (stdout)
 ```
 
-For a real model, point it at [Ollama](https://ollama.com):
+For a real model, start the node with `--executor ollama --model llama3.2:3b`.
 
-```bash
-npm run mesh-node -- start --port 8787 --executor ollama --model llama3.2:3b
-```
-
-To watch the failover the project exists for, one script does the whole thing —
-two nodes, a kill, and a continued session:
-
-```bash
-./scripts/demo-local-mesh.sh
-```
-
-[**Full walkthrough →**](docs/WALKTHROUGH.md) covers sessions, checkpoints,
-two-node routing, trust profiles, capability grants, public profiles, and P2P.
-
-## How it works
-
-```text
-mesh-client ──signed envelope──► mesh-node ──► Executor (fake · Ollama · CLI agent)
-                                    │
-                                    ├── admission: expiry → replay → signature → policy
-                                    ├── placement: local, or forward to an eligible peer
-                                    └── sessions: SQLite + signed portable checkpoints
-```
-
-A request is a signed envelope. Every node runs the same admission and placement
-logic locally — there is no scheduler, and nodes are allowed to disagree.
-Correctness comes from admission and retry rather than from consensus.
-
-Two ideas carry most of the design:
-
-- **Trust is local.** Allow and deny lists live on each node. Relays, registries,
-  and trust bundles are advice — the node in front of the work decides.
-- **Privacy is a placement constraint.** Transport encryption does not hide a
-  prompt from whoever runs it, so private work simply never goes to a machine
-  you do not own.
-
-Two more shape the protocol itself — claims are never treated as facts, and no
-prompt leaves a node before policy has admitted the destination. Both are spelled
-out in [the agent guide](AGENTS.md#non-negotiable-invariants), which is the
-closest thing to a design rationale.
-
-## Security
-
-Nodes are identified by an Ed25519 key, and a node id is derived from it — there
-are no bearer tokens between nodes. Envelopes are signed over RFC 8785
-canonical JSON and checked for expiry, replay, and policy-digest agreement
-before anything executes.
-
-Three further controls decide who may use a node and how much of it. Grants and
-push proofs are **off by default**, so a node upgrading into this release admits
-exactly what it did before; turning either on is an operator's decision:
-
-| Control | What it decides |
-|---|---|
-| [Capability grants](docs/adr/0014-fleet-capability-grants.md) | Which principals may spend this node, and which executors they may reach |
-| Per-sender caps | How much of a node one principal may occupy at once (8) and how fast it may spend it (120/min); `0` disables either |
-| [Checkpoint push proof](docs/adr/0017-checkpoint-push-proof.md) | Who may hand this node session state, proving they hold the key their grant names |
-
-`mesh-node doctor` reports which of them a node has enabled. Known limitations
-are listed in [SECURITY.md](SECURITY.md), including what is deliberately not
-built and why.
-
-## Documentation
+## Links
 
 | | |
 |---|---|
-| [Walkthrough](docs/WALKTHROUGH.md) | Every capability, from a terminal |
-| [Goal](docs/GOAL.md) | What this is, and what it is not |
-| [Roadmap](docs/ROADMAP.md) | Built, next, and deliberately refused |
-| [Architecture decisions](docs/adr/) | Why each choice was made, and what was rejected |
-| [Setup](docs/SETUP.md) | Repository layout and workspace conventions |
-| [Dependencies](docs/LIBRARIES.md) | Every dependency, with the reason it is allowed |
-| [Status](docs/STATUS.md) | Milestones and current test evidence |
-
-## Contributing
-
-Issues and pull requests are welcome — [CONTRIBUTING.md](CONTRIBUTING.md) covers
-the workspace layout, how to run the gates, and the invariants a change is
-expected to hold.
-
-One thing worth knowing before you look for a green tick: `npm run verify` is the
-gate, and it is the only one. CI is configured but does not run on this
-repository, so there is no tick to read either way.
-
-## License
-
-[Apache-2.0](LICENSE). See [NOTICE](NOTICE).
+| [Walkthrough](docs/WALKTHROUGH.md) | Sessions, failover, two-node routing, grants, public profiles, P2P |
+| [Architecture](docs/ARCHITECTURE.md) | How a request flows and what guards it |
+| [Configuration](docs/CONFIGURATION.md) | YAML files, `MESH_*` variables, precedence |
+| [Setup details](docs/SETUP.md) | Repository layout and workspace conventions |
+| [Goal](docs/GOAL.md) and [roadmap](docs/ROADMAP.md) | What is built, next, and refused |
+| [Decisions](docs/adr/) | Why each choice was made |
+| [Dependencies](docs/LIBRARIES.md) and [status](docs/STATUS.md) | What is allowed in, and the test evidence |
+| [Contributing](CONTRIBUTING.md) | How to make a change |
+| [Security](SECURITY.md) | Reporting and known limitations |
+| [License](LICENSE) | Apache-2.0, see [NOTICE](NOTICE) |

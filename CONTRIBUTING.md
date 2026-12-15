@@ -7,7 +7,7 @@ a rewrite.
 ## Read first
 
 1. [`AGENTS.md`](AGENTS.md) — the operating manual. Non-negotiable invariants,
-   milestone order, forbidden shortcuts. It applies to humans and agents alike.
+   architecture, forbidden shortcuts. It applies to humans and agents alike.
 2. [`docs/GOAL.md`](docs/GOAL.md) — the one-sentence goal and success criteria.
 3. [`docs/LIBRARIES.md`](docs/LIBRARIES.md) — the dependency adopt matrix. A new
    dependency outside it needs an ADR.
@@ -31,11 +31,8 @@ Working with an AI assistant? [`AGENTS.md`](AGENTS.md) states the
 invariants and conventions it needs. Point your assistant at that path — `CLAUDE.md` and `.cursor/rules/` point there too, so
 whichever tool you use finds the same conventions.
 
-**`npm run verify` is also the only gate.** GitHub Actions is configured but has never run:
-every dispatch is refused before starting because the account's Actions billing
-is unsettled, so the red ticks on `main` are not code failures and a green one
-would not be evidence. Until that changes, a PR is reviewed against a local
-`npm run verify`, and saying you ran it is part of the review.
+The GitHub Actions workflows are started by hand, so a PR is reviewed against a
+local `npm run verify`. Saying you ran it is part of the review.
 
 A faster gate runs before each commit once you opt in:
 
@@ -65,8 +62,7 @@ preference:
 
 What tends to get turned down: speculative abstraction, configurability nobody
 asked for, a `PolicyEngine`/`TrustEngine` that no ADR defines, and anything
-from the "shipped later" list (marketplaces, tokens, global reputation) before
-the milestone that needs it.
+like marketplaces, tokens, or global reputation.
 
 If a change is foundational, write an ADR under `docs/adr/` **before**
 implementing it.
@@ -114,7 +110,7 @@ imports resolve to each workspace's `dist/`, so restricting the include stops
 source maps remapping and reports whole packages as untested when they are not.
 
 Instrumentation slows every test down. The two suites that spawn real nodes
-(`mesh-client/tests/cli.test.ts`, `mesh-node/tests/cli-config.test.ts`) can
+(`apps/mesh-client/tests/cli.test.ts`, `apps/mesh-node/tests/cli-config.test.ts`) can
 exceed their 20s budget under it; exclude them rather than raising the budget,
 since they cover the binaries through subprocesses that coverage cannot see
 anyway.
