@@ -47,7 +47,6 @@ fail() { err "$*"; exit 1; }
 
 compose() { docker compose -f "$COMPOSE_FILE" "$@"; }
 
-# --- preflight --------------------------------------------------------------
 # A dead daemon is the most likely reason this script cannot run, so it gets a
 # named failure rather than a stack of confusing compose errors.
 
@@ -86,8 +85,6 @@ cleanup() {
   compose down --remove-orphans --volumes >/dev/null 2>&1 || true
 }
 trap cleanup EXIT INT TERM
-
-# --- helpers ----------------------------------------------------------------
 
 # Polls a service's logs for a pattern; prints the first capture group.
 wait_for_log() {
@@ -163,8 +160,6 @@ peer_count() {
 
 json_string() { node -e 'process.stdout.write(JSON.stringify(process.argv[1]))' -- "$1"; }
 
-# --- bring up the topology --------------------------------------------------
-
 if [ "$BUILD" -eq 1 ]; then
   log "Building the mesh image…"
   compose build >/dev/null
@@ -208,7 +203,6 @@ tcp_reach() {
   " 2>/dev/null | tr -d '\r\n'
 }
 
-# --- scenario 0: the topology is really split -------------------------------
 # Every claim below rests on this: if the gateway could dial the worker, none
 # of the discovery paths would prove anything. Positive control first: the
 # dual-homed relay sits on mesh-a and must reach the pinned worker port, or
@@ -232,8 +226,6 @@ fi
   || fail "gateway dial verdict was '$DIRECT_REACH', expected UNREACHABLE"
 ok "gateway → $WORKER_IP:$WORKER_PORT is $DIRECT_REACH (docker drops cross-network traffic)"
 
-# --- scenario 1: circuit relay ----------------------------------------------
-
 log "=== Scenario 1: chat over a circuit relay ==="
 S1_SESSION="m7mh-relay-$$"
 S1_PROMPT="routed through the relay"
@@ -253,8 +245,6 @@ GATEWAY_NODE_ID=$(node_id_of "$GATEWAY_URL")
   || fail "the gateway claims ownership of a session it only forwarded"
 ok "the worker owns the session; the gateway's cache (if any) is still worker-issued"
 
-# --- scenario 2: kademlia peer routing --------------------------------------
-
 log "=== Scenario 2: chat over a peer id the DHT resolved ==="
 S2_SESSION="m7mh-dht-$$"
 S2_PROMPT="routed by peer id alone"
@@ -266,8 +256,6 @@ S2_ANSWER=$(chat "$S2_PROMPT" "$S2_SESSION") || fail "scenario 2 chat failed"
 S2_ISSUER=$(session_issuer "$WORKER_URL" "$S2_SESSION")
 [ "$S2_ISSUER" = "$WORKER_NODE_ID" ] || fail "scenario 2 session is not on the worker (issuer=$S2_ISSUER)"
 ok "the DHT turned a peer id into a route, and the worker owns the session"
-
-# --- scenario 3: nostr discovery over a real websocket ----------------------
 
 log "=== Scenario 3: chat with a peer discovered on a nostr relay ==="
 S3_SESSION="m7mh-nostr-$$"
@@ -294,8 +282,6 @@ else
 fi
 ok "the same peer is refused private work — discovered means public"
 
-# --- scenario 4: the negative -----------------------------------------------
-
 log "=== Scenario 4: the DHT finds nothing without a bootstrap peer ==="
 S4_SESSION="m7mh-nobootstrap-$$"
 gateway_with "--relay --dht --peer /p2p/$WORKER_PEER_ID" || fail "scenario 4 gateway did not start"
@@ -309,7 +295,6 @@ S4_ISSUER=$(session_issuer "$WORKER_URL" "$S4_SESSION")
 [ "$S4_ISSUER" = "none" ] || fail "scenario 4 still executed on the worker"
 ok "no bootstrap peer, no route, no work — the DHT is not a way into a mesh you have no way into"
 
-# --- scenario 5: relay data limit (reset, not truncate) ---------------------
 # Recreate the relay with a tight hop budget. Under-limit chat still works;
 # an over-limit echo cannot complete. Docker isolation is unchanged.
 
@@ -357,8 +342,6 @@ fi
 
 # Restore default relay limits for any follow-on inspection with --keep.
 export MESH_RELAY_DATA_LIMIT_BYTES=131072
-
-# --- report -----------------------------------------------------------------
 
 cat >"$REPORT" <<JSON
 {

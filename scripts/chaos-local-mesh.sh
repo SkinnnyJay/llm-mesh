@@ -185,10 +185,6 @@ record_pass() {
   report_row "$@"
 }
 
-# ---------------------------------------------------------------------------
-# Build + preflight
-# ---------------------------------------------------------------------------
-
 log "Checking build…"
 ensure_mesh_cli_built
 ok "Build OK"
@@ -226,10 +222,6 @@ rm -rf "$LOG_DIR"
 report_init
 require_free_ports "$N1_PORT" "$N2_PORT" "$N3_PORT"
 ok "Ports free; logs → $LOG_DIR"
-
-# ---------------------------------------------------------------------------
-# C1 → C2 → C3 (chained on owned mesh)
-# ---------------------------------------------------------------------------
 
 log "=== C1–C3: happy path → kill N3 → revive N3 ==="
 t_ready_start=$(epoch_ms)
@@ -327,10 +319,6 @@ else
   record_fail "C3" "FAIL" "-" "$recover_ms" "chat after revive failed"
 fi
 
-# ---------------------------------------------------------------------------
-# C4: kill both workers
-# ---------------------------------------------------------------------------
-
 log "=== C4: kill both workers → EXECUTOR_UNAVAILABLE ==="
 sleep_ms "$KILL_DELAY_MS"
 kill_pid N2_PID
@@ -359,10 +347,6 @@ fi
 # Revive workers for C5
 start_node n2 "$N2_PORT" "$N2_DIR" N2_PID
 start_node n3 "$N3_PORT" "$N3_DIR" N3_PID
-
-# ---------------------------------------------------------------------------
-# C5: kill gateway N1, then revive
-# ---------------------------------------------------------------------------
 
 log "=== C5: kill N1 → client fails → revive N1 ==="
 sleep_ms "$KILL_DELAY_MS"
@@ -399,10 +383,6 @@ else
 fi
 
 stop_all_nodes
-
-# ---------------------------------------------------------------------------
-# C6: client-side failover
-# ---------------------------------------------------------------------------
 
 log "=== C6: client --fallback-url after N3 kill ==="
 require_free_ports "$N1_PORT" "$N2_PORT" "$N3_PORT"
@@ -462,10 +442,6 @@ fi
 
 stop_all_nodes
 
-# ---------------------------------------------------------------------------
-# C7: private deny when owned worker dead, public survives
-# ---------------------------------------------------------------------------
-
 log "=== C7: private work never falls back to public peer ==="
 require_free_ports "$N1_PORT" "$N2_PORT" "$N3_PORT"
 wipe_dirs
@@ -511,10 +487,6 @@ else
 fi
 
 stop_all_nodes
-
-# ---------------------------------------------------------------------------
-# Finish report
-# ---------------------------------------------------------------------------
 
 {
   echo

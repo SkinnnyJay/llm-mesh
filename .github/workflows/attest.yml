@@ -1,14 +1,8 @@
 name: attest
 
-# Re-enabled for publication: Actions minutes are free for public
-# repositories, which removes the billing limit that disabled this on
-# 2026-07-28. `npm run verify` remains the equivalent local gate.
+# Manual only. `npm run verify` is the equivalent local gate.
 
 on:
-  # Manual only. Actions does not run on this repository — every dispatch is
-  # refused before starting while the account's billing is unsettled — so a
-  # push trigger would only produce red ticks that are not code failures.
-  # `npm run verify`, and the pre-commit hook in scripts/, are the real gates.
   workflow_dispatch:
 
 jobs:
@@ -32,13 +26,7 @@ jobs:
       - name: Run unit tests
         run: npm run test:unit
 
-      # Sign a dummy dist payload and verify with the local script.
-      # This exercises the full @mesh/attest sign→verify path in CI.
-      #
-      # This covers Layer 1 (mesh-level Ed25519 manifests).
-      # Layer 2 (Cosign keyless supply-chain attestation for published releases)
-      # is handled by .github/workflows/release-attest.yml.
-      # See docs/adr/0003-release-attestation.md for the two-layer design.
+      # Exercises the @mesh/attest sign and verify path (ADR 0003).
       - name: Generate signed manifest and verify
         run: |
           node - <<'EOF'

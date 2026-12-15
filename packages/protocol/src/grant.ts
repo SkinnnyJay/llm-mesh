@@ -16,12 +16,7 @@ import {
  */
 export const MAX_GRANT_TTL_MS = 30 * 24 * 60 * 60 * 1_000;
 
-/**
- * How far ahead of this node's clock a grant may claim to have been issued.
- * Envelopes carry no `issuedAtMs` check today, so binding one here introduces a
- * skew failure that did not exist before; a small window keeps a fleet whose
- * clocks differ by seconds working.
- */
+/** How far ahead of this node's clock a grant may claim to have been issued. */
 export const GRANT_CLOCK_SKEW_MS = 60_000;
 
 /**

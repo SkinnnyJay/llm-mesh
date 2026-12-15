@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # Local gate, run before a commit lands.
 #
-# CI does not run on this repository, so this is the only automated check there
-# is. It deliberately runs the fast gates rather than the full `npm run verify`:
+# It deliberately runs the fast gates rather than the full `npm run verify`:
 # a hook that takes four minutes is a hook people disable. Run `npm run verify`
 # yourself before opening a pull request.
 #

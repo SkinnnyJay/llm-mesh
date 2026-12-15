@@ -61,10 +61,6 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
-# ---------------------------------------------------------------------------
-# Build check
-# ---------------------------------------------------------------------------
-
 log "Checking build…"
 ensure_mesh_cli_built
 ok "Build OK"
@@ -72,10 +68,6 @@ ok "Build OK"
 rm -rf "$LOG_DIR"
 mkdir -p "$LOG_DIR"
 ok "Markdown logs will be written to $LOG_DIR"
-
-# ---------------------------------------------------------------------------
-# === Phase 1: two-node route (M3) ===
-# ---------------------------------------------------------------------------
 
 log "=== Phase 1: two-node route (M3) ==="
 require_free_ports \
@@ -130,10 +122,6 @@ log "Stopping worker B and gateway A…"
 kill "$NODE_B_PID" 2>/dev/null; wait "$NODE_B_PID" 2>/dev/null || true; NODE_B_PID=""
 kill "$NODE_A_PID" 2>/dev/null; wait "$NODE_A_PID" 2>/dev/null || true; NODE_A_PID=""
 ok "Phase 1 nodes stopped"
-
-# ---------------------------------------------------------------------------
-# === Phase 2: kill-node failover (M4) ===
-# ---------------------------------------------------------------------------
 
 log "=== Phase 2: kill-node auto-failover (M4) ==="
 log "Worker B alone on :$NODE_B_PORT  ·  Fresh node C on :$NODE_C_PORT (fallback)"
@@ -200,10 +188,6 @@ echo "  stderr: $FSTDERR"
 echo "  Answer: $ANSWER"
 ok "Auto-failover succeeded — session continues on C after B was killed"
 
-# Optional: manual failover path still works (kept as a comment for reference)
-# "$NODE_BIN" "$CLIENT_CLI" checkpoint get --url <node> --session-id <id> --out /tmp/cp.json
-# "$NODE_BIN" "$CLIENT_CLI" failover --checkpoint /tmp/cp.json --to <target> --session-id <id> --message <msg>
-
 log "Verifying session on C has both turns…"
 "$NODE_BIN" "$CLIENT_CLI" checkpoint get \
   --url "http://127.0.0.1:$NODE_C_PORT" \
@@ -220,10 +204,6 @@ ok "Session transcript verified on C"
 log "Stopping node C…"
 kill "$NODE_C_PID" 2>/dev/null; wait "$NODE_C_PID" 2>/dev/null || true; NODE_C_PID=""
 ok "Phase 2 nodes stopped"
-
-# ---------------------------------------------------------------------------
-# === Phase 3: three-node failover (N3 → N2) ===
-# ---------------------------------------------------------------------------
 
 log "=== Phase 3: three-node failover (N3 → N2) ==="
 log "Workers N2 on :$NODE_N2_PORT and N3 on :$NODE_N3_PORT  ·  Gateway N1 on :$NODE_N1_PORT (--peer N3 --peer N2)"
@@ -315,10 +295,6 @@ assert any('hello from the mesh' in t for t in users), 'missing turn one on N2'
 assert any('continued after N3 was killed' in t for t in users), 'missing turn two on N2'
 "
 ok "N2 continued with full transcript after N3 died — client never changed its URL"
-
-# ---------------------------------------------------------------------------
-# === Phase 4: markdown audit logs ===
-# ---------------------------------------------------------------------------
 
 log "=== Phase 4: markdown audit logs ==="
 log "Files written to $LOG_DIR:"

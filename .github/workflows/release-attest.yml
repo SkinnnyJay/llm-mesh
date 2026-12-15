@@ -1,20 +1,7 @@
 name: release-attest
 
-# Runs on published releases (and workflow_dispatch for manual testing).
-# Requires a GitHub-hosted runner so the OIDC id-token is available for
-# Cosign keyless signing.  Private or self-hosted runners that cannot obtain
-# an OIDC token will fail at the cosign sign-blob step — that is intentional.
-#
-# Relationship to attest.yml (Ed25519 / @mesh/attest):
-#   - attest.yml runs on every push/PR and verifies mesh-level manifests.
-#   - release-attest.yml runs only on published releases and covers the
-#     supply-chain / operator-facing artifact with Cosign keyless.
-# See docs/adr/0003-release-attestation.md for the full two-layer design.
-#
-# Re-enabled for publication: Actions minutes are free for public
-# repositories, which removes the billing limit that disabled this on
-# 2026-07-28. Fires only on a published release, so it costs nothing until
-# there is one.
+# Cosign keyless signing for published releases (ADR 0003). Needs a
+# GitHub-hosted runner so an OIDC id-token is available.
 
 on:
   workflow_dispatch:

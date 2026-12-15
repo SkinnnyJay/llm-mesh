@@ -64,10 +64,6 @@ rm -rf "$LOG_DIR"
 mkdir -p "$LOG_DIR"
 ok "Markdown logs will be written to $LOG_DIR"
 
-# ---------------------------------------------------------------------------
-# === Phase 1: HTTP client → gateway → libp2p-only worker ===
-# ---------------------------------------------------------------------------
-
 log "=== Phase 1: gateway reaches a libp2p-only worker ==="
 require_free_ports "$GATEWAY_PORT" "$W2_HTTP_PORT" "$W3_HTTP_PORT"
 
@@ -116,10 +112,6 @@ ok "Prompt crossed a tcp+noise stream, not HTTP"
 kill "$GATEWAY_PID" 2>/dev/null; wait "$GATEWAY_PID" 2>/dev/null || true; GATEWAY_PID=""
 kill "$W1_PID" 2>/dev/null; wait "$W1_PID" 2>/dev/null || true; W1_PID=""
 ok "Phase 1 nodes stopped"
-
-# ---------------------------------------------------------------------------
-# === Phase 2: kill a libp2p worker; the session continues ===
-# ---------------------------------------------------------------------------
 
 log "=== Phase 2: kill-node failover across libp2p ==="
 log "Workers 2 and 3 also bind HTTP for inspection; the gateway still dials both by multiaddr."
@@ -202,8 +194,8 @@ ok "Session survived the kill; the checkpoint crossed libp2p, not HTTP"
 log "=== Demo complete ==="
 ok "Phase 1: HTTP client → gateway → libp2p-only worker, allowlisted by peer id"
 ok "Phase 2: worker killed mid-session; gateway rehydrated the next worker over libp2p"
-printf '\nEvery node here can also take --autonat --dcutr --relay (libp2p only) to run AutoNAT\nreachability probes and DCUtR hole punching. This demo leaves them off: on loopback there\nis no NAT to traverse, so enabling them would prove nothing. See README §NAT traversal.\n'
-printf '\nAdd --dht (plus --bootstrap <multiaddr>, or reuse the --peer addresses) to resolve a peer\nid you were never configured with. This demo hands out multiaddrs directly, so routing\nwould have nothing to find. See README §Peer routing.\n'
-printf '\nAdd --nostr --nostr-relay <wss://…> to announce a node on relays you supply, and\n--nostr-peers to pick up peers announced there. This demo needs no relay because every\naddress is local and already known. See README §Optional internet discovery.\n'
-printf '\nEverything here is loopback, where the direct address always works. To run the same\npaths across networks that cannot reach each other, use ./scripts/prove-m7-multihost.sh\n(needs Docker). See README §Multi-host proof.\n'
-printf '\n\033[1;33mStill open (see README §M7): DHT at scale and under adversaries, NAT traversal against a real router, real-relay Nostr behaviour under rate limits and hostility.\033[0m\n'
+printf '\nEvery node here can also take --autonat --dcutr --relay (libp2p only) to run AutoNAT\nreachability probes and DCUtR hole punching. This demo leaves them off: on loopback there\nis no NAT to traverse, so enabling them would prove nothing. See docs/WALKTHROUGH.md.\n'
+printf '\nAdd --dht (plus --bootstrap <multiaddr>, or reuse the --peer addresses) to resolve a peer\nid you were never configured with. This demo hands out multiaddrs directly, so routing\nwould have nothing to find. See docs/WALKTHROUGH.md.\n'
+printf '\nAdd --nostr --nostr-relay <wss://…> to announce a node on relays you supply, and\n--nostr-peers to pick up peers announced there. This demo needs no relay because every\naddress is local and already known. See docs/WALKTHROUGH.md.\n'
+printf '\nEverything here is loopback, where the direct address always works. To run the same\npaths across networks that cannot reach each other, use ./scripts/prove-m7-multihost.sh\n(needs Docker). See docs/WALKTHROUGH.md.\n'
+printf '\n\033[1;33mStill open (see docs/WALKTHROUGH.md): DHT at scale and under adversaries, NAT traversal against a real router, real-relay Nostr behaviour under rate limits and hostility.\033[0m\n'

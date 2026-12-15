@@ -1,20 +1,8 @@
 name: test
 
-# Unit/integration signal independent of the attest job, so billing or
-# Cosign/SLSA issues cannot hide ordinary test failures.
-#
-# Re-enabled for publication on the assumption that Actions minutes are free
-# for public repositories. That assumption is wrong in practice: every run
-# since has been refused before starting with "recent account payments have
-# failed or your spending limit needs to be increased". Until that is settled
-# in the account's Billing & plans, `npm run verify` is the only gate that
-# actually runs, and a red tick here is not a code failure.
+# Manual only. `npm run verify` is the local gate.
 
 on:
-  # Manual only. Actions does not run on this repository — every dispatch is
-  # refused before starting while the account's billing is unsettled — so a
-  # push trigger would only produce red ticks that are not code failures.
-  # `npm run verify`, and the pre-commit hook in scripts/, are the real gates.
   workflow_dispatch:
 
 jobs:

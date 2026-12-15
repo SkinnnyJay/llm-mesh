@@ -8,8 +8,7 @@
 
 ## Verification
 
-CI does not run on this repository (see CONTRIBUTING.md), so the local gate is
-the only evidence there is. Please say what you actually ran.
+The CI workflows are started by hand, so say what you actually ran locally.
 
 - [ ] `npm run verify` passes
 - [ ] New behaviour has a test that fails without the change
