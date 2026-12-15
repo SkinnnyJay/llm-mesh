@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LLM Mesh</title>
+<meta name="description" content="Run AI inference across machines you own, and keep the conversation going when one of them dies.">
+<style>
+:root{color-scheme:light dark;--line:#8886}
+body{font:16px/1.6 system-ui,sans-serif;max-width:46rem;margin:0 auto;padding:1.5rem}
+pre{overflow-x:auto;padding:1rem;border:1px solid var(--line);border-radius:6px}
+code{font-family:ui-monospace,Menlo,monospace;font-size:.9em;overflow-wrap:anywhere}
+table{border-collapse:collapse;width:100%}
+td,th{border:1px solid var(--line);padding:.4rem .6rem;text-align:left;vertical-align:top}
+nav a{margin-right:1rem}
+</style>
+</head>
+<body>
+<nav><a href="#what-it-is">What</a><a href="#setup">Setup</a><a href="#commands">Commands</a><a href="#example">Example</a><a href="#links">Links</a><a href="https://github.com/SkinnnyJay/llm-mesh">GitHub</a></nav>
+<main>
+<h1>LLM Mesh</h1>
+<p>Run AI inference across machines you own, and keep the conversation going when one of them dies.</p>
+<p>A proof of concept, not a product (<a href="https://github.com/SkinnnyJay/llm-mesh/blob/main/docs/GOAL.md#what-this-is-not-yet">what that means</a>).</p>
+<h2 id="what-it-is">What it is</h2>
+<ul><li>A protocol and TypeScript runtime: <code>mesh-node</code> serves requests, <code>mesh-client</code> sends them.</li><li>No required central service. Static peers and direct links always work; discovery and relays are optional.</li><li>Signed requests, admitted by local policy on each node; private work stays off public nodes.</li><li>Sessions move to another node through signed checkpoints when one disappears.</li><li>Executors: a fake echo (default), <a href="https://ollama.com">Ollama</a>, or a CLI coding agent.</li></ul>
+<h2 id="setup">Setup</h2>
+<p>Needs Node.js 20.19.3 or later, npm, and git. Ollama is optional.</p>
+<pre><code>git clone https://github.com/SkinnnyJay/llm-mesh.git
+cd llm-mesh
+npm ci
+npm run build</code></pre>
+<h2 id="commands">Commands</h2>
+<table><tr><th>Command</th><th>Does</th></tr><tr><td><code>npm run mesh-node -- start --port 8787</code></td><td>Start a node</td></tr><tr><td><code>npm run mesh-node -- doctor --data-dir ./.mesh-data</code></td><td>Readiness report</td></tr><tr><td><code>npm run mesh-client -- ping --url http://127.0.0.1:8787</code></td><td>Signed ping</td></tr><tr><td><code>npm run mesh-client -- chat --url http://127.0.0.1:8787 --message "hi"</code></td><td>Chat with a node</td></tr><tr><td><code>./scripts/demo-local-mesh.sh</code></td><td>Failover demo: two nodes, a kill, a continued session</td></tr><tr><td><code>npm test</code></td><td>Full test suite</td></tr><tr><td><code>npm run lint</code></td><td>Build, typecheck, Biome</td></tr><tr><td><code>npm run verify</code></td><td>Full gate: clean install, build, typecheck, test, attestation smoke test</td></tr></table>
+<h2 id="example">Example</h2>
+<p>The default executor echoes your prompt, so nothing else is needed to see the whole path work.</p>
+<pre><code># terminal 1
+npm run mesh-node -- start --port 8787
+# listening http://127.0.0.1:8787
+
+# terminal 2
+npm run mesh-client -- chat --url http://127.0.0.1:8787 --message "hello mesh"
+# sessionId=session_...   (stderr; reuse it with --session-id)
+# hello mesh              (stdout)</code></pre>
+<p>For a real model, start the node with <code>--executor ollama --model llama3.2:3b</code>.</p>
+<h2 id="links">Links</h2>
+<table><tr><td><a href="https://github.com/SkinnnyJay/llm-mesh/blob/main/docs/WALKTHROUGH.md">Walkthrough</a></td><td>Sessions, failover, two-node routing, grants, public profiles, P2P</td></tr><tr><td><a href="https://github.com/SkinnnyJay/llm-mesh/blob/main/docs/ARCHITECTURE.md">Architecture</a></td><td>How a request flows and what guards it</td></tr><tr><td><a href="https://github.com/SkinnnyJay/llm-mesh/blob/main/docs/CONFIGURATION.md">Configuration</a></td><td>YAML files, <code>MESH_*</code> variables, precedence</td></tr><tr><td><a href="https://github.com/SkinnnyJay/llm-mesh/blob/main/docs/SETUP.md">Setup details</a></td><td>Repository layout and workspace conventions</td></tr><tr><td><a href="https://github.com/SkinnnyJay/llm-mesh/blob/main/docs/GOAL.md">Goal</a> and <a href="https://github.com/SkinnnyJay/llm-mesh/blob/main/docs/ROADMAP.md">roadmap</a></td><td>What is built, next, and refused</td></tr><tr><td><a href="https://github.com/SkinnnyJay/llm-mesh/tree/main/docs/adr/">Decisions</a></td><td>Why each choice was made</td></tr><tr><td><a href="https://github.com/SkinnnyJay/llm-mesh/blob/main/docs/LIBRARIES.md">Dependencies</a> and <a href="https://github.com/SkinnnyJay/llm-mesh/blob/main/docs/STATUS.md">status</a></td><td>What is allowed in, and the test evidence</td></tr><tr><td><a href="https://github.com/SkinnnyJay/llm-mesh/blob/main/CONTRIBUTING.md">Contributing</a></td><td>How to make a change</td></tr><tr><td><a href="https://github.com/SkinnnyJay/llm-mesh/blob/main/SECURITY.md">Security</a></td><td>Reporting and known limitations</td></tr><tr><td><a href="https://github.com/SkinnnyJay/llm-mesh/blob/main/LICENSE">License</a></td><td>Apache-2.0, see <a href="https://github.com/SkinnnyJay/llm-mesh/blob/main/NOTICE">NOTICE</a></td></tr></table>
+</main>
+</body>
+</html>
