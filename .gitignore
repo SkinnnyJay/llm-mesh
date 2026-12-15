@@ -14,3 +14,8 @@ data/
 .worktrees/
 tmp/
 *.tsbuildinfo
+.tmp/
+.mesh-data/
+.mesh-client-state/
+ci-signed-manifest.json
+ci-dummy-dist.bin
