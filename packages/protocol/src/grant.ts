@@ -66,6 +66,8 @@ export const GrantScopesSchema = z
   })
   .strict();
 
+// No `.default()` in signed schemas: admission verifies the parse output, so a
+// defaulted field changes the signed bytes (ADR 0014).
 const GrantFields = {
   protocol: ProtocolSchema,
   type: z.literal("grant"),

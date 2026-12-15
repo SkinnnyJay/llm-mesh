@@ -23,7 +23,7 @@ executor: fake
 # belong in a config file. Setting any root makes a grant REQUIRED from every
 # sender except this node; leaving it unset means grants are not enforced.
 # trustedGrantRoots:
-#   - e734ea6c2b6257de72355e472aa05a4c487e6b463c029ed306df2f01b5636b58
+#   - <your-root-public-key>   # 64 hex chars, from `mesh-node grant root`
 # Refused outright, ahead of any grant — the immediate cutoff for a stolen key,
 # since revocation is otherwise expiry alone.
 # deniedSenders:

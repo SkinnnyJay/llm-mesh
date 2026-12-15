@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// Test double only: no persistence, auth or protective rate limits. Never expose it publicly.
 
 import { createHash } from "node:crypto";
 import { createServer } from "node:http";

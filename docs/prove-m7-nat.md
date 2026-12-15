@@ -35,17 +35,35 @@
 
 ## Steps
 
+### 0. Read each host's node id
+
+A node that is reachable beyond loopback refuses to start until it knows which
+checkpoint issuers to accept. On every host, start a loopback node once to create
+its identity, stop it with Ctrl-C after `listening`, then note the `node_…` id on
+the `identity` line:
+
+```bash
+npm run mesh-node -- start --port 8787
+npm run mesh-node -- doctor --data-dir ./.mesh-data
+```
+
+Call them `$RELAY_NODE_ID`, `$NODE_A_ID` and `$NODE_B_ID`. If two roles share a
+machine, give each its own `--data-dir`.
+
 ### 1. Start the relay on a reachable host
 
 ```bash
 # On relay host (public IP or forwarded port)
 npm run mesh-node -- start \
-  --port 8790 \
+  --host 0.0.0.0 \
   --libp2p-port 4001 \
   --transport libp2p \
   --relay-server \
-  --insecure
+  --allowed-issuer "$RELAY_NODE_ID"
 ```
+
+If the public address is forwarded rather than bound on the host, also pass
+`--announce /ip4/<PUBLIC_IP>/tcp/4001`.
 
 Note the `/ip4/<PUBLIC_IP>/tcp/4001/p2p/<RELAY_PEER_ID>` multiaddr from the logs.
 Call it `$RELAY_ADDR` below.
@@ -59,11 +77,13 @@ address is not routable from Node B's NAT.
 
 ```bash
 npm run mesh-node -- start \
+  --host 0.0.0.0 \
   --port 8787 \
   --libp2p-port 4101 \
-  --transport libp2p \
+  --transport both \
   --relay \
   --relay-peer "$RELAY_ADDR" \
+  --allowed-issuer "$NODE_B_ID" \
   --autonat \
   --dcutr \
   --insecure
@@ -74,8 +94,11 @@ Confirm in the logs:
 - `listening (/dns4/<relay-host>/…/p2p-circuit/p2p/…)` — circuit address
 - `/libp2p/autonat/1.0.0` registered (look for `autonat service started`)
 
+`--insecure` is needed because the HTTP listener is then cleartext on the local
+network, so use a network you trust.
+
 Record the circuit address as `$WORKER_CIRCUIT` and the Node A mesh nodeId
-(`mesh-node stats --url http://localhost:8787 --json | jq .nodeId`) as
+(`$NODE_A_ID` from step 0) as
 `$WORKER_NODE_ID`.
 
 ---
@@ -86,12 +109,14 @@ Node B acts as the gateway; it dials Node A through the relay.
 
 ```bash
 npm run mesh-node -- start \
+  --host 0.0.0.0 \
   --port 8788 \
   --libp2p-port 4102 \
-  --transport libp2p \
+  --transport both \
   --relay \
   --relay-peer "$RELAY_ADDR" \
   --peer "$WORKER_CIRCUIT" \
+  --allowed-issuer "$NODE_A_ID" \
   --autonat \
   --dcutr \
   --insecure
@@ -121,7 +146,7 @@ this is still a valid result but does NOT count as a DCUtR proof.
 
 ```bash
 # On Node A — look for autonat verdict in logs
-mesh-node doctor --data-dir <node-a-data-dir>
+npm run mesh-node -- doctor --data-dir ./.mesh-data
 ```
 
 AutoNAT probes from peers that dial back Node A's observed addresses.
@@ -140,7 +165,8 @@ MESH_NAT_LIVE=1 MESH_NAT_OPERATOR_CONFIRMED=1 \
   ./scripts/prove-m7-nat.sh
 ```
 
-The script exits 0 only when both env vars are set.
+With `MESH_NAT_LIVE=1` alone the script prints the checklist and exits 2. Without
+it the script skips and exits 0, which proves nothing.
 
 ---
 

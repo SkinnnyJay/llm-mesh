@@ -66,11 +66,11 @@ printf '
   behind different NAT devices before confirming this proof:
 
   [ ] 1. Relay host is publicly reachable (fixed IP or forwarded port).
-  [ ] 2. Relay started: mesh-node start --transport libp2p --relay-server --insecure
+  [ ] 2. Relay started: mesh-node start --host 0.0.0.0 --libp2p-port 4001 --transport libp2p --relay-server --allowed-issuer <relay nodeId>
   [ ] 3. RELAY_ADDR noted from relay logs (/ip4/<IP>/tcp/<PORT>/p2p/<PEER_ID>).
-  [ ] 4. Node A started behind NAT A: --relay --relay-peer $RELAY_ADDR --autonat --dcutr
+  [ ] 4. Node A started behind NAT A: --host 0.0.0.0 --transport both --relay --relay-peer $RELAY_ADDR --autonat --dcutr --allowed-issuer <B nodeId> --insecure
   [ ] 5. WORKER_CIRCUIT noted from Node A logs (p2p-circuit address).
-  [ ] 6. Node B started behind NAT B: --relay --relay-peer $RELAY_ADDR --peer $WORKER_CIRCUIT --autonat --dcutr
+  [ ] 6. Node B started behind NAT B: --host 0.0.0.0 --transport both --relay --relay-peer $RELAY_ADDR --peer $WORKER_CIRCUIT --autonat --dcutr --allowed-issuer <A nodeId> --insecure
   [ ] 7. mesh-client chat from Node B completes successfully.
   [ ] 8. Node B logs show DCUtR upgrade event (or confirm symmetric NAT if not).
   [ ] 9. AutoNAT verdict logged by both nodes.

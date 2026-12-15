@@ -683,6 +683,24 @@ The three gate conditions in the T2 spec are now satisfied (see ADR 0011):
 
 ---
 
+## 19. Biome
+
+| Field | Value |
+|---|---|
+| Phase | **App-UI → adopted 2026-11-04** |
+| Decision | **Adopted, one rule** — bans `useEffect`; formatter and every other rule off |
+| Package | `@biomejs/biome@2.5.15` (root devDependency, exact pin) |
+| Port | none — a lint gate, not a runtime dependency |
+| ADR | [`docs/adr/0023-biome-bans-useeffect.md`](adr/0023-biome-bans-useeffect.md) |
+
+`biome.json` turns on `noRestrictedImports` for `useEffect` from `react`, and
+`biome/no-use-effect.grit` bans the name in any position, which covers the
+member, destructured and computed forms the import rule cannot see. It runs as
+part of `npm run lint`, and `tests/no-use-effect.test.ts` fails if either half
+is loosened.
+
+---
+
 ## Quick adopt matrix
 
 | Phase | Adopt now (when coding) |
