@@ -223,7 +223,7 @@ The narrative, end to end ([`tests/e2e/m4-gate.test.ts`](../tests/e2e/m4-gate.te
 
 Replay memory (consumed messages) travels with the checkpoint, so the client does not need to re-send already-acknowledged turns.
 
-**What continues, exactly.** A checkpoint carries the transcript, not model state. The replacement node re-sends the session's recent window to the model as chat history, so facts stated before the kill stay answerable under an unchanged `policyDigest` — semantic continuity, not bit-identical continuation. There is no KV-cache migration: no cache, no sampler state, and anything that has aged out of the recent window is gone. Proven against a real model in [`tests/e2e/ollama-continuity-gate.test.ts`](../tests/e2e/ollama-continuity-gate.test.ts) (`MESH_OLLAMA_LIVE=1`, skipped when Ollama is down); the reasoning is in [`docs/research/research-03-continuation.md`](../docs/archive/research/research-03-continuation.md).
+**What continues, exactly.** A checkpoint carries the transcript, not model state. The replacement node re-sends the session's recent window to the model as chat history, so facts stated before the kill stay answerable under an unchanged `policyDigest` — semantic continuity, not bit-identical continuation. There is no KV-cache migration: no cache, no sampler state, and anything that has aged out of the recent window is gone. Proven against a real model in [`tests/e2e/ollama-continuity-gate.test.ts`](../tests/e2e/ollama-continuity-gate.test.ts) (`MESH_OLLAMA_LIVE=1`, skipped when Ollama is down).
 
 ### Three-node failover (N1 + N2 + N3)
 
@@ -465,7 +465,7 @@ Everything is opt-in. Without `MESH_MULTIHOST_LIVE=1` or with the daemon down, `
 | Gap | Where it stands |
 |---|---|
 | DHT at scale | Kademlia routing ships and routes across isolated Docker networks. Controlled allowlist-over-DHT poison resistance is gated in unit tests. Still three cooperating nodes: no public Sybil/eclipse mitigations beyond the allowlist |
-| Proven NAT traversal | Circuit relay carries work across Docker-isolated networks. AutoNAT/DCUtR remain loopback-registered; optional operator runbook at `scripts/prove-m7-nat.md` (`MESH_NAT_LIVE=1`). **Home-router NAT is still unproven** |
+| Proven NAT traversal | Circuit relay carries work across Docker-isolated networks. AutoNAT/DCUtR remain loopback-registered; optional operator runbook at `docs/prove-m7-nat.md` (`MESH_NAT_LIVE=1`). **Home-router NAT is still unproven** |
 | WAN / internet mesh | Everything gated here runs on loopback, a LAN, or one host's Docker networks. No public bootstrap peers and no default relay set (both by design) |
 | Nostr at scale or under hostility | Adapter ships; Docker multi-host + always-on N5–N7 controlled-mock hostility (rate-limit / silent-drop / dual-relay) gates fail-closed discovery. Real public relay moderation only under `MESH_NOSTR_LIVE=1` |
 | Relayed throughput | Operator-tunable hop limits (`--relay-data-limit-bytes` etc.); over-budget streams reset (unit + multi-host R5). Untuned under sustained WAN load |

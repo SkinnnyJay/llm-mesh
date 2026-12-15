@@ -8,7 +8,7 @@
 
 Two documents in this repo describe the `Executor` port with different cancellation shapes:
 
-- `docs/research/research-02.md` §13 declares:
+- The original research notes (§13, not published) declare:
   ```ts
   export interface Executor {
     readonly id: ExecutorId;
@@ -59,7 +59,7 @@ Adapter obligations:
 - HTTP-backed adapters (Ollama) pass `context.signal` straight through to `fetch`.
 - Any future subprocess-backed adapter MUST register an `abort` listener on `context.signal` **before** yielding its first event, and on abort must kill the **full process tree** it spawned (not just the direct child) — this is adapter-internal implementation detail, not part of the port.
 
-`docs/research/research-02.md`'s `cancel(executionId)` method is superseded by this ADR. The document is not being edited to match (it's a frozen research artifact), but implementations follow this ADR, not that interface, on this point.
+The `cancel(executionId)` method from those notes is superseded by this ADR; implementations follow this ADR.
 
 ## Consequences
 

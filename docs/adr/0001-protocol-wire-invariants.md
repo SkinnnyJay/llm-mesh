@@ -1,6 +1,6 @@
 # ADR 0001 — Protocol wire invariants (transport-independent)
 
-**Status:** Accepted (eng review outside voice D15 → A)  
+**Status:** Accepted  
 **Date:** 2026-07-25  
 **Deciders:** project design + `/plan-eng-review`  
 

@@ -1,10 +1,8 @@
-# Libraries — phased inventory & research
+# Libraries — dependency adopt matrix
 
-Living catalog of libraries for LLM Mesh. Each section is researched **one at a time** (research → write → review → next). Implementations sit behind interfaces where noted.
+Libraries considered for LLM Mesh and the decision for each. Implementations sit behind interfaces where noted. Do not add a dependency outside this matrix without an ADR.
 
 **Package manager:** npm workspaces  
-**Design spec:** [2026-07-25-llm-mesh-design.md](specs/2026-07-25-llm-mesh-design.md)  
-**Full thesis:** [research-02.md](archive/research/research-02.md)
 
 ## How to read this doc
 
@@ -42,47 +40,6 @@ Phases: **M1** (must) · **M1d–M3** (near) · **M5–M6** (trust/supply-chain)
 | 19 | [Biome](#19-biome) | App-UI | done (one rule) |
 
 ---
-
-## Document quality rating (before library research + red-team)
-
-Scored against goal (local-first zero-trust mesh, no required central service) and surface (`mesh-node` + `mesh-client`, npm, harness-first).
-
-| Dimension | Score /10 | Notes |
-|---|---|---|
-| Goal clarity | 9 | Strong north star and invariants |
-| Surface consistency | 7 | Dual binaries locked; some docs still say “CLI/SDK” vaguely |
-| Zero-trust mapping | 6 | Principles strong; few concrete lib↔port bindings |
-| Decentralization adapters | 5 | Nostr/libp2p named, not inventoried or phased cleanly |
-| Library inventory | 3 | Only research §21 list; no adopt/defer decisions |
-| Interface discipline | 7 | Ports listed; factory/Zod rules clear |
-| Cross-doc consistency | 6 | SETUP dep graph lags thin-package decision |
-| M1 actionability | 7 | Clear exit; missing pinned versions |
-| **Overall (before)** | **6.3** | Design-ready; library/security adapter detail thin |
-
-After pass: see [rating after](#document-quality-rating-after).
-
----
-
-## Red-team review (goal + surface)
-
-**Attacker mindset:** docs that let an agent ship the wrong architecture, required central deps, or UI/P2P libs into core.
-
-| Finding | Severity | Fix |
-|---|---|---|
-| No phased library inventory; Nostr/libp2p easy to pull early | High | Added `docs/LIBRARIES.md` + spec §7 refs |
-| `p-concurrency` / `p-schedule` named without vetting | Med | Researched: reject / 404; sindresorhus set adopted |
-| Zustand could be mistaken for session state | Med | §10 defer; forbidden in core |
-| GOAL still said “Client SDK + CLI” / one-binary vibe | Med | Dual binaries wording |
-| SETUP dependency graph lagged thin packages | Med | Updated graph + LIBRARIES link |
-| README omitted library catalog | Low | Linked `docs/LIBRARIES.md` |
-| CLAUDE lacked dependency gate | Med | Must read LIBRARIES; ADR to add deps |
-| Spec had no lib section | Med | Spec §7 inventory table |
-| Chalk/Fastify/Nostr could leak into core | Med | Explicit “never in core” matrix |
-| Research still historical on some scripts | Low | Header notes npm; active docs are source of truth |
-
----
-
-<!-- Sections appended below, one research cycle at a time -->
 
 ## 1. Zod
 
@@ -129,12 +86,6 @@ No interface wrapper around Zod itself — Zod **is** the schema DSL. Swap cost 
 
 - Replacing Zod with class-validator / io-ts for greenfield TS — no benefit here  
 - “Zod everywhere” including inner token streaming — hot-path cost  
-
-### Section review (self)
-
-- Aligns with design A+B and research §8.  
-- Version pin deferred to lockfile at M1 bootstrap (`^4.4.3` acceptable).  
-- No contradiction with dual-binary or npm choice.  
 
 ---
 
@@ -189,12 +140,6 @@ Core must not scatter raw `p-queue` imports across domain — wrap in `node-core
 4. Exponential backoff + jitter; finite budgets.  
 5. Prefer ESM-compatible versions (current `p-queue` is `"type": "module"`).  
 
-### Section review (self)
-
-- Matches research §20 guidance.  
-- Clarifies user-mentioned `p-concurrency` / `p-schedule`: not our stack.  
-- Facade keeps swap/testability without inventing a framework.  
-
 ---
 
 ## 3. Pino
@@ -232,11 +177,6 @@ export interface MeshLogger {
 4. Core packages import `MeshLogger`, not `chalk` or `pino-pretty`.  
 5. No terminal log mirror — file sink only. Human CLI output goes through stdout/stderr directly.  
 
-### Section review (self)
-
-- Aligns with research §30 and zero-trust observability.  
-- Facade satisfies “abstracted where it makes sense.”  
-
 ---
 
 ## 4. Chalk
@@ -263,11 +203,6 @@ Do **not** wrap Chalk in domain packages. If tests need color-free assertions, p
 2. Meaning must not depend on color alone (`--json` always available).  
 3. Honor `NO_COLOR`, `--no-color`, and Chalk’s `supportsColor` / `level`.  
 4. Prefer `new Chalk({ level: 0 })` in test helpers when forcing plain output.  
-
-### Section review (self)
-
-- Matches research §19.1.  
-- Correctly scoped to apps — avoids presentation leaking into protocol.  
 
 ---
 
@@ -311,11 +246,6 @@ export interface PeerTransport {
 3. Propagate `AbortSignal` / request close into executor cancel.  
 4. Keep Fastify confined to the HTTP transport adapter + app wiring.  
 
-### Section review (self)
-
-- Matches research HTTP/SSE POC and transport interface.  
-- Official SSE plugin is a clear upgrade vs vague “SSE somehow.”  
-
 ---
 
 ## 6. CLI (Commander)
@@ -349,11 +279,6 @@ export interface PeerTransport {
 2. Zod validates after Commander parse.  
 3. Dual binaries share a small `cli-kit` helper only if duplication hurts (extract later).  
 
-### Section review (self)
-
-- Stable choice fits npm + agent-friendly docs.  
-- Preserves Zod-at-construction rule.  
-
 ---
 
 ## 7. Noble crypto + Web Crypto
@@ -361,7 +286,7 @@ export interface PeerTransport {
 | Field | Value |
 |---|---|
 | Phase | **M1** (identity package first) |
-| Decision | **Adopt** Web Crypto Ed25519 as **primary** on Node ≥20.19.3; **`@noble/curves` + `@noble/hashes`** for golden vectors + portable fallback (eng review D7 → A) |
+| Decision | **Adopt** Web Crypto Ed25519 as **primary** on Node ≥20.19.3; **`@noble/curves` + `@noble/hashes`** for golden vectors + portable fallback |
 | Packages | Node `globalThis.crypto.subtle`; `@noble/curves@2.2.0`, `@noble/hashes@2.2.0` |
 | Port | `IdentityProvider` |
 | Engines | `node >= 20.19.3` (Ed25519 stable) |
@@ -386,12 +311,7 @@ Implementations: `identity-memory` (tests), `identity-file` (dev), later `identi
 3. Domain separation strings on every signature type.  
 4. Algorithm allowlists on the wire (`ed25519`, `sha256` / `blake3`).  
 5. Prefer audited Noble + platform Web Crypto; never depend on a random “crypto helper” npm.  
-6. **M1a gate:** WebCrypto↔Noble parity goldens (sign/verify both directions) — eng review D17 → C.  
-
-### Section review (self)
-
-- Matches research §9 and zero-trust identity.  
-- Clear port vs impl split.  
+6. **M1a gate:** WebCrypto↔Noble parity goldens (sign/verify both directions).  
 
 ---
 
@@ -428,11 +348,6 @@ export interface SessionStore {
 3. Never store prompts in logs; DB files are sensitive — temp dirs in dev, gitignore data dirs.  
 4. Native module: require Node (not Bun) for CI truth.  
 
-### Section review (self)
-
-- Matches B+C session decision.  
-- Single query layer avoids research “don’t pick both.”  
-
 ---
 
 ## 9. Vitest + fast-check
@@ -455,10 +370,6 @@ Unit, contract, integration, property tests. Vitest projects: `default` (package
 3. Contract suites: `executorContract(factory)`, etc.  
 4. E2E dumps redacted traces on failure.  
 5. No fixed ports; temp dirs; cleanup on fail.  
-
-### Section review (self)
-
-- Aligns with design §6 and research test pyramid.  
 
 ---
 
@@ -484,11 +395,6 @@ Zustand is a **React** (and vanilla store) UI state library. Mesh session/journa
 ### Related App-UI stack (lab only)
 
 Also scoped to `devtools/mesh-lab` (not in default `build:topo`): React 19, Vite, Tailwind v4, shadcn/ui (Radix), `@xyflow/react`. Runtime gated by `MESH_LAB=1`.
-
-### Section review (self)
-
-- Prevents “cool lib” leak into decentralized runtime.  
-- Clarifies user “Zustard” → Zustand.  
 
 ---
 
@@ -537,11 +443,6 @@ and has no default. `mesh-node` wires it as `--nostr` / `--nostr-peers` /
 - Trusting relay-provided identity without mesh signatures  
 - Publishing capability blobs or profiles to relays  
 - Shipping Nostr in M1–M4  
-
-### Section review (self)
-
-- Fits zero-trust + decentralized + “no required central/Nostr.”  
-- Names concrete libs without locking versions into M1.  
 
 ---
 
@@ -628,11 +529,6 @@ Still open: multi-host proof of NAT traversal (the services are wired but only l
 DHT behaviour at scale and under adversaries, a public relay set, WAN address advertisement, and
 backpressure tuning beyond libp2p defaults.
 
-### Section review (self)
-
-- “Gosip” → GossipSub clarified.  
-- Keeps decentralization without required libp2p in M1.  
-
 ---
 
 ## 13. mDNS
@@ -656,10 +552,6 @@ Advertise `_mesh-node._tcp` with minimal TXT (`nodeId`, `protocol=mesh/1`, `port
 3. Spike macOS multi-interface behavior before locking (research §33.12).  
 4. Static provider remains sufficient if mDNS fails.  
 
-### Section review (self)
-
-- Phased correctly after static; interface-ready.  
-
 ---
 
 ## 14. Sigstore / SLSA
@@ -681,10 +573,6 @@ Signed releases, artifact digests, strict clients rejecting unsigned/mismatched 
 2. Signed policy ≠ enforced runtime without hardware/runtime evidence.  
 3. Behind `AttestationProvider`; core policy consumes decisions, not Sigstore types.  
 
-### Section review (self)
-
-- Matches M6 and zero-trust “claims ≠ facts.”  
-
 ---
 
 ## 15. YAML config
@@ -705,10 +593,6 @@ Human-facing node/client config. Parse YAML → unknown → Zod `.strict()` sche
 2. Default config is secure; unsafe overrides need explicit flags.  
 3. Reject unknown top-level keys in production profiles.  
 
-### Section review (self)
-
-- Matches research human config + Zod boundary.  
-
 ---
 
 ## 16. OpenTelemetry
@@ -719,7 +603,6 @@ Human-facing node/client config. Parse YAML → unknown → Zod `.strict()` sche
 | Decision | **Adopt** `@opentelemetry/api@1.9.1` (in `@mesh/observability`); **Planned/Adopt carefully** SDK (`@opentelemetry/sdk-trace-node@2.10.0`, `@opentelemetry/exporter-trace-otlp-http@0.221.0`) — app-edge only |
 | Port | `MeshTracer` in `packages/observability` — noop default, OTel-backed via global registry |
 | ADR | [ADR 0012](adr/0012-opentelemetry-tracing.md) |
-| Deferred spec | [2026-07-27-opentelemetry-deferred-spec.md](archive/specs/2026-07-27-opentelemetry-deferred-spec.md) — shipped; see header |
 
 ### What shipped
 
@@ -739,12 +622,6 @@ Human-facing node/client config. Parse YAML → unknown → Zod `.strict()` sche
 6. Never auto-instrument HTTP bodies or use GenAI prompt conventions (e.g., `gen_ai.prompt`).
 7. Prometheus metrics: not shipped; evaluate later if needed.
 
-### Section review (self)
-
-- ADR 0012 details the rejected alternatives (auto-instrument, required collector, pure-TS port).
-- Privacy gate test exercises the runtime allowlist filter (`packages/observability/tests/tracer.test.ts`).
-- SDK packages added to apps match M7+ multi-hop debugging need; re-evaluate if SDK versions diverge from `@opentelemetry/api` compatibility matrix.  
-
 ---
 
 ## 17. JCS canonicalize
@@ -752,7 +629,7 @@ Human-facing node/client config. Parse YAML → unknown → Zod `.strict()` sche
 | Field | Value |
 |---|---|
 | Phase | **M1a** (before any signed-envelope claim) |
-| Decision | **Adopt** (eng review D5 → A) |
+| Decision | **Adopt** |
 | Package | `canonicalize` (RFC 8785 / JCS; IETF appendix JS impl) |
 | Port | `canonicalBytes(value): Uint8Array` in `protocol` — never sign `JSON.stringify` output |
 
@@ -761,10 +638,6 @@ Human-facing node/client config. Parse YAML → unknown → Zod `.strict()` sche
 1. Golden vectors required in M1a.  
 2. Domain-separated signatures cover canonical payload bytes only.  
 3. ADR: “JCS for mesh/1 signed records.”  
-
-### Section review
-
-- Locked in `/plan-eng-review` scope slice A + architecture issue 1.  
 
 ---
 
@@ -776,7 +649,6 @@ Human-facing node/client config. Parse YAML → unknown → Zod `.strict()` sche
 | Decision | **Adopted** — subprocess+NDJSON adapter; `acpx` optional on PATH; fake binary in CI |
 | Package | `acpx` (npm, OpenClaw, **alpha** — wired by PATH; no lockfile pin yet; optional peerDep) |
 | Port | `Executor` — `adapters/executor-cli-agent` (`@mesh/executor-cli-agent`) |
-| Full research | [`docs/research/2026-07-27-acpx-cli-agent-executor.md`](archive/research/2026-07-27-acpx-cli-agent-executor.md) |
 | ADR | [`docs/adr/0011-cli-agent-executor.md`](adr/0011-cli-agent-executor.md) |
 
 ### Role in mesh (shipped)
@@ -809,11 +681,6 @@ The three gate conditions in the T2 spec are now satisfied (see ADR 0011):
 - Do not give clients a raw flag string; any client-facing hint schema must be an explicit allowlisted field set, validated against node config before touching subprocess argv.
 - Do not add `acpx` to workspace `dependencies` until the API is stable; spawn by PATH instead.
 
-### Section review (self)
-
-- Full draft architecture, independent CEO-scope and eng-architecture review findings, and a minimal-slice recommendation live in the linked research doc — read that before reopening this section at M5.
-- Related: `docs/adr/0006-executor-cancellation-abortsignal.md` settled a `Executor` interface question (AbortSignal-only cancellation) that this investigation surfaced; that decision applies to all executors, not just this one.
-
 ---
 
 ## Quick adopt matrix
@@ -832,39 +699,3 @@ The three gate conditions in the T2 spec are now satisfied (see ADR 0011):
 | **Reject** | `p-concurrency`, `p-schedule` (missing), dual ORM |
 
 ---
-
-## Document quality rating (after)
-
-Same rubric as before, after library research + red-team fixes.
-
-| Dimension | Before | After | Notes |
-|---|---|---|---|
-| Goal clarity | 9 | 9 | Unchanged — already strong |
-| Surface consistency | 7 | 9 | Dual binaries aligned across GOAL/SETUP/README/spec |
-| Zero-trust mapping | 6 | 9 | Lib↔port bindings + never-required Nostr/libp2p |
-| Decentralization adapters | 5 | 9 | Discovery/transport phased with concrete candidates |
-| Library inventory | 3 | 9 | 16 researched sections + adopt matrix |
-| Interface discipline | 7 | 9 | Ports named per lib; core exclusion list |
-| Cross-doc consistency | 6 | 9 | Spec §7, README, CLAUDE, SETUP cross-linked |
-| M1 actionability | 7 | 9 | Clear M1 adopt list + rejects |
-| **Overall** | **6.3** | **9.0** | +2.7 |
-
-Remaining gaps (intentional): pinned lockfile versions at bootstrap; mDNS winner after macOS spike; canonical encode ADR. Nostr event kinds are settled in [ADR 0009](adr/0009-nostr-discovery.md).
-
----
-
-## 19. Biome
-
-| Field | Value |
-|---|---|
-| Phase | **App-UI → adopted 2026-11-04** |
-| Decision | **Adopted, one rule** — bans `useEffect`; formatter and every other rule off |
-| Package | `@biomejs/biome@2.5.15` (root devDependency, exact pin) |
-| Port | none — a lint gate, not a runtime dependency |
-| ADR | [`docs/adr/0023-biome-bans-useeffect.md`](adr/0023-biome-bans-useeffect.md) |
-
-`biome.json` turns on `noRestrictedImports` for `useEffect` from `react`, and
-`biome/no-use-effect.grit` bans the name in any position, which covers the
-member, destructured and computed forms the import rule cannot see. It runs as
-part of `npm run lint`, and `tests/no-use-effect.test.ts` fails if either half
-is loosened.

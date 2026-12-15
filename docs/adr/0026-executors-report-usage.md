@@ -2,7 +2,7 @@
 
 **Status:** Accepted
 **Date:** 2026-11-04
-**Deciders:** first phase (A0) of the [admin console design](../specs/2026-11-04-admin-console-design.md)
+**Deciders:** first phase (A0) of the admin console design
 
 ## Context
 

@@ -81,7 +81,7 @@ describe("example YAML configs", () => {
   });
 });
 
-const SPEC_PATH = `${repoRoot}docs/specs/2026-07-27-yaml-config-spec.md`;
+const SPEC_PATH = `${repoRoot}docs/CONFIGURATION.md`;
 
 describe("YAML config spec §4.1", () => {
   it("lists every key the node file schema accepts", async () => {

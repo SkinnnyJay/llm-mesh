@@ -2,7 +2,7 @@
 
 **Status:** Withdrawn in 1.9.0. Built in 1.7.0 and 1.8.0, then removed.
 **Date:** 2026-11-04
-**Deciders:** phases A1–A6 of the [admin console design](../specs/2026-11-04-admin-console-design.md)
+**Deciders:** phases A1–A6 of the admin console design
 
 ## Withdrawn
 

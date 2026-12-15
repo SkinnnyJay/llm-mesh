@@ -2,8 +2,7 @@
 
 **Status:** Accepted
 **Date:** 2026-08-22
-**Deciders:** project design + adversarial product/security review of
-[`docs/specs/2026-08-21-capability-grants-design.md`](../specs/2026-08-21-capability-grants-design.md)
+**Deciders:** project design + adversarial product/security review
 
 ## Context
 

@@ -3,7 +3,7 @@
 **Date:** 2026-07-28  
 **Status:** Accepted  
 **Supersedes:** Nothing (new decision)  
-**Related:** [ADR 0006](0006-executor-cancellation-abortsignal.md) (AbortSignal cancellation), [LIBRARIES §18](../LIBRARIES.md#18-acpx-cli-agent-executor), [T2 deferred spec](../archive/specs/2026-07-27-t2-cli-agent-executor-deferred-spec.md)
+**Related:** [ADR 0006](0006-executor-cancellation-abortsignal.md) (AbortSignal cancellation), [LIBRARIES §18](../LIBRARIES.md#18-acpx-cli-agent-executor)
 
 ---
 

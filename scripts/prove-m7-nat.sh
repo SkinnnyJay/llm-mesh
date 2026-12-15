@@ -3,7 +3,7 @@
 #
 # This proof requires two physical hosts behind separate NAT devices.
 # Docker multi-host isolation is NOT sufficient to prove home-router NAT
-# traversal or DCUtR hole punching. See scripts/prove-m7-nat.md for the full
+# traversal or DCUtR hole punching. See docs/prove-m7-nat.md for the full
 # operator runbook and ADR 0007 for the reasoning.
 #
 # Usage:
@@ -19,23 +19,15 @@ ok()   { printf '\033[1;32m  ✓ %s\033[0m\n' "$*"; }
 warn() { printf '\033[1;33m  ! %s\033[0m\n' "$*"; }
 err()  { printf '\033[1;31m  ✗ %s\033[0m\n' "$*" >&2; }
 
-# ---------------------------------------------------------------------------
-# Skip guard — default path for npm test / CI
-# ---------------------------------------------------------------------------
-
 if [ "${MESH_NAT_LIVE:-0}" != "1" ]; then
   warn "MESH_NAT_LIVE is not set — skipping NAT proof (requires two hosts behind separate routers)."
-  warn "See scripts/prove-m7-nat.md for the operator runbook."
+  warn "See docs/prove-m7-nat.md for the operator runbook."
   exit 0
 fi
 
-# ---------------------------------------------------------------------------
-# Live path — print checklist and verify local prerequisites
-# ---------------------------------------------------------------------------
-
 log "=== M7 NAT proof — live mode ==="
 warn "This proof is MANUAL. Docker multi-host isolation does not simulate home-router NAT."
-warn "See scripts/prove-m7-nat.md and docs/adr/0007-nat-traversal-autonat-dcutr.md."
+warn "See docs/prove-m7-nat.md and docs/adr/0007-nat-traversal-autonat-dcutr.md."
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 NODE_CLI="$REPO_ROOT/apps/mesh-node/dist/cli.js"
@@ -74,7 +66,7 @@ printf '
   behind different NAT devices before confirming this proof:
 
   [ ] 1. Relay host is publicly reachable (fixed IP or forwarded port).
-  [ ] 2. Relay started: mesh-node start --transport libp2p --relay-server --insecure-dev
+  [ ] 2. Relay started: mesh-node start --transport libp2p --relay-server --insecure
   [ ] 3. RELAY_ADDR noted from relay logs (/ip4/<IP>/tcp/<PORT>/p2p/<PEER_ID>).
   [ ] 4. Node A started behind NAT A: --relay --relay-peer $RELAY_ADDR --autonat --dcutr
   [ ] 5. WORKER_CIRCUIT noted from Node A logs (p2p-circuit address).
@@ -84,13 +76,9 @@ printf '
   [ ] 9. AutoNAT verdict logged by both nodes.
   [ ] 10. Policy still enforced (private-work refusal still holds).
 
-  See scripts/prove-m7-nat.md for the full runbook with commands.
+  See docs/prove-m7-nat.md for the full runbook with commands.
 
 '
-
-# ---------------------------------------------------------------------------
-# Operator confirmation required — cannot be automated
-# ---------------------------------------------------------------------------
 
 if [ "${MESH_NAT_OPERATOR_CONFIRMED:-0}" != "1" ]; then
   err "Verification incomplete."
@@ -104,5 +92,5 @@ fi
 
 ok "MESH_NAT_OPERATOR_CONFIRMED=1 — operator has confirmed manual verification."
 ok "AutoNAT / DCUtR two-host proof recorded."
-printf '\n\033[1;33mProven (operator-confirmed): AutoNAT and DCUtR are wired up and were\nverified on real two-host NAT hardware by the operator.\nNot auto-proven: symmetric-NAT fallback, CGN behaviour, public bootstrap pool.\nSee scripts/prove-m7-nat.md and docs/adr/0007-nat-traversal-autonat-dcutr.md.\033[0m\n'
+printf '\n\033[1;33mProven (operator-confirmed): AutoNAT and DCUtR are wired up and were\nverified on real two-host NAT hardware by the operator.\nNot auto-proven: symmetric-NAT fallback, CGN behaviour, public bootstrap pool.\nSee docs/prove-m7-nat.md and docs/adr/0007-nat-traversal-autonat-dcutr.md.\033[0m\n'
 exit 0
