@@ -24,6 +24,6 @@ export interface Executor {
 
 1. Create `adapters/executor-<name>/`, using an existing executor adapter as the layout.
 2. Run `describeExecutorContract` in `tests/<name>-executor.test.ts`. The `contract` test project picks up files with that name pattern.
-3. Add the kind to `EXECUTOR_KINDS` in [`apps/mesh-node/src/options.ts`](../apps/mesh-node/src/options.ts).
-4. Construct it in [`apps/mesh-node/src/executor-factory.ts`](../apps/mesh-node/src/executor-factory.ts). Set `toolExecuting` if it can touch files or run commands; that keeps it from being a default and out of `"*"` grant scopes.
+3. Add the kind to `EXECUTOR_KINDS` in [`apps/mesh-node/src/options.ts`](../apps/mesh-node/src/options.ts), to the `executors` enum in [`packages/protocol/src/capabilities.ts`](../packages/protocol/src/capabilities.ts) and to the known kinds in [`apps/mesh-node/src/config-cli.ts`](../apps/mesh-node/src/config-cli.ts). Peers running an older build reject capabilities that name the new kind.
+4. Construct it in [`apps/mesh-node/src/executor-factory.ts`](../apps/mesh-node/src/executor-factory.ts). If it can touch files or run commands, set `toolExecuting` for it there. That keeps it out of `"*"` grant scopes, and a node offering several executors never uses it by default. A node whose only executor it is does serve it by default.
 5. Add the dependency to `apps/mesh-node/package.json`, then run `npm install` and `npm run verify`.

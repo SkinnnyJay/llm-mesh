@@ -73,6 +73,10 @@ previews.
 
 ## Remove / exclude
 
-The default `npm run build` does not build this package. To remove it entirely,
-delete `devtools/mesh-lab`, `tests/e2e/lab-gate.test.ts` and `"devtools/*"` from
-the root workspaces.
+The default `npm run build` does not build this package. To remove it entirely:
+
+1. Delete `devtools/mesh-lab` and `tests/e2e/lab-gate.test.ts`.
+2. In the root `package.json`, remove `"devtools/*"` from the workspaces and the `lab:build` and `lab` scripts.
+3. Remove the two `devtools/mesh-lab` projects from `scripts/typecheck.sh` and the one in `scripts/check-test-coverage.mjs`, and the `devtools/mesh-lab` entries from `tsconfig.tests.json`.
+4. In `tests/scripts.test.ts`, remove the expected `devtools/mesh-lab` typecheck call. Remove `"devtools"` from the directory lists there and in `tests/log-fields.test.ts`.
+5. Run `npm install`, set the test count in `docs/SETUP.md` to the new total, then run `npm run verify`.
