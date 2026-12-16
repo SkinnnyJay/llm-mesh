@@ -46,8 +46,7 @@ export function resolveExecutors(options: {
     throw new TypeError(`mesh node: executor kind "${duplicate.kind}" listed twice`);
   }
 
-  const fallback =
-    list.length === 1 ? list[0]! : list.find((entry) => entry.toolExecuting !== true);
+  const fallback = list.length === 1 ? list[0] : list.find((entry) => entry.toolExecuting !== true);
   if (fallback === undefined) {
     throw new TypeError(
       "mesh node: no default executor — on a node offering several, a tool-executing executor is never the one an unqualified request reaches, so at least one other kind is needed",

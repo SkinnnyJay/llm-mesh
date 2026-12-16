@@ -12,59 +12,13 @@ import {
   transcriptContainsSecretLike,
 } from "@mesh/protocol";
 import { signCheckpointPushProof, verifyCheckpoint } from "./checkpoint.js";
+import { defined } from "./defined.js";
 import { failureEvent } from "./events.js";
+import { denyNoOwnedPeer } from "./forward-denials.js";
 import { loggerFor } from "./logger.js";
 import type { PeerRef } from "./placement.js";
 import type { SessionCache } from "./session-cache.js";
 import type { HandleOptions, InProcessNodeOptions } from "./types.js";
-
-/**
- * Private work exhausted every owned peer while public peers remain configured.
- * Emitted from two places — before forwarding, when filtering left nothing, and
- * after forwarding, when every eligible peer failed — so the code and message
- * live here rather than being written out twice.
- */
-export function* denyNoOwnedPeer(
-  log: MeshLogger,
-  requestId: string,
-  sessionId: string,
-): Generator<ExecutionEvent> {
-  const denial = publicError(MeshErrorCode.PolicyDeny, "no owned peer for private work");
-  log.warn({
-    event: "request.denied",
-    requestId,
-    sessionId,
-    errorCode: denial.code,
-    message: denial.message,
-  });
-  yield failureEvent(requestId, denial);
-}
-
-/**
- * Trusted peers exist, but none of them runs the executor the request named.
- * EXECUTOR_UNAVAILABLE rather than POLICY_DENY: nothing refused this work on
- * policy grounds, so a client may retry it on another node.
- */
-export function* denyNoPeerRunsExecutor(
-  log: MeshLogger,
-  requestId: string,
-  sessionId: string,
-  executor: string,
-): Generator<ExecutionEvent> {
-  const denial = publicError(
-    MeshErrorCode.ExecutorUnavailable,
-    `no eligible peer runs executor "${executor}"`,
-  );
-  log.warn({
-    event: "request.denied",
-    requestId,
-    sessionId,
-    errorCode: denial.code,
-    message: denial.message,
-    reason: "executor.no-peer",
-  });
-  yield failureEvent(requestId, denial);
-}
 
 export interface ForwardContext {
   envelope: Envelope;
@@ -75,6 +29,134 @@ export interface ForwardContext {
   sessionId: string;
   session: SessionCache;
   hadPublicLeftovers: boolean;
+}
+
+type PeerOutcome = "try-next" | "done";
+
+interface PeerAttempt {
+  peer: PeerRef;
+  context: ForwardContext;
+  log: MeshLogger;
+}
+
+function logSkip(attempt: PeerAttempt, reason: string): void {
+  const { log, context, peer } = attempt;
+  log.debug({
+    event: "peer.skip",
+    requestId: context.requestId,
+    sessionId: context.sessionId,
+    peer: peer.baseUrl,
+    reason,
+  });
+}
+
+/** Health check, checkpoint hand-over and dial. Null retires the peer for this turn. */
+async function connectPeer(attempt: PeerAttempt): Promise<PeerConnection | null> {
+  const { peer, context, log } = attempt;
+  const { node, requestId, sessionId } = context;
+  if (node.probe !== undefined) {
+    const alive = await node.probe(peer.baseUrl).catch(() => false);
+    if (!alive) {
+      logSkip(attempt, "health probe failed");
+      return null;
+    }
+  }
+
+  if (!(await handOverCheckpoint(peer, context))) {
+    logSkip(attempt, "checkpoint handover refused");
+    return null;
+  }
+
+  try {
+    return await defined(node.dial)(peer.baseUrl);
+  } catch {
+    log.warn({
+      event: "peer.unavailable",
+      requestId,
+      sessionId,
+      peer: peer.baseUrl,
+      reason: "dial failed",
+    });
+    return null;
+  }
+}
+
+interface StreamState {
+  yieldedAny: boolean;
+  lastSequence: number;
+}
+
+/**
+ * A peer that refuses is not a peer that died: retire it and try the next
+ * candidate. Only before the first event, though — once output has been
+ * acknowledged downstream, another peer would duplicate it.
+ */
+function isRefusal(error: unknown, state: StreamState): error is PeerRefusedError {
+  return !state.yieldedAny && error instanceof PeerRefusedError;
+}
+
+async function* streamFromPeer(
+  attempt: PeerAttempt,
+  connection: PeerConnection,
+): AsyncGenerator<ExecutionEvent, PeerOutcome> {
+  const { peer, context, log } = attempt;
+  const { envelope, handleOptions, requestId, sessionId } = context;
+  const forwardSpan = getMeshTracer("mesh-node").startSpan("mesh.peer.forward", {
+    requestId,
+    peer: peer.baseUrl,
+  });
+
+  const state: StreamState = { yieldedAny: false, lastSequence: -1 };
+  try {
+    for await (const event of connection.execute(envelope, handleOptions)) {
+      state.yieldedAny = true;
+      state.lastSequence = event.sequence;
+      yield event;
+    }
+  } catch (error) {
+    if (isRefusal(error, state)) {
+      log.warn({
+        event: "peer.skip",
+        requestId,
+        sessionId,
+        peer: peer.baseUrl,
+        reason: "peer refused the envelope",
+        errorCode: error.error.code,
+      });
+      return "try-next";
+    }
+    forwardSpan.setError(MeshErrorCode.ExecutorUnavailable);
+    log.warn({
+      event: "peer.unavailable",
+      requestId,
+      sessionId,
+      peer: peer.baseUrl,
+      reason: "stream failed mid-flight",
+    });
+    yield peerUnavailableEvent(requestId, state.lastSequence);
+    return "done";
+  } finally {
+    forwardSpan.end();
+    await connection.close().catch(() => {});
+  }
+  context.session.preferredPeerBaseUrl = peer.baseUrl;
+  await cachePeerCheckpoint(peer, context);
+  return "done";
+}
+
+async function* forwardToPeer(attempt: PeerAttempt): AsyncGenerator<ExecutionEvent, PeerOutcome> {
+  const connection = await connectPeer(attempt);
+  if (connection === null) return "try-next";
+
+  const { peer, context, log } = attempt;
+  log.info({
+    event: "peer.forward",
+    requestId: context.requestId,
+    sessionId: context.sessionId,
+    peer: peer.baseUrl,
+    trustProfile: peer.trustProfile ?? DEFAULT_TRUST_PROFILE,
+  });
+  return yield* streamFromPeer(attempt, connection);
 }
 
 /**
@@ -93,108 +175,12 @@ export interface ForwardContext {
 export async function* forwardToEligiblePeers(
   context: ForwardContext,
 ): AsyncIterable<ExecutionEvent> {
-  const { envelope, handleOptions, node, requestId, sessionId } = context;
+  const { node, requestId, sessionId } = context;
   const log = loggerFor(node);
 
   for (const peer of context.peers) {
-    if (node.probe !== undefined) {
-      const alive = await node.probe(peer.baseUrl).catch(() => false);
-      if (!alive) {
-        log.debug({
-          event: "peer.skip",
-          requestId,
-          sessionId,
-          peer: peer.baseUrl,
-          reason: "health probe failed",
-        });
-        continue;
-      }
-    }
-
-    if (!(await handOverCheckpoint(peer, context))) {
-      log.debug({
-        event: "peer.skip",
-        requestId,
-        sessionId,
-        peer: peer.baseUrl,
-        reason: "checkpoint handover refused",
-      });
-      continue;
-    }
-
-    let connection: PeerConnection;
-    try {
-      connection = await node.dial!(peer.baseUrl);
-    } catch {
-      log.warn({
-        event: "peer.unavailable",
-        requestId,
-        sessionId,
-        peer: peer.baseUrl,
-        reason: "dial failed",
-      });
-      continue;
-    }
-
-    log.info({
-      event: "peer.forward",
-      requestId,
-      sessionId,
-      peer: peer.baseUrl,
-      trustProfile: peer.trustProfile ?? DEFAULT_TRUST_PROFILE,
-    });
-
-    const forwardSpan = getMeshTracer("mesh-node").startSpan("mesh.peer.forward", {
-      requestId,
-      peer: peer.baseUrl,
-    });
-
-    let streamSucceeded = false;
-    let yieldedAny = false;
-    let refusedBeforeStreaming = false;
-    let lastSequence = -1;
-    try {
-      for await (const event of connection.execute(envelope, handleOptions)) {
-        yieldedAny = true;
-        lastSequence = event.sequence;
-        yield event;
-      }
-      streamSucceeded = true;
-    } catch (error) {
-      // A peer that refuses is not a peer that died: retire it and try the
-      // next candidate. Only before the first event, though — once output has
-      // been acknowledged downstream, another peer would duplicate it.
-      if (!yieldedAny && error instanceof PeerRefusedError) {
-        refusedBeforeStreaming = true;
-        log.warn({
-          event: "peer.skip",
-          requestId,
-          sessionId,
-          peer: peer.baseUrl,
-          reason: "peer refused the envelope",
-          errorCode: error.error.code,
-        });
-      } else {
-        forwardSpan.setError(MeshErrorCode.ExecutorUnavailable);
-        log.warn({
-          event: "peer.unavailable",
-          requestId,
-          sessionId,
-          peer: peer.baseUrl,
-          reason: "stream failed mid-flight",
-        });
-        yield peerUnavailableEvent(requestId, lastSequence);
-      }
-    } finally {
-      forwardSpan.end();
-      await connection.close().catch(() => {});
-    }
-    if (refusedBeforeStreaming) continue;
-    if (streamSucceeded) {
-      context.session.preferredPeerBaseUrl = peer.baseUrl;
-      await cachePeerCheckpoint(peer, context);
-    }
-    return;
+    const outcome = yield* forwardToPeer({ peer, context, log });
+    if (outcome === "done") return;
   }
 
   if (context.hadPublicLeftovers) {

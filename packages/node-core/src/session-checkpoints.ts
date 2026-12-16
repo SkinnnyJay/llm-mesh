@@ -7,21 +7,13 @@ import {
   type Result,
   type SessionId,
 } from "@mesh/domain";
-import { deriveNodeIdFromPublicKey, verifyEd25519 } from "@mesh/identity";
 import {
   buildSignableCheckpoint,
-  buildSignableCheckpointPushProof,
-  buildSignableGrant,
-  CHECKPOINT_PUSH_REPLAY_SENDER,
   type CheckpointPushProof,
-  canonicalCheckpointPushProofBytes,
-  canonicalGrantBytes,
-  checkpointDigestHex,
   computeCheckpointDigest,
   ENVELOPE_CLOCK_SKEW_MS,
   type ExecutionEvent,
   MAX_ENVELOPE_LIFETIME_MS,
-  MAX_GRANT_TTL_MS,
   MESH_PROTOCOL,
   type SessionCheckpoint,
   SessionCheckpointSchema,
@@ -31,8 +23,9 @@ import {
 } from "@mesh/protocol";
 import type { SessionRecord } from "@mesh/sessions";
 import { signCheckpoint, verifyCheckpoint } from "./checkpoint.js";
-import { bytesToHex, hexToBytes } from "./hex.js";
+import { bytesToHex } from "./hex.js";
 import { loggerFor } from "./logger.js";
+import { refusePush } from "./push-proof.js";
 import { type SessionCache, touchSession } from "./session-cache.js";
 import type { InProcessNodeOptions } from "./types.js";
 
@@ -83,115 +76,38 @@ export async function issueCheckpoint(
   };
 }
 
-async function refusePush(
-  checkpoint: SessionCheckpoint,
-  proof: CheckpointPushProof | undefined,
-  grant: SignedGrant | undefined,
-  options: InProcessNodeOptions,
-  now: number,
-): Promise<PublicMeshError | null> {
-  const trustedRoots = options.trustedGrantRoots ?? [];
-
-  // The `checkpointPush` scope applies only when `requireCheckpointProof` is also
-  // set: enabling grants for execution must not by itself refuse checkpoint
-  // handovers and break failover.
-  const gatesPush = trustedRoots.length > 0 && options.requireCheckpointProof === true;
-  if (proof === undefined || proof === null) {
-    return options.requireCheckpointProof === true
-      ? publicError(MeshErrorCode.PolicyDeny, "checkpoint push requires a proof")
-      : null;
-  }
-  if (typeof proof !== "object") {
-    return publicError(MeshErrorCode.PolicyDeny, "invalid push proof");
+function refuseIssuer(issuerNodeId: string, options: InProcessNodeOptions): PublicMeshError | null {
+  // The deny list covers checkpoint install as well as execution: an installed
+  // transcript seeds this node's replay memory from its `consumedMessages`.
+  if (options.deniedSenders?.includes(issuerNodeId) === true) {
+    return publicError(MeshErrorCode.PolicyDeny, "checkpoint issuer denied by local policy");
   }
 
-  if (proof.sessionId !== checkpoint.sessionId) {
-    return publicError(MeshErrorCode.PolicyDeny, "push proof names another session");
-  }
-  if (proof.checkpointDigest !== (await checkpointDigestHex(checkpoint))) {
-    return publicError(MeshErrorCode.PolicyDeny, "push proof does not cover this checkpoint");
-  }
-  if (now >= proof.expiresAtMs || now < proof.issuedAtMs - PROOF_CLOCK_SKEW_MS) {
-    return publicError(MeshErrorCode.Expired, "push proof expired");
-  }
-
-  const pusherKey = hexToBytes(proof.pusherPublicKey);
-  const signature = hexToBytes(proof.signature);
-  if (pusherKey === null || signature === null) {
-    return publicError(MeshErrorCode.PolicyDeny, "invalid push proof signature");
-  }
-  const verified = await verifyEd25519(
-    pusherKey,
-    canonicalCheckpointPushProofBytes(buildSignableCheckpointPushProof(proof)),
-    signature,
-  );
-  if (!verified) {
-    return publicError(MeshErrorCode.PolicyDeny, "invalid push proof signature");
-  }
-
-  const pusherNodeId = await deriveNodeIdFromPublicKey(pusherKey);
-  if (options.deniedSenders?.includes(pusherNodeId) === true) {
-    return publicError(MeshErrorCode.PolicyDeny, "checkpoint pusher denied by local policy");
-  }
-
-  if (gatesPush) {
-    const refusal = await refuseGrantForPush(grant, proof.pusherPublicKey, trustedRoots, now);
-    if (refusal !== null) return refusal;
-  }
-
-  // Consumed through the replay memory this node already keeps, so a proof
-  // works exactly once and nothing new has to be bounded or expired. The claim
-  // is atomic, so two pushes of one proof arriving together cannot both win.
-  const claimed = await options.replayMemory.remember(
-    CHECKPOINT_PUSH_REPLAY_SENDER,
-    proof.nonce,
-    proof.expiresAtMs,
-    now,
-  );
-  if (!claimed) {
-    return publicError(MeshErrorCode.Replay, "push proof already used");
+  const allowedIssuers = options.allowedCheckpointIssuers ?? [];
+  if (allowedIssuers.length > 0 && !allowedIssuers.includes(issuerNodeId)) {
+    return publicError(MeshErrorCode.PolicyDeny, "checkpoint issuer not allowed");
   }
   return null;
 }
 
-const PROOF_CLOCK_SKEW_MS = 60_000;
-
-async function refuseGrantForPush(
-  grant: SignedGrant | undefined,
-  pusherPublicKey: string,
-  trustedRoots: readonly string[],
-  now: number,
-): Promise<PublicMeshError | null> {
-  if (grant === undefined || grant === null) {
-    return publicError(MeshErrorCode.PolicyDeny, "checkpoint push requires a grant");
+async function adoptReplayMemory(
+  checkpoint: SessionCheckpoint,
+  options: InProcessNodeOptions,
+): Promise<void> {
+  // Adopt the issuer's replay memory, so envelopes already acknowledged on the
+  // dead node are refused here instead of being executed a second time. No
+  // admissible envelope outlives the cap (ADR 0024), so an expiry past it can
+  // only be a bad issuer, and replay memory never shortens an entry.
+  const adoptedAtMs = options.clock?.() ?? Date.now();
+  const latestExpiryMs = adoptedAtMs + ENVELOPE_CLOCK_SKEW_MS + MAX_ENVELOPE_LIFETIME_MS;
+  for (const consumed of checkpoint.consumedMessages) {
+    await options.replayMemory.remember(
+      consumed.sender,
+      consumed.messageId,
+      Math.min(consumed.expiresAtMs, latestExpiryMs),
+      adoptedAtMs,
+    );
   }
-  if (!trustedRoots.includes(grant.issuerPublicKey)) {
-    return publicError(MeshErrorCode.PolicyDeny, "push grant issuer is not a trusted root");
-  }
-  if (grant.subjectPublicKey !== pusherPublicKey) {
-    return publicError(MeshErrorCode.PolicyDeny, "push grant subject is not the pusher");
-  }
-  if (grant.expiresAtMs - grant.issuedAtMs > MAX_GRANT_TTL_MS) {
-    return publicError(MeshErrorCode.PolicyDeny, "push grant lifetime exceeds the maximum");
-  }
-  if (now >= grant.expiresAtMs) {
-    return publicError(MeshErrorCode.Expired, "push grant expired");
-  }
-  if (!grant.scopes.checkpointPush) {
-    return publicError(MeshErrorCode.PolicyDeny, "grant does not allow checkpoint push");
-  }
-
-  const issuerKey = hexToBytes(grant.issuerPublicKey);
-  const signature = hexToBytes(grant.signature);
-  if (issuerKey === null || signature === null) {
-    return publicError(MeshErrorCode.PolicyDeny, "invalid push grant signature");
-  }
-  const verified = await verifyEd25519(
-    issuerKey,
-    canonicalGrantBytes(buildSignableGrant(grant)),
-    signature,
-  );
-  return verified ? null : publicError(MeshErrorCode.PolicyDeny, "invalid push grant signature");
 }
 
 export async function rehydrateCheckpoint(
@@ -222,16 +138,8 @@ export async function rehydrateCheckpoint(
   );
   if (pushRefusal !== null) return err(pushRefusal);
 
-  // The deny list covers checkpoint install as well as execution: an installed
-  // transcript seeds this node's replay memory from its `consumedMessages`.
-  if (options.deniedSenders?.includes(checkpoint.issuerNodeId) === true) {
-    return err(publicError(MeshErrorCode.PolicyDeny, "checkpoint issuer denied by local policy"));
-  }
-
-  const allowedIssuers = options.allowedCheckpointIssuers ?? [];
-  if (allowedIssuers.length > 0 && !allowedIssuers.includes(checkpoint.issuerNodeId)) {
-    return err(publicError(MeshErrorCode.PolicyDeny, "checkpoint issuer not allowed"));
-  }
+  const issuerRefusal = refuseIssuer(checkpoint.issuerNodeId, options);
+  if (issuerRefusal !== null) return err(issuerRefusal);
 
   const sessionId = checkpoint.sessionId as SessionId;
   const current = await options.sessionStore.get(sessionId);
@@ -257,20 +165,7 @@ export async function rehydrateCheckpoint(
     return saved;
   }
 
-  // Adopt the issuer's replay memory, so envelopes already acknowledged on the
-  // dead node are refused here instead of being executed a second time. No
-  // admissible envelope outlives the cap (ADR 0024), so an expiry past it can
-  // only be a bad issuer, and replay memory never shortens an entry.
-  const adoptedAtMs = options.clock?.() ?? Date.now();
-  const latestExpiryMs = adoptedAtMs + ENVELOPE_CLOCK_SKEW_MS + MAX_ENVELOPE_LIFETIME_MS;
-  for (const consumed of checkpoint.consumedMessages) {
-    await options.replayMemory.remember(
-      consumed.sender,
-      consumed.messageId,
-      Math.min(consumed.expiresAtMs, latestExpiryMs),
-      adoptedAtMs,
-    );
-  }
+  await adoptReplayMemory(checkpoint, options);
   const session = touchSession(sessions, sessionId, maxCachedSessions);
   session.consumed = [...checkpoint.consumedMessages];
   session.checkpoint = checkpoint;

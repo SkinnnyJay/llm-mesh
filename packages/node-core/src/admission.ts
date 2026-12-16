@@ -96,11 +96,84 @@ async function refuseGrant(
   return verified ? null : publicError(MeshErrorCode.PolicyDeny, "invalid grant signature");
 }
 
-export async function admitEnvelope(
-  envelopeInput: Envelope,
+function refuseLifetime(envelope: Envelope, now: number): PublicMeshError | null {
+  if (envelope.expiresAtMs - envelope.issuedAtMs > MAX_ENVELOPE_LIFETIME_MS) {
+    return publicError(MeshErrorCode.PolicyDeny, "envelope lifetime exceeds the maximum");
+  }
+  if (envelope.expiresAtMs < now) {
+    return publicError(MeshErrorCode.Expired, "envelope expired");
+  }
+  if (envelope.expiresAtMs <= envelope.issuedAtMs) {
+    return publicError(MeshErrorCode.PolicyDeny, "envelope expires before it is issued");
+  }
+  if (now < envelope.issuedAtMs - ENVELOPE_CLOCK_SKEW_MS) {
+    return publicError(MeshErrorCode.PolicyDeny, "envelope is not yet valid");
+  }
+  return null;
+}
+
+/** Whether the key names the sender and signed these exact bytes. */
+async function hasSenderSignature(wire: Envelope): Promise<boolean> {
+  const publicKey = hexToBytes(wire.senderPublicKey);
+  if (publicKey === null) return false;
+  if ((await deriveNodeIdFromPublicKey(publicKey)) !== wire.sender) return false;
+  const signature = hexToBytes(wire.signature);
+  if (signature === null) return false;
+  return verifyEd25519(publicKey, canonicalBytes(buildSignableEnvelope(wire)), signature);
+}
+
+/** Signature and digest, over the envelope exactly as it arrived. */
+async function refuseAuthenticity(wire: Envelope): Promise<PublicMeshError | null> {
+  // Signature and digest cover the envelope exactly as it arrived; parsing
+  // fills in defaults (`sensitivity`) that the sender never signed or hashed.
+  if (!(await hasSenderSignature(wire))) {
+    return publicError(MeshErrorCode.InvalidSignature, "invalid envelope signature");
+  }
+
+  const { policy: wirePolicy } = wire.payload as {
+    policy: unknown;
+  };
+  const expectedPolicyDigest = await computePolicyDigest(wirePolicy);
+  if (expectedPolicyDigest !== wire.policyDigest) {
+    return publicError(MeshErrorCode.SchemaInvalid, "policy digest mismatch");
+  }
+  return null;
+}
+
+async function refuseByLocalPolicy(
+  envelope: AdmittedEnvelope,
   options: AdmissionOptions,
-): Promise<Result<AdmittedEnvelope, PublicMeshError>> {
-  const parsedEnvelope = EnvelopeSchema.safeParse(envelopeInput);
+  now: number,
+): Promise<PublicMeshError | null> {
+  const localNodeId = await options.identity.getNodeId();
+
+  // Invariant 3: an operator's local deny outranks every credential, and is
+  // deliberately not conditional on grant enforcement being switched on — a
+  // deny that did nothing until then would be the decorative control ADR 0005
+  // refuses.
+  if (options.deniedSenders?.includes(envelope.sender) === true) {
+    return publicError(MeshErrorCode.PolicyDeny, "sender denied by local policy");
+  }
+
+  // `sender === localNodeId` is a same-key proof — strictly stronger than a
+  // delegated credential — so the node never issues itself one. Without this,
+  // configuring roots would deny the operator's own CLI and every demo script.
+  const trustedRoots = options.trustedGrantRoots ?? [];
+  if (trustedRoots.length > 0 && envelope.sender !== localNodeId) {
+    const refusal = await refuseGrant(envelope.grant, envelope.senderPublicKey, trustedRoots, now);
+    if (refusal !== null) return refusal;
+  }
+
+  if (envelope.payload.policy.localOnly && envelope.sender !== localNodeId) {
+    return publicError(MeshErrorCode.PolicyDeny, "local-only policy denied");
+  }
+  return null;
+}
+
+function parseEnvelope(
+  input: Envelope,
+): Result<{ wire: Envelope; envelope: AdmittedEnvelope }, PublicMeshError> {
+  const parsedEnvelope = EnvelopeSchema.safeParse(input);
   if (!parsedEnvelope.success) {
     return err(publicError(MeshErrorCode.SchemaInvalid, "invalid envelope"));
   }
@@ -110,24 +183,23 @@ export async function admitEnvelope(
     return err(publicError(MeshErrorCode.SchemaInvalid, "invalid chat payload"));
   }
 
-  const envelope = {
-    ...parsedEnvelope.data,
-    payload: parsedPayload.data,
-  } satisfies AdmittedEnvelope;
+  return ok({
+    wire: parsedEnvelope.data,
+    envelope: { ...parsedEnvelope.data, payload: parsedPayload.data },
+  });
+}
+
+export async function admitEnvelope(
+  envelopeInput: Envelope,
+  options: AdmissionOptions,
+): Promise<Result<AdmittedEnvelope, PublicMeshError>> {
+  const parsed = parseEnvelope(envelopeInput);
+  if (!parsed.ok) return parsed;
+  const { wire, envelope } = parsed.value;
 
   const now = options.clock?.() ?? Date.now();
-  if (envelope.expiresAtMs - envelope.issuedAtMs > MAX_ENVELOPE_LIFETIME_MS) {
-    return err(publicError(MeshErrorCode.PolicyDeny, "envelope lifetime exceeds the maximum"));
-  }
-  if (envelope.expiresAtMs < now) {
-    return err(publicError(MeshErrorCode.Expired, "envelope expired"));
-  }
-  if (envelope.expiresAtMs <= envelope.issuedAtMs) {
-    return err(publicError(MeshErrorCode.PolicyDeny, "envelope expires before it is issued"));
-  }
-  if (now < envelope.issuedAtMs - ENVELOPE_CLOCK_SKEW_MS) {
-    return err(publicError(MeshErrorCode.PolicyDeny, "envelope is not yet valid"));
-  }
+  const lifetime = refuseLifetime(envelope, now);
+  if (lifetime !== null) return err(lifetime);
 
   if (!options.skipReplay) {
     const replayed = await options.replayMemory.has(envelope.sender, envelope.messageId, now);
@@ -136,62 +208,7 @@ export async function admitEnvelope(
     }
   }
 
-  const publicKey = hexToBytes(envelope.senderPublicKey);
-  if (publicKey === null) {
-    return err(publicError(MeshErrorCode.InvalidSignature, "invalid envelope signature"));
-  }
-
-  const senderNodeId = await deriveNodeIdFromPublicKey(publicKey);
-  if (senderNodeId !== envelope.sender) {
-    return err(publicError(MeshErrorCode.InvalidSignature, "invalid envelope signature"));
-  }
-
-  const signature = hexToBytes(envelope.signature);
-  if (signature === null) {
-    return err(publicError(MeshErrorCode.InvalidSignature, "invalid envelope signature"));
-  }
-
-  // Signature and digest cover the envelope exactly as it arrived; parsing
-  // fills in defaults (`sensitivity`) that the sender never signed or hashed.
-  const verified = await verifyEd25519(
-    publicKey,
-    canonicalBytes(buildSignableEnvelope(parsedEnvelope.data)),
-    signature,
-  );
-  if (!verified) {
-    return err(publicError(MeshErrorCode.InvalidSignature, "invalid envelope signature"));
-  }
-
-  const { policy: wirePolicy } = parsedEnvelope.data.payload as {
-    policy: unknown;
-  };
-  const expectedPolicyDigest = await computePolicyDigest(wirePolicy);
-  if (expectedPolicyDigest !== envelope.policyDigest) {
-    return err(publicError(MeshErrorCode.SchemaInvalid, "policy digest mismatch"));
-  }
-
-  const localNodeId = await options.identity.getNodeId();
-
-  // Invariant 3: an operator's local deny outranks every credential, and is
-  // deliberately not conditional on grant enforcement being switched on — a
-  // deny that did nothing until then would be the decorative control ADR 0005
-  // refuses.
-  if (options.deniedSenders?.includes(envelope.sender) === true) {
-    return err(publicError(MeshErrorCode.PolicyDeny, "sender denied by local policy"));
-  }
-
-  // `sender === localNodeId` is a same-key proof — strictly stronger than a
-  // delegated credential — so the node never issues itself one. Without this,
-  // configuring roots would deny the operator's own CLI and every demo script.
-  const trustedRoots = options.trustedGrantRoots ?? [];
-  if (trustedRoots.length > 0 && envelope.sender !== localNodeId) {
-    const refusal = await refuseGrant(envelope.grant, envelope.senderPublicKey, trustedRoots, now);
-    if (refusal !== null) return err(refusal);
-  }
-
-  if (envelope.payload.policy.localOnly && envelope.sender !== localNodeId) {
-    return err(publicError(MeshErrorCode.PolicyDeny, "local-only policy denied"));
-  }
-
-  return ok(envelope);
+  const refusal =
+    (await refuseAuthenticity(wire)) ?? (await refuseByLocalPolicy(envelope, options, now));
+  return refusal === null ? ok(envelope) : err(refusal);
 }
