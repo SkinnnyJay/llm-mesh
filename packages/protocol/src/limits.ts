@@ -9,3 +9,6 @@ export const MAX_CHALLENGE_CHARS = 256;
 export const MAX_CLAIM_KEY_CHARS = 64;
 export const MAX_CLAIM_VALUE_CHARS = 512;
 export const MAX_CLAIMS = 32;
+
+export const EXPIRY_ORDER_MESSAGE = "expiresAtMs must be after issuedAtMs";
+export const DIGEST_ALGORITHM = "SHA-256";

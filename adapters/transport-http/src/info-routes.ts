@@ -3,6 +3,7 @@ import { MAX_CHALLENGE_CHARS } from "@mesh/protocol";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { NodeRouteHooks } from "./server-types.js";
+import { UNKNOWN_NAME } from "./unknown.js";
 
 const AttestationChallengeBodySchema = z
   .object({ challenge: z.string().min(1).max(MAX_CHALLENGE_CHARS) })
@@ -30,7 +31,7 @@ function registerChallengeRoute(
 
 /** Health and the read-only description of the node. */
 export function registerInfoRoutes(app: FastifyInstance, options: NodeRouteHooks): void {
-  const nodeId = options.nodeId ?? "unknown";
+  const nodeId = options.nodeId ?? UNKNOWN_NAME;
   app.get("/health", async () => ({ ok: true, nodeId }));
 
   const { getCapabilities, getStats, getAttestation, issueAttestation, getProfile } = options;

@@ -1,7 +1,15 @@
 import { MS_PER_MINUTE } from "@mesh/domain";
 import type { Command } from "commander";
 import { fetchAndVerifyAttestation, formatAttestation } from "./attest.js";
-import { type CliContext, requireUrl, withConfigOption } from "./cli-context.js";
+import {
+  type CliContext,
+  NODE_URL_HELP,
+  OPTION_EXPECT_NODE_ID,
+  OPTION_JSON,
+  OPTION_URL,
+  requireUrl,
+  withConfigOption,
+} from "./cli-context.js";
 import { PONG_RESPONSE, ping, pingDetailed } from "./ping.js";
 import { fetchNodeProfile, formatNodeProfile } from "./profile.js";
 
@@ -69,8 +77,8 @@ export function registerPingCommand(program: Command, context: CliContext): void
     program
       .command("ping")
       .description("Send a signed PING! and expect PONG!")
-      .option("--url <url>", "base url of the node, e.g. http://127.0.0.1:8787")
-      .option("--json", "print detailed result as JSON including rttMs and nodeId"),
+      .option(OPTION_URL, NODE_URL_HELP)
+      .option(OPTION_JSON, "print detailed result as JSON including rttMs and nodeId"),
   ).action((options: Record<string, unknown>, command: Command) =>
     runPing(context, options, command),
   );
@@ -81,8 +89,8 @@ export function registerInspectionCommands(program: Command, context: CliContext
     program
       .command("profile")
       .description("Fetch and verify a node's signed public profile")
-      .option("--url <url>", "base url of the node, e.g. http://127.0.0.1:8787")
-      .option("--json", "print the verified profile as JSON"),
+      .option(OPTION_URL, NODE_URL_HELP)
+      .option(OPTION_JSON, "print the verified profile as JSON"),
   ).action((options: Record<string, unknown>, command: Command) =>
     runProfile(context, options, command),
   );
@@ -92,11 +100,11 @@ export function registerInspectionCommands(program: Command, context: CliContext
       .description(
         "Challenge–response (or advisory) attestation fetch + local verify; claims stay self-declared",
       )
-      .option("--url <url>", "base url of the node, e.g. http://127.0.0.1:8787")
-      .option("--json", "print the verified evidence as JSON")
+      .option(OPTION_URL, NODE_URL_HELP)
+      .option(OPTION_JSON, "print the verified evidence as JSON")
       .option("--challenge <string>", "nonce to bind (default: random 32 hex chars)")
       .option("--max-age-ms <n>", "reject evidence older than N ms", "60000")
-      .option("--expect-node-id <id>", "require evidence.nodeId to match")
+      .option(OPTION_EXPECT_NODE_ID, "require evidence.nodeId to match")
       .option(
         "--advisory",
         "use GET /v1/attestation without a challenge (clock freshness only)",

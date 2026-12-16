@@ -1,16 +1,39 @@
+import type { ReactNode } from "react";
 import { Separator } from "@/components/ui/separator";
 import type { LabClientActor, LabInferenceActor, LabNodeActor } from "@/lib/types";
 import { fmtDuration, fmtMs } from "./format.js";
 import { MetaRow, MetaSection } from "./Meta.js";
 
+type AnyActor = LabNodeActor | LabClientActor | LabInferenceActor;
+
+function MetaStack({ children }: { children: ReactNode }) {
+  return <div className="space-y-4">{children}</div>;
+}
+
+function IdRow({ actor }: { actor: AnyActor }) {
+  return <MetaRow label="labActorId" value={actor.id} />;
+}
+
+function NameRows({ actor }: { actor: AnyActor }) {
+  return (
+    <>
+      <MetaRow label="label" value={actor.label} />
+      <MetaRow label="status" value={actor.status} />
+    </>
+  );
+}
+
+function CreatedRow({ actor }: { actor: AnyActor }) {
+  return <MetaRow label="createdAt" value={fmtMs(actor.createdAtMs)} />;
+}
+
 export function NodeMetadata({ actor }: { actor: LabNodeActor }) {
   return (
-    <div className="space-y-4">
+    <MetaStack>
       <MetaSection title="Identity">
-        <MetaRow label="labActorId" value={actor.id} />
+        <IdRow actor={actor} />
         <MetaRow label="nodeId" value={actor.nodeId} />
-        <MetaRow label="label" value={actor.label} />
-        <MetaRow label="status" value={actor.status} />
+        <NameRows actor={actor} />
         <MetaRow label="color" value={actor.color} />
         <MetaRow label="publicKey" value={actor.publicKey} />
       </MetaSection>
@@ -76,21 +99,20 @@ export function NodeMetadata({ actor }: { actor: LabNodeActor }) {
       </MetaSection>
       <Separator />
       <MetaSection title="Lab">
-        <MetaRow label="createdAt" value={fmtMs(actor.createdAtMs)} />
+        <CreatedRow actor={actor} />
         <MetaRow label="restartCount" value={actor.restartCount} />
         <MetaRow label="inferenceActorId" value={actor.inferenceActorId} />
       </MetaSection>
-    </div>
+    </MetaStack>
   );
 }
 
 export function ClientMetadata({ actor }: { actor: LabClientActor }) {
   return (
-    <div className="space-y-4">
+    <MetaStack>
       <MetaSection title="Identity">
-        <MetaRow label="labActorId" value={actor.id} />
-        <MetaRow label="label" value={actor.label} />
-        <MetaRow label="status" value={actor.status} />
+        <IdRow actor={actor} />
+        <NameRows actor={actor} />
         <MetaRow label="color" value={actor.color} />
       </MetaSection>
       <Separator />
@@ -120,22 +142,21 @@ export function ClientMetadata({ actor }: { actor: LabClientActor }) {
       <MetaSection title="Lab previews">
         <MetaRow label="lastPrompt" value={actor.lastPromptPreview} />
         <MetaRow label="lastReply" value={actor.lastReplyPreview} />
-        <MetaRow label="createdAt" value={fmtMs(actor.createdAtMs)} />
+        <CreatedRow actor={actor} />
       </MetaSection>
-    </div>
+    </MetaStack>
   );
 }
 
 export function InferenceMetadata({ actor }: { actor: LabInferenceActor }) {
   return (
-    <div className="space-y-4">
+    <MetaStack>
       <MetaSection title="Inference">
-        <MetaRow label="labActorId" value={actor.id} />
-        <MetaRow label="label" value={actor.label} />
-        <MetaRow label="status" value={actor.status} />
+        <IdRow actor={actor} />
+        <NameRows actor={actor} />
         <MetaRow label="executor" value={actor.executor} />
-        <MetaRow label="createdAt" value={fmtMs(actor.createdAtMs)} />
+        <CreatedRow actor={actor} />
       </MetaSection>
-    </div>
+    </MetaStack>
   );
 }

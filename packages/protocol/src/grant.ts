@@ -1,7 +1,11 @@
 import { MS_PER_DAY } from "@mesh/domain";
 import { z } from "zod";
 import { canonicalBytes } from "./canonical.js";
-import { MAX_ADVERTISED_EXECUTORS, MAX_EXECUTOR_NAME_CHARS } from "./limits.js";
+import {
+  EXPIRY_ORDER_MESSAGE,
+  MAX_ADVERTISED_EXECUTORS,
+  MAX_EXECUTOR_NAME_CHARS,
+} from "./limits.js";
 import {
   ProtocolSchema,
   PublicKeyHexSchema,
@@ -91,12 +95,12 @@ function livesForwards<T extends { issuedAtMs: number; expiresAtMs: number }>(gr
 export const SignableGrantSchema = z
   .object(GrantFields)
   .strict()
-  .refine(livesForwards, "expiresAtMs must be after issuedAtMs");
+  .refine(livesForwards, EXPIRY_ORDER_MESSAGE);
 
 export const SignedGrantSchema = z
   .object({ ...GrantFields, signature: SignatureHexSchema })
   .strict()
-  .refine(livesForwards, "expiresAtMs must be after issuedAtMs");
+  .refine(livesForwards, EXPIRY_ORDER_MESSAGE);
 
 export type GrantScopes = z.infer<typeof GrantScopesSchema>;
 export type SignableGrant = z.infer<typeof SignableGrantSchema>;

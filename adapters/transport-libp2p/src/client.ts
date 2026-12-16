@@ -16,6 +16,7 @@ import type {
   SignedGrant,
 } from "@mesh/protocol";
 import { PeerRefusedError } from "@mesh/protocol";
+import { ABORT_EVENT } from "./abort-event.js";
 import type { Libp2pPeerTransport } from "./index.js";
 import {
   CAPABILITIES_PROTOCOL,
@@ -95,7 +96,7 @@ export async function* streamExecute(
     onAbort();
     return;
   }
-  options?.signal?.addEventListener("abort", onAbort, { once: true });
+  options?.signal?.addEventListener(ABORT_EVENT, onAbort, { once: true });
 
   try {
     stream.send(
@@ -121,7 +122,7 @@ export async function* streamExecute(
     }
     await stream.close();
   } finally {
-    options?.signal?.removeEventListener("abort", onAbort);
+    options?.signal?.removeEventListener(ABORT_EVENT, onAbort);
     if (stream.status === "open") {
       stream.abort(new Error("mesh libp2p transport: stream abandoned"));
     }

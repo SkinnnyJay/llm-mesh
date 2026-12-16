@@ -2,6 +2,7 @@ import { MeshErrorCode, publicError } from "@mesh/domain";
 import type { MeshLogger } from "@mesh/logging";
 import type { ExecutionEvent } from "@mesh/protocol";
 import { failureEvent } from "./events.js";
+import { REQUEST_DENIED_EVENT } from "./log-events.js";
 
 /**
  * Private work exhausted every owned peer while public peers remain configured.
@@ -16,7 +17,7 @@ export function* denyNoOwnedPeer(
 ): Generator<ExecutionEvent> {
   const denial = publicError(MeshErrorCode.PolicyDeny, "no owned peer for private work");
   log.warn({
-    event: "request.denied",
+    event: REQUEST_DENIED_EVENT,
     requestId,
     sessionId,
     errorCode: denial.code,
@@ -41,7 +42,7 @@ export function* denyNoPeerRunsExecutor(
     `no eligible peer runs executor "${executor}"`,
   );
   log.warn({
-    event: "request.denied",
+    event: REQUEST_DENIED_EVENT,
     requestId,
     sessionId,
     errorCode: denial.code,

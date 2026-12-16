@@ -16,6 +16,11 @@ import {
 
 export type { PeerTransportPair } from "./transport-fixtures.js";
 
+const PING_PROMPT = "PING!";
+const PONG_REPLY = "PONG!";
+const PING_REQUEST_ID = "req_contract_ping";
+
+type ExpectedEvents = Array<Partial<ExecutionEvent>>;
 type OpenPair = () => Promise<PeerTransportPair>;
 
 function describeDelivery(pair: OpenPair): void {
@@ -24,14 +29,16 @@ function describeDelivery(pair: OpenPair): void {
     const { baseUrl } = await listener.listen(await makeNodeHandler());
     const connection = await dialer.dial(baseUrl);
 
-    const events = await collect(connection.execute(await buildEnvelope("PING!", "contract_ping")));
+    const events = await collect(
+      connection.execute(await buildEnvelope(PING_PROMPT, "contract_ping")),
+    );
 
     expect(events).toMatchObject([
-      { requestId: "req_contract_ping", sequence: 0, type: "accepted" },
-      { requestId: "req_contract_ping", sequence: 1, type: "token", text: "PONG!" },
-      { requestId: "req_contract_ping", sequence: 2, type: "completed" },
-      { requestId: "req_contract_ping", sequence: 3, type: "checkpoint" },
-    ]);
+      { requestId: PING_REQUEST_ID, sequence: 0, type: "accepted" },
+      { requestId: PING_REQUEST_ID, sequence: 1, type: "token", text: PONG_REPLY },
+      { requestId: PING_REQUEST_ID, sequence: 2, type: "completed" },
+      { requestId: PING_REQUEST_ID, sequence: 3, type: "checkpoint" },
+    ] satisfies ExpectedEvents);
 
     await connection.close();
   });
@@ -48,7 +55,7 @@ function describeDelivery(pair: OpenPair): void {
     const { baseUrl } = await listener.listen(handler);
     const connection = await dialer.dial(baseUrl);
 
-    await collect(connection.execute(await buildEnvelope("PING!", "contract_grant", grant)));
+    await collect(connection.execute(await buildEnvelope(PING_PROMPT, "contract_grant", grant)));
 
     expect(seen).toEqual(grant);
     await connection.close();
@@ -60,7 +67,7 @@ function describeDelivery(pair: OpenPair): void {
       seen.push(options?.resumeFromSequence);
       const all: ExecutionEvent[] = [
         { requestId: envelope.requestId, sequence: 0, type: "accepted" },
-        { requestId: envelope.requestId, sequence: 1, type: "token", text: "PONG!" },
+        { requestId: envelope.requestId, sequence: 1, type: "token", text: PONG_REPLY },
         { requestId: envelope.requestId, sequence: 2, type: "completed" },
       ];
       for (const event of all) {
@@ -76,16 +83,16 @@ function describeDelivery(pair: OpenPair): void {
     const connection = await dialer.dial(baseUrl);
 
     const events = await collect(
-      connection.execute(await buildEnvelope("PING!", "contract_resume"), {
+      connection.execute(await buildEnvelope(PING_PROMPT, "contract_resume"), {
         resumeFromSequence: 0,
       }),
     );
 
     expect(seen).toEqual([0]);
     expect(events).toEqual([
-      { requestId: "req_contract_resume", sequence: 1, type: "token", text: "PONG!" },
+      { requestId: "req_contract_resume", sequence: 1, type: "token", text: PONG_REPLY },
       { requestId: "req_contract_resume", sequence: 2, type: "completed" },
-    ]);
+    ] satisfies ExpectedEvents);
 
     await connection.close();
   });
@@ -100,12 +107,12 @@ function describeCancellation(pair: OpenPair): void {
     const connection = await dialer.dial(baseUrl);
 
     const controller = new AbortController();
-    const events = connection.execute(await buildEnvelope("PING!", "contract_cancel"), {
+    const events = connection.execute(await buildEnvelope(PING_PROMPT, "contract_cancel"), {
       signal: controller.signal,
     });
     const iterator = events[Symbol.asyncIterator]();
     await expect(iterator.next()).resolves.toMatchObject({
-      value: { sequence: 0, type: "accepted" },
+      value: { sequence: 0, type: "accepted" } satisfies Partial<ExecutionEvent>,
     });
 
     controller.abort();
@@ -122,10 +129,10 @@ function describeCancellation(pair: OpenPair): void {
     const { baseUrl } = await listener.listen(handler);
     const connection = await dialer.dial(baseUrl);
 
-    const events = connection.execute(await buildEnvelope("PING!", "contract_hangup"));
+    const events = connection.execute(await buildEnvelope(PING_PROMPT, "contract_hangup"));
     const iterator = events[Symbol.asyncIterator]();
     await expect(iterator.next()).resolves.toMatchObject({
-      value: { sequence: 0, type: "accepted" },
+      value: { sequence: 0, type: "accepted" } satisfies Partial<ExecutionEvent>,
     });
 
     await iterator.return?.(undefined);
@@ -141,13 +148,20 @@ function describeReuse(pair: OpenPair): void {
     const { baseUrl } = await listener.listen(await makeNodeHandler());
     const connection = await dialer.dial(baseUrl);
 
-    const first = await collect(connection.execute(await buildEnvelope("PING!", "contract_seq_a")));
+    const first = await collect(
+      connection.execute(await buildEnvelope(PING_PROMPT, "contract_seq_a")),
+    );
     const second = await collect(
-      connection.execute(await buildEnvelope("PING!", "contract_seq_b")),
+      connection.execute(await buildEnvelope(PING_PROMPT, "contract_seq_b")),
     );
 
     expect(first.map((event) => event.type)).toEqual(second.map((event) => event.type));
-    expect(second).toContainEqual(expect.objectContaining({ type: "token", text: "PONG!" }));
+    expect(second).toContainEqual(
+      expect.objectContaining({
+        type: "token",
+        text: PONG_REPLY,
+      } satisfies Partial<ExecutionEvent>),
+    );
 
     await connection.close();
   });

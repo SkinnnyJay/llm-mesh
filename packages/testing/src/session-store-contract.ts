@@ -6,6 +6,8 @@ import { defined } from "./defined.js";
 const DIGEST_HEX_CHARS = 64;
 const BASE_UPDATED_AT_MS = 1_000;
 const STALE_VERSION = 7;
+const FIRST_TEXT = "turn";
+const REPLY_ROLE = "assistant" as const;
 
 export interface SessionStoreContractOptions {
   /** Called after each case; drop the temp file or close the handle here. */
@@ -16,12 +18,12 @@ type WithStore = (body: (store: SessionStore) => Promise<void>) => Promise<void>
 
 const SESSION = asSessionId("session_contract");
 
-function recordAt(version: number, text = "turn"): SessionRecord {
+function recordAt(version: number, text = FIRST_TEXT): SessionRecord {
   return {
     sessionId: SESSION,
     version,
     policyDigest: "d".repeat(DIGEST_HEX_CHARS),
-    recentMessages: [{ role: "assistant", text }],
+    recentMessages: [{ role: REPLY_ROLE, text }],
     updatedAtMs: BASE_UPDATED_AT_MS + version,
   };
 }
@@ -75,7 +77,7 @@ function describeCompareAndSet(withStore: WithStore): void {
       });
       await expect(store.get(SESSION)).resolves.toMatchObject({
         version: 2,
-        recentMessages: [{ role: "assistant", text: "second" }],
+        recentMessages: [{ role: REPLY_ROLE, text: "second" }],
       });
     });
   });
@@ -90,7 +92,7 @@ function describeCompareAndSet(withStore: WithStore): void {
       expect(stale.ok).toBe(false);
       if (!stale.ok) expect(stale.error.code).toBe(MeshErrorCode.Conflict);
       await expect(store.get(SESSION)).resolves.toMatchObject({
-        recentMessages: [{ role: "assistant", text: "winner" }],
+        recentMessages: [{ role: REPLY_ROLE, text: "winner" }],
       });
     });
   });
@@ -120,7 +122,7 @@ function describeIsolation(withStore: WithStore): void {
       defined(messages[0]).text = "tampered";
 
       await expect(store.get(SESSION)).resolves.toMatchObject({
-        recentMessages: [{ role: "assistant", text: "turn" }],
+        recentMessages: [{ role: REPLY_ROLE, text: FIRST_TEXT }],
       });
     });
   });
@@ -132,10 +134,10 @@ function describeIsolation(withStore: WithStore): void {
       await store.put({ ...recordAt(1, "elsewhere"), sessionId: other }, 0);
 
       await expect(store.get(SESSION)).resolves.toMatchObject({
-        recentMessages: [{ role: "assistant", text: "turn" }],
+        recentMessages: [{ role: REPLY_ROLE, text: FIRST_TEXT }],
       });
       await expect(store.get(other)).resolves.toMatchObject({
-        recentMessages: [{ role: "assistant", text: "elsewhere" }],
+        recentMessages: [{ role: REPLY_ROLE, text: "elsewhere" }],
       });
     });
   });

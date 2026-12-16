@@ -3,6 +3,8 @@
 import { matchFilter } from "nostr-tools/filter";
 import { verifyEvent } from "nostr-tools/pure";
 
+const EVENT_MESSAGE = "EVENT";
+
 const ADDRESSABLE_KIND_MIN = 30_000;
 const ADDRESSABLE_KIND_END = 40_000;
 
@@ -28,7 +30,7 @@ function broadcast(relay, event) {
   for (const other of relay.clients) {
     for (const [subId, filters] of other.subscriptions) {
       if (filters.some((filter) => matchFilter(filter, event))) {
-        other.send(["EVENT", subId, event]);
+        other.send([EVENT_MESSAGE, subId, event]);
       }
     }
   }
@@ -53,7 +55,7 @@ function subscribe(relay, client, message) {
   client.subscriptions.set(subId, filters);
   for (const event of relay.stored.values()) {
     if (filters.some((filter) => matchFilter(filter, event))) {
-      client.send(["EVENT", subId, event]);
+      client.send([EVENT_MESSAGE, subId, event]);
     }
   }
   client.send(["EOSE", subId]);
@@ -65,7 +67,7 @@ function unsubscribe(_relay, client, message) {
 }
 
 const HANDLERS = new Map([
-  ["EVENT", publish],
+  [EVENT_MESSAGE, publish],
   ["REQ", subscribe],
   ["CLOSE", unsubscribe],
 ]);

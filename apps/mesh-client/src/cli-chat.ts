@@ -6,6 +6,12 @@ import { chat } from "./chat.js";
 import {
   buildLogger,
   type CliContext,
+  NODE_URL_HELP,
+  OPTION_CHECKPOINT_TOKEN,
+  OPTION_EXPECT_NODE_ID,
+  OPTION_MESSAGE,
+  OPTION_SESSION_ID,
+  OPTION_URL,
   requireText,
   requireUrl,
   withLogOptions,
@@ -71,7 +77,7 @@ async function runChat(
 ): Promise<void> {
   const merged = settings.resolveMerged(command, options);
   const url = requireUrl(merged);
-  const message = requireText(options, "message", "--message <text>");
+  const message = requireText(options, "message", OPTION_MESSAGE);
   const sessionId =
     typeof options.sessionId === "string" ? options.sessionId : `session_${randomUUID()}`;
   if (typeof options.sessionId !== "string") {
@@ -104,10 +110,10 @@ export function registerChatCommand(program: Command, context: CliContext): void
     program
       .command("chat")
       .description("Send a signed prompt and print the streamed answer")
-      .option("--url <url>", "base url of the node, e.g. http://127.0.0.1:8787")
-      .requiredOption("--message <text>", "prompt to send")
+      .option(OPTION_URL, NODE_URL_HELP)
+      .requiredOption(OPTION_MESSAGE, "prompt to send")
       .option(
-        "--session-id <id>",
+        OPTION_SESSION_ID,
         "session id to continue (generated and printed to stderr if omitted)",
       )
       .option("--private", "mark the prompt private so it never reaches a public peer")
@@ -122,17 +128,14 @@ export function registerChatCommand(program: Command, context: CliContext): void
         "--grant <path>",
         "capability grant to present (from `mesh-node grant issue`); requires --state-dir",
       )
-      .option(
-        "--checkpoint-token <token>",
-        "shared secret for nodes that guard their checkpoint export",
-      )
+      .option(OPTION_CHECKPOINT_TOKEN, "shared secret for nodes that guard their checkpoint export")
       .option(
         "--require-attestation",
         "challenge–response attest before sending the prompt (off by default)",
         false,
       )
       .option(
-        "--expect-node-id <id>",
+        OPTION_EXPECT_NODE_ID,
         "with --require-attestation, require evidence.nodeId to match",
       ),
   ).action((options: Record<string, unknown>, command: Command) =>

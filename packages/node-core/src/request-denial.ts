@@ -2,6 +2,7 @@ import type { PublicMeshError } from "@mesh/domain";
 import type { MeshLogger } from "@mesh/logging";
 import type { ExecutionEvent } from "@mesh/protocol";
 import { failureEvent } from "./events.js";
+import { REQUEST_DENIED_EVENT } from "./log-events.js";
 
 export const DenialReason = {
   ExecutorScope: "scope.executor",
@@ -25,7 +26,7 @@ export function* denyRequest(
   context: DenialContext = {},
 ): Generator<ExecutionEvent> {
   log.warn({
-    event: "request.denied",
+    event: REQUEST_DENIED_EVENT,
     requestId,
     errorCode: denial.code,
     message: denial.message,

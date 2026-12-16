@@ -2,6 +2,7 @@ import { z } from "zod";
 import { canonicalBytes } from "./canonical.js";
 import type { SessionCheckpoint } from "./checkpoint.js";
 import { canonicalCheckpointBytes } from "./checkpoint.js";
+import { DIGEST_ALGORITHM, EXPIRY_ORDER_MESSAGE } from "./limits.js";
 import {
   NonEmptyStringSchema,
   ProtocolSchema,
@@ -38,12 +39,12 @@ function livesForwards<T extends { issuedAtMs: number; expiresAtMs: number }>(pr
 export const SignableCheckpointPushProofSchema = z
   .object(ProofFields)
   .strict()
-  .refine(livesForwards, "expiresAtMs must be after issuedAtMs");
+  .refine(livesForwards, EXPIRY_ORDER_MESSAGE);
 
 export const CheckpointPushProofSchema = z
   .object({ ...ProofFields, signature: SignatureHexSchema })
   .strict()
-  .refine(livesForwards, "expiresAtMs must be after issuedAtMs");
+  .refine(livesForwards, EXPIRY_ORDER_MESSAGE);
 
 export type SignableCheckpointPushProof = z.infer<typeof SignableCheckpointPushProofSchema>;
 export type CheckpointPushProof = z.infer<typeof CheckpointPushProofSchema>;
@@ -65,7 +66,7 @@ export function canonicalCheckpointPushProofBytes(proof: SignableCheckpointPushP
  * disagree about which document is being described.
  */
 export async function checkpointDigestHex(checkpoint: SessionCheckpoint): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", canonicalCheckpointBytes(checkpoint));
+  const digest = await crypto.subtle.digest(DIGEST_ALGORITHM, canonicalCheckpointBytes(checkpoint));
   return Buffer.from(new Uint8Array(digest)).toString("hex");
 }
 

@@ -2,6 +2,7 @@ import { createLogger, resolveLoggerOptions } from "@mesh/logging";
 import type { Command } from "commander";
 import { defineStartCommand } from "./cli-flags.js";
 import type { MergedNodeConfig } from "./config-shape.js";
+import { NODE_NAME } from "./defaults.js";
 import {
   loadMeshNodeFileConfig,
   mergeNodeConfig,
@@ -76,7 +77,7 @@ export function registerStartCommand(program: Command): void {
           logName: merged.logName,
           logLevel: merged.logLevel,
         },
-        "mesh-node",
+        NODE_NAME,
       ),
     );
     const node = await startNode(toStartOptions(merged, logger));

@@ -1,4 +1,5 @@
 import { isIpv4, reachesBeyondLoopback } from "./addresses.js";
+import { LOOPBACK_HOST } from "./defaults.js";
 import { assertBindAllowed, type ParsedStartNodeOptions } from "./options.js";
 
 export interface Listeners {
@@ -174,5 +175,5 @@ export function assertExposureAllowed(options: ParsedStartNodeOptions, plan: Bin
 }
 
 export function listenHost(host: string): string {
-  return isIpv4(host) ? host : "127.0.0.1";
+  return isIpv4(host) ? host : LOOPBACK_HOST;
 }

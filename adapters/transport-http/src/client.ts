@@ -22,6 +22,7 @@ import {
   SessionCheckpointSchema,
   type SignedGrant,
 } from "@mesh/protocol";
+import { UNKNOWN_NAME } from "./unknown.js";
 
 const DEFAULT_EXECUTION_TIMEOUT_MS = 120_000;
 /** Default wall-clock budget for small, non-streaming peer requests. */
@@ -119,7 +120,7 @@ export async function fetchCapabilities(baseUrl: string): Promise<NodeCapabiliti
   const raw = (await readJsonWithLimit(response)) as Record<string, unknown>;
   const parsed = NodeCapabilitiesSchema.safeParse(raw);
   if (!parsed.success) {
-    const proto = typeof raw.protocol === "string" ? raw.protocol : "unknown";
+    const proto = typeof raw.protocol === "string" ? raw.protocol : UNKNOWN_NAME;
     throw new Error(`mesh: incompatible peer protocol "${proto}", expected "mesh/1"`);
   }
   return parsed.data;

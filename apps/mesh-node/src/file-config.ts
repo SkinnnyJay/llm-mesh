@@ -3,6 +3,7 @@ import path from "node:path";
 import { parseAllDocuments } from "yaml";
 import {
   CHECKPOINT_TOKEN_FILE_ERROR,
+  CHECKPOINT_TOKEN_KEY,
   FORBIDDEN_FILE_KEYS,
   type MergedNodeConfig,
   type MeshNodeFileConfig,
@@ -11,11 +12,11 @@ import {
 } from "./config-shape.js";
 
 function assertNoForbiddenKeys(raw: Record<string, unknown>): void {
-  if ("checkpointToken" in raw) {
+  if (CHECKPOINT_TOKEN_KEY in raw) {
     throw new Error(CHECKPOINT_TOKEN_FILE_ERROR);
   }
   for (const key of FORBIDDEN_FILE_KEYS) {
-    if (key in raw && key !== "checkpointToken") {
+    if (key in raw && key !== CHECKPOINT_TOKEN_KEY) {
       throw new Error(`${key} cannot be set from config; pass the matching CLI flag`);
     }
   }

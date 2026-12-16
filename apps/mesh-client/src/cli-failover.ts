@@ -1,7 +1,16 @@
 import { readFile } from "node:fs/promises";
 import type { Command } from "commander";
 import { chat } from "./chat.js";
-import { buildLogger, type CliContext, requireText, withLogOptions } from "./cli-context.js";
+import {
+  buildLogger,
+  type CliContext,
+  OPTION_CHECKPOINT_TOKEN,
+  OPTION_EXPECT_NODE_ID,
+  OPTION_MESSAGE,
+  OPTION_SESSION_ID,
+  requireText,
+  withLogOptions,
+} from "./cli-context.js";
 import { fetchCheckpoint, rehydrate } from "./failover.js";
 import type { MergedClientConfig } from "./file-config.js";
 
@@ -36,8 +45,8 @@ async function runFailover(
     throw new Error("either --from or --checkpoint is required");
   }
   const to = requireText(options, "to", "--to <url>");
-  const sessionId = requireText(options, "sessionId", "--session-id <id>");
-  const message = requireText(options, "message", "--message <text>");
+  const sessionId = requireText(options, "sessionId", OPTION_SESSION_ID);
+  const message = requireText(options, "message", OPTION_MESSAGE);
 
   const logger = buildLogger(merged);
   try {
@@ -80,8 +89,8 @@ export function registerFailoverCommand(program: Command, context: CliContext): 
         "Fetch a checkpoint from a dying node and continue the session on a replacement node",
       )
       .requiredOption("--to <url>", "base url of the replacement node")
-      .requiredOption("--session-id <id>", "session id to migrate")
-      .requiredOption("--message <text>", "next message to send after failover")
+      .requiredOption(OPTION_SESSION_ID, "session id to migrate")
+      .requiredOption(OPTION_MESSAGE, "next message to send after failover")
       .option("--private", "mark the continued turn private so it never reaches a public peer")
       .option("--state-dir <dir>", "directory holding this client's identity and checkpoints")
       .option(
@@ -90,17 +99,14 @@ export function registerFailoverCommand(program: Command, context: CliContext): 
       )
       .option("--from <url>", "base url of the original node to pull checkpoint from")
       .option("--checkpoint <file>", "use a saved checkpoint file instead of fetching from --from")
-      .option(
-        "--checkpoint-token <token>",
-        "shared secret for a node that guards its checkpoint export",
-      )
+      .option(OPTION_CHECKPOINT_TOKEN, "shared secret for a node that guards its checkpoint export")
       .option(
         "--require-attestation",
         "challenge–response attest before the continued turn (off by default)",
         false,
       )
       .option(
-        "--expect-node-id <id>",
+        OPTION_EXPECT_NODE_ID,
         "with --require-attestation, require evidence.nodeId to match",
       ),
   ).action((options: Record<string, unknown>, command: Command) =>

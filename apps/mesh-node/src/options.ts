@@ -8,6 +8,12 @@ import { DEFAULT_TRUST_PROFILE, MAX_PORT, TrustProfileSchema } from "@mesh/proto
 import { DEFAULT_MAX_CONNECTIONS, DEFAULT_MAX_CONNECTIONS_PER_ADDRESS } from "@mesh/transport-http";
 import { z } from "zod";
 import { isDialableAddress, isLoopback } from "./addresses.js";
+import {
+  DEFAULT_CLI_AGENT_BINARY,
+  DEFAULT_OLLAMA_MODEL,
+  DEFAULT_OLLAMA_URL,
+  LOOPBACK_HOST,
+} from "./defaults.js";
 import type { BrowsePeers } from "./discovery.js";
 
 const DEFAULT_PORT = 8787;
@@ -34,7 +40,7 @@ export const PeerOptionSchema = z
 
 export const StartNodeOptionsSchema = z
   .object({
-    host: z.string().min(1).default("127.0.0.1"),
+    host: z.string().min(1).default(LOOPBACK_HOST),
     port: z.number().int().min(0).max(MAX_PORT).default(DEFAULT_PORT),
     insecure: z.boolean().default(false),
     dataDir: z.string().min(1),
@@ -47,10 +53,10 @@ export const StartNodeOptionsSchema = z
       .union([ExecutorKindSchema, z.array(ExecutorKindSchema).min(1)])
       .default("fake")
       .transform((value) => (Array.isArray(value) ? value : [value])),
-    ollamaUrl: z.url().default("http://127.0.0.1:11434"),
+    ollamaUrl: z.url().default(DEFAULT_OLLAMA_URL),
     // Defaults here are frozen at import time, which is before the CLI reads
     // `.env`; MESH_* resolution belongs in `nodeEnvDefaults`.
-    model: z.string().min(1).default("llama3.2"),
+    model: z.string().min(1).default(DEFAULT_OLLAMA_MODEL),
     peers: z.array(PeerOptionSchema).default([]),
     /**
      * Which listeners to bind. `http` keeps the CLI-facing SSE server only,
@@ -213,8 +219,8 @@ export const StartNodeOptionsSchema = z
     requireCheckpointProof: z.boolean().default(false),
     /** Path to this node's own grant, presented when it pushes a checkpoint. */
     grant: z.string().min(1).optional(),
-    /** Binary to spawn for the cli-agent executor. Defaults to "acpx" on PATH. */
-    cliAgentBinary: z.string().min(1).default("acpx"),
+    /** Binary to spawn for the cli-agent executor. Defaults to DEFAULT_CLI_AGENT_BINARY on PATH. */
+    cliAgentBinary: z.string().min(1).default(DEFAULT_CLI_AGENT_BINARY),
     /**
      * Agent name for ACPX: `claude`, `codex`, or `cursor`
      * (`cursor-agent` is accepted as an alias for `cursor`).

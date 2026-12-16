@@ -15,6 +15,7 @@ import { signCheckpointPushProof, verifyCheckpoint } from "./checkpoint.js";
 import { defined } from "./defined.js";
 import { failureEvent } from "./events.js";
 import { denyNoOwnedPeer } from "./forward-denials.js";
+import { PEER_UNAVAILABLE_EVENT } from "./log-events.js";
 import { loggerFor } from "./logger.js";
 import type { PeerRef } from "./placement.js";
 import type { SessionCache } from "./session-cache.js";
@@ -71,7 +72,7 @@ async function connectPeer(attempt: PeerAttempt): Promise<PeerConnection | null>
     return await defined(node.dial)(peer.baseUrl);
   } catch {
     log.warn({
-      event: "peer.unavailable",
+      event: PEER_UNAVAILABLE_EVENT,
       requestId,
       sessionId,
       peer: peer.baseUrl,
@@ -127,7 +128,7 @@ async function* streamFromPeer(
     }
     forwardSpan.setError(MeshErrorCode.ExecutorUnavailable);
     log.warn({
-      event: "peer.unavailable",
+      event: PEER_UNAVAILABLE_EVENT,
       requestId,
       sessionId,
       peer: peer.baseUrl,
@@ -189,7 +190,7 @@ export async function* forwardToEligiblePeers(
   }
 
   log.warn({
-    event: "peer.unavailable",
+    event: PEER_UNAVAILABLE_EVENT,
     requestId,
     sessionId,
     reason: "every eligible peer was exhausted",

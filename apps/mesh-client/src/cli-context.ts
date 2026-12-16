@@ -1,5 +1,6 @@
 import { createLogger, type MeshLogger, resolveLoggerOptions } from "@mesh/logging";
 import type { Command } from "commander";
+import { CLIENT_NAME } from "./client-name.js";
 import {
   CLIENT_BUILTINS,
   loadMeshClientFileConfig,
@@ -9,6 +10,14 @@ import {
   pickClientCliOverrides,
   presentClientEnvOverrides,
 } from "./file-config.js";
+
+export const OPTION_MESSAGE = "--message <text>";
+export const OPTION_URL = "--url <url>";
+export const NODE_URL_HELP = "base url of the node, e.g. http://127.0.0.1:8787";
+export const OPTION_SESSION_ID = "--session-id <id>";
+export const OPTION_CHECKPOINT_TOKEN = "--checkpoint-token <token>";
+export const OPTION_EXPECT_NODE_ID = "--expect-node-id <id>";
+export const OPTION_JSON = "--json";
 
 export interface CliContext {
   /** Path of the YAML file in use, when one was found. */
@@ -56,7 +65,7 @@ export function buildLogger(flags: LogFlags): MeshLogger {
   return createLogger(
     resolveLoggerOptions(
       { logDir: flags.logDir, logName: flags.logName, logLevel: flags.logLevel },
-      "mesh-client",
+      CLIENT_NAME,
     ),
   );
 }

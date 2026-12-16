@@ -36,9 +36,12 @@ export function describeExecutorContract(
 
       const events = await collectEvents(executor, { requestId, prompt });
 
-      expect(events.at(0)).toMatchObject({ type: "accepted", sequence: 0 });
+      expect(events.at(0)).toMatchObject({
+        type: "accepted",
+        sequence: 0,
+      } satisfies Partial<ExecutionEvent>);
       expect(events.filter((event) => event.type === "token").length).toBeGreaterThan(0);
-      expect(events.at(-1)).toMatchObject({ type: "completed" });
+      expect(events.at(-1)).toMatchObject({ type: "completed" } satisfies Partial<ExecutionEvent>);
     });
 
     it("reports usage at most once, before the end, in a shape the wire accepts", async () => {

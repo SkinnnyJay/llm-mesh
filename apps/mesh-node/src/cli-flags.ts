@@ -1,4 +1,5 @@
 import type { Command } from "commander";
+import { DEFAULT_OLLAMA_MODEL, DEFAULT_OLLAMA_URL, LOOPBACK_HOST } from "./defaults.js";
 
 /** Commander reducer for repeatable flags: append rather than overwrite. */
 export function collectPeer(value: string, previous: string[]): string[] {
@@ -8,7 +9,7 @@ export function collectPeer(value: string, previous: string[]): string[] {
 function addBasicFlags(command: Command): void {
   command
     .option("--config <path>", "YAML config file (default: ./mesh-node.yaml or .yml if present)")
-    .option("--host <host>", "bind address", "127.0.0.1")
+    .option("--host <host>", "bind address", LOOPBACK_HOST)
     .option("--port <port>", "bind port (0 picks a free port)", "8787")
     .option("--data-dir <path>", "directory for node state", "./.mesh-data")
     .option(
@@ -17,8 +18,8 @@ function addBasicFlags(command: Command): void {
       collectPeer,
       [],
     )
-    .option("--ollama-url <url>", "base url of the Ollama daemon", "http://127.0.0.1:11434")
-    .option("--model <name>", "model name for the ollama executor", "llama3.2");
+    .option("--ollama-url <url>", "base url of the Ollama daemon", DEFAULT_OLLAMA_URL)
+    .option("--model <name>", "model name for the ollama executor", DEFAULT_OLLAMA_MODEL);
 }
 
 function addCliAgentFlags(command: Command): void {

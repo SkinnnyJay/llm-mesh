@@ -1,12 +1,13 @@
 import { z } from "zod";
+import { LIBP2P_SCHEME, LOOPBACK_HOST } from "./defaults.js";
 
 /** libp2p peers are multiaddrs, optionally written with a `libp2p:` scheme. */
 export function isLibp2pAddress(address: string): boolean {
-  return address.startsWith("/") || address.startsWith("libp2p:");
+  return address.startsWith("/") || address.startsWith(LIBP2P_SCHEME);
 }
 
 export function toMultiaddr(address: string): string {
-  return address.startsWith("libp2p:") ? address.slice("libp2p:".length) : address;
+  return address.startsWith(LIBP2P_SCHEME) ? address.slice(LIBP2P_SCHEME.length) : address;
 }
 
 export function isDialableAddress(address: string): boolean {
@@ -16,7 +17,7 @@ export function isDialableAddress(address: string): boolean {
 }
 
 export function isLoopback(host: string): boolean {
-  return host === "127.0.0.1" || host === "localhost" || host === "::1";
+  return host === LOOPBACK_HOST || host === "localhost" || host === "::1";
 }
 
 export function isIpv4(host: string): boolean {

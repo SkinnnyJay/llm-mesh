@@ -12,3 +12,7 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   }
   return body;
 }
+
+export function postJson<T>(path: string, body: string): Promise<T> {
+  return api<T>(path, { method: "POST", body });
+}

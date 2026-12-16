@@ -2,6 +2,7 @@ import type { IncomingMessage, Server } from "node:http";
 import type { Socket } from "node:net";
 import { BlockList, isIP, isIPv4 } from "node:net";
 import { defined } from "./defined.js";
+import { UNKNOWN_NAME } from "./unknown.js";
 
 const HEX_RADIX = 16;
 const BITS_PER_BYTE = 8;
@@ -85,7 +86,7 @@ const ipv4From = (low: number, high: number): string =>
  *   them would put a whole mesh in one bucket.
  */
 export function connectionKey(address: string | undefined): string {
-  if (address === undefined || address === "") return "unknown";
+  if (address === undefined || address === "") return UNKNOWN_NAME;
   if (isIPv4(address)) return address;
   const groups = ipv6Groups(address);
   if (groups === null) return address;

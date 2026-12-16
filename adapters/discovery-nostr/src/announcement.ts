@@ -10,6 +10,7 @@ import { deriveNodeIdFromPublicKey, type IdentityProvider, verifyEd25519 } from 
 import type { TrustProfile } from "@mesh/protocol";
 import {
   canonicalBytes,
+  EXPIRY_ORDER_MESSAGE,
   MAX_NODE_ID_CHARS,
   MAX_URL_CHARS,
   SignatureHexSchema,
@@ -40,7 +41,7 @@ function livesForwards<T extends { issuedAtMs: number; expiresAtMs: number }>(
 export const SignableNodeAnnouncementSchema = z
   .object({ ...AnnouncementFields, ...SignedOnlyFields })
   .strict()
-  .refine(livesForwards, "expiresAtMs must be after issuedAtMs");
+  .refine(livesForwards, EXPIRY_ORDER_MESSAGE);
 
 export const SignedNodeAnnouncementSchema = z
   .object({
@@ -49,7 +50,7 @@ export const SignedNodeAnnouncementSchema = z
     signature: SignatureHexSchema,
   })
   .strict()
-  .refine(livesForwards, "expiresAtMs must be after issuedAtMs");
+  .refine(livesForwards, EXPIRY_ORDER_MESSAGE);
 
 /**
  * A node that has no signing identity can still say where it lives. Nothing
@@ -58,7 +59,7 @@ export const SignedNodeAnnouncementSchema = z
 export const UnsignedNodeAnnouncementSchema = z
   .object(AnnouncementFields)
   .strict()
-  .refine(livesForwards, "expiresAtMs must be after issuedAtMs");
+  .refine(livesForwards, EXPIRY_ORDER_MESSAGE);
 
 export const NodeAnnouncementSchema = z.union([
   SignedNodeAnnouncementSchema,

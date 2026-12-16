@@ -10,6 +10,7 @@ import { createSqliteMeshStore } from "@mesh/session-sqlite";
 import { announceAndDiscover } from "./announce.js";
 import { createCheckpointHooks } from "./checkpoint-hooks.js";
 import { createCoreNode } from "./core-node.js";
+import { NODE_NAME } from "./defaults.js";
 import { defined } from "./defined.js";
 import { createDisposers, type Disposers } from "./disposers.js";
 import { describeNode, type ExecutorSet, selectExecutors } from "./executor-set.js";
@@ -46,7 +47,7 @@ interface Preflight {
 async function preflight(input: StartNodeOptions): Promise<Preflight> {
   const options = StartNodeOptionsSchema.parse(input);
   const logger = (options.logger ?? createSilentLogger()).child({
-    component: "mesh-node",
+    component: NODE_NAME,
   });
   const listeners = resolveListeners(options);
   const plan = resolveBindPlan(options, listeners);

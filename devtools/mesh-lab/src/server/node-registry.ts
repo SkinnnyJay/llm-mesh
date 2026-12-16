@@ -14,12 +14,12 @@ import {
   type LabPeerRef,
   type TrustProfile,
 } from "./events.js";
+import { LOOPBACK_HOST } from "./lab-host.js";
 import type { ManagedInference, ManagedNode } from "./state.js";
 
 const SHORT_ID_CHARS = 8;
 const LABEL_ID_CHARS = 4;
 
-const LAB_HOST = "127.0.0.1";
 const EPHEMERAL_PORT = 0;
 
 export interface CreateNodeOptions {
@@ -121,7 +121,7 @@ export class NodeRegistry {
     let running: RunningNode;
     try {
       running = await this.startNodeForLab({
-        host: LAB_HOST,
+        host: LOOPBACK_HOST,
         port: EPHEMERAL_PORT,
         dataDir,
         executor,
@@ -204,7 +204,7 @@ export class NodeRegistry {
     }
     try {
       managed.running = await this.startNodeForLab({
-        host: LAB_HOST,
+        host: LOOPBACK_HOST,
         port,
         dataDir: managed.dataDir,
         executor: managed.executor,

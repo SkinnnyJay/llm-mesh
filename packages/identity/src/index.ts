@@ -13,6 +13,8 @@ import {
 import { ed25519 } from "@noble/curves/ed25519.js";
 import { z } from "zod";
 
+const ALGORITHM = "Ed25519";
+
 const NODE_ID_HEX_CHARS = 32;
 const TMP_SUFFIX_BYTES = 4;
 
@@ -50,8 +52,8 @@ export async function verifyEd25519(
 ): Promise<boolean> {
   if (publicKey.length !== ED25519_KEY_BYTES) return false;
   try {
-    const verifyKey = await crypto.subtle.importKey("raw", publicKey, "Ed25519", false, ["verify"]);
-    return await crypto.subtle.verify("Ed25519", verifyKey, signature, message);
+    const verifyKey = await crypto.subtle.importKey("raw", publicKey, ALGORITHM, false, ["verify"]);
+    return await crypto.subtle.verify(ALGORITHM, verifyKey, signature, message);
   } catch {
     return false;
   }
@@ -80,13 +82,13 @@ async function createIdentityProvider(
       return publicKey.slice();
     },
     async sign(message) {
-      return new Uint8Array(await crypto.subtle.sign("Ed25519", privateKey, message));
+      return new Uint8Array(await crypto.subtle.sign(ALGORITHM, privateKey, message));
     },
   };
 }
 
 export async function createWebCryptoIdentity(): Promise<IdentityProvider> {
-  const generatedKey = await crypto.subtle.generateKey("Ed25519", true, ["sign", "verify"]);
+  const generatedKey = await crypto.subtle.generateKey(ALGORITHM, true, ["sign", "verify"]);
   if (!isCryptoKeyPair(generatedKey)) {
     throw new Error("expected Ed25519 key pair");
   }
@@ -105,7 +107,7 @@ export async function createIdentityFromSeed(seed: Uint8Array): Promise<Identity
   pkcs8.set(ED25519_PKCS8_PREFIX);
   pkcs8.set(seed, ED25519_PKCS8_PREFIX.length);
 
-  const privateKey = await crypto.subtle.importKey("pkcs8", pkcs8, "Ed25519", true, ["sign"]);
+  const privateKey = await crypto.subtle.importKey("pkcs8", pkcs8, ALGORITHM, true, ["sign"]);
   const publicKey = ed25519.getPublicKey(seed);
 
   return createIdentityProvider(privateKey, publicKey);

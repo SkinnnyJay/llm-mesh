@@ -1,3 +1,4 @@
+import { DEFAULT_CLI_AGENT_BINARY } from "./defaults.js";
 import {
   checkCliAgentBinary,
   checkDataDir,
@@ -38,7 +39,8 @@ export async function runDoctor(
   if (requireManifest !== undefined) await checkManifest(add, requireManifest, parsed.dist);
   await checkAttestation(add, identity, parsed.requireAttestation);
   await checkProfile(add, identity);
-  if (parsed.checkCliAgent) await checkCliAgentBinary(add, parsed.cliAgentBinary ?? "acpx");
+  if (parsed.checkCliAgent)
+    await checkCliAgentBinary(add, parsed.cliAgentBinary ?? DEFAULT_CLI_AGENT_BINARY);
 
   const ok = checks.every((entry) => entry.status !== "fail");
   const lines = [...checks.map(formatCheck), ok ? "doctor: healthy" : "doctor: unhealthy"];

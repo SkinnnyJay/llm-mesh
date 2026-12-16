@@ -1,10 +1,11 @@
 import { HttpStatus } from "@mesh/domain";
 import type { FastifyInstance } from "fastify";
+import { CLIENTS_PATH } from "../shared/lab-routes.js";
 import { actorIdOf, ChatBody, CreateClientBody, errorText } from "./request-schemas.js";
 import type { LabSupervisor } from "./supervisor.js";
 
 function registerCreateRoute(app: FastifyInstance, supervisor: LabSupervisor): void {
-  app.post("/api/clients", async (request, reply) => {
+  app.post(CLIENTS_PATH, async (request, reply) => {
     const parsed = CreateClientBody.safeParse(request.body ?? {});
     if (!parsed.success) {
       reply.code(HttpStatus.BadRequest);

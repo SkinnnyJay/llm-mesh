@@ -1,6 +1,14 @@
 import { readFile, writeFile } from "node:fs/promises";
 import type { Command } from "commander";
-import { type CliContext, requireText, requireUrl, withConfigOption } from "./cli-context.js";
+import {
+  type CliContext,
+  OPTION_CHECKPOINT_TOKEN,
+  OPTION_SESSION_ID,
+  OPTION_URL,
+  requireText,
+  requireUrl,
+  withConfigOption,
+} from "./cli-context.js";
 import { fetchCheckpoint, rehydrate } from "./failover.js";
 
 async function getCheckpoint(
@@ -10,7 +18,7 @@ async function getCheckpoint(
 ): Promise<void> {
   const merged = settings.resolveMerged(command, options);
   const url = requireUrl(merged);
-  const sessionId = requireText(options, "sessionId", "--session-id <id>");
+  const sessionId = requireText(options, "sessionId", OPTION_SESSION_ID);
   const checkpoint = await fetchCheckpoint(url, sessionId, {
     ...(merged.checkpointToken === undefined ? {} : { token: merged.checkpointToken }),
   });
@@ -49,11 +57,11 @@ export function registerCheckpointCommands(program: Command, context: CliContext
     checkpointCmd
       .command("get")
       .description("Fetch the signed checkpoint for a session and write it to a file or stdout")
-      .option("--url <url>", "base url of the node")
-      .requiredOption("--session-id <id>", "session id to export")
+      .option(OPTION_URL, "base url of the node")
+      .requiredOption(OPTION_SESSION_ID, "session id to export")
       .option("--out <file>", "write JSON to this file (defaults to stdout)")
       .option(
-        "--checkpoint-token <token>",
+        OPTION_CHECKPOINT_TOKEN,
         "shared secret for a node that guards its checkpoint export",
       ),
   ).action((options: Record<string, unknown>, command: Command) =>
@@ -63,7 +71,7 @@ export function registerCheckpointCommands(program: Command, context: CliContext
     checkpointCmd
       .command("rehydrate")
       .description("POST a checkpoint JSON file to a node so it can continue the session")
-      .option("--url <url>", "base url of the target node")
+      .option(OPTION_URL, "base url of the target node")
       .requiredOption("--file <path>", "path to a checkpoint JSON file"),
   ).action((options: Record<string, unknown>, command: Command) =>
     rehydrateFile(context, options, command),

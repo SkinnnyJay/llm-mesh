@@ -6,6 +6,7 @@ import type { TrustProfile } from "@mesh/protocol";
 import { MAX_PORT, TrustProfileSchema } from "@mesh/protocol";
 import { DEFAULT_MAX_CONNECTIONS, DEFAULT_MAX_CONNECTIONS_PER_ADDRESS } from "@mesh/transport-http";
 import { z } from "zod";
+import { DEFAULT_OLLAMA_MODEL, DEFAULT_OLLAMA_URL, LOOPBACK_HOST } from "./defaults.js";
 import {
   type ExecutorKind,
   ExecutorKindSchema,
@@ -13,11 +14,12 @@ import {
   TransportModeSchema,
 } from "./options.js";
 
+export const CHECKPOINT_TOKEN_KEY = "checkpointToken";
 export const CHECKPOINT_TOKEN_FILE_ERROR =
   "checkpointToken cannot be set from config; use MESH_CHECKPOINT_TOKEN or --checkpoint-token";
 
 export const FORBIDDEN_FILE_KEYS = new Set([
-  "checkpointToken",
+  CHECKPOINT_TOKEN_KEY,
   "insecure",
   "allowOpenRehydrate",
   "allowOpenCheckpoints",
@@ -163,12 +165,12 @@ export interface MergedNodeConfig {
 export type NodeConfigOverlay = Partial<MergedNodeConfig>;
 
 export const NODE_BUILTINS: MergedNodeConfig = {
-  host: "127.0.0.1",
+  host: LOOPBACK_HOST,
   port: "8787",
   dataDir: "./.mesh-data",
   executor: ["fake"],
-  ollamaUrl: "http://127.0.0.1:11434",
-  model: "llama3.2",
+  ollamaUrl: DEFAULT_OLLAMA_URL,
+  model: DEFAULT_OLLAMA_MODEL,
   allowCliAgentPublic: false,
   peers: [],
   transport: "http",

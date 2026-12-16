@@ -16,9 +16,10 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { api } from "@/lib/api";
+import { postJson } from "@/lib/api";
 import { useLabStore } from "@/lib/store";
 import type { LabExecutor, Topology } from "@/lib/types";
+import { CLIENTS_PATH } from "../../../shared/lab-routes.js";
 
 export function Toolbar() {
   const setTopology = useLabStore((s) => s.setTopology);
@@ -39,6 +40,12 @@ export function Toolbar() {
       setBusy(false);
     }
   };
+
+  const post = (path: string, body: string) =>
+    void run(async () => {
+      const data = await postJson<{ topology: Topology }>(path, body);
+      setTopology(data.topology);
+    });
 
   return (
     <TooltipProvider delayDuration={200}>
@@ -65,15 +72,7 @@ export function Toolbar() {
             <Button
               size="sm"
               disabled={busy}
-              onClick={() =>
-                void run(async () => {
-                  const data = await api<{ topology: Topology }>("/api/nodes", {
-                    method: "POST",
-                    body: JSON.stringify({ label: "Node", executor }),
-                  });
-                  setTopology(data.topology);
-                })
-              }
+              onClick={() => post("/api/nodes", JSON.stringify({ label: "Node", executor }))}
             >
               Spin up node
             </Button>
@@ -92,30 +91,14 @@ export function Toolbar() {
             <DropdownMenuSeparator />
             <DropdownMenuItem
               disabled={nodes.length === 0}
-              onSelect={() =>
-                void run(async () => {
-                  const data = await api<{ topology: Topology }>("/api/clients", {
-                    method: "POST",
-                    body: "{}",
-                  });
-                  setTopology(data.topology);
-                })
-              }
+              onSelect={() => post(CLIENTS_PATH, "{}")}
             >
               Default (first node)
             </DropdownMenuItem>
             {nodes.map((node) => (
               <DropdownMenuItem
                 key={node.id}
-                onSelect={() =>
-                  void run(async () => {
-                    const data = await api<{ topology: Topology }>("/api/clients", {
-                      method: "POST",
-                      body: JSON.stringify({ gatewayId: node.id }),
-                    });
-                    setTopology(data.topology);
-                  })
-                }
+                onSelect={() => post(CLIENTS_PATH, JSON.stringify({ gatewayId: node.id }))}
               >
                 {node.label}
               </DropdownMenuItem>
@@ -141,13 +124,7 @@ export function Toolbar() {
               <DropdownMenuItem
                 key={`${source}-${sensitivity}`}
                 onSelect={() =>
-                  void run(async () => {
-                    const data = await api<{ topology: Topology }>("/api/workflows/run", {
-                      method: "POST",
-                      body: JSON.stringify({ source, sensitivity, message }),
-                    });
-                    setTopology(data.topology);
-                  })
+                  post("/api/workflows/run", JSON.stringify({ source, sensitivity, message }))
                 }
               >
                 {message}

@@ -1,4 +1,5 @@
 import type { MergedNodeConfig, NodeConfigOverlay } from "./config-shape.js";
+import { EXECUTOR_KINDS } from "./options.js";
 
 type Mapping = readonly [cliName: string, key: keyof MergedNodeConfig];
 
@@ -71,7 +72,7 @@ const AS_LIST: readonly Mapping[] = [
   ["nostrAnnouncer", "nostrAnnouncers"],
 ];
 
-const EXECUTOR_NAMES = new Set(["fake", "ollama", "cli-agent"]);
+const EXECUTOR_NAMES = new Set<string>(EXECUTOR_KINDS);
 
 type FromCli = (cliName: string) => unknown;
 

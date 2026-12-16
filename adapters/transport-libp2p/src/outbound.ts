@@ -2,6 +2,7 @@ import type { Libp2p } from "@libp2p/interface";
 import { peerIdFromString } from "@libp2p/peer-id";
 import type { ExecutionEvent, PeerConnection } from "@mesh/protocol";
 import { type Multiaddr, multiaddr } from "@multiformats/multiaddr";
+import { ABORT_EVENT } from "./abort-event.js";
 import { isPeerIdOnlyAddress, pickDialAddress } from "./addresses.js";
 import { streamExecute } from "./client.js";
 import { defined } from "./defined.js";
@@ -85,7 +86,7 @@ export async function requestPeer(
   const stream = await connection.newStream(protocol, { ...OVER_RELAY, signal });
   const onTimeout = (): void =>
     stream.abort(new Error(`mesh libp2p transport: ${protocol} timed out`));
-  signal.addEventListener("abort", onTimeout, { once: true });
+  signal.addEventListener(ABORT_EVENT, onTimeout, { once: true });
   try {
     stream.send(encodeLine(payload));
     for await (const line of readLines(stream)) {
@@ -93,7 +94,7 @@ export async function requestPeer(
     }
     throw new Error(`mesh libp2p transport: no response on ${protocol}`);
   } finally {
-    signal.removeEventListener("abort", onTimeout);
+    signal.removeEventListener(ABORT_EVENT, onTimeout);
     if (stream.status === "open") {
       await stream.close();
     }

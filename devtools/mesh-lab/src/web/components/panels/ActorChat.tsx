@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/input";
-import { api } from "@/lib/api";
+import { postJson } from "@/lib/api";
 import { useLabStore } from "@/lib/store";
 import type { LabActor, Topology } from "@/lib/types";
 
@@ -30,9 +30,9 @@ export function ActorChat({ actor, draft }: { actor: LabActor; draft: ChatDraft 
   const send = async (): Promise<void> => {
     setBusy(true);
     try {
-      const data = await api<{ reply: string; actor?: LabActor; topology: Topology }>(
+      const data = await postJson<{ reply: string; actor?: LabActor; topology: Topology }>(
         `/api/clients/${actor.id}/chat`,
-        { method: "POST", body: JSON.stringify({ message }) },
+        JSON.stringify({ message }),
       );
       setLastReply({ actorId: actor.id, text: data.reply });
       setTopology(data.topology);

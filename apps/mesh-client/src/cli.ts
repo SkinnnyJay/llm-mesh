@@ -5,6 +5,7 @@ import { registerCheckpointCommands } from "./cli-checkpoint.js";
 import { loadCliContext } from "./cli-context.js";
 import { registerFailoverCommand } from "./cli-failover.js";
 import { registerInspectionCommands, registerPingCommand } from "./cli-inspect.js";
+import { CLIENT_NAME } from "./client-name.js";
 import { loadMeshEnv } from "./env.js";
 import { bootstrapOtel } from "./otel.js";
 
@@ -16,7 +17,7 @@ const context = await loadCliContext();
 const program = new Command();
 
 program
-  .name("mesh-client")
+  .name(CLIENT_NAME)
   .description("Talk to a mesh node")
   .option("--config <path>", "YAML config file (default: ./mesh-client.yaml or .yml if present)")
   .hook("preAction", () => {

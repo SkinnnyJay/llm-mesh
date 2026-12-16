@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { canonicalBytes } from "./canonical.js";
 import {
+  EXPIRY_ORDER_MESSAGE,
   MAX_ADVERTISED_EXECUTORS,
   MAX_ADVERTISED_MODELS,
   MAX_EXECUTOR_NAME_CHARS,
@@ -38,7 +39,7 @@ function livesForwards<T extends { issuedAtMs: number; expiresAtMs: number }>(pr
 export const SignableNodeProfileSchema = z
   .object(NodeProfileFields)
   .strict()
-  .refine(livesForwards, "expiresAtMs must be after issuedAtMs");
+  .refine(livesForwards, EXPIRY_ORDER_MESSAGE);
 
 export const SignedNodeProfileSchema = z
   .object({
@@ -46,7 +47,7 @@ export const SignedNodeProfileSchema = z
     signature: SignatureHexSchema,
   })
   .strict()
-  .refine(livesForwards, "expiresAtMs must be after issuedAtMs");
+  .refine(livesForwards, EXPIRY_ORDER_MESSAGE);
 
 export type SignableNodeProfile = z.infer<typeof SignableNodeProfileSchema>;
 export type SignedNodeProfile = z.infer<typeof SignedNodeProfileSchema>;

@@ -1,4 +1,5 @@
 import { canonicalJson } from "./canonical.js";
+import { DIGEST_ALGORITHM } from "./limits.js";
 
 const HEX_RADIX = 16;
 const HEX_CHARS_PER_BYTE = 2;
@@ -12,7 +13,7 @@ function toHex(bytes: Uint8Array): string {
 export async function computePolicyDigest(policy: unknown): Promise<string> {
   const canonicalPolicy = canonicalJson(policy);
   const digestBuffer = await crypto.subtle.digest(
-    "SHA-256",
+    DIGEST_ALGORITHM,
     new TextEncoder().encode(canonicalPolicy),
   );
 

@@ -15,6 +15,8 @@ import { ActorChat, type ChatDraft } from "./ActorChat.js";
 import { ActorDetail } from "./ActorDetail.js";
 import { ActorEvents } from "./ActorEvents.js";
 
+const DETAIL_TAB = "detail";
+
 function ActorHeading({ actor }: { actor: LabActor | null }) {
   return (
     <SheetHeader>
@@ -37,14 +39,14 @@ function ActorHeading({ actor }: { actor: LabActor | null }) {
 
 function ActorTabs({ actor, draft }: { actor: LabActor; draft: ChatDraft }) {
   return (
-    <Tabs defaultValue="detail" className="flex min-h-0 flex-1 flex-col">
+    <Tabs defaultValue={DETAIL_TAB} className="flex min-h-0 flex-1 flex-col">
       <TabsList>
-        <TabsTrigger value="detail">Detail</TabsTrigger>
+        <TabsTrigger value={DETAIL_TAB}>Detail</TabsTrigger>
         <TabsTrigger value="chat">Chat</TabsTrigger>
         <TabsTrigger value="events">Events</TabsTrigger>
       </TabsList>
 
-      <TabsContent value="detail" className="min-h-0 flex-1 space-y-3 overflow-y-auto">
+      <TabsContent value={DETAIL_TAB} className="min-h-0 flex-1 space-y-3 overflow-y-auto">
         <ActorDetail actor={actor} />
         <Separator />
         <ActorActions actor={actor} />

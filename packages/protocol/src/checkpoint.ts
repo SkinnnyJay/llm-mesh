@@ -1,6 +1,7 @@
 import { BYTES_PER_KIB } from "@mesh/domain";
 import { z } from "zod";
 import { canonicalBytes } from "./canonical.js";
+import { DIGEST_ALGORITHM } from "./limits.js";
 import {
   CheckpointRoleSchema,
   MAX_SIGNATURE_HEX_CHARS,
@@ -98,7 +99,10 @@ export function canonicalCheckpointBytes(checkpoint: SignableCheckpoint): Uint8A
 }
 
 export async function computeCheckpointDigest(checkpoint: SignableCheckpoint): Promise<string> {
-  const digestBuffer = await crypto.subtle.digest("SHA-256", canonicalCheckpointBytes(checkpoint));
+  const digestBuffer = await crypto.subtle.digest(
+    DIGEST_ALGORITHM,
+    canonicalCheckpointBytes(checkpoint),
+  );
 
   return Array.from(new Uint8Array(digestBuffer), (byte) =>
     byte.toString(HEX_RADIX).padStart(HEX_CHARS_PER_BYTE, "0"),

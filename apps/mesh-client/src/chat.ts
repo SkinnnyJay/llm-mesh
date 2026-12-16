@@ -7,6 +7,7 @@ import { createHttpPeerTransport, fetchCapabilities } from "@mesh/transport-http
 import { z } from "zod";
 import { fetchAndVerifyAttestation } from "./attest.js";
 import { readGrantFile, signChatEnvelope } from "./chat-envelope.js";
+import { CLIENT_NAME } from "./client-name.js";
 
 const CLIENT_IDENTITY_FILE = "client-identity.json";
 
@@ -90,7 +91,7 @@ export async function chat(
   const grant = grantPath === undefined ? undefined : await readGrantFile(grantPath);
   const envelope = await signChatEnvelope(identity, message, sessionId, isPrivate, grant);
 
-  const log = logger.child({ component: "mesh-client" });
+  const log = logger.child({ component: CLIENT_NAME });
   log.info({
     event: "client.request",
     url: baseUrl,
@@ -109,7 +110,7 @@ async function exchange(
   log: MeshLogger,
   execution: ChatExecutionOptions,
 ): Promise<string> {
-  const requestSpan = getMeshTracer("mesh-client").startSpan("mesh.client.request", {
+  const requestSpan = getMeshTracer(CLIENT_NAME).startSpan("mesh.client.request", {
     requestId: envelope.requestId as string,
     sessionId: envelope.sessionId as string,
   });
