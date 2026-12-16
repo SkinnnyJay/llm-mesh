@@ -6,7 +6,7 @@ the pull request process.
 
 This repository builds a **decentralized AI compute mesh**: protocol + TypeScript runtime for discovering AI nodes, admitting work under local policy, routing inference, streaming results, and recovering sessions — with **no required central service**.
 
-Read [`docs/GOAL.md`](docs/GOAL.md) and [`docs/LIBRARIES.md`](docs/LIBRARIES.md) before writing code. Do not add dependencies that are not listed in `docs/LIBRARIES.md` without an ADR.
+Read [`docs/GOAL.md`](docs/GOAL.md) before adding a feature. Do not add dependencies that are not listed in [`docs/LIBRARIES.md`](docs/LIBRARIES.md) without an ADR.
 
 ---
 
@@ -35,38 +35,13 @@ Do not build marketplaces, global reputation, blockchains, KV-cache transfer, or
 
 ---
 
-## Stack (POC)
+## Design constraints
 
-| Layer | Choice |
-|---|---|
-| Language | TypeScript |
-| Runtime | Node.js |
-| Binaries | `mesh-node` + `mesh-client` (shared packages) |
-| Executor | Fake (default), Ollama, CLI agent |
-| Transport | HTTP + SSE (Fastify), or libp2p |
-| Discovery | Static/loopback → mDNS → optional Nostr relays → libp2p DHT |
-| Persistence | SQLite default; memory adapter for unit/contract tests |
-| Identity | Ed25519; signed envelopes |
-| Validation | Zod at every public factory/manager/boundary; trust inside |
-| Tests | Vitest + fast-check; contract suites per interface |
-| Logs | Pino (structured, redacted) |
-| Libs | See `docs/LIBRARIES.md` — Nostr/libp2p/Zustand not in core |
-
-KISS at the edge; strictness at wire, trust, and admission boundaries.
-
----
-
-## Architecture sketch
-
-```text
-mesh-client ──HTTP/SSE──► mesh-node ──Executor──► Fake / Ollama / CLI agent
-                              │  ▲
-                              │  └── peers over HTTP/SSE or libp2p
-                    SessionStore (SQLite) + IdentityProvider
-Core pkgs: protocol · domain · identity · sessions · node-core · client-core
-```
-
-Placement is a **library every node runs locally**, not a scheduler service. Nodes may disagree on observations; correctness comes from admission + retry, not global consensus.
+- Core is `packages/*`; it never imports `adapters/*`. Apps wire adapters in at bootstrap.
+- Nostr, libp2p and Zustand stay out of core.
+- Validate with Zod at every public factory, manager and boundary; trust the types inside. KISS at the edge; strictness at wire, trust and admission boundaries.
+- Logs are structured Pino, redacted.
+- Placement is a **library every node runs locally**, not a scheduler service. Nodes may disagree on observations; correctness comes from admission + retry, not global consensus.
 
 ---
 
@@ -124,7 +99,7 @@ Prefer deterministic tests: fake clock, seeded RNG, no fixed ports, cleanup on f
 
 ## Security posture (assume hostile peers)
 
-Treat public nodes as hostile until local policy says otherwise. Admission order: cheap rejects first (frame size → parse → version → expiry → replay → signature → rate limit → schema → policy → resources → execute).
+Treat public nodes as hostile until local policy says otherwise. Reject as cheaply and early as possible. Current order: schema parse → expiry → replay → signature → policy digest → local deny / grant / `localOnly` (`packages/node-core/src/admission.ts`), then rate and concurrency limits → replay claim → execute (`in-process-node.ts`). Quotas come after authentication so an unauthenticated flood cannot use up a sender's allowance.
 
 Threat classes that matter early: Sybil, eclipse, capability fraud, prompt theft, replay, exhaustion, malicious discovery/relays, checkpoint tampering, reputation poisoning.
 
@@ -140,9 +115,9 @@ Threat classes that matter early: Sybil, eclipse, capability fraud, prompt theft
 - Logging prompt/model output by default  
 - Unbounded `Promise.all` over peer lists  
 - Inventing crypto handshakes  
-- Shipping marketplace / token / global reputation   
+- Shipping marketplace / token / global reputation
 - Weakening default config for convenience without an explicit dev flag  
-- **`useEffect`, in any form.** Not `import { useEffect }`, not an alias, not `React.useEffect`. Derive the value during render; do the work in the event handler that caused it; or subscribe to the outside system from a module outside React (see `devtools/mesh-lab/src/web/lib/feed.ts`). Biome enforces this in `npm run lint`, the pre-commit hook and `npm run verify` ([ADR 0023](docs/adr/0023-biome-bans-useeffect.md)). Do not disable the rule, add an ignore comment, or reach for `useLayoutEffect` as a substitute  
+- **`useEffect`, in any form.** Not `import { useEffect }`, not an alias, not `React.useEffect`. Derive the value during render; do the work in the event handler that caused it; or subscribe to the outside system from a module outside React (see `devtools/mesh-lab/src/web/lib/feed.ts`). Biome enforces this in `npm run lint`, the pre-commit hook and `npm run verify` ([ADR 0023](docs/adr/0023-biome-bans-useeffect.md)). Do not disable the rule, add an ignore comment, or reach for `useLayoutEffect` as a substitute. The reason: effects that synchronise state after the fact cause double fetches, stale closures and state that disagrees with itself.
 
 ---
 
@@ -155,6 +130,7 @@ npm run build
 npm run typecheck
 npm test                   # full vitest suite (packages + adapters + apps + e2e)
 npm run verify             # clean → ci → build → typecheck → biome → doc gates → test → smoke
+npx vitest run <path>      # one test file; build first
 
 npm run test:unit          # vitest --project default (no e2e/evals)
 npm run test:e2e           # vitest --project e2e (tests/e2e/**)
@@ -169,8 +145,10 @@ npm run mesh-node -- doctor --data-dir ./.mesh-data
 
 ./scripts/demo-local-mesh.sh           # failover demo (no Docker)
 ./scripts/chaos-local-mesh.sh          # timed kill/revive chaos + .logs/chaos/report.md
-./scripts/prove-multihost.sh        # Docker multi-network proof (needs healthy Docker)
+./scripts/prove-multihost.sh           # Docker multi-network proof (needs healthy Docker)
 ```
+
+Run `npm run verify` before reporting a code change done. It does not check the test count: after adding or removing tests, update the number in `docs/SETUP.md` (`node scripts/check-test-count.mjs`, run by CI and the pre-commit hook).
 
 ---
 
