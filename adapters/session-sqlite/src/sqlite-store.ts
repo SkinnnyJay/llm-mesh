@@ -1,17 +1,17 @@
+import { chmodSync } from "node:fs";
+import os from "node:os";
 import {
-  MeshErrorCode,
   err,
+  MeshErrorCode,
   ok,
+  type PublicMeshError,
   publicError,
   type Result,
-  type PublicMeshError,
   type SessionId,
 } from "@mesh/domain";
 import type { SessionRecord, SessionStore } from "@mesh/sessions";
 import BetterSqlite3 from "better-sqlite3";
 import { Kysely, SqliteDialect } from "kysely";
-import { chmodSync } from "node:fs";
-import os from "node:os";
 
 interface SessionsTable {
   session_id: string;
@@ -31,12 +31,7 @@ export interface SqliteSessionStore extends SessionStore {
 
 export interface SqliteReplayMemory {
   has(sender: string, messageId: string, now?: number): Promise<boolean>;
-  remember(
-    sender: string,
-    messageId: string,
-    expiresAtMs: number,
-    now?: number,
-  ): Promise<boolean>;
+  remember(sender: string, messageId: string, expiresAtMs: number, now?: number): Promise<boolean>;
 }
 
 export interface SqliteMeshStore {
@@ -59,10 +54,7 @@ function openPrivateDatabase(dbPath: string): BetterSqlite3.Database {
   return sqlite;
 }
 
-function buildSessionStore(
-  sqlite: BetterSqlite3.Database,
-  db: Kysely<DB>,
-): SessionStore {
+function buildSessionStore(sqlite: BetterSqlite3.Database, db: Kysely<DB>): SessionStore {
   sqlite.exec(`
     CREATE TABLE IF NOT EXISTS sessions (
       session_id   TEXT PRIMARY KEY,

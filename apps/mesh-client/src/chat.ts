@@ -4,21 +4,21 @@ import path from "node:path";
 import { asRequestId, asSessionId } from "@mesh/domain";
 import {
   createWebCryptoIdentity,
-  loadOrCreateIdentity,
   type IdentityProvider,
+  loadOrCreateIdentity,
 } from "@mesh/identity";
 import { createSilentLogger, type MeshLogger } from "@mesh/logging";
 import { getMeshTracer } from "@mesh/observability";
 import {
   canonicalBytes,
   computePolicyDigest,
-  effectiveDataPolicy,
-  SignedGrantSchema,
   type DataPolicy,
-  type SignedGrant,
   type Envelope,
-  type SignableEnvelope,
   type ExecutionEvent,
+  effectiveDataPolicy,
+  type SignableEnvelope,
+  type SignedGrant,
+  SignedGrantSchema,
 } from "@mesh/protocol";
 import { createHttpPeerTransport, fetchCapabilities } from "@mesh/transport-http";
 import { z } from "zod";
@@ -63,9 +63,7 @@ export class NodeRejectedError extends Error {
 
   constructor(code: string, reason?: string) {
     const detail =
-      reason !== undefined && reason.length > 0 && reason !== code
-        ? `${code}: ${reason}`
-        : code;
+      reason !== undefined && reason.length > 0 && reason !== code ? `${code}: ${reason}` : code;
     super(`node rejected the request: ${detail}`);
     this.name = "NodeRejectedError";
     this.code = code;
@@ -107,15 +105,8 @@ export async function chat(
     stateDir === undefined
       ? await createWebCryptoIdentity()
       : await loadOrCreateIdentity(path.join(stateDir, CLIENT_IDENTITY_FILE));
-  const grant =
-    grantPath === undefined ? undefined : await readGrantFile(grantPath);
-  const envelope = await signChatEnvelope(
-    identity,
-    message,
-    sessionId,
-    isPrivate,
-    grant,
-  );
+  const grant = grantPath === undefined ? undefined : await readGrantFile(grantPath);
+  const envelope = await signChatEnvelope(identity, message, sessionId, isPrivate, grant);
 
   const log = logger.child({ component: "mesh-client" });
   log.info({
@@ -189,9 +180,7 @@ async function signChatEnvelope(
 ): Promise<Envelope> {
   // Secret-like prompts are signed as private so policyDigest matches placement.
   const policy: DataPolicy = effectiveDataPolicy(
-    isPrivate
-      ? { localOnly: false, sensitivity: "private" }
-      : { localOnly: false },
+    isPrivate ? { localOnly: false, sensitivity: "private" } : { localOnly: false },
     prompt,
   );
   const issuedAtMs = Date.now();
@@ -210,9 +199,7 @@ async function signChatEnvelope(
     ...(grant === undefined ? {} : { grant }),
     payload: { prompt, policy },
   };
-  const signature = await identity.sign(
-    canonicalBytes(unsigned),
-  );
+  const signature = await identity.sign(canonicalBytes(unsigned));
 
   return { ...unsigned, signature: bytesToHex(signature) };
 }

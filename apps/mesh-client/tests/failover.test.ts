@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { startNode, type RunningNode } from "mesh-node";
+import { type RunningNode, startNode } from "mesh-node";
 import { afterEach, describe, expect, it } from "vitest";
 import { chat } from "../src/chat.js";
 import { fetchCheckpoint, rehydrate } from "../src/failover.js";
@@ -68,9 +68,9 @@ describe("fetchCheckpoint", () => {
       fetchCheckpoint(node.baseUrl, sessionId, { token: "s3cret" }),
     ).resolves.toMatchObject({ sessionId });
     await expect(fetchCheckpoint(node.baseUrl, sessionId)).rejects.toThrow(/401/);
-    await expect(
-      fetchCheckpoint(node.baseUrl, sessionId, { token: "guess" }),
-    ).rejects.toThrow(/401/);
+    await expect(fetchCheckpoint(node.baseUrl, sessionId, { token: "guess" })).rejects.toThrow(
+      /401/,
+    );
   });
 });
 

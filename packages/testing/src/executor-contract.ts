@@ -1,4 +1,4 @@
-import { MeshErrorCode, asRequestId } from "@mesh/domain";
+import { asRequestId, MeshErrorCode } from "@mesh/domain";
 import type { ExecutionEvent, Executor, ExecutorRequest } from "@mesh/node-core";
 import { ExecutionEventSchema } from "@mesh/protocol";
 import { describe, expect, it } from "vitest";

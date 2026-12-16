@@ -18,10 +18,7 @@ export interface SenderRateLimiter {
   admit(sender: string, now: number): boolean;
 }
 
-export function createSenderRateLimiter(
-  perMinute: number,
-  maxSenders = 4_096,
-): SenderRateLimiter {
+export function createSenderRateLimiter(perMinute: number, maxSenders = 4_096): SenderRateLimiter {
   if (!Number.isInteger(perMinute) || perMinute < 0) {
     throw new TypeError("maxRequestsPerMinutePerSender must be a non-negative integer");
   }
@@ -33,10 +30,7 @@ export function createSenderRateLimiter(
 
       const bucket = buckets.get(sender) ?? { tokens: perMinute, lastRefillMs: now };
       const elapsed = Math.max(0, now - bucket.lastRefillMs);
-      const refilled = Math.min(
-        perMinute,
-        bucket.tokens + (elapsed * perMinute) / WINDOW_MS,
-      );
+      const refilled = Math.min(perMinute, bucket.tokens + (elapsed * perMinute) / WINDOW_MS);
 
       if (refilled < 1) {
         buckets.set(sender, { tokens: refilled, lastRefillMs: now });

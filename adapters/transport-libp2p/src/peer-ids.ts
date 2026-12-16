@@ -1,16 +1,10 @@
 import { generateKeyPairFromSeed, publicKeyFromRaw } from "@libp2p/crypto/keys";
 import type { ConnectionGater, PeerId, PrivateKey } from "@libp2p/interface";
-import {
-  peerIdFromPrivateKey,
-  peerIdFromPublicKey,
-  peerIdFromString,
-} from "@libp2p/peer-id";
+import { peerIdFromPrivateKey, peerIdFromPublicKey, peerIdFromString } from "@libp2p/peer-id";
 import { multiaddr } from "@multiformats/multiaddr";
 
 /** The libp2p host key derived from a mesh identity seed (ADR 0002). */
-export async function createLibp2pPrivateKeyFromSeed(
-  seed: Uint8Array,
-): Promise<PrivateKey> {
+export async function createLibp2pPrivateKeyFromSeed(seed: Uint8Array): Promise<PrivateKey> {
   if (seed.length !== 32) {
     throw new Error("Ed25519 seeds must be 32 bytes");
   }
@@ -47,8 +41,7 @@ export function allowedPeerId(entry: string): string {
     if (candidate !== undefined) {
       return peerIdFromString(candidate).toString();
     }
-  } catch {
-  }
+  } catch {}
   throw new Error(
     `mesh libp2p transport: allowed peer "${entry}" is neither a peer id nor a multiaddr carrying /p2p/<peerId>`,
   );

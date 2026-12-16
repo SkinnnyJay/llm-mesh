@@ -29,7 +29,10 @@ const open: Array<{ close(): Promise<void> }> = [];
 
 afterEach(async () => {
   while (open.length > 0) {
-    await open.pop()!.close().catch(() => {});
+    await open
+      .pop()!
+      .close()
+      .catch(() => {});
   }
 });
 
@@ -98,9 +101,7 @@ async function buildEnvelope(prompt: string): Promise<Envelope> {
     policyDigest: await computePolicyDigest(policy),
     payload: { prompt, policy },
   };
-  const signature = await senderIdentity.sign(
-    canonicalBytes(base),
-  );
+  const signature = await senderIdentity.sign(canonicalBytes(base));
   return { ...base, signature: Buffer.from(signature).toString("hex") };
 }
 
@@ -112,7 +113,9 @@ describe("Kad-DHT peer routing", () => {
     await expect(answers(baseUrl, KAD_DHT_PROTOCOL)).resolves.toBe(false);
   });
 
-  it("answers the mesh kad protocol, and never the IPFS one, once dht is on", { timeout: 20_000 }, async () => {
+  it("answers the mesh kad protocol, and never the IPFS one, once dht is on", {
+    timeout: 20_000,
+  }, async () => {
     const transport = track(createLibp2pPeerTransport({ dht: true }));
     const { baseUrl } = await transport.listen(async function* () {});
 
@@ -124,22 +127,19 @@ describe("Kad-DHT peer routing", () => {
     const transport = track(createLibp2pPeerTransport());
     await transport.listen(async function* () {});
 
-    await expect(transport.findPeer!("12D3KooWEyoppNCUx8Yx66oV9fJnriXwCcXwDDUA2kj6vnc6iDEg"))
-      .rejects.toThrow("dht not enabled");
+    await expect(
+      transport.findPeer!("12D3KooWEyoppNCUx8Yx66oV9fJnriXwCcXwDDUA2kj6vnc6iDEg"),
+    ).rejects.toThrow("dht not enabled");
   });
 
   it("routes a node to a peer it was never configured with", { timeout: 20_000 }, async () => {
     const bootstrap = track(createLibp2pPeerTransport({ dht: true }));
     const { baseUrl: bootstrapUrl } = await bootstrap.listen(async function* () {});
 
-    const target = track(
-      createLibp2pPeerTransport({ dht: true, bootstrapPeers: [bootstrapUrl] }),
-    );
+    const target = track(createLibp2pPeerTransport({ dht: true, bootstrapPeers: [bootstrapUrl] }));
     const { baseUrl: targetUrl } = await target.listen(async function* () {});
 
-    const seeker = track(
-      createLibp2pPeerTransport({ dht: true, bootstrapPeers: [bootstrapUrl] }),
-    );
+    const seeker = track(createLibp2pPeerTransport({ dht: true, bootstrapPeers: [bootstrapUrl] }));
     await seeker.listen(async function* () {});
 
     const targetPeerId = peerIdOf(targetUrl);
@@ -151,7 +151,9 @@ describe("Kad-DHT peer routing", () => {
     await connection.close().catch(() => {});
   });
 
-  it("finds nothing without a bootstrap peer, however alive the target is", { timeout: 20_000 }, async () => {
+  it("finds nothing without a bootstrap peer, however alive the target is", {
+    timeout: 20_000,
+  }, async () => {
     const target = track(createLibp2pPeerTransport({ dht: true }));
     const { baseUrl: targetUrl } = await target.listen(async function* () {});
 
@@ -168,9 +170,7 @@ describe("Kad-DHT peer routing", () => {
   it("answers null for a peer nobody in the mesh knows", { timeout: 20_000 }, async () => {
     const bootstrap = track(createLibp2pPeerTransport({ dht: true }));
     const { baseUrl: bootstrapUrl } = await bootstrap.listen(async function* () {});
-    const seeker = track(
-      createLibp2pPeerTransport({ dht: true, bootstrapPeers: [bootstrapUrl] }),
-    );
+    const seeker = track(createLibp2pPeerTransport({ dht: true, bootstrapPeers: [bootstrapUrl] }));
     await seeker.listen(async function* () {});
 
     const stranger = "12D3KooWEyoppNCUx8Yx66oV9fJnriXwCcXwDDUA2kj6vnc6iDEg";
@@ -219,13 +219,13 @@ describe("Kad-DHT peer routing", () => {
     expect(texts).toEqual(["PONG!"]);
   });
 
-  it("keeps the peer allowlist in force over dht-discovered peers", { timeout: 20_000 }, async () => {
+  it("keeps the peer allowlist in force over dht-discovered peers", {
+    timeout: 20_000,
+  }, async () => {
     const bootstrap = track(createLibp2pPeerTransport({ dht: true }));
     const { baseUrl: bootstrapUrl } = await bootstrap.listen(async function* () {});
 
-    const target = track(
-      createLibp2pPeerTransport({ dht: true, bootstrapPeers: [bootstrapUrl] }),
-    );
+    const target = track(createLibp2pPeerTransport({ dht: true, bootstrapPeers: [bootstrapUrl] }));
     const { baseUrl: targetUrl } = await target.listen(async function* () {});
 
     const seeker = track(

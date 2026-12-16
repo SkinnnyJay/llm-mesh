@@ -14,9 +14,7 @@ afterEach(async () => {
 });
 
 async function tempIdentityPath(): Promise<string> {
-  const dir = await mkdtemp(
-    path.join(os.tmpdir(), `mesh-id-${randomBytes(4).toString("hex")}-`),
-  );
+  const dir = await mkdtemp(path.join(os.tmpdir(), `mesh-id-${randomBytes(4).toString("hex")}-`));
   tmpDirs.push(dir);
   return path.join(dir, "identity.json");
 }
@@ -79,20 +77,14 @@ describe("loadOrCreateIdentitySeed concurrency and directories", () => {
       loadOrCreateIdentitySeed(identityPath),
     ]);
 
-    expect(Buffer.from(first).toString("hex")).toBe(
-      Buffer.from(second).toString("hex"),
-    );
+    expect(Buffer.from(first).toString("hex")).toBe(Buffer.from(second).toString("hex"));
 
     const onDisk = await loadOrCreateIdentitySeed(identityPath);
-    expect(Buffer.from(onDisk).toString("hex")).toBe(
-      Buffer.from(first).toString("hex"),
-    );
+    expect(Buffer.from(onDisk).toString("hex")).toBe(Buffer.from(first).toString("hex"));
   });
 
   it("creates the identity file's parent directory", async () => {
-    const dir = await mkdtemp(
-      path.join(os.tmpdir(), `mesh-id-${randomBytes(4).toString("hex")}-`),
-    );
+    const dir = await mkdtemp(path.join(os.tmpdir(), `mesh-id-${randomBytes(4).toString("hex")}-`));
     tmpDirs.push(dir);
     const identityPath = path.join(dir, "nested", "client-identity.json");
 

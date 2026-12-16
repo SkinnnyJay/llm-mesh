@@ -1,11 +1,7 @@
 {
   "compilerOptions": {
     "target": "ES2022",
-    "lib": [
-      "ES2022",
-      "DOM",
-      "DOM.Iterable"
-    ],
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "jsx": "react-jsx",
@@ -17,16 +13,9 @@
     "noUncheckedIndexedAccess": true,
     "baseUrl": ".",
     "paths": {
-      "@/*": [
-        "src/web/*"
-      ]
+      "@/*": ["src/web/*"]
     }
   },
-  "include": [
-    "src/web/**/*.ts",
-    "src/web/**/*.tsx",
-    "src/shared/**/*.ts",
-    "tests/store.test.ts"
-  ],
+  "include": ["src/web/**/*.ts", "src/web/**/*.tsx", "src/shared/**/*.ts", "tests/store.test.ts"],
   "//": "Web tree + the tests that import it. Bundler resolution, so extensionless relative imports are correct here; the repo-wide tsconfig.tests.json uses node16 and therefore leaves this subtree to this project."
 }

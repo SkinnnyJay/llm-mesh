@@ -6,10 +6,7 @@ const repoRoot = new URL("../", import.meta.url);
 const LOGGER_KEYS = new Set(["logDir", "logName", "logLevel"]);
 
 async function mergedConfigKeys(): Promise<string[]> {
-  const source = await readFile(
-    new URL("apps/mesh-node/src/config-shape.ts", repoRoot),
-    "utf8",
-  );
+  const source = await readFile(new URL("apps/mesh-node/src/config-shape.ts", repoRoot), "utf8");
   const start = source.indexOf("export interface MergedNodeConfig");
   expect(start, "MergedNodeConfig interface").toBeGreaterThan(-1);
   const body = source.slice(start, source.indexOf("}", start));
@@ -17,10 +14,7 @@ async function mergedConfigKeys(): Promise<string[]> {
 }
 
 async function startCallSource(): Promise<string> {
-  const source = await readFile(
-    new URL("apps/mesh-node/src/cli.ts", repoRoot),
-    "utf8",
-  );
+  const source = await readFile(new URL("apps/mesh-node/src/cli.ts", repoRoot), "utf8");
   const start = source.indexOf("await startNode({");
   expect(start, "startNode call in cli.ts").toBeGreaterThan(-1);
   return source.slice(start, start + 6_000);
@@ -28,14 +22,8 @@ async function startCallSource(): Promise<string> {
 
 describe("transport hooks forward every argument", () => {
   it("passes each parameter of the node's rehydrate signature straight through", async () => {
-    const startSource = await readFile(
-      new URL("apps/mesh-node/src/start.ts", repoRoot),
-      "utf8",
-    );
-    const types = await readFile(
-      new URL("packages/node-core/src/types.ts", repoRoot),
-      "utf8",
-    );
+    const startSource = await readFile(new URL("apps/mesh-node/src/start.ts", repoRoot), "utf8");
+    const types = await readFile(new URL("packages/node-core/src/types.ts", repoRoot), "utf8");
 
     const signature = /rehydrateCheckpoint\(\s*([^)]*)\)/.exec(types);
     expect(signature, "rehydrateCheckpoint in InProcessNode").not.toBeNull();
@@ -53,10 +41,7 @@ describe("transport hooks forward every argument", () => {
   });
 
   it("passes each parameter of pushPeerCheckpoint straight through", async () => {
-    const startSource = await readFile(
-      new URL("apps/mesh-node/src/start.ts", repoRoot),
-      "utf8",
-    );
+    const startSource = await readFile(new URL("apps/mesh-node/src/start.ts", repoRoot), "utf8");
     const call = /pushPeerCheckpoint:\s*\(([^)]*)\)/.exec(startSource);
     expect(call, "pushPeerCheckpoint hook in start.ts").not.toBeNull();
     for (const param of ["checkpoint", "proof"]) {
@@ -70,9 +55,7 @@ describe("merged node config reaches the node", () => {
     const keys = await mergedConfigKeys();
     const call = await startCallSource();
 
-    const dropped = keys.filter(
-      (key) => !LOGGER_KEYS.has(key) && !call.includes(`merged.${key}`),
-    );
+    const dropped = keys.filter((key) => !LOGGER_KEYS.has(key) && !call.includes(`merged.${key}`));
 
     expect(dropped, "config keys merged but never handed to the node").toEqual([]);
   });

@@ -83,10 +83,7 @@ describe("createMemoryLogger", () => {
     logger.warn({ event: "peer.unavailable" });
     logger.error({ event: "request.denied" });
 
-    expect(entries.map((entry) => entry.event)).toEqual([
-      "peer.unavailable",
-      "request.denied",
-    ]);
+    expect(entries.map((entry) => entry.event)).toEqual(["peer.unavailable", "request.denied"]);
   });
 
   it("keeps child bindings alongside per-call metadata", () => {
@@ -206,10 +203,7 @@ describe("resolveLoggerOptions", () => {
 
   it("carries through an explicit dir, name, and level", () => {
     expect(
-      resolveLoggerOptions(
-        { logDir: ".logs", logName: "node-a", logLevel: "debug" },
-        "mesh-node",
-      ),
+      resolveLoggerOptions({ logDir: ".logs", logName: "node-a", logLevel: "debug" }, "mesh-node"),
     ).toEqual({ level: "debug", name: "node-a", logDir: ".logs" });
   });
 
@@ -220,9 +214,7 @@ describe("resolveLoggerOptions", () => {
   });
 
   it("rejects an unsafe configured log name", () => {
-    expect(() => resolveLoggerOptions({ logName: "../outside" }, "mesh-node")).toThrow(
-      /log name/,
-    );
+    expect(() => resolveLoggerOptions({ logName: "../outside" }, "mesh-node")).toThrow(/log name/);
   });
 });
 
@@ -241,10 +233,7 @@ describe("createSilentLogger", () => {
 describe("redaction of content fields", () => {
   it.each([
     ["top-level text", { event: "token.emitted", text: "zebra-orbit-9f3c" }],
-    [
-      "nested text",
-      { event: "session.updated", session: { text: "zebra-orbit-9f3c" } },
-    ],
+    ["nested text", { event: "session.updated", session: { text: "zebra-orbit-9f3c" } }],
     [
       "transcript turns",
       {

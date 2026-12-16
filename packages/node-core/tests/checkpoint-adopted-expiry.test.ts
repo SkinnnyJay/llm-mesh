@@ -9,9 +9,9 @@ import { describe, expect, it } from "vitest";
 import {
   createInProcessNode,
   createMemoryReplayMemory,
-  signCheckpoint,
   type Executor,
   type ReplayMemory,
+  signCheckpoint,
 } from "../src/index.js";
 
 const NOW = 1_000_000;
@@ -52,13 +52,20 @@ describe("adopting a checkpoint's consumed messages", () => {
       issuerPublicKey: hex(await issuer.getPublicKey()),
       recentMessages: [{ role: "assistant", text: "hi" }],
       consumedMessages: [
-        { sender: await issuer.getNodeId(), messageId: "msg_forever", expiresAtMs: Date.UTC(2099, 0, 1) },
+        {
+          sender: await issuer.getNodeId(),
+          messageId: "msg_forever",
+          expiresAtMs: Date.UTC(2099, 0, 1),
+        },
         { sender: await issuer.getNodeId(), messageId: "msg_soon", expiresAtMs: NOW + 5_000 },
       ],
     });
 
     await expect(node.rehydrateCheckpoint(checkpoint)).resolves.toMatchObject({ ok: true });
 
-    expect(remembered).toEqual([NOW + ENVELOPE_CLOCK_SKEW_MS + MAX_ENVELOPE_LIFETIME_MS, NOW + 5_000]);
+    expect(remembered).toEqual([
+      NOW + ENVELOPE_CLOCK_SKEW_MS + MAX_ENVELOPE_LIFETIME_MS,
+      NOW + 5_000,
+    ]);
   });
 });

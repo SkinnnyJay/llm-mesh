@@ -12,12 +12,12 @@ export {
   rehydrateCheckpointLibp2p,
 } from "./client.js";
 export {
+  type CapabilityRecord,
   CapabilityRecordSchema,
   GOSSIP_CAPABILITIES_TOPIC,
+  type SignableCapabilityRecord,
   signCapabilityRecord,
   verifyCapabilityRecord,
-  type CapabilityRecord,
-  type SignableCapabilityRecord,
 } from "./gossip.js";
 export {
   allowedPeerId,
@@ -27,9 +27,9 @@ export {
 export { createLibp2pPeerTransport } from "./transport.js";
 export {
   KAD_DHT_PROTOCOL,
-  MAX_INBOUND_EXECUTE_STREAMS,
   type Libp2pPeerTransport,
   type Libp2pPeerTransportOptions,
+  MAX_INBOUND_EXECUTE_STREAMS,
 } from "./types.js";
 export {
   CAPABILITIES_PROTOCOL,

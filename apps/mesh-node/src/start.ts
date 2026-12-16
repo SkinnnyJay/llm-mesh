@@ -2,19 +2,19 @@ import { chmod, mkdir, readFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { createSoftwareAttestationProvider, issueNodeProfile } from "@mesh/attest";
-import { asSessionId } from "@mesh/domain";
 import { createMdnsDiscovery } from "@mesh/discovery-mdns";
 import { createNostrDiscovery } from "@mesh/discovery-nostr";
+import { asSessionId } from "@mesh/domain";
 import { loadOrCreateIdentity } from "@mesh/identity";
 import { createSilentLogger } from "@mesh/logging";
 import { createInProcessNode, type InProcessNode } from "@mesh/node-core";
-import { SignedGrantSchema, type SignedGrant } from "@mesh/protocol";
 import type {
   CheckpointPushProof,
   IncomingExecuteHandler,
   NodeCapabilities,
   SessionCheckpoint,
 } from "@mesh/protocol";
+import { DEFAULT_TRUST_PROFILE, type SignedGrant, SignedGrantSchema } from "@mesh/protocol";
 import { createSqliteMeshStore } from "@mesh/session-sqlite";
 import {
   createHttpPeerTransport,
@@ -22,29 +22,18 @@ import {
   fetchCheckpointHttp,
   rehydrateCheckpointHttp,
 } from "@mesh/transport-http";
+import { isIpv4, isLibp2pAddress, reachesBeyondLoopback, toMultiaddr } from "./addresses.js";
+import { healthProbe, mergeDiscoveredPeers, realBrowse, realNostrBrowse } from "./discovery.js";
+import { selectExecutor } from "./executor-factory.js";
 import { createGossipedExecutors } from "./gossiped-executors.js";
-import { loadLibp2p, type Libp2pBundle } from "./libp2p-bundle.js";
-import {
-  isIpv4,
-  isLibp2pAddress,
-  reachesBeyondLoopback,
-  toMultiaddr,
-} from "./addresses.js";
-import {
-  healthProbe,
-  mergeDiscoveredPeers,
-  realBrowse,
-  realNostrBrowse,
-} from "./discovery.js";
+import { type Libp2pBundle, loadLibp2p } from "./libp2p-bundle.js";
 import {
   assertBindAllowed,
   resolveCheckpointExport,
-  StartNodeOptionsSchema,
   type StartNodeOptions,
+  StartNodeOptionsSchema,
   type TransportMode,
 } from "./options.js";
-import { selectExecutor } from "./executor-factory.js";
-import { DEFAULT_TRUST_PROFILE } from "@mesh/protocol";
 
 export interface RunningNode {
   /** HTTP base url, or the libp2p multiaddr when only libp2p is bound. */
@@ -151,17 +140,13 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     throw new Error("--relay-peer reserves a slot on a relay; pass --relay too");
   }
   if ((autoNat || dcutr) && !wantsLibp2p) {
-    throw new Error(
-      "NAT traversal is a libp2p feature; use --transport libp2p or both",
-    );
+    throw new Error("NAT traversal is a libp2p feature; use --transport libp2p or both");
   }
   if (gossip && !wantsLibp2p) {
     throw new Error("gossip is a libp2p feature; use --transport libp2p or both");
   }
   if ((dht || bootstrapPeers.length > 0) && !wantsLibp2p) {
-    throw new Error(
-      "the DHT is a libp2p feature; use --transport libp2p or both",
-    );
+    throw new Error("the DHT is a libp2p feature; use --transport libp2p or both");
   }
   if (bootstrapPeers.length > 0 && !dht) {
     throw new Error("--bootstrap seeds the DHT routing table; pass --dht too");
@@ -180,9 +165,7 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     );
   }
   if (allowedPeers.length > 0 && !wantsLibp2p) {
-    throw new Error(
-      "--allowed-peer gates libp2p connections; use --transport libp2p or both",
-    );
+    throw new Error("--allowed-peer gates libp2p connections; use --transport libp2p or both");
   }
   if (requireAllowedIssuers && allowedCheckpointIssuers.length === 0) {
     throw new Error(
@@ -209,21 +192,16 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     dht,
   });
 
-  const nodeGrant =
-    grantPath === undefined ? undefined : await readNodeGrant(grantPath);
+  const nodeGrant = grantPath === undefined ? undefined : await readNodeGrant(grantPath);
 
-  const malformedRoot = trustedGrantRoots.find(
-    (root) => !/^[0-9a-f]{64}$/.test(root),
-  );
+  const malformedRoot = trustedGrantRoots.find((root) => !/^[0-9a-f]{64}$/.test(root));
   if (malformedRoot !== undefined) {
     throw new Error(
       `--grant-root must be 64 lowercase hex chars (an Ed25519 public key); got "${malformedRoot}"`,
     );
   }
 
-  const malformedDeny = deniedSenders.find(
-    (sender) => !/^node_[0-9a-f]{32}$/.test(sender),
-  );
+  const malformedDeny = deniedSenders.find((sender) => !/^node_[0-9a-f]{32}$/.test(sender));
   if (malformedDeny !== undefined) {
     throw new Error(
       `--deny-sender must be a node id ("node_" + 32 lowercase hex chars); got "${malformedDeny}"`,
@@ -254,10 +232,9 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     );
   }
 
-  const tls =
-    hasTls
-      ? { cert: await readFile(tlsCertPath!), key: await readFile(tlsKeyPath!) }
-      : undefined;
+  const tls = hasTls
+    ? { cert: await readFile(tlsCertPath!), key: await readFile(tlsKeyPath!) }
+    : undefined;
 
   await mkdir(dataDir, { recursive: true, mode: 0o700 });
   if (os.platform() !== "win32") {
@@ -332,8 +309,7 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
   // The transports must exist before the node (which dials through them), so
   // the checkpoint hooks reach the node lazily.
   let node: InProcessNode;
-  const exportCheckpoint = (sessionId: string) =>
-    node.exportCheckpoint(asSessionId(sessionId));
+  const exportCheckpoint = (sessionId: string) => node.exportCheckpoint(asSessionId(sessionId));
   const rehydrateCheckpoint = (
     checkpoint: SessionCheckpoint,
     proof?: CheckpointPushProof,
@@ -345,8 +321,7 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     checkpointToken,
     allowOpenCheckpoints,
   );
-  const peerCheckpointAuth =
-    checkpointToken === undefined ? undefined : { token: checkpointToken };
+  const peerCheckpointAuth = checkpointToken === undefined ? undefined : { token: checkpointToken };
 
   const httpTransport = createHttpPeerTransport({
     host,
@@ -418,15 +393,11 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
     replayMemory: meshStore.replayMemory,
     sessionStore: meshStore.sessionStore,
     peers,
-    ...(allowedCheckpointIssuers.length > 0
-      ? { allowedCheckpointIssuers }
-      : {}),
+    ...(allowedCheckpointIssuers.length > 0 ? { allowedCheckpointIssuers } : {}),
     ...(selectedAll.some((entry) => entry.toolExecuting)
       ? { toolExecutingExecutor: true, allowCliAgentPublic }
       : {}),
-    ...(trustedGrantRoots.length > 0
-      ? { trustedGrantRoots, executorKind: selected.kind }
-      : {}),
+    ...(trustedGrantRoots.length > 0 ? { trustedGrantRoots, executorKind: selected.kind } : {}),
     ...(deniedSenders.length > 0 ? { deniedSenders } : {}),
     ...(nodeGrant === undefined ? {} : { grant: nodeGrant }),
     maxConcurrentPerSender,
@@ -441,8 +412,7 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
       if (!isLibp2pAddress(peerUrl)) return (await fetchCapabilities(peerUrl)).executors;
       return (
         gossiped?.lookup(peerUrl) ??
-        (await requireLibp2p(libp2p, peerUrl).fetchCapabilities(toMultiaddr(peerUrl)))
-          .executors
+        (await requireLibp2p(libp2p, peerUrl).fetchCapabilities(toMultiaddr(peerUrl))).executors
       );
     },
     fetchPeerCheckpoint: (peerUrl, sessionId) =>
@@ -560,9 +530,7 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
   let stopPromise: Promise<void> | undefined;
   return {
     baseUrl: resolvedBaseUrl,
-    ...(libp2pUrl === null
-      ? {}
-      : { libp2pUrl, libp2pUrls: libp2p!.transport.multiaddrs() }),
+    ...(libp2pUrl === null ? {} : { libp2pUrl, libp2pUrls: libp2p!.transport.multiaddrs() }),
     ...(nostr ? { nostrRelaysAccepted } : {}),
     nodeId: nodeId as string,
     async stop() {

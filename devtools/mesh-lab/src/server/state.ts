@@ -2,9 +2,9 @@ import { fetchWithTimeout, readJsonWithLimit } from "@mesh/transport-http";
 import type { RunningNode } from "mesh-node";
 import type {
   LabClientActor,
+  LabExecutor,
   LabInferenceActor,
   LabNodeActor,
-  LabExecutor,
   TrustProfile,
   WireStage,
 } from "./events.js";

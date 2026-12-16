@@ -30,10 +30,7 @@ export const SheetContent = React.forwardRef<
 ));
 SheetContent.displayName = DialogPrimitive.Content.displayName;
 
-export function SheetHeader({
-  className,
-  ...props
-}: React.HTMLAttributes<HTMLDivElement>) {
+export function SheetHeader({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
   return <div className={cn("mb-4 flex flex-col gap-1", className)} {...props} />;
 }
 
@@ -54,9 +51,6 @@ export function SheetDescription({
   ...props
 }: React.ComponentPropsWithoutRef<typeof DialogPrimitive.Description>) {
   return (
-    <DialogPrimitive.Description
-      className={cn("text-sm text-slate-400", className)}
-      {...props}
-    />
+    <DialogPrimitive.Description className={cn("text-sm text-slate-400", className)} {...props} />
   );
 }

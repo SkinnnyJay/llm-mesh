@@ -2,18 +2,14 @@ import {
   err,
   MeshErrorCode,
   ok,
-  publicError,
   type PublicMeshError,
+  publicError,
   type Result,
 } from "@mesh/domain";
-import {
-  deriveNodeIdFromPublicKey,
-  verifyEd25519,
-  type IdentityProvider,
-} from "@mesh/identity";
+import { deriveNodeIdFromPublicKey, type IdentityProvider, verifyEd25519 } from "@mesh/identity";
+import type { TrustProfile } from "@mesh/protocol";
 import { canonicalBytes, SignatureHexSchema, TrustProfileSchema } from "@mesh/protocol";
 import { z } from "zod";
-import type { TrustProfile } from "@mesh/protocol";
 
 const AnnouncementFields = {
   protocol: z.literal("mesh/1"),
@@ -25,9 +21,7 @@ const AnnouncementFields = {
 };
 
 const SignedOnlyFields = {
-  publicKey: z
-    .string()
-    .regex(/^[0-9a-f]{64}$/, "publicKey must be 64 lowercase hex chars"),
+  publicKey: z.string().regex(/^[0-9a-f]{64}$/, "publicKey must be 64 lowercase hex chars"),
 };
 
 function livesForwards<T extends { issuedAtMs: number; expiresAtMs: number }>(
@@ -145,9 +139,7 @@ export async function decodeAndVerifyNodeAnnouncement(
 
   if (!isSignedAnnouncement(announcement)) {
     if (requireSigned) {
-      return err(
-        publicError(MeshErrorCode.InvalidSignature, "announcement is not signed"),
-      );
+      return err(publicError(MeshErrorCode.InvalidSignature, "announcement is not signed"));
     }
     return ok({
       baseUrl: announcement.baseUrl,
@@ -161,9 +153,7 @@ export async function decodeAndVerifyNodeAnnouncement(
   const publicKeyBytes = Buffer.from(signable.publicKey, "hex");
 
   if ((await deriveNodeIdFromPublicKey(publicKeyBytes)) !== signable.nodeId) {
-    return err(
-      publicError(MeshErrorCode.InvalidSignature, "nodeId does not match publicKey"),
-    );
+    return err(publicError(MeshErrorCode.InvalidSignature, "nodeId does not match publicKey"));
   }
 
   const valid = await verifyEd25519(
@@ -173,9 +163,7 @@ export async function decodeAndVerifyNodeAnnouncement(
   );
 
   if (!valid) {
-    return err(
-      publicError(MeshErrorCode.InvalidSignature, "invalid announcement signature"),
-    );
+    return err(publicError(MeshErrorCode.InvalidSignature, "invalid announcement signature"));
   }
 
   return ok({

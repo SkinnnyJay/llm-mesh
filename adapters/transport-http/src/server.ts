@@ -1,28 +1,28 @@
 import { fastifySSE, type SSEMessage } from "@fastify/sse";
 import { MeshErrorCode, type PublicMeshError, type Result } from "@mesh/domain";
 import {
-  CheckpointPushProofSchema,
-  EnvelopeSchema,
-  SignedGrantSchema,
-  SessionCheckpointSchema,
-  decideCheckpointExport,
-  parseBearerToken,
   type AttestationEvidence,
   type CheckpointExportPolicy,
   type CheckpointPushProof,
-  type SignedGrant,
+  CheckpointPushProofSchema,
+  decideCheckpointExport,
+  EnvelopeSchema,
   type ExecutionEvent,
   type IncomingExecuteHandler,
   type NodeCapabilities,
+  parseBearerToken,
   type SessionCheckpoint,
+  SessionCheckpointSchema,
+  type SignedGrant,
+  SignedGrantSchema,
   type SignedNodeProfile,
 } from "@mesh/protocol";
 import Fastify from "fastify";
 import { z } from "zod";
 import {
+  type ConnectionLimits,
   resolveConnectionLimits,
   trackConnections,
-  type ConnectionLimits,
 } from "./connection-limits.js";
 
 const BODY_LIMIT_BYTES = 1_048_576;
@@ -30,9 +30,7 @@ const DEFAULT_MAX_CONCURRENT_EXECUTIONS = 32;
 const DEFAULT_EXECUTION_TIMEOUT_MS = 120_000;
 const DEFAULT_REQUEST_TIMEOUT_MS = 10_000;
 
-const AttestationChallengeBodySchema = z
-  .object({ challenge: z.string().min(1).max(256) })
-  .strict();
+const AttestationChallengeBodySchema = z.object({ challenge: z.string().min(1).max(256) }).strict();
 
 /**
  * Optional node callbacks that back the checkpoint routes. Omitting one leaves
@@ -233,53 +231,49 @@ export async function startHttpServer(
     });
   }
 
-  app.post(
-    "/v1/execute",
-    { sse: { kind: "manual", heartbeat: false } },
-    async (request, reply) => {
-      const envelope = EnvelopeSchema.safeParse(request.body);
-      if (!envelope.success) {
-        await reply.code(400).send({
-          error: {
-            code: MeshErrorCode.SchemaInvalid,
-            message: "envelope failed schema validation",
-          },
-        });
-        return;
-      }
+  app.post("/v1/execute", { sse: { kind: "manual", heartbeat: false } }, async (request, reply) => {
+    const envelope = EnvelopeSchema.safeParse(request.body);
+    if (!envelope.success) {
+      await reply.code(400).send({
+        error: {
+          code: MeshErrorCode.SchemaInvalid,
+          message: "envelope failed schema validation",
+        },
+      });
+      return;
+    }
 
-      if (activeExecutions >= maxConcurrentExecutions) {
-        await reply.code(503).send({
-          error: {
-            code: MeshErrorCode.ResourceExceeded,
-            message: "node execution capacity is exhausted",
-          },
-        });
-        return;
-      }
+    if (activeExecutions >= maxConcurrentExecutions) {
+      await reply.code(503).send({
+        error: {
+          code: MeshErrorCode.ResourceExceeded,
+          message: "node execution capacity is exhausted",
+        },
+      });
+      return;
+    }
 
-      const controller = new AbortController();
-      const abortOnClose = () => controller.abort();
-      reply.raw.on("close", abortOnClose);
-      const timer = setTimeout(() => controller.abort(), executionTimeoutMs);
-      const resumeFromSequence = parseSequence(reply.sse.lastEventId);
-      activeExecutions += 1;
-      try {
-        await reply.sse.send(
-          toSseMessages(
-            handler(envelope.data, {
-              signal: controller.signal,
-              ...(resumeFromSequence === undefined ? {} : { resumeFromSequence }),
-            }),
-          ),
-        );
-      } finally {
-        activeExecutions -= 1;
-        clearTimeout(timer);
-        reply.raw.off("close", abortOnClose);
-      }
-    },
-  );
+    const controller = new AbortController();
+    const abortOnClose = () => controller.abort();
+    reply.raw.on("close", abortOnClose);
+    const timer = setTimeout(() => controller.abort(), executionTimeoutMs);
+    const resumeFromSequence = parseSequence(reply.sse.lastEventId);
+    activeExecutions += 1;
+    try {
+      await reply.sse.send(
+        toSseMessages(
+          handler(envelope.data, {
+            signal: controller.signal,
+            ...(resumeFromSequence === undefined ? {} : { resumeFromSequence }),
+          }),
+        ),
+      );
+    } finally {
+      activeExecutions -= 1;
+      clearTimeout(timer);
+      reply.raw.off("close", abortOnClose);
+    }
+  });
 
   const baseUrl = await app.listen({ host: options.host, port: options.port });
 
@@ -292,9 +286,7 @@ export async function startHttpServer(
   };
 }
 
-async function* toSseMessages(
-  events: AsyncIterable<ExecutionEvent>,
-): AsyncIterable<SSEMessage> {
+async function* toSseMessages(events: AsyncIterable<ExecutionEvent>): AsyncIterable<SSEMessage> {
   for await (const event of events) {
     yield { id: String(event.sequence), data: event };
   }

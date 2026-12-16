@@ -20,9 +20,7 @@ export function describeReplayMemoryContract(
 ): void {
   const NOW = 1_000_000;
 
-  async function withMemory(
-    body: (memory: ReplayMemory) => Promise<void>,
-  ): Promise<void> {
+  async function withMemory(body: (memory: ReplayMemory) => Promise<void>): Promise<void> {
     const memory = await factory();
     try {
       await body(memory);

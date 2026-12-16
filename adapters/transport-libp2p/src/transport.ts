@@ -12,40 +12,33 @@ import { ping } from "@libp2p/ping";
 import { tcp } from "@libp2p/tcp";
 import { MeshErrorCode } from "@mesh/domain";
 import { loadOrCreateIdentitySeed } from "@mesh/identity";
-import { decideCheckpointExport } from "@mesh/protocol";
 import type { ExecutionEvent, PeerConnection } from "@mesh/protocol";
-import { multiaddr, type Multiaddr } from "@multiformats/multiaddr";
+import { decideCheckpointExport } from "@mesh/protocol";
+import { type Multiaddr, multiaddr } from "@multiformats/multiaddr";
 import { createLibp2p, type ServiceFactoryMap } from "libp2p";
 import { isPeerIdOnlyAddress, pickDialAddress } from "./addresses.js";
 import { getPubSub, publishLocalCapabilities } from "./capability-gossip.js";
 import { streamExecute } from "./client.js";
-import {
-  GOSSIP_CAPABILITIES_TOPIC,
-  subscribeCapabilityRecords,
-} from "./gossip.js";
-import {
-  allowedPeerId,
-  allowlistGater,
-  createLibp2pPrivateKeyFromSeed,
-} from "./peer-ids.js";
+import { GOSSIP_CAPABILITIES_TOPIC, subscribeCapabilityRecords } from "./gossip.js";
+import { allowedPeerId, allowlistGater, createLibp2pPrivateKeyFromSeed } from "./peer-ids.js";
 import { errorFrame, notFound, serveRequest, serveStream } from "./serve.js";
 import {
   BOOTSTRAP_DIAL_TIMEOUT_MS,
   CONTROL_PLANE_TIMEOUT_MS,
   KAD_DHT_PROTOCOL,
-  MAX_INBOUND_EXECUTE_STREAMS,
-  OVER_RELAY,
   type Libp2pPeerTransport,
   type Libp2pPeerTransportOptions,
+  MAX_INBOUND_EXECUTE_STREAMS,
+  OVER_RELAY,
 } from "./types.js";
 import {
   CAPABILITIES_PROTOCOL,
-  CheckpointGetRequestSchema,
-  CheckpointRehydrateRequestSchema,
   CHECKPOINT_GET_PROTOCOL,
   CHECKPOINT_REHYDRATE_PROTOCOL,
-  encodeLine,
+  CheckpointGetRequestSchema,
+  CheckpointRehydrateRequestSchema,
   EXECUTE_PROTOCOL,
+  encodeLine,
   readLines,
 } from "./wire.js";
 
@@ -71,9 +64,7 @@ export function createLibp2pPeerTransport(
       return createLibp2pPrivateKeyFromSeed(options.seed);
     }
     if (options.identityPath !== undefined) {
-      return createLibp2pPrivateKeyFromSeed(
-        await loadOrCreateIdentitySeed(options.identityPath),
-      );
+      return createLibp2pPrivateKeyFromSeed(await loadOrCreateIdentitySeed(options.identityPath));
     }
     return undefined;
   }
@@ -143,16 +134,11 @@ export function createLibp2pPeerTransport(
       const announce = options.announceAddresses ?? [];
       return await createLibp2p({
         addresses: { listen, ...(announce.length === 0 ? {} : { announce: [...announce] }) },
-        transports:
-          options.relay === true ? [tcp(), circuitRelayTransport()] : [tcp()],
+        transports: options.relay === true ? [tcp(), circuitRelayTransport()] : [tcp()],
         connectionEncrypters: [noise()],
         streamMuxers: [yamux()],
-        ...(allowedPeers.size === 0
-          ? {}
-          : { connectionGater: allowlistGater(allowedPeers) }),
-        ...(Object.keys(services).length === 0
-          ? {}
-          : { services: services as ServiceFactoryMap }),
+        ...(allowedPeers.size === 0 ? {} : { connectionGater: allowlistGater(allowedPeers) }),
+        ...(Object.keys(services).length === 0 ? {} : { services: services as ServiceFactoryMap }),
         ...(privateKey === undefined ? {} : { privateKey }),
       });
     })();
@@ -173,9 +159,7 @@ export function createLibp2pPeerTransport(
     const address = multiaddr(baseUrl);
     if (!isPeerIdOnlyAddress(address)) return address;
     if (options.dht !== true) {
-      throw new Error(
-        `libp2p transport: cannot dial peer-id-only address ${baseUrl} without dht`,
-      );
+      throw new Error(`libp2p transport: cannot dial peer-id-only address ${baseUrl} without dht`);
     }
     const peerId = address.getComponents()[0]!.value!;
     const info = await libp2p.peerRouting
@@ -195,9 +179,7 @@ export function createLibp2pPeerTransport(
       if (node !== null) {
         throw new Error("libp2p transport: listen() must be the first call");
       }
-      const relayListen = (options.relayPeers ?? []).map(
-        (relay) => `${relay}/p2p-circuit`,
-      );
+      const relayListen = (options.relayPeers ?? []).map((relay) => `${relay}/p2p-circuit`);
       if (relayListen.length > 0 && options.relay !== true) {
         throw new Error(
           "mesh libp2p transport: relayPeers needs the circuit-relay transport; pass relay: true",
@@ -225,58 +207,62 @@ export function createLibp2pPeerTransport(
           maxInboundStreams: options.maxInboundExecuteStreams ?? MAX_INBOUND_EXECUTE_STREAMS,
         },
       );
-      await libp2p.handle(CAPABILITIES_PROTOCOL, (stream) => {
-        void serveRequest(stream, async () => {
-          if (options.getCapabilities === undefined) {
-            return notFound("node does not publish capabilities");
-          }
-          return { capabilities: await options.getCapabilities() };
-        });
-      }, OVER_RELAY);
-      await libp2p.handle(CHECKPOINT_GET_PROTOCOL, (stream) => {
-        void serveRequest(stream, async (raw) => {
-          const request = CheckpointGetRequestSchema.safeParse(raw);
-          if (!request.success) {
-            return errorFrame(MeshErrorCode.SchemaInvalid, "invalid checkpoint request");
-          }
-          const decision = decideCheckpointExport(
-            options.checkpointExport,
-            request.data.auth,
-          );
-          if (decision !== "allow") {
-            return errorFrame(
-              MeshErrorCode.PolicyDeny,
-              decision === "closed"
-                ? "checkpoint export is disabled on this node"
-                : "checkpoint export requires a shared secret",
+      await libp2p.handle(
+        CAPABILITIES_PROTOCOL,
+        (stream) => {
+          void serveRequest(stream, async () => {
+            if (options.getCapabilities === undefined) {
+              return notFound("node does not publish capabilities");
+            }
+            return { capabilities: await options.getCapabilities() };
+          });
+        },
+        OVER_RELAY,
+      );
+      await libp2p.handle(
+        CHECKPOINT_GET_PROTOCOL,
+        (stream) => {
+          void serveRequest(stream, async (raw) => {
+            const request = CheckpointGetRequestSchema.safeParse(raw);
+            if (!request.success) {
+              return errorFrame(MeshErrorCode.SchemaInvalid, "invalid checkpoint request");
+            }
+            const decision = decideCheckpointExport(options.checkpointExport, request.data.auth);
+            if (decision !== "allow") {
+              return errorFrame(
+                MeshErrorCode.PolicyDeny,
+                decision === "closed"
+                  ? "checkpoint export is disabled on this node"
+                  : "checkpoint export requires a shared secret",
+              );
+            }
+            const checkpoint = await options.exportCheckpoint?.(request.data.sessionId);
+            return checkpoint == null ? notFound("no checkpoint for session") : { checkpoint };
+          });
+        },
+        OVER_RELAY,
+      );
+      await libp2p.handle(
+        CHECKPOINT_REHYDRATE_PROTOCOL,
+        (stream) => {
+          void serveRequest(stream, async (raw) => {
+            if (options.rehydrateCheckpoint === undefined) {
+              return notFound("node does not accept checkpoints");
+            }
+            const request = CheckpointRehydrateRequestSchema.safeParse(raw);
+            if (!request.success) {
+              return errorFrame(MeshErrorCode.SchemaInvalid, "checkpoint failed schema validation");
+            }
+            const result = await options.rehydrateCheckpoint(
+              request.data.checkpoint,
+              request.data.proof,
+              request.data.grant,
             );
-          }
-          const checkpoint = await options.exportCheckpoint?.(request.data.sessionId);
-          return checkpoint == null
-            ? notFound("no checkpoint for session")
-            : { checkpoint };
-        });
-      }, OVER_RELAY);
-      await libp2p.handle(CHECKPOINT_REHYDRATE_PROTOCOL, (stream) => {
-        void serveRequest(stream, async (raw) => {
-          if (options.rehydrateCheckpoint === undefined) {
-            return notFound("node does not accept checkpoints");
-          }
-          const request = CheckpointRehydrateRequestSchema.safeParse(raw);
-          if (!request.success) {
-            return errorFrame(
-              MeshErrorCode.SchemaInvalid,
-              "checkpoint failed schema validation",
-            );
-          }
-          const result = await options.rehydrateCheckpoint(
-            request.data.checkpoint,
-            request.data.proof,
-            request.data.grant,
-          );
-          return result.ok ? { ok: true } : { error: result.error };
-        });
-      }, OVER_RELAY);
+            return result.ok ? { ok: true } : { error: result.error };
+          });
+        },
+        OVER_RELAY,
+      );
 
       if (options.gossip === true && options.identity !== undefined) {
         const pubsub = getPubSub(libp2p);
@@ -284,7 +270,9 @@ export function createLibp2pPeerTransport(
           pubsub.subscribe(GOSSIP_CAPABILITIES_TOPIC);
           pubsub.addEventListener(
             "subscription-change",
-            (event: CustomEvent<{ subscriptions: Array<{ topic: string; subscribe: boolean }> }>) => {
+            (
+              event: CustomEvent<{ subscriptions: Array<{ topic: string; subscribe: boolean }> }>,
+            ) => {
               const topicSubs = event.detail.subscriptions ?? [];
               const interested = topicSubs.some(
                 (s) => s.topic === GOSSIP_CAPABILITIES_TOPIC && s.subscribe,
@@ -330,11 +318,10 @@ export function createLibp2pPeerTransport(
             executeOptions?.signal === undefined
               ? handle.signal
               : AbortSignal.any([handle.signal, executeOptions.signal]);
-          return streamExecute(
-            connection.newStream(EXECUTE_PROTOCOL, OVER_RELAY),
-            envelope,
-            { ...executeOptions, signal },
-          );
+          return streamExecute(connection.newStream(EXECUTE_PROTOCOL, OVER_RELAY), envelope, {
+            ...executeOptions,
+            signal,
+          });
         },
         async close() {
           handle.abort();
@@ -345,9 +332,7 @@ export function createLibp2pPeerTransport(
     async request(address, protocol, payload) {
       // One deadline over dial, open and answer. A peer that accepts the
       // stream and never writes would otherwise hold it open forever.
-      const signal = AbortSignal.timeout(
-        options.controlPlaneTimeoutMs ?? CONTROL_PLANE_TIMEOUT_MS,
-      );
+      const signal = AbortSignal.timeout(options.controlPlaneTimeoutMs ?? CONTROL_PLANE_TIMEOUT_MS);
       const libp2p = await ensureNode([]);
       const connection = await libp2p.dial(await resolveDialTarget(address), { signal });
       const stream = await connection.newStream(protocol, { ...OVER_RELAY, signal });

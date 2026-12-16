@@ -30,10 +30,9 @@ describe("signed announcements", () => {
     const identity = await createIdentityFromSeed(seed(1));
     const announcement = await signNodeAnnouncement(fields(), identity);
 
-    const result = await decodeAndVerifyNodeAnnouncement(
-      encodeNodeAnnouncement(announcement),
-      { nowMs: NOW },
-    );
+    const result = await decodeAndVerifyNodeAnnouncement(encodeNodeAnnouncement(announcement), {
+      nowMs: NOW,
+    });
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
@@ -50,22 +49,16 @@ describe("signed announcements", () => {
     const announcement = await signNodeAnnouncement(fields(), identity);
 
     expect(announcement.nodeId).toBe(await identity.getNodeId());
-    expect(announcement.publicKey).toBe(
-      Buffer.from(await identity.getPublicKey()).toString("hex"),
-    );
+    expect(announcement.publicKey).toBe(Buffer.from(await identity.getPublicKey()).toString("hex"));
   });
 
   it("carries trustProfile as the announcer's own claim, not a verdict", async () => {
     const identity = await createIdentityFromSeed(seed(3));
-    const announcement = await signNodeAnnouncement(
-      fields({ trustProfile: "public" }),
-      identity,
-    );
+    const announcement = await signNodeAnnouncement(fields({ trustProfile: "public" }), identity);
 
-    const result = await decodeAndVerifyNodeAnnouncement(
-      encodeNodeAnnouncement(announcement),
-      { nowMs: NOW },
-    );
+    const result = await decodeAndVerifyNodeAnnouncement(encodeNodeAnnouncement(announcement), {
+      nowMs: NOW,
+    });
 
     expect(result.ok && result.value.trustProfile).toBe("public");
   });
@@ -75,10 +68,9 @@ describe("signed announcements", () => {
     const announcement = await signNodeAnnouncement(fields(), identity);
     const tampered = { ...announcement, baseUrl: "http://attacker.example:8787" };
 
-    const result = await decodeAndVerifyNodeAnnouncement(
-      encodeNodeAnnouncement(tampered),
-      { nowMs: NOW },
-    );
+    const result = await decodeAndVerifyNodeAnnouncement(encodeNodeAnnouncement(tampered), {
+      nowMs: NOW,
+    });
 
     expect(result.ok).toBe(false);
     expect(!result.ok && result.error.code).toBe(MeshErrorCode.InvalidSignature);
@@ -98,10 +90,9 @@ describe("signed announcements", () => {
       signature: Buffer.from(await attacker.sign(canonicalBytes(signable))).toString("hex"),
     };
 
-    const result = await decodeAndVerifyNodeAnnouncement(
-      encodeNodeAnnouncement(forged),
-      { nowMs: NOW },
-    );
+    const result = await decodeAndVerifyNodeAnnouncement(encodeNodeAnnouncement(forged), {
+      nowMs: NOW,
+    });
 
     expect(result.ok).toBe(false);
     expect(!result.ok && result.error.message).toContain("nodeId does not match publicKey");
@@ -111,10 +102,9 @@ describe("signed announcements", () => {
     const identity = await createIdentityFromSeed(seed(7));
     const announcement = await signNodeAnnouncement(fields(), identity);
 
-    const result = await decodeAndVerifyNodeAnnouncement(
-      encodeNodeAnnouncement(announcement),
-      { nowMs: NOW + 600_001 },
-    );
+    const result = await decodeAndVerifyNodeAnnouncement(encodeNodeAnnouncement(announcement), {
+      nowMs: NOW + 600_001,
+    });
 
     expect(result.ok).toBe(false);
     expect(!result.ok && result.error.code).toBe(MeshErrorCode.Expired);

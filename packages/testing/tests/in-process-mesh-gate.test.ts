@@ -1,12 +1,6 @@
-import { ed25519 } from "@noble/curves/ed25519.js";
-import { MeshErrorCode, asRequestId, asSessionId } from "@mesh/domain";
-import {
-  createIdentityFromSeed,
-  createWebCryptoIdentity, verifyEd25519 } from "@mesh/identity";
-import {
-  createInProcessNode,
-  createMemoryReplayMemory,
-} from "@mesh/node-core";
+import { asRequestId, asSessionId, MeshErrorCode } from "@mesh/domain";
+import { createIdentityFromSeed, createWebCryptoIdentity, verifyEd25519 } from "@mesh/identity";
+import { createInProcessNode, createMemoryReplayMemory } from "@mesh/node-core";
 import {
   canonicalBytes,
   canonicalJson,
@@ -16,8 +10,9 @@ import {
   type SignableEnvelope,
 } from "@mesh/protocol";
 import { createMemorySessionStore } from "@mesh/sessions";
+import { ed25519 } from "@noble/curves/ed25519.js";
 import { describe, expect, it } from "vitest";
-import { MeshTestHarness, createFakeExecutor } from "../src/index.js";
+import { createFakeExecutor, MeshTestHarness } from "../src/index.js";
 
 async function collect<T>(iterable: AsyncIterable<T>): Promise<T[]> {
   const values: T[] = [];
@@ -57,9 +52,7 @@ async function createSignedEnvelope(
     },
     ...overrides,
   };
-  const signature = await senderIdentity.sign(
-    canonicalBytes(envelopeWithoutSignature),
-  );
+  const signature = await senderIdentity.sign(canonicalBytes(envelopeWithoutSignature));
 
   return {
     ...envelopeWithoutSignature,
@@ -210,9 +203,7 @@ describe("in-process mesh gate", () => {
     const harness = await MeshTestHarness.create();
     await harness.start();
 
-    await expect(
-      collect(harness.client.chat("hello mesh world")),
-    ).resolves.toMatchObject([
+    await expect(collect(harness.client.chat("hello mesh world"))).resolves.toMatchObject([
       { requestId: asRequestId("request_1"), sequence: 0, type: "accepted" },
       { requestId: asRequestId("request_1"), sequence: 1, type: "token", text: "hello" },
       { requestId: asRequestId("request_1"), sequence: 2, type: "token", text: " mesh" },

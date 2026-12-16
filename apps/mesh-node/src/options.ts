@@ -1,17 +1,14 @@
+import type { MeshLogger } from "@mesh/logging";
 import {
   DEFAULT_MAX_CONCURRENT_PER_SENDER,
   DEFAULT_MAX_REQUESTS_PER_MINUTE_PER_SENDER,
 } from "@mesh/node-core";
-import {
-  DEFAULT_MAX_CONNECTIONS,
-  DEFAULT_MAX_CONNECTIONS_PER_ADDRESS,
-} from "@mesh/transport-http";
-import { z } from "zod";
-import type { MeshLogger } from "@mesh/logging";
 import type { CheckpointExportPolicy } from "@mesh/protocol";
+import { DEFAULT_TRUST_PROFILE, MAX_PORT, TrustProfileSchema } from "@mesh/protocol";
+import { DEFAULT_MAX_CONNECTIONS, DEFAULT_MAX_CONNECTIONS_PER_ADDRESS } from "@mesh/transport-http";
+import { z } from "zod";
 import { isDialableAddress, isLoopback } from "./addresses.js";
 import type { BrowsePeers } from "./discovery.js";
-import { DEFAULT_TRUST_PROFILE, MAX_PORT, TrustProfileSchema } from "@mesh/protocol";
 
 /** Executors a node can be started with. */
 export const EXECUTOR_KINDS = ["fake", "ollama", "cli-agent"] as const;
@@ -25,9 +22,7 @@ export type TransportMode = (typeof TRANSPORT_MODES)[number];
 
 export const PeerOptionSchema = z
   .object({
-    baseUrl: z
-      .string()
-      .refine(isDialableAddress, "peer must be an http url or a libp2p multiaddr"),
+    baseUrl: z.string().refine(isDialableAddress, "peer must be an http url or a libp2p multiaddr"),
     trustProfile: TrustProfileSchema.default(DEFAULT_TRUST_PROFILE),
   })
   .strict();
@@ -203,11 +198,7 @@ export const StartNodeOptionsSchema = z
      * The request timeout bounds how long a stalled socket lives; this bounds
      * how many one client can stall at once. 0 disables.
      */
-    maxConnectionsPerAddress: z
-      .number()
-      .int()
-      .min(0)
-      .default(DEFAULT_MAX_CONNECTIONS_PER_ADDRESS),
+    maxConnectionsPerAddress: z.number().int().min(0).default(DEFAULT_MAX_CONNECTIONS_PER_ADDRESS),
     /** Sockets the node may hold open in total. 0 disables. */
     maxConnections: z.number().int().min(0).default(DEFAULT_MAX_CONNECTIONS),
     /**
@@ -250,17 +241,11 @@ export const StartNodeOptionsSchema = z
      */
     allowOpenCheckpoints: z.boolean().default(false),
     /** Content-free operational log; defaults to a sink that discards output. */
-    logger: z
-      .custom<MeshLogger>((value) => typeof value === "object" && value !== null)
-      .optional(),
+    logger: z.custom<MeshLogger>((value) => typeof value === "object" && value !== null).optional(),
     /** Test seam: replaces the real multicast browse. */
-    browsePeers: z
-      .custom<BrowsePeers>((value) => typeof value === "function")
-      .optional(),
+    browsePeers: z.custom<BrowsePeers>((value) => typeof value === "function").optional(),
     /** Test seam: replaces the real relay read. */
-    browseNostrPeers: z
-      .custom<BrowsePeers>((value) => typeof value === "function")
-      .optional(),
+    browseNostrPeers: z.custom<BrowsePeers>((value) => typeof value === "function").optional(),
   })
   .strict();
 

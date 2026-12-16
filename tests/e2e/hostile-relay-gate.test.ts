@@ -17,7 +17,7 @@ import {
   type FakeRelayPool,
 } from "../../adapters/discovery-nostr/tests/fake-relay-pool.js";
 import { MAX_DISCOVERED_PEERS_PER_SOURCE } from "../../apps/mesh-node/src/discovery.js";
-import { startNode, type RunningNode } from "../../apps/mesh-node/src/start.js";
+import { type RunningNode, startNode } from "../../apps/mesh-node/src/start.js";
 
 const RELAY = "wss://relay.invalid";
 
@@ -39,10 +39,7 @@ async function tempDir(label: string): Promise<string> {
   return dir;
 }
 
-async function announcement(
-  baseUrl: string,
-  identity?: IdentityProvider,
-): Promise<NostrEvent> {
+async function announcement(baseUrl: string, identity?: IdentityProvider): Promise<NostrEvent> {
   identity ??= await createIdentityFromSeed(randomBytes(32));
   const nowMs = Date.now();
   const signable = {
@@ -114,7 +111,9 @@ async function peerCount(baseUrl: string): Promise<number> {
 }
 
 describe("a hostile Nostr relay", () => {
-  it("H1: a flood of valid announcements stops at the discovery budget", { timeout: 60_000 }, async () => {
+  it("H1: a flood of valid announcements stops at the discovery budget", {
+    timeout: 60_000,
+  }, async () => {
     const pool = createFakeRelayPool();
     const flood = await Promise.all(
       Array.from({ length: 600 }, (_, i) => announcement(`http://127.0.0.1:${20_000 + i}`)),
@@ -196,7 +195,9 @@ describe("a hostile Nostr relay", () => {
     expect(await peerCount(gateway.baseUrl)).toBe(0);
   });
 
-  it("H6: a named announcer is found behind a flood that fills the budget", { timeout: 60_000 }, async () => {
+  it("H6: a named announcer is found behind a flood that fills the budget", {
+    timeout: 60_000,
+  }, async () => {
     const pool = createFakeRelayPool();
     const flood = await Promise.all(
       Array.from({ length: 2 * MAX_DISCOVERED_PEERS_PER_SOURCE }, (_, i) =>

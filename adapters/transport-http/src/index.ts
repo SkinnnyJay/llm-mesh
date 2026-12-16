@@ -8,18 +8,14 @@ import {
   readResponseBytesWithLimit,
   rehydrateCheckpointHttp,
 } from "./client.js";
-import {
-  startHttpServer,
-  type HttpServer,
-  type NodeRouteHooks,
-} from "./server.js";
+import { type HttpServer, type NodeRouteHooks, startHttpServer } from "./server.js";
 
-export type { CheckpointHooks, NodeRouteHooks } from "./server.js";
 export {
+  type ConnectionLimits,
   DEFAULT_MAX_CONNECTIONS,
   DEFAULT_MAX_CONNECTIONS_PER_ADDRESS,
-  type ConnectionLimits,
 } from "./connection-limits.js";
+export type { CheckpointHooks, NodeRouteHooks } from "./server.js";
 export {
   fetchCapabilities,
   fetchCheckpointHttp,
@@ -40,9 +36,7 @@ export interface HttpPeerTransportOptions extends NodeRouteHooks {
   fetch?: typeof globalThis.fetch;
 }
 
-export function createHttpPeerTransport(
-  options: HttpPeerTransportOptions = {},
-): PeerTransport {
+export function createHttpPeerTransport(options: HttpPeerTransportOptions = {}): PeerTransport {
   const host = options.host ?? "127.0.0.1";
   const port = options.port ?? 0;
   const connections: PeerConnection[] = [];

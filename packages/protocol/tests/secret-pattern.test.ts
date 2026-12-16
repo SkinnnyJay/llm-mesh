@@ -35,10 +35,7 @@ describe("looksLikeSecretPrompt", () => {
 describe("effectiveDataPolicy", () => {
   it("upgrades normal policy when the prompt looks secret", () => {
     expect(
-      effectiveDataPolicy(
-        { localOnly: false },
-        "my api key is sk-abcdefghijklmnopqrstuvwxyz",
-      ),
+      effectiveDataPolicy({ localOnly: false }, "my api key is sk-abcdefghijklmnopqrstuvwxyz"),
     ).toEqual({ localOnly: false, sensitivity: "private" });
   });
 

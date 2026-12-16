@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildSignableEnvelope,
+  computePolicyDigest,
   EnvelopeSchema,
   ExecutionEventSchema,
   SignableEnvelopeSchema,
-  buildSignableEnvelope,
-  computePolicyDigest,
 } from "../src/index.js";
 
 const minimalEnvelope = {

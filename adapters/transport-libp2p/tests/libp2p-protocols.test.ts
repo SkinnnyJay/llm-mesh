@@ -9,8 +9,8 @@ import {
   canonicalBytes,
   computePolicyDigest,
   type Envelope,
-  type SignableEnvelope,
   type NodeCapabilities,
+  type SignableEnvelope,
 } from "@mesh/protocol";
 import { createMemorySessionStore } from "@mesh/sessions";
 import { createFakeExecutor } from "@mesh/testing";
@@ -19,9 +19,9 @@ import {
   createLibp2pPeerTransport,
   fetchCapabilitiesLibp2p,
   fetchCheckpointLibp2p,
+  type Libp2pPeerTransport,
   peerIdFromSeed,
   rehydrateCheckpointLibp2p,
-  type Libp2pPeerTransport,
 } from "../src/index.js";
 
 const CLOCK = 1_000;
@@ -65,25 +65,18 @@ async function buildEnvelope(prompt: string): Promise<Envelope> {
     policyDigest: await computePolicyDigest(policy),
     payload: { prompt, policy },
   };
-  const signature = await senderIdentity.sign(
-    canonicalBytes(base),
-  );
+  const signature = await senderIdentity.sign(canonicalBytes(base));
   return { ...base, signature: hex(signature) };
 }
 
-async function makeNode(
-  seed: Uint8Array,
-  options: { requireCheckpointProof?: boolean } = {},
-) {
+async function makeNode(seed: Uint8Array, options: { requireCheckpointProof?: boolean } = {}) {
   return createInProcessNode({
     identity: await createIdentityFromSeed(seed),
     executor: createFakeExecutor(),
     replayMemory: createMemoryReplayMemory(),
     sessionStore: createMemorySessionStore(),
     clock: () => CLOCK,
-    ...(options.requireCheckpointProof === true
-      ? { requireCheckpointProof: true }
-      : {}),
+    ...(options.requireCheckpointProof === true ? { requireCheckpointProof: true } : {}),
   });
 }
 
@@ -102,9 +95,7 @@ describe("seed-derived peer identity", () => {
   });
 
   it("gives a different peer id to a different seed", async () => {
-    expect(await peerIdFromSeed(NODE_A_SEED)).not.toBe(
-      await peerIdFromSeed(NODE_B_SEED),
-    );
+    expect(await peerIdFromSeed(NODE_A_SEED)).not.toBe(await peerIdFromSeed(NODE_B_SEED));
   });
 });
 
@@ -117,15 +108,11 @@ describe("/mesh/1/capabilities", () => {
   };
 
   it("returns the capabilities the node publishes", async () => {
-    const listener = track(
-      createLibp2pPeerTransport({ getCapabilities: () => capabilities }),
-    );
+    const listener = track(createLibp2pPeerTransport({ getCapabilities: () => capabilities }));
     const dialer = track(createLibp2pPeerTransport());
     const { baseUrl } = await listener.listen(async function* () {});
 
-    await expect(fetchCapabilitiesLibp2p(dialer, baseUrl)).resolves.toEqual(
-      capabilities,
-    );
+    await expect(fetchCapabilitiesLibp2p(dialer, baseUrl)).resolves.toEqual(capabilities);
   });
 
   it("fails with NOT_FOUND when the node publishes none", async () => {
@@ -133,9 +120,7 @@ describe("/mesh/1/capabilities", () => {
     const dialer = track(createLibp2pPeerTransport());
     const { baseUrl } = await listener.listen(async function* () {});
 
-    await expect(fetchCapabilitiesLibp2p(dialer, baseUrl)).rejects.toThrow(
-      /NOT_FOUND/,
-    );
+    await expect(fetchCapabilitiesLibp2p(dialer, baseUrl)).rejects.toThrow(/NOT_FOUND/);
   });
 
   it("gives up on a node that accepts the stream and never answers", async () => {
@@ -145,9 +130,7 @@ describe("/mesh/1/capabilities", () => {
     const dialer = track(createLibp2pPeerTransport({ controlPlaneTimeoutMs: 200 }));
     const { baseUrl } = await listener.listen(async function* () {});
 
-    await expect(fetchCapabilitiesLibp2p(dialer, baseUrl)).rejects.toThrow(
-      /timed out/,
-    );
+    await expect(fetchCapabilitiesLibp2p(dialer, baseUrl)).rejects.toThrow(/timed out/);
   });
 });
 
@@ -160,8 +143,7 @@ describe("checkpoint protocols", () => {
       createLibp2pPeerTransport({
         seed: NODE_A_SEED,
         checkpointExport: { mode: "open" },
-        exportCheckpoint: (sessionId) =>
-          nodeA.exportCheckpoint(asSessionId(sessionId)),
+        exportCheckpoint: (sessionId) => nodeA.exportCheckpoint(asSessionId(sessionId)),
       }),
     );
     const listenerB = track(
@@ -192,9 +174,10 @@ describe("checkpoint protocols", () => {
       ],
     });
 
-    await expect(
-      rehydrateCheckpointLibp2p(dialer, addressB, checkpoint!),
-    ).resolves.toEqual({ ok: true, value: undefined });
+    await expect(rehydrateCheckpointLibp2p(dialer, addressB, checkpoint!)).resolves.toEqual({
+      ok: true,
+      value: undefined,
+    });
     expect(nodeB.exportCheckpoint(asSessionId(SESSION_ID))).toEqual(checkpoint);
   });
 
@@ -205,8 +188,7 @@ describe("checkpoint protocols", () => {
     const listenerB = track(
       createLibp2pPeerTransport({
         seed: NODE_B_SEED,
-        rehydrateCheckpoint: (checkpoint, proof) =>
-          nodeB.rehydrateCheckpoint(checkpoint, proof),
+        rehydrateCheckpoint: (checkpoint, proof) => nodeB.rehydrateCheckpoint(checkpoint, proof),
       }),
     );
     const dialer = track(createLibp2pPeerTransport());
@@ -217,9 +199,9 @@ describe("checkpoint protocols", () => {
     const checkpoint = nodeA.exportCheckpoint(asSessionId(SESSION_ID))!;
     expect(checkpoint).not.toBeNull();
 
-    await expect(
-      rehydrateCheckpointLibp2p(dialer, addressB, checkpoint),
-    ).resolves.toMatchObject({ ok: false });
+    await expect(rehydrateCheckpointLibp2p(dialer, addressB, checkpoint)).resolves.toMatchObject({
+      ok: false,
+    });
 
     const pusher = await createIdentityFromSeed(PUSHER_SEED);
     const proof = await signCheckpointPushProof(pusher, checkpoint, {
@@ -227,9 +209,10 @@ describe("checkpoint protocols", () => {
       now: CLOCK,
     });
 
-    await expect(
-      rehydrateCheckpointLibp2p(dialer, addressB, checkpoint, proof),
-    ).resolves.toEqual({ ok: true, value: undefined });
+    await expect(rehydrateCheckpointLibp2p(dialer, addressB, checkpoint, proof)).resolves.toEqual({
+      ok: true,
+      value: undefined,
+    });
     expect(nodeB.exportCheckpoint(asSessionId(SESSION_ID))).toEqual(checkpoint);
   });
 
@@ -243,9 +226,7 @@ describe("checkpoint protocols", () => {
     const dialer = track(createLibp2pPeerTransport());
     const { baseUrl } = await listener.listen(async function* () {});
 
-    await expect(
-      fetchCheckpointLibp2p(dialer, baseUrl, "session_missing"),
-    ).resolves.toBeNull();
+    await expect(fetchCheckpointLibp2p(dialer, baseUrl, "session_missing")).resolves.toBeNull();
   });
 
   it("serves a guarded export only to the matching shared secret", async () => {
@@ -254,8 +235,7 @@ describe("checkpoint protocols", () => {
       createLibp2pPeerTransport({
         seed: NODE_A_SEED,
         checkpointExport: { mode: "token", token: "s3cret" },
-        exportCheckpoint: (sessionId) =>
-          nodeA.exportCheckpoint(asSessionId(sessionId)),
+        exportCheckpoint: (sessionId) => nodeA.exportCheckpoint(asSessionId(sessionId)),
       }),
     );
     const dialer = track(createLibp2pPeerTransport());
@@ -274,9 +254,7 @@ describe("checkpoint protocols", () => {
     await expect(
       fetchCheckpointLibp2p(dialer, baseUrl, SESSION_ID, { token: "guess" }),
     ).rejects.toThrow(/POLICY_DENY/);
-    await expect(
-      fetchCheckpointLibp2p(dialer, baseUrl, SESSION_ID),
-    ).rejects.toThrow(/POLICY_DENY/);
+    await expect(fetchCheckpointLibp2p(dialer, baseUrl, SESSION_ID)).rejects.toThrow(/POLICY_DENY/);
   });
 
   it("refuses a closed export even to a caller with a secret", async () => {
@@ -302,8 +280,7 @@ describe("checkpoint protocols", () => {
     const listenerA = track(
       createLibp2pPeerTransport({
         checkpointExport: { mode: "open" },
-        exportCheckpoint: (sessionId) =>
-          nodeA.exportCheckpoint(asSessionId(sessionId)),
+        exportCheckpoint: (sessionId) => nodeA.exportCheckpoint(asSessionId(sessionId)),
       }),
     );
     const listenerB = track(
@@ -329,9 +306,10 @@ describe("checkpoint protocols", () => {
       recentMessages: [{ role: "assistant" as const, text: "forged" }],
     };
 
-    await expect(
-      rehydrateCheckpointLibp2p(dialer, addressB, tampered),
-    ).resolves.toMatchObject({ ok: false, error: { code: "INVALID_SIGNATURE" } });
+    await expect(rehydrateCheckpointLibp2p(dialer, addressB, tampered)).resolves.toMatchObject({
+      ok: false,
+      error: { code: "INVALID_SIGNATURE" },
+    });
   });
 });
 
@@ -341,8 +319,6 @@ describe("libp2p host lifecycle", () => {
     await transport.listen(async function* () {});
     await transport.close();
 
-    await expect(transport.dial("/ip4/127.0.0.1/tcp/1/p2p/12D3KooWTest")).rejects.toThrow(
-      /closed/,
-    );
+    await expect(transport.dial("/ip4/127.0.0.1/tcp/1/p2p/12D3KooWTest")).rejects.toThrow(/closed/);
   });
 });

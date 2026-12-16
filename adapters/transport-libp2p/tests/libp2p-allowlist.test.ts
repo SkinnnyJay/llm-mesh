@@ -4,8 +4,8 @@ import {
   allowedPeerId,
   createLibp2pPeerTransport,
   fetchCapabilitiesLibp2p,
-  peerIdFromSeed,
   type Libp2pPeerTransport,
+  peerIdFromSeed,
 } from "../src/index.js";
 
 const GATEWAY_SEED = Uint8Array.from({ length: 32 }, (_, i) => i + 1);
@@ -73,9 +73,7 @@ describe("peer allowlist (connection gating)", () => {
       }),
     );
 
-    await expect(fetchCapabilitiesLibp2p(gateway, address)).resolves.toEqual(
-      CAPABILITIES,
-    );
+    await expect(fetchCapabilitiesLibp2p(gateway, address)).resolves.toEqual(CAPABILITIES);
   });
 
   it("rejects an entry that names no peer", () => {

@@ -3,11 +3,11 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { type ReleaseManifest, signManifest } from "@mesh/attest";
 import { createWebCryptoIdentity } from "@mesh/identity";
-import { signManifest, type ReleaseManifest } from "@mesh/attest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { runDoctor } from "../src/doctor.js";
-import { startNode, type RunningNode } from "../src/start.js";
+import { type RunningNode, startNode } from "../src/start.js";
 
 const dataDirs: string[] = [];
 const running: RunningNode[] = [];
@@ -81,22 +81,18 @@ describe("runDoctor", () => {
     expect(result.lines.some((l) => l.startsWith("fail identity"))).toBe(true);
   });
 
-  it(
-    "running node passes --url health check and nodeId matches identity",
-    async () => {
-      const dataDir = await tempDataDir();
-      const node = await start(dataDir);
+  it("running node passes --url health check and nodeId matches identity", async () => {
+    const dataDir = await tempDataDir();
+    const node = await start(dataDir);
 
-      const result = await runDoctor({ dataDir, url: node.baseUrl });
+    const result = await runDoctor({ dataDir, url: node.baseUrl });
 
-      expect(result.ok).toBe(true);
-      expect(result.lines).toContain("doctor: healthy");
-      expect(
-        result.lines.some((l) => l.startsWith("ok   health") && l.includes("matches identity")),
-      ).toBe(true);
-    },
-    30_000,
-  );
+    expect(result.ok).toBe(true);
+    expect(result.lines).toContain("doctor: healthy");
+    expect(
+      result.lines.some((l) => l.startsWith("ok   health") && l.includes("matches identity")),
+    ).toBe(true);
+  }, 30_000);
 
   it("unreachable --url reports unhealthy", async () => {
     const dataDir = await tempDataDir();
@@ -132,9 +128,7 @@ describe("runDoctor checkpoint issuers", () => {
 
     expect(result.ok).toBe(true);
     expect(
-      result.lines.some(
-        (l) => l.startsWith("warn issuers") && l.includes("--allowed-issuer"),
-      ),
+      result.lines.some((l) => l.startsWith("warn issuers") && l.includes("--allowed-issuer")),
     ).toBe(true);
   });
 
@@ -245,7 +239,9 @@ describe("runDoctor --require-manifest --dist (dist verification)", () => {
 
     expect(result.ok).toBe(true);
     expect(result.lines).toContain("doctor: healthy");
-    expect(result.lines.some((l) => l.startsWith("ok   manifest") && l.includes("dist verified"))).toBe(true);
+    expect(
+      result.lines.some((l) => l.startsWith("ok   manifest") && l.includes("dist verified")),
+    ).toBe(true);
   });
 
   it("tampered dist file fails", async () => {
@@ -258,14 +254,20 @@ describe("runDoctor --require-manifest --dist (dist verification)", () => {
 
     expect(result.ok).toBe(false);
     expect(result.lines).toContain("doctor: unhealthy");
-    expect(result.lines.some((l) => l.startsWith("fail manifest") && l.includes("mismatch"))).toBe(true);
+    expect(result.lines.some((l) => l.startsWith("fail manifest") && l.includes("mismatch"))).toBe(
+      true,
+    );
   });
 
   it("missing dist file fails", async () => {
     const dataDir = await tempDataDir();
     const { manifestPath } = await fixtureFiles(dataDir);
 
-    const result = await runDoctor({ dataDir, requireManifest: manifestPath, dist: "/nonexistent/dist.bin" });
+    const result = await runDoctor({
+      dataDir,
+      requireManifest: manifestPath,
+      dist: "/nonexistent/dist.bin",
+    });
 
     expect(result.ok).toBe(false);
     expect(result.lines).toContain("doctor: unhealthy");
@@ -279,7 +281,9 @@ describe("runDoctor --require-manifest --dist (dist verification)", () => {
     const result = await runDoctor({ dataDir, requireManifest: manifestPath });
 
     expect(result.ok).toBe(true);
-    expect(result.lines.some((l) => l.startsWith("ok   manifest") && !l.includes("dist verified"))).toBe(true);
+    expect(
+      result.lines.some((l) => l.startsWith("ok   manifest") && !l.includes("dist verified")),
+    ).toBe(true);
   });
 });
 
@@ -388,8 +392,6 @@ describe("doctor result consistency", () => {
 
     const anyFailed = result.lines.some((line) => line.startsWith("fail"));
     expect(result.ok).toBe(!anyFailed);
-    expect(result.lines.at(-1)).toBe(
-      result.ok ? "doctor: healthy" : "doctor: unhealthy",
-    );
+    expect(result.lines.at(-1)).toBe(result.ok ? "doctor: healthy" : "doctor: unhealthy");
   });
 });

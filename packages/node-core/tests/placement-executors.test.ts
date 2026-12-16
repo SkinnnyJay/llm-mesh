@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { selectPeers, type PeerRef } from "../src/index.js";
+import { type PeerRef, selectPeers } from "../src/index.js";
 
 const normal = { localOnly: false, sensitivity: "normal" as const };
 
@@ -10,11 +10,7 @@ describe("placement with a requested executor", () => {
   it("keeps every peer when the request names none", () => {
     const peers = [known("a", ["fake"]), known("b", ["ollama"]), unknown("c")];
 
-    expect(selectPeers({ peers, policy: normal }).map((p) => p.baseUrl)).toEqual([
-      "a",
-      "b",
-      "c",
-    ]);
+    expect(selectPeers({ peers, policy: normal }).map((p) => p.baseUrl)).toEqual(["a", "b", "c"]);
   });
 
   it("puts peers known to run the kind first", () => {

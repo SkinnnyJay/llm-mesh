@@ -2,8 +2,9 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { MeshErrorCode, asRequestId, asSessionId } from "@mesh/domain";
+import { asRequestId, asSessionId, MeshErrorCode } from "@mesh/domain";
 import { createIdentityFromSeed, type IdentityProvider } from "@mesh/identity";
+import { signCheckpoint, signCheckpointPushProof } from "@mesh/node-core";
 import {
   canonicalBytes,
   computePolicyDigest,
@@ -13,10 +14,9 @@ import {
   type SignedGrant,
 } from "@mesh/protocol";
 import { createHttpPeerTransport, rehydrateCheckpointHttp } from "@mesh/transport-http";
-import { signCheckpoint, signCheckpointPushProof } from "@mesh/node-core";
 import { afterEach, describe, expect, it } from "vitest";
-import { startNode, type RunningNode } from "../../apps/mesh-node/src/start.js";
 import { grantRoot, issueGrant } from "../../apps/mesh-node/src/grant.js";
+import { type RunningNode, startNode } from "../../apps/mesh-node/src/start.js";
 
 const running: RunningNode[] = [];
 const dirs: string[] = [];
@@ -63,10 +63,7 @@ async function signEnvelope(
   return { ...unsigned, signature: hex(await sender.sign(canonicalBytes(unsigned))) };
 }
 
-async function executeAgainst(
-  baseUrl: string,
-  envelope: Envelope,
-): Promise<ExecutionEvent[]> {
+async function executeAgainst(baseUrl: string, envelope: Envelope): Promise<ExecutionEvent[]> {
   const transport = createHttpPeerTransport();
   try {
     const connection = await transport.dial(baseUrl);
@@ -98,9 +95,7 @@ describe("grant gate — a node executes only for principals its root vouched fo
     });
     running.push(node);
 
-    const client = await createIdentityFromSeed(
-      Uint8Array.from({ length: 32 }, (_, i) => i + 7),
-    );
+    const client = await createIdentityFromSeed(Uint8Array.from({ length: 32 }, (_, i) => i + 7));
     const subjectPublicKey = hex(await client.getPublicKey());
     const common = { subjectPublicKey, executors: ["fake"], ttlSeconds: 3_600 };
 
@@ -109,19 +104,16 @@ describe("grant gate — a node executes only for principals its root vouched fo
       await signEnvelope(client, await issueGrant({ rootKeyPath: rootKey, ...common })),
     );
     expect(granted.some((event) => event.type === "failed")).toBe(false);
-    expect(
-      granted.filter((event) => event.type === "token").map((event) => event.text),
-    ).toEqual(["PONG!"]);
+    expect(granted.filter((event) => event.type === "token").map((event) => event.text)).toEqual([
+      "PONG!",
+    ]);
 
     const ungranted = await executeAgainst(node.baseUrl, await signEnvelope(client));
     expect(denialCode(ungranted)).toBe(MeshErrorCode.PolicyDeny);
 
     const stranger = await executeAgainst(
       node.baseUrl,
-      await signEnvelope(
-        client,
-        await issueGrant({ rootKeyPath: strangerKey, ...common }),
-      ),
+      await signEnvelope(client, await issueGrant({ rootKeyPath: strangerKey, ...common })),
     );
     expect(denialCode(stranger)).toBe(MeshErrorCode.PolicyDeny);
   });
@@ -135,9 +127,7 @@ describe("grant gate — a node executes only for principals its root vouched fo
     });
     running.push(node);
 
-    const client = await createIdentityFromSeed(
-      Uint8Array.from({ length: 32 }, (_, i) => i + 11),
-    );
+    const client = await createIdentityFromSeed(Uint8Array.from({ length: 32 }, (_, i) => i + 11));
     const expired = await issueGrant({
       rootKeyPath: rootKey,
       subjectPublicKey: hex(await client.getPublicKey()),
@@ -155,9 +145,7 @@ describe("grant gate — a node executes only for principals its root vouched fo
     const node = await startNode({ port: 0, dataDir: await tempDir() });
     running.push(node);
 
-    const client = await createIdentityFromSeed(
-      Uint8Array.from({ length: 32 }, (_, i) => i + 13),
-    );
+    const client = await createIdentityFromSeed(Uint8Array.from({ length: 32 }, (_, i) => i + 13));
 
     const events = await executeAgainst(node.baseUrl, await signEnvelope(client));
 
@@ -182,9 +170,7 @@ describe("grant gate — a node executes only for principals its root vouched fo
     });
     running.push(gateway);
 
-    const client = await createIdentityFromSeed(
-      Uint8Array.from({ length: 32 }, (_, i) => i + 23),
-    );
+    const client = await createIdentityFromSeed(Uint8Array.from({ length: 32 }, (_, i) => i + 23));
     const grant = await issueGrant({
       rootKeyPath: rootKey,
       subjectPublicKey: hex(await client.getPublicKey()),
@@ -195,9 +181,9 @@ describe("grant gate — a node executes only for principals its root vouched fo
     const events = await executeAgainst(gateway.baseUrl, await signEnvelope(client, grant));
 
     expect(events.some((event) => event.type === "failed")).toBe(false);
-    expect(
-      events.filter((event) => event.type === "token").map((event) => event.text),
-    ).toEqual(["PONG!"]);
+    expect(events.filter((event) => event.type === "token").map((event) => event.text)).toEqual([
+      "PONG!",
+    ]);
   });
 
   it("refuses a forwarded envelope at the worker when the client has no grant", async () => {
@@ -217,9 +203,7 @@ describe("grant gate — a node executes only for principals its root vouched fo
     });
     running.push(gateway);
 
-    const client = await createIdentityFromSeed(
-      Uint8Array.from({ length: 32 }, (_, i) => i + 29),
-    );
+    const client = await createIdentityFromSeed(Uint8Array.from({ length: 32 }, (_, i) => i + 29));
 
     const events = await executeAgainst(gateway.baseUrl, await signEnvelope(client));
 
@@ -244,9 +228,7 @@ describe("grant gate — a node executes only for principals its root vouched fo
     });
     running.push(gateway);
 
-    const client = await createIdentityFromSeed(
-      Uint8Array.from({ length: 32 }, (_, i) => i + 31),
-    );
+    const client = await createIdentityFromSeed(Uint8Array.from({ length: 32 }, (_, i) => i + 31));
     const grant = await issueGrant({
       rootKeyPath: rootKey,
       subjectPublicKey: hex(await client.getPublicKey()),
@@ -272,9 +254,7 @@ describe("grant gate — a node executes only for principals its root vouched fo
   it("round-trips a grant file through the CLI's own writer and reader", async () => {
     const dir = await tempDir();
     const rootKey = path.join(dir, "fleet-root.json");
-    const client = await createIdentityFromSeed(
-      Uint8Array.from({ length: 32 }, (_, i) => i + 17),
-    );
+    const client = await createIdentityFromSeed(Uint8Array.from({ length: 32 }, (_, i) => i + 17));
     const grant = await issueGrant({
       rootKeyPath: rootKey,
       subjectPublicKey: hex(await client.getPublicKey()),
@@ -330,9 +310,7 @@ describe("failover does not weaken policy (invariant 8)", () => {
     });
     running.push(gateway);
 
-    const client = await createIdentityFromSeed(
-      Uint8Array.from({ length: 32 }, (_, i) => i + 37),
-    );
+    const client = await createIdentityFromSeed(Uint8Array.from({ length: 32 }, (_, i) => i + 37));
     const grant = await issueGrant({
       rootKeyPath: rootKey,
       subjectPublicKey: hex(await client.getPublicKey()),
@@ -355,9 +333,9 @@ describe("failover does not weaken policy (invariant 8)", () => {
       await signEnvelope(client, grant, sessionId),
     );
     expect(denialCode(second)).toBeUndefined();
-    expect(
-      second.filter((event) => event.type === "token").map((event) => event.text),
-    ).toEqual(["PONG!"]);
+    expect(second.filter((event) => event.type === "token").map((event) => event.text)).toEqual([
+      "PONG!",
+    ]);
 
     const stranger = await createIdentityFromSeed(
       Uint8Array.from({ length: 32 }, (_, i) => i + 41),
@@ -392,9 +370,7 @@ describe("checkpoint push proof (ADR 0017)", () => {
     });
     running.push(gateway);
 
-    const client = await createIdentityFromSeed(
-      Uint8Array.from({ length: 32 }, (_, i) => i + 43),
-    );
+    const client = await createIdentityFromSeed(Uint8Array.from({ length: 32 }, (_, i) => i + 43));
     const sessionId = "proof-failover";
 
     expect(
@@ -412,9 +388,9 @@ describe("checkpoint push proof (ADR 0017)", () => {
     );
 
     expect(denialCode(second)).toBeUndefined();
-    expect(
-      second.filter((event) => event.type === "token").map((event) => event.text),
-    ).toEqual(["PONG!"]);
+    expect(second.filter((event) => event.type === "token").map((event) => event.text)).toEqual([
+      "PONG!",
+    ]);
   });
 
   it("refuses an unproven push once proof is required", async () => {

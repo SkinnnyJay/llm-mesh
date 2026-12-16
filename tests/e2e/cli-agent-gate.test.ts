@@ -3,13 +3,15 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { chat } from "../../apps/mesh-client/src/chat.js";
-import { startNode, type RunningNode } from "../../apps/mesh-node/src/start.js";
+import { type RunningNode, startNode } from "../../apps/mesh-node/src/start.js";
 
 const LIVE = process.env["MESH_CLI_AGENT_LIVE"] === "1";
 const FILTER = process.env["MESH_CLI_AGENT_NAME"];
-const AGENTS = (
-  FILTER ? [FILTER] : (["claude", "codex", "cursor"] as const)
-) as readonly ("claude" | "codex" | "cursor")[];
+const AGENTS = (FILTER ? [FILTER] : (["claude", "codex", "cursor"] as const)) as readonly (
+  | "claude"
+  | "codex"
+  | "cursor"
+)[];
 
 const running: RunningNode[] = [];
 const dirs: string[] = [];

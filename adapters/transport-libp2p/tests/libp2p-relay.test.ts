@@ -28,7 +28,10 @@ const open: Array<{ close(): Promise<void> }> = [];
 
 afterEach(async () => {
   while (open.length > 0) {
-    await open.pop()!.close().catch(() => {});
+    await open
+      .pop()!
+      .close()
+      .catch(() => {});
   }
 });
 
@@ -89,9 +92,7 @@ describe("circuit relay v2", () => {
     const relay = track(createLibp2pPeerTransport({ relayServer: true }));
     const { baseUrl: relayAddress } = await relay.listen(async function* () {});
 
-    const worker = track(
-      createLibp2pPeerTransport({ relay: true, relayPeers: [relayAddress] }),
-    );
+    const worker = track(createLibp2pPeerTransport({ relay: true, relayPeers: [relayAddress] }));
     const { baseUrl } = await worker.listen(async function* () {});
 
     expect(baseUrl).toMatch(/^\/ip4\/127\.0\.0\.1\/tcp\/\d+\/p2p\//);
@@ -104,16 +105,12 @@ describe("circuit relay v2", () => {
     const relay = track(createLibp2pPeerTransport({ relayServer: true }));
     const { baseUrl: relayAddress } = await relay.listen(async function* () {});
 
-    const worker = track(
-      createLibp2pPeerTransport({ relay: true, relayPeers: [relayAddress] }),
-    );
+    const worker = track(createLibp2pPeerTransport({ relay: true, relayPeers: [relayAddress] }));
     await worker.listen(async function* () {
       yield { requestId: "req_relay", sequence: 0, type: "token", text: "through the relay" };
       yield { requestId: "req_relay", sequence: 1, type: "completed" };
     });
-    const relayed = worker
-      .multiaddrs()
-      .find((address) => address.includes("/p2p-circuit"))!;
+    const relayed = worker.multiaddrs().find((address) => address.includes("/p2p-circuit"))!;
 
     const dialer = track(createLibp2pPeerTransport({ relay: true }));
     const connection = await dialer.dial(relayed);
@@ -128,7 +125,9 @@ describe("circuit relay v2", () => {
     ]);
   });
 
-  it("resets an over-limit relayed stream instead of truncating the answer", { timeout: 30_000 }, async () => {
+  it("resets an over-limit relayed stream instead of truncating the answer", {
+    timeout: 30_000,
+  }, async () => {
     const DATA_LIMIT = 2_048;
     const relay = track(
       createLibp2pPeerTransport({
@@ -138,9 +137,7 @@ describe("circuit relay v2", () => {
     );
     const { baseUrl: relayAddress } = await relay.listen(async function* () {});
 
-    const worker = track(
-      createLibp2pPeerTransport({ relay: true, relayPeers: [relayAddress] }),
-    );
+    const worker = track(createLibp2pPeerTransport({ relay: true, relayPeers: [relayAddress] }));
     const chunk = "x".repeat(1_024);
     await worker.listen(async function* () {
       for (let i = 0; i < 8; i++) {
@@ -148,9 +145,7 @@ describe("circuit relay v2", () => {
       }
       yield { requestId: "req_relay", sequence: 8, type: "completed" };
     });
-    const relayed = worker
-      .multiaddrs()
-      .find((address) => address.includes("/p2p-circuit"))!;
+    const relayed = worker.multiaddrs().find((address) => address.includes("/p2p-circuit"))!;
 
     const dialer = track(createLibp2pPeerTransport({ relay: true }));
     const connection = await dialer.dial(relayed);
@@ -182,17 +177,13 @@ describe("circuit relay v2", () => {
     );
     const { baseUrl: relayAddress } = await relay.listen(async function* () {});
 
-    const worker = track(
-      createLibp2pPeerTransport({ relay: true, relayPeers: [relayAddress] }),
-    );
+    const worker = track(createLibp2pPeerTransport({ relay: true, relayPeers: [relayAddress] }));
     const text = "y".repeat(4_096);
     await worker.listen(async function* () {
       yield { requestId: "req_relay", sequence: 0, type: "token", text };
       yield { requestId: "req_relay", sequence: 1, type: "completed" };
     });
-    const relayed = worker
-      .multiaddrs()
-      .find((address) => address.includes("/p2p-circuit"))!;
+    const relayed = worker.multiaddrs().find((address) => address.includes("/p2p-circuit"))!;
 
     const dialer = track(createLibp2pPeerTransport({ relay: true }));
     const connection = await dialer.dial(relayed);
@@ -215,14 +206,10 @@ describe("circuit relay v2", () => {
   it("keeps its direct listener when the relay peer is down", { timeout: 20_000 }, async () => {
     const deadRelay =
       "/ip4/127.0.0.1/tcp/1/p2p/12D3KooWEyoppNCUx8Yx66oV9fJnriXwCcXwDDUA2kj6vnc6iDEg";
-    const worker = track(
-      createLibp2pPeerTransport({ relay: true, relayPeers: [deadRelay] }),
-    );
+    const worker = track(createLibp2pPeerTransport({ relay: true, relayPeers: [deadRelay] }));
     const { baseUrl } = await worker.listen(async function* () {});
 
     expect(baseUrl).toMatch(/^\/ip4\/127\.0\.0\.1\/tcp\/\d+\/p2p\//);
-    expect(worker.multiaddrs().some((address) => address.includes("/p2p-circuit"))).toBe(
-      false,
-    );
+    expect(worker.multiaddrs().some((address) => address.includes("/p2p-circuit"))).toBe(false);
   });
 });

@@ -42,12 +42,15 @@ describe("resolveLabBind", () => {
     expect(resolveLabBind().host).toBe(host);
   });
 
-  it.each(["0.0.0.0", "192.168.1.5", "::"])("refuses to bind %s without the remote opt-in", (host) => {
-    vi.stubEnv("MESH_LAB_HOST", host);
-    vi.stubEnv("MESH_LAB_ALLOW_REMOTE", undefined);
+  it.each(["0.0.0.0", "192.168.1.5", "::"])(
+    "refuses to bind %s without the remote opt-in",
+    (host) => {
+      vi.stubEnv("MESH_LAB_HOST", host);
+      vi.stubEnv("MESH_LAB_ALLOW_REMOTE", undefined);
 
-    expect(() => resolveLabBind()).toThrow(/MESH_LAB_ALLOW_REMOTE=1/);
-  });
+      expect(() => resolveLabBind()).toThrow(/MESH_LAB_ALLOW_REMOTE=1/);
+    },
+  );
 
   it("binds a non-loopback host once the operator opts in twice", () => {
     vi.stubEnv("MESH_LAB_HOST", "0.0.0.0");

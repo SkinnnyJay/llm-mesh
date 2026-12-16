@@ -5,7 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { chat } from "../../apps/mesh-client/src/index.js";
-import { startNode, type RunningNode } from "../../apps/mesh-node/src/start.js";
+import { type RunningNode, startNode } from "../../apps/mesh-node/src/start.js";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const INSPECTOR_CLI = path.join(REPO, "apps/mesh-inspector/dist/cli.js");

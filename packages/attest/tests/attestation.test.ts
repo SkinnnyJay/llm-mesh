@@ -1,10 +1,10 @@
-import { describe, expect, it } from "vitest";
-import { createWebCryptoIdentity } from "@mesh/identity";
 import {
   createSgxAttestationProvider,
   createSoftwareAttestationProvider,
   createTpmAttestationProvider,
 } from "@mesh/attest";
+import { createWebCryptoIdentity } from "@mesh/identity";
+import { describe, expect, it } from "vitest";
 
 async function provider(claims?: Record<string, string>) {
   const identity = await createWebCryptoIdentity();
@@ -23,9 +23,7 @@ describe("createSoftwareAttestationProvider", () => {
 
     expect(evidence.kind).toBe("software");
     expect(evidence.nodeId).toBe(await identity.getNodeId());
-    expect(evidence.publicKey).toBe(
-      Buffer.from(await identity.getPublicKey()).toString("hex"),
-    );
+    expect(evidence.publicKey).toBe(Buffer.from(await identity.getPublicKey()).toString("hex"));
     expect(await attestation.verify(evidence)).toBe(true);
   });
 

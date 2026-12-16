@@ -1,26 +1,26 @@
 #!/usr/bin/env node
-import { Command } from "commander";
 import { createMdnsDiscovery } from "@mesh/discovery-mdns";
 import { createLogger, resolveLoggerOptions } from "@mesh/logging";
 import { fetchWithTimeout, readJsonWithLimit } from "@mesh/transport-http";
+import { Command } from "commander";
+import { collectPeer, defineStartCommand } from "./cli-flags.js";
 import { runDoctor } from "./doctor.js";
+import { doctorEnvDefaults, loadMeshEnv } from "./env.js";
+import {
+  loadMeshNodeFileConfig,
+  mergeNodeConfig,
+  NODE_BUILTINS,
+  pickNodeCliOverrides,
+  presentNodeEnvOverrides,
+} from "./file-config.js";
 import {
   DEFAULT_GRANT_TTL_SECONDS,
   grantRoot,
   issueGrant,
   resolveGrantTtlSeconds,
 } from "./grant.js";
-import { collectPeer, defineStartCommand } from "./cli-flags.js";
-import { doctorEnvDefaults, loadMeshEnv } from "./env.js";
-import {
-  NODE_BUILTINS,
-  loadMeshNodeFileConfig,
-  mergeNodeConfig,
-  pickNodeCliOverrides,
-  presentNodeEnvOverrides,
-} from "./file-config.js";
-import { startNode, type RunningNode } from "./start.js";
 import { bootstrapOtel } from "./otel.js";
+import { type RunningNode, startNode } from "./start.js";
 
 loadMeshEnv();
 bootstrapOtel();
@@ -30,123 +30,119 @@ const program = new Command();
 
 program.name("mesh-node").description("Run a local mesh node");
 
-defineStartCommand(program)
-  .action(async (options: Record<string, unknown>, command: Command) => {
-      const loaded = await loadMeshNodeFileConfig(
-        typeof options.config === "string" ? { configPath: options.config } : {},
-      );
-      if (loaded.path !== undefined) {
-        process.stdout.write(`using config ${loaded.path}\n`);
-      }
-      const merged = mergeNodeConfig({
-        builtIns: NODE_BUILTINS,
-        fromFile: loaded.value,
-        fromEnvPresent: presentNodeEnvOverrides(process.env),
-        fromCli: pickNodeCliOverrides(
-          (name) => command.getOptionValueSource(name),
-          options,
-        ),
-      });
-      const logger = createLogger(
-        resolveLoggerOptions(
-          {
-            logDir: merged.logDir,
-            logName: merged.logName,
-            logLevel: merged.logLevel,
-          },
-          "mesh-node",
-        ),
-      );
-      const node = await startNode({
-        logger,
-        host: merged.host,
-        port: Number(merged.port),
-        maxConcurrentPerSender: Number(merged.maxConcurrentPerSender),
-        maxRequestsPerMinutePerSender: Number(merged.maxRequestsPerMinutePerSender),
-        maxConnectionsPerAddress: Number(merged.maxConnectionsPerAddress),
-        maxConnections: Number(merged.maxConnections),
-        insecure: merged.insecure,
-        ...(merged.tlsCert !== undefined ? { tlsCertPath: merged.tlsCert } : {}),
-        ...(merged.tlsKey !== undefined ? { tlsKeyPath: merged.tlsKey } : {}),
-        dataDir: merged.dataDir,
-        executor: merged.executor,
-        ollamaUrl: merged.ollamaUrl,
-        model: merged.model,
-        allowCliAgentPublic: merged.allowCliAgentPublic,
-        ...(merged.cliAgentBinary !== undefined ? { cliAgentBinary: merged.cliAgentBinary } : {}),
-        ...(merged.cliAgentAgent !== undefined ? { cliAgentAgent: merged.cliAgentAgent } : {}),
-        ...(merged.cliAgentWorkspaceRoot !== undefined ? { cliAgentWorkspaceRoot: merged.cliAgentWorkspaceRoot } : {}),
-        ...(merged.cliAgentAllowedEnv !== undefined && merged.cliAgentAllowedEnv.length > 0
-          ? { cliAgentAllowedEnv: merged.cliAgentAllowedEnv }
-          : {}),
-        ...(merged.cliAgentTimeoutSeconds !== undefined
-          ? { cliAgentTimeoutSeconds: Number(merged.cliAgentTimeoutSeconds) }
-          : {}),
-        peers: merged.peers,
-        transport: merged.transport,
-        libp2pPort: Number(merged.libp2pPort),
-        announceAddresses: merged.announceAddresses,
-        relay: merged.relay,
-        relayServer: merged.relayServer,
-        relayPeers: merged.relayPeers,
-        ...(merged.relayDataLimitBytes === undefined
-          ? {}
-          : { relayDataLimitBytes: Number(merged.relayDataLimitBytes) }),
-        ...(merged.relayDurationLimitMs === undefined
-          ? {}
-          : { relayDurationLimitMs: Number(merged.relayDurationLimitMs) }),
-        ...(merged.relayMaxReservations === undefined
-          ? {}
-          : { relayMaxReservations: Number(merged.relayMaxReservations) }),
-        autoNat: merged.autoNat,
-        dcutr: merged.dcutr,
-        gossip: merged.gossip,
-        dht: merged.dht,
-        bootstrapPeers: merged.bootstrapPeers,
-        allowedPeers: merged.allowedPeers,
-        allowedCheckpointIssuers: merged.allowedIssuers,
-        trustedGrantRoots: merged.trustedGrantRoots,
-        deniedSenders: merged.deniedSenders,
-        trustedProxies: merged.trustedProxies,
-        requireCheckpointProof: merged.requireCheckpointProof,
-        ...(merged.grant === undefined ? {} : { grant: merged.grant }),
-        requireAllowedIssuers: merged.requireAllowedIssuers,
-        allowOpenRehydrate: merged.allowOpenRehydrate,
-        ...(merged.checkpointToken === undefined
-          ? {}
-          : { checkpointToken: merged.checkpointToken }),
-        allowOpenCheckpoints: merged.allowOpenCheckpoints,
-        mdns: merged.mdns,
-        ...(merged.mdnsHost === undefined ? {} : { mdnsHost: merged.mdnsHost }),
-        mdnsPeers: merged.mdnsPeers,
-        mdnsPeersTimeoutMs: merged.mdnsPeersTimeoutMs,
-        nostrRelays: merged.nostrRelays,
-        nostr: merged.nostr,
-        nostrPeers: merged.nostrPeers,
-        nostrPeersTimeoutMs: merged.nostrPeersTimeoutMs,
-        nostrAnnouncers: merged.nostrAnnouncers,
-      });
-      process.stdout.write(`listening ${node.baseUrl}\n`);
-      for (const address of node.libp2pUrls ?? []) {
-        if (address !== node.baseUrl) {
-          process.stdout.write(`listening ${address}\n`);
-        }
-      }
-      if (merged.mdns) {
-        process.stdout.write(
-          `mDNS advertised on _mesh-node._tcp (${merged.mdnsHost ?? merged.host}:${new URL(node.baseUrl).port})\n`,
-        );
-      }
-      if (merged.nostr) {
-        const accepted = node.nostrRelaysAccepted ?? [];
-        process.stdout.write(
-          `nostr announced on ${accepted.length}/${merged.nostrRelays.length} relay(s)${
-            accepted.length > 0 ? `: ${accepted.join(", ")}` : " — no relay accepted it"
-          }\n`,
-        );
-      }
-      installShutdownHandlers(node);
-    });
+defineStartCommand(program).action(async (options: Record<string, unknown>, command: Command) => {
+  const loaded = await loadMeshNodeFileConfig(
+    typeof options.config === "string" ? { configPath: options.config } : {},
+  );
+  if (loaded.path !== undefined) {
+    process.stdout.write(`using config ${loaded.path}\n`);
+  }
+  const merged = mergeNodeConfig({
+    builtIns: NODE_BUILTINS,
+    fromFile: loaded.value,
+    fromEnvPresent: presentNodeEnvOverrides(process.env),
+    fromCli: pickNodeCliOverrides((name) => command.getOptionValueSource(name), options),
+  });
+  const logger = createLogger(
+    resolveLoggerOptions(
+      {
+        logDir: merged.logDir,
+        logName: merged.logName,
+        logLevel: merged.logLevel,
+      },
+      "mesh-node",
+    ),
+  );
+  const node = await startNode({
+    logger,
+    host: merged.host,
+    port: Number(merged.port),
+    maxConcurrentPerSender: Number(merged.maxConcurrentPerSender),
+    maxRequestsPerMinutePerSender: Number(merged.maxRequestsPerMinutePerSender),
+    maxConnectionsPerAddress: Number(merged.maxConnectionsPerAddress),
+    maxConnections: Number(merged.maxConnections),
+    insecure: merged.insecure,
+    ...(merged.tlsCert !== undefined ? { tlsCertPath: merged.tlsCert } : {}),
+    ...(merged.tlsKey !== undefined ? { tlsKeyPath: merged.tlsKey } : {}),
+    dataDir: merged.dataDir,
+    executor: merged.executor,
+    ollamaUrl: merged.ollamaUrl,
+    model: merged.model,
+    allowCliAgentPublic: merged.allowCliAgentPublic,
+    ...(merged.cliAgentBinary !== undefined ? { cliAgentBinary: merged.cliAgentBinary } : {}),
+    ...(merged.cliAgentAgent !== undefined ? { cliAgentAgent: merged.cliAgentAgent } : {}),
+    ...(merged.cliAgentWorkspaceRoot !== undefined
+      ? { cliAgentWorkspaceRoot: merged.cliAgentWorkspaceRoot }
+      : {}),
+    ...(merged.cliAgentAllowedEnv !== undefined && merged.cliAgentAllowedEnv.length > 0
+      ? { cliAgentAllowedEnv: merged.cliAgentAllowedEnv }
+      : {}),
+    ...(merged.cliAgentTimeoutSeconds !== undefined
+      ? { cliAgentTimeoutSeconds: Number(merged.cliAgentTimeoutSeconds) }
+      : {}),
+    peers: merged.peers,
+    transport: merged.transport,
+    libp2pPort: Number(merged.libp2pPort),
+    announceAddresses: merged.announceAddresses,
+    relay: merged.relay,
+    relayServer: merged.relayServer,
+    relayPeers: merged.relayPeers,
+    ...(merged.relayDataLimitBytes === undefined
+      ? {}
+      : { relayDataLimitBytes: Number(merged.relayDataLimitBytes) }),
+    ...(merged.relayDurationLimitMs === undefined
+      ? {}
+      : { relayDurationLimitMs: Number(merged.relayDurationLimitMs) }),
+    ...(merged.relayMaxReservations === undefined
+      ? {}
+      : { relayMaxReservations: Number(merged.relayMaxReservations) }),
+    autoNat: merged.autoNat,
+    dcutr: merged.dcutr,
+    gossip: merged.gossip,
+    dht: merged.dht,
+    bootstrapPeers: merged.bootstrapPeers,
+    allowedPeers: merged.allowedPeers,
+    allowedCheckpointIssuers: merged.allowedIssuers,
+    trustedGrantRoots: merged.trustedGrantRoots,
+    deniedSenders: merged.deniedSenders,
+    trustedProxies: merged.trustedProxies,
+    requireCheckpointProof: merged.requireCheckpointProof,
+    ...(merged.grant === undefined ? {} : { grant: merged.grant }),
+    requireAllowedIssuers: merged.requireAllowedIssuers,
+    allowOpenRehydrate: merged.allowOpenRehydrate,
+    ...(merged.checkpointToken === undefined ? {} : { checkpointToken: merged.checkpointToken }),
+    allowOpenCheckpoints: merged.allowOpenCheckpoints,
+    mdns: merged.mdns,
+    ...(merged.mdnsHost === undefined ? {} : { mdnsHost: merged.mdnsHost }),
+    mdnsPeers: merged.mdnsPeers,
+    mdnsPeersTimeoutMs: merged.mdnsPeersTimeoutMs,
+    nostrRelays: merged.nostrRelays,
+    nostr: merged.nostr,
+    nostrPeers: merged.nostrPeers,
+    nostrPeersTimeoutMs: merged.nostrPeersTimeoutMs,
+    nostrAnnouncers: merged.nostrAnnouncers,
+  });
+  process.stdout.write(`listening ${node.baseUrl}\n`);
+  for (const address of node.libp2pUrls ?? []) {
+    if (address !== node.baseUrl) {
+      process.stdout.write(`listening ${address}\n`);
+    }
+  }
+  if (merged.mdns) {
+    process.stdout.write(
+      `mDNS advertised on _mesh-node._tcp (${merged.mdnsHost ?? merged.host}:${new URL(node.baseUrl).port})\n`,
+    );
+  }
+  if (merged.nostr) {
+    const accepted = node.nostrRelaysAccepted ?? [];
+    process.stdout.write(
+      `nostr announced on ${accepted.length}/${merged.nostrRelays.length} relay(s)${
+        accepted.length > 0 ? `: ${accepted.join(", ")}` : " — no relay accepted it"
+      }\n`,
+    );
+  }
+  installShutdownHandlers(node);
+});
 
 program
   .command("discover")
@@ -155,7 +151,9 @@ program
   .action(async (options: { timeout: string }) => {
     const timeoutMs = Number(options.timeout);
     if (!Number.isInteger(timeoutMs) || timeoutMs < 1) {
-      throw new Error(`--timeout must be a positive integer of milliseconds, got "${options.timeout}"`);
+      throw new Error(
+        `--timeout must be a positive integer of milliseconds, got "${options.timeout}"`,
+      );
     }
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -182,7 +180,10 @@ program
   .requiredOption("--data-dir <path>", "directory for node state")
   .option("--url <baseUrl>", "base URL of a running node to health-check")
   .option("--require-manifest <path>", "path to a signed release manifest JSON to verify")
-  .option("--dist <path>", "dist file to hash-check against the manifest's distSha256 (requires --require-manifest)")
+  .option(
+    "--dist <path>",
+    "dist file to hash-check against the manifest's distSha256 (requires --require-manifest)",
+  )
   .option(
     "--allowed-issuer <nodeId>",
     "checkpoint issuers this node is started with (repeatable)",
@@ -199,7 +200,11 @@ program
     "--grant-file <path>",
     "check a grant file against this node's trusted roots (expiry, signature, scope)",
   )
-  .option("--require-attestation", "fail unless this node can issue and verify software attestation evidence", false)
+  .option(
+    "--require-attestation",
+    "fail unless this node can issue and verify software attestation evidence",
+    false,
+  )
   .option(
     "--check-cli-agent",
     "require the cli-agent binary on PATH (acpx by default); fails doctor if missing",
@@ -210,60 +215,60 @@ program
     "--max-connections <count>",
     "the node's connection cap, checked against this host's open-file limit (default: from env and config)",
   )
-  .action(async (options: {
-    dataDir: string;
-    url?: string;
-    requireManifest?: string;
-    dist?: string;
-    allowedIssuer: string[];
-    grantRoot: string[];
-    grantFile?: string;
-    requireAttestation: boolean;
-    checkCliAgent: boolean;
-    cliAgentBinary?: string;
-    maxConnections?: string;
-  }) => {
-    if (options.dist !== undefined && options.requireManifest === undefined) {
-      process.stderr.write("mesh-node doctor: --dist requires --require-manifest\n");
-      process.exitCode = 1;
-      return;
-    }
-    const loaded = await loadMeshNodeFileConfig({});
-    const merged = mergeNodeConfig({
-      builtIns: NODE_BUILTINS,
-      fromFile: loaded.value,
-      fromEnvPresent: presentNodeEnvOverrides(process.env),
-      // No Command handle in this action, so CLI sources cannot be consulted.
-      // `--grant-root` is applied on top explicitly below instead.
-      fromCli: {},
-    });
-    const trustedGrantRoots =
-      options.grantRoot.length > 0 ? options.grantRoot : merged.trustedGrantRoots;
+  .action(
+    async (options: {
+      dataDir: string;
+      url?: string;
+      requireManifest?: string;
+      dist?: string;
+      allowedIssuer: string[];
+      grantRoot: string[];
+      grantFile?: string;
+      requireAttestation: boolean;
+      checkCliAgent: boolean;
+      cliAgentBinary?: string;
+      maxConnections?: string;
+    }) => {
+      if (options.dist !== undefined && options.requireManifest === undefined) {
+        process.stderr.write("mesh-node doctor: --dist requires --require-manifest\n");
+        process.exitCode = 1;
+        return;
+      }
+      const loaded = await loadMeshNodeFileConfig({});
+      const merged = mergeNodeConfig({
+        builtIns: NODE_BUILTINS,
+        fromFile: loaded.value,
+        fromEnvPresent: presentNodeEnvOverrides(process.env),
+        // No Command handle in this action, so CLI sources cannot be consulted.
+        // `--grant-root` is applied on top explicitly below instead.
+        fromCli: {},
+      });
+      const trustedGrantRoots =
+        options.grantRoot.length > 0 ? options.grantRoot : merged.trustedGrantRoots;
 
-    const result = await runDoctor({
-      dataDir: options.dataDir,
-      url: options.url,
-      requireManifest: options.requireManifest,
-      dist: options.dist,
-      allowedIssuers: options.allowedIssuer,
-      trustedGrantRoots,
-      ...(options.grantFile !== undefined ? { grantFile: options.grantFile } : {}),
-      requireCheckpointProof: merged.requireCheckpointProof,
-      requireAttestation: options.requireAttestation,
-      checkCliAgent: options.checkCliAgent,
-      maxConnections: options.maxConnections ?? merged.maxConnections,
-      libp2p: merged.transport !== "http",
-      ...(options.cliAgentBinary !== undefined
-        ? { cliAgentBinary: options.cliAgentBinary }
-        : {}),
-    });
-    for (const line of result.lines) {
-      process.stdout.write(`${line}\n`);
-    }
-    if (!result.ok) {
-      process.exitCode = 1;
-    }
-  });
+      const result = await runDoctor({
+        dataDir: options.dataDir,
+        url: options.url,
+        requireManifest: options.requireManifest,
+        dist: options.dist,
+        allowedIssuers: options.allowedIssuer,
+        trustedGrantRoots,
+        ...(options.grantFile !== undefined ? { grantFile: options.grantFile } : {}),
+        requireCheckpointProof: merged.requireCheckpointProof,
+        requireAttestation: options.requireAttestation,
+        checkCliAgent: options.checkCliAgent,
+        maxConnections: options.maxConnections ?? merged.maxConnections,
+        libp2p: merged.transport !== "http",
+        ...(options.cliAgentBinary !== undefined ? { cliAgentBinary: options.cliAgentBinary } : {}),
+      });
+      for (const line of result.lines) {
+        process.stdout.write(`${line}\n`);
+      }
+      if (!result.ok) {
+        process.exitCode = 1;
+      }
+    },
+  );
 
 const grantCommand = program
   .command("grant")
@@ -284,31 +289,40 @@ grantCommand
   .requiredOption("--subject <publicKeyHex>", "the principal's Ed25519 public key")
   .option(
     "--executors <kinds>",
-    "comma-separated executor kinds the principal may reach (\"*\" excludes tool-executing ones)",
+    'comma-separated executor kinds the principal may reach ("*" excludes tool-executing ones)',
     "*",
   )
   .option(
     "--ttl-seconds <seconds>",
     `grant lifetime (default ${DEFAULT_GRANT_TTL_SECONDS}, or MESH_GRANT_TTL_SECONDS)`,
   )
-  .option("--checkpoint-push", "allow checkpoint push; read only by nodes with --grant-root and --require-checkpoint-proof", false)
-  .action(async (options: {
-    rootKey: string;
-    subject: string;
-    executors: string;
-    ttlSeconds?: string;
-    checkpointPush: boolean;
-  }) => {
-    const ttlSeconds = resolveGrantTtlSeconds(options.ttlSeconds);
-    const grant = await issueGrant({
-      rootKeyPath: options.rootKey,
-      subjectPublicKey: options.subject,
-      executors: options.executors.split(",").map((kind) => kind.trim()).filter(Boolean),
-      ttlSeconds,
-      checkpointPush: options.checkpointPush,
-    });
-    process.stdout.write(`${JSON.stringify(grant, null, 2)}\n`);
-  });
+  .option(
+    "--checkpoint-push",
+    "allow checkpoint push; read only by nodes with --grant-root and --require-checkpoint-proof",
+    false,
+  )
+  .action(
+    async (options: {
+      rootKey: string;
+      subject: string;
+      executors: string;
+      ttlSeconds?: string;
+      checkpointPush: boolean;
+    }) => {
+      const ttlSeconds = resolveGrantTtlSeconds(options.ttlSeconds);
+      const grant = await issueGrant({
+        rootKeyPath: options.rootKey,
+        subjectPublicKey: options.subject,
+        executors: options.executors
+          .split(",")
+          .map((kind) => kind.trim())
+          .filter(Boolean),
+        ttlSeconds,
+        checkpointPush: options.checkpointPush,
+      });
+      process.stdout.write(`${JSON.stringify(grant, null, 2)}\n`);
+    },
+  );
 
 program
   .command("stats")
@@ -321,7 +335,7 @@ program
       await res.body?.cancel();
       throw new Error(`stats fetch failed with HTTP ${res.status} from ${options.url}`);
     }
-    const stats = await readJsonWithLimit(res) as Record<string, unknown>;
+    const stats = (await readJsonWithLimit(res)) as Record<string, unknown>;
     if (options.json) {
       process.stdout.write(`${JSON.stringify(stats)}\n`);
     } else {

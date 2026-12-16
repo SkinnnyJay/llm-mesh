@@ -1,8 +1,4 @@
-import {
-  DEFAULT_TRUST_PROFILE,
-  type DataPolicy,
-  type TrustProfile,
-} from "@mesh/protocol";
+import { type DataPolicy, DEFAULT_TRUST_PROFILE, type TrustProfile } from "@mesh/protocol";
 
 /** Re-exported so node-core consumers need not reach past it for one type. */
 export type { TrustProfile } from "@mesh/protocol";
@@ -35,9 +31,7 @@ export function selectPeers(options: {
 }): PeerRef[] {
   const trusted =
     options.policy.sensitivity === "private"
-      ? options.peers.filter(
-          (peer) => (peer.trustProfile ?? DEFAULT_TRUST_PROFILE) === "owned",
-        )
+      ? options.peers.filter((peer) => (peer.trustProfile ?? DEFAULT_TRUST_PROFILE) === "owned")
       : [...options.peers];
 
   if (options.executor === undefined) return trusted;

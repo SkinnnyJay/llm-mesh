@@ -2,19 +2,19 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { MeshErrorCode, asRequestId, asSessionId } from "@mesh/domain";
+import { asRequestId, asSessionId, MeshErrorCode } from "@mesh/domain";
 import { createWebCryptoIdentity, type IdentityProvider } from "@mesh/identity";
 import {
   canonicalBytes,
   computePolicyDigest,
   type Envelope,
-  type SignableEnvelope,
   type ExecutionEvent,
+  type SignableEnvelope,
 } from "@mesh/protocol";
 import { createSqliteSessionStore } from "@mesh/session-sqlite";
 import { createHttpPeerTransport } from "@mesh/transport-http";
 import { afterEach, describe, expect, it } from "vitest";
-import { startNode, type RunningNode } from "../../apps/mesh-node/src/start.js";
+import { type RunningNode, startNode } from "../../apps/mesh-node/src/start.js";
 
 const running: RunningNode[] = [];
 const dataDirs: string[] = [];
@@ -39,9 +39,7 @@ async function start(options: Parameters<typeof startNode>[0]): Promise<RunningN
 }
 
 async function tempDataDir(): Promise<string> {
-  const dataDir = await mkdtemp(
-    path.join(os.tmpdir(), `mesh-${randomBytes(4).toString("hex")}-`),
-  );
+  const dataDir = await mkdtemp(path.join(os.tmpdir(), `mesh-${randomBytes(4).toString("hex")}-`));
   dataDirs.push(dataDir);
   return dataDir;
 }
@@ -91,7 +89,11 @@ describe("static two-node placement", () => {
     const workerDir = await tempDataDir();
     const gatewayDir = await tempDataDir();
     const worker = await start({ port: 0, dataDir: workerDir });
-    const gateway = await start({ port: 0, dataDir: gatewayDir, peers: [{ baseUrl: worker.baseUrl }] });
+    const gateway = await start({
+      port: 0,
+      dataDir: gatewayDir,
+      peers: [{ baseUrl: worker.baseUrl }],
+    });
 
     const sessionId = `session_${randomUUID()}`;
     const identity = await createWebCryptoIdentity();
@@ -132,10 +134,7 @@ describe("static two-node placement", () => {
     const gateway = await start({
       port: 0,
       dataDir: gatewayDir,
-      peers: [
-        { baseUrl: "http://127.0.0.1:19999" },
-        { baseUrl: worker.baseUrl },
-      ],
+      peers: [{ baseUrl: "http://127.0.0.1:19999" }, { baseUrl: worker.baseUrl }],
     });
 
     const identity = await createWebCryptoIdentity();
@@ -155,7 +154,11 @@ describe("static two-node placement", () => {
     const workerDir = await tempDataDir();
     const gatewayDir = await tempDataDir();
     const worker = await start({ port: 0, dataDir: workerDir });
-    const gateway = await start({ port: 0, dataDir: gatewayDir, peers: [{ baseUrl: worker.baseUrl }] });
+    const gateway = await start({
+      port: 0,
+      dataDir: gatewayDir,
+      peers: [{ baseUrl: worker.baseUrl }],
+    });
 
     const sessionId = `session_${randomUUID()}`;
     const identity = await createWebCryptoIdentity();

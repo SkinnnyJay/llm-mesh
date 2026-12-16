@@ -33,9 +33,7 @@ describe("selectPeers", () => {
   });
 
   it("keeps owned peers in order when filtering private work", () => {
-    expect(selectPeers({ peers: [publicPeer, ownedTwo], policy: priv })).toEqual([
-      ownedTwo,
-    ]);
+    expect(selectPeers({ peers: [publicPeer, ownedTwo], policy: priv })).toEqual([ownedTwo]);
   });
 
   it("treats a peer without a trust profile as owned", () => {

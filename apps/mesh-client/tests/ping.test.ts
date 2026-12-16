@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { startNode, type RunningNode } from "mesh-node";
+import { type RunningNode, startNode } from "mesh-node";
 import { afterEach, describe, expect, it } from "vitest";
 import { ping, pingDetailed } from "../src/ping.js";
 

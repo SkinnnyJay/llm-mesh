@@ -1,21 +1,17 @@
 import { asRequestId, asSessionId } from "@mesh/domain";
 import { createIdentityFromSeed } from "@mesh/identity";
-import {
-  createInProcessNode,
-  createMemoryReplayMemory,
-  createFakeExecutor,
-} from "@mesh/node-core";
+import { createFakeExecutor, createInProcessNode, createMemoryReplayMemory } from "@mesh/node-core";
 import {
   canonicalBytes,
   canonicalGrantBytes,
   computePolicyDigest,
   type Envelope,
-  type SignableGrant,
-  type SignedGrant,
-  type SignableEnvelope,
   type ExecutionEvent,
   type IncomingExecuteHandler,
   type PeerTransport,
+  type SignableEnvelope,
+  type SignableGrant,
+  type SignedGrant,
 } from "@mesh/protocol";
 import { createMemorySessionStore } from "@mesh/sessions";
 import { afterEach, describe, expect, it } from "vitest";
@@ -76,9 +72,7 @@ async function buildEnvelope(
     ...(grant === undefined ? {} : { grant }),
     payload: { prompt, policy },
   };
-  const signature = await senderIdentity.sign(
-    canonicalBytes(base),
-  );
+  const signature = await senderIdentity.sign(canonicalBytes(base));
   return { ...base, signature: hex(signature) };
 }
 
@@ -154,9 +148,7 @@ export function describePeerTransportContract(
       const { baseUrl } = await listener.listen(handler);
       const connection = await dialer.dial(baseUrl);
 
-      await collect(
-        connection.execute(await buildEnvelope("PING!", "contract_grant", grant)),
-      );
+      await collect(connection.execute(await buildEnvelope("PING!", "contract_grant", grant)));
 
       expect(seen).toEqual(grant);
       await connection.close();
@@ -246,9 +238,7 @@ export function describePeerTransportContract(
       const { baseUrl } = await listener.listen(handler);
       const connection = await dialer.dial(baseUrl);
 
-      const events = connection.execute(
-        await buildEnvelope("PING!", "contract_hangup"),
-      );
+      const events = connection.execute(await buildEnvelope("PING!", "contract_hangup"));
       const iterator = events[Symbol.asyncIterator]();
       await expect(iterator.next()).resolves.toMatchObject({
         value: { sequence: 0, type: "accepted" },
@@ -272,12 +262,8 @@ export function describePeerTransportContract(
         connection.execute(await buildEnvelope("PING!", "contract_seq_b")),
       );
 
-      expect(first.map((event) => event.type)).toEqual(
-        second.map((event) => event.type),
-      );
-      expect(second).toContainEqual(
-        expect.objectContaining({ type: "token", text: "PONG!" }),
-      );
+      expect(first.map((event) => event.type)).toEqual(second.map((event) => event.type));
+      expect(second).toContainEqual(expect.objectContaining({ type: "token", text: "PONG!" }));
 
       await connection.close();
     });

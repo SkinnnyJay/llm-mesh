@@ -1,6 +1,6 @@
 import { MeshErrorCode, publicError } from "@mesh/domain";
 import type { ExecutionEvent, Executor, ExecutorRequest } from "@mesh/node-core";
-import { MAX_MODEL_NAME_CHARS, type CheckpointRole } from "@mesh/protocol";
+import { type CheckpointRole, MAX_MODEL_NAME_CHARS } from "@mesh/protocol";
 
 const DEFAULT_BASE_URL = "http://127.0.0.1:11434";
 const DEFAULT_MODEL = "llama3.2";
@@ -69,10 +69,7 @@ export function createOllamaExecutor(options: OllamaExecutorOptions = {}): Execu
       } catch (error) {
         yield isAborted()
           ? cancelled()
-          : failure(
-              MeshErrorCode.ExecutorUnavailable,
-              `ollama request failed: ${reason(error)}`,
-            );
+          : failure(MeshErrorCode.ExecutorUnavailable, `ollama request failed: ${reason(error)}`);
         return;
       }
 
@@ -111,9 +108,7 @@ export function createOllamaExecutor(options: OllamaExecutorOptions = {}): Execu
           // At end of stream, flush the decoder and treat the remainder as a
           // complete line. Dropping it reports success for a run the daemon
           // failed whenever its final line lacks a trailing newline.
-          buffer += read.done
-            ? decoder.decode()
-            : decoder.decode(read.value, { stream: true });
+          buffer += read.done ? decoder.decode() : decoder.decode(read.value, { stream: true });
           if (Buffer.byteLength(buffer, "utf8") > MAX_OLLAMA_STREAM_BUFFER_BYTES) {
             yield failure(
               MeshErrorCode.ResourceExceeded,
@@ -211,9 +206,7 @@ function parseChunk(line: string): OllamaChunk | null {
       ? (record.message as { content?: unknown })
       : null;
   const content =
-    typeof message?.content === "string" && message.content.length > 0
-      ? message.content
-      : null;
+    typeof message?.content === "string" && message.content.length > 0 ? message.content : null;
 
   const done = record.done === true;
   return {

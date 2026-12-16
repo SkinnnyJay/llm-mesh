@@ -7,10 +7,14 @@ afterEach(() => {
 
 describe("fetchWithTimeout", () => {
   it("aborts a control-plane request that never responds", async () => {
-    vi.stubGlobal("fetch", (_input: string | URL, init?: RequestInit) =>
-      new Promise<Response>((_resolve, reject) => {
-        init?.signal?.addEventListener("abort", () => reject(init.signal?.reason), { once: true });
-      }),
+    vi.stubGlobal(
+      "fetch",
+      (_input: string | URL, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => reject(init.signal?.reason), {
+            once: true,
+          });
+        }),
     );
 
     await expect(fetchWithTimeout("http://mesh.test/health", {}, 20)).rejects.toThrow();

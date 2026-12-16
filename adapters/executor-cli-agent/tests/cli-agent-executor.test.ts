@@ -1,15 +1,12 @@
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { MeshErrorCode, asRequestId } from "@mesh/domain";
+import { asRequestId, MeshErrorCode } from "@mesh/domain";
 import type { ExecutionEvent } from "@mesh/node-core";
 import { describeExecutorContract } from "@mesh/testing/executor-contract";
 import { describe, expect, it } from "vitest";
-import { createCliAgentExecutor, buildCliAgentArgv, normalizeCliAgentName } from "../src/index.js";
+import { buildCliAgentArgv, createCliAgentExecutor, normalizeCliAgentName } from "../src/index.js";
 
-const FAKE_ACPX = resolve(
-  fileURLToPath(import.meta.url),
-  "../../tests/bin/fake-acpx.mjs",
-);
+const FAKE_ACPX = resolve(fileURLToPath(import.meta.url), "../../tests/bin/fake-acpx.mjs");
 
 async function collect(events: AsyncIterable<ExecutionEvent>): Promise<ExecutionEvent[]> {
   const out: ExecutionEvent[] = [];
@@ -31,16 +28,16 @@ describe("createCliAgentExecutor — security floors", () => {
   it.each(["--agent", "--mcp-config", "--cwd", "--approve-all"] as const)(
     "rejects agent names that look like flags (%s)",
     (name) => {
-      expect(() =>
-        createCliAgentExecutor({ agent: name, workspaceRoot: "/tmp" }),
-      ).toThrow(/denied flag prefix/);
+      expect(() => createCliAgentExecutor({ agent: name, workspaceRoot: "/tmp" })).toThrow(
+        /denied flag prefix/,
+      );
     },
   );
 
   it("rejects unknown agent names", () => {
-    expect(() =>
-      createCliAgentExecutor({ agent: "gemini", workspaceRoot: "/tmp" }),
-    ).toThrow(/unknown agent/);
+    expect(() => createCliAgentExecutor({ agent: "gemini", workspaceRoot: "/tmp" })).toThrow(
+      /unknown agent/,
+    );
   });
 
   it("normalizes cursor-agent → cursor", () => {
@@ -129,9 +126,7 @@ describe("createCliAgentExecutor — security floors", () => {
 
     const events = await collect(executor.execute({ requestId, prompt: "one two three" }));
 
-    expect(events.map((event) => event.sequence)).toEqual(
-      events.map((_event, index) => index),
-    );
+    expect(events.map((event) => event.sequence)).toEqual(events.map((_event, index) => index));
     expect(events.filter((e) => e.type === "token")).toHaveLength(3);
   });
 
@@ -150,7 +145,10 @@ describe("createCliAgentExecutor — security floors", () => {
   it("rejects an unterminated stdout line that exceeds the memory budget", async () => {
     const executor = makeExecutor();
     const events = await collect(
-      executor.execute({ requestId: asRequestId("security_oversized_stdout"), prompt: "__oversized_line__" }),
+      executor.execute({
+        requestId: asRequestId("security_oversized_stdout"),
+        prompt: "__oversized_line__",
+      }),
     );
 
     expect(events.at(-1)).toMatchObject({
@@ -162,7 +160,10 @@ describe("createCliAgentExecutor — security floors", () => {
   it("completes when the agent writes a large diagnostic stream", async () => {
     const executor = makeExecutor();
     const events = await collect(
-      executor.execute({ requestId: asRequestId("security_stderr_flood"), prompt: "__stderr_flood__" }),
+      executor.execute({
+        requestId: asRequestId("security_stderr_flood"),
+        prompt: "__stderr_flood__",
+      }),
     );
 
     expect(events.at(-1)).toMatchObject({ type: "completed" });
@@ -258,9 +259,7 @@ describeExecutorContract(
 const LIVE = process.env["MESH_CLI_AGENT_LIVE"] === "1";
 const LIVE_FILTER = process.env["MESH_CLI_AGENT_NAME"];
 const LIVE_AGENTS = (
-  LIVE_FILTER
-    ? [LIVE_FILTER]
-    :(["claude", "codex", "cursor"] as const)
+  LIVE_FILTER ? [LIVE_FILTER] : (["claude", "codex", "cursor"] as const)
 ) as readonly ("claude" | "codex" | "cursor")[];
 
 describe.skipIf(!LIVE)("createCliAgentExecutor — live acpx matrix", () => {

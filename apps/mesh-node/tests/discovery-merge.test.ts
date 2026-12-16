@@ -13,8 +13,7 @@ type Peer = { baseUrl: string; trustProfile: TrustProfile };
 const SELF_ID = "self-node";
 const SELF_URL = "http://127.0.0.1:8787";
 
-const yields =
-  (...announcements: PeerAnnouncement[]) =>
+const yields = (...announcements: PeerAnnouncement[]) =>
   async function* () {
     for (const announcement of announcements) yield announcement;
   };
@@ -31,9 +30,9 @@ async function merge(peers: Peer[], ...announcements: PeerAnnouncement[]): Promi
 
 describe("mergeDiscoveredPeers", () => {
   it("admits a discovered peer as public, never owned", () => {
-    return expect(merge([], { baseUrl: "http://10.0.0.5:8787", nodeId: "other" })).resolves.toEqual([
-      { baseUrl: "http://10.0.0.5:8787", trustProfile: "public" },
-    ]);
+    return expect(merge([], { baseUrl: "http://10.0.0.5:8787", nodeId: "other" })).resolves.toEqual(
+      [{ baseUrl: "http://10.0.0.5:8787", trustProfile: "public" }],
+    );
   });
 
   it("skips this node's own advertisement by node id", async () => {
@@ -49,9 +48,9 @@ describe("mergeDiscoveredPeers", () => {
   it("leaves an already-configured owned peer alone", async () => {
     const configured: Peer[] = [{ baseUrl: "http://10.0.0.5:8787", trustProfile: "owned" }];
 
-    await expect(merge(configured, { baseUrl: "http://10.0.0.5:8787", nodeId: "other" })).resolves.toEqual(
-      [{ baseUrl: "http://10.0.0.5:8787", trustProfile: "owned" }],
-    );
+    await expect(
+      merge(configured, { baseUrl: "http://10.0.0.5:8787", nodeId: "other" }),
+    ).resolves.toEqual([{ baseUrl: "http://10.0.0.5:8787", trustProfile: "owned" }]);
   });
 
   it("adds a repeated announcement only once", async () => {

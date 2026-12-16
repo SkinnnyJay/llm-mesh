@@ -28,54 +28,46 @@ describe("span properties", () => {
   it("never lets prose reach the collector through setError", () => {
     const { tracer, statuses } = recordingProvider();
     trace.setGlobalTracerProvider({ getTracer: () => tracer } as never);
+    fc.assert(
+      fc.property(fc.string(), (text) => {
+        statuses.length = 0;
+        const span = getMeshTracer("test").startSpan("mesh.test");
+        span.setError(text);
+        span.end();
 
-    {
-      fc.assert(
-        fc.property(fc.string(), (text) => {
-          statuses.length = 0;
-          const span = getMeshTracer("test").startSpan("mesh.test");
-          span.setError(text);
-          span.end();
-
-          const message = statuses.at(-1)?.message;
-          if (message !== undefined) {
-            expect(message).toMatch(/^[A-Z][A-Z0-9_]{0,63}$/);
-            expect(message).toBe(text);
-          }
-        }),
-        { numRuns: 300 },
-      );
-    }
+        const message = statuses.at(-1)?.message;
+        if (message !== undefined) {
+          expect(message).toMatch(/^[A-Z][A-Z0-9_]{0,63}$/);
+          expect(message).toBe(text);
+        }
+      }),
+      { numRuns: 300 },
+    );
   });
 
   it("carries only the three named attributes", () => {
     const { tracer, attributes } = recordingProvider();
     trace.setGlobalTracerProvider({ getTracer: () => tracer } as never);
+    fc.assert(
+      fc.property(
+        fc.dictionary(fc.string({ minLength: 1 }), fc.string(), { maxKeys: 8 }),
+        (extra) => {
+          attributes.length = 0;
+          getMeshTracer("test")
+            .startSpan("mesh.test", {
+              requestId: "req_1",
+              ...extra,
+            } as never)
+            .end();
 
-    {
-      fc.assert(
-        fc.property(
-          fc.dictionary(fc.string({ minLength: 1 }), fc.string(), { maxKeys: 8 }),
-          (extra) => {
-            attributes.length = 0;
-            getMeshTracer("test")
-              .startSpan("mesh.test", {
-                requestId: "req_1",
-                ...extra,
-              } as never)
-              .end();
-
-            const seen = Object.keys(attributes.at(-1) ?? {});
-            expect(
-              seen.every((key) =>
-                ["mesh.request_id", "mesh.session_id", "mesh.peer"].includes(key),
-              ),
-            ).toBe(true);
-            expect(seen).toContain("mesh.request_id");
-          },
-        ),
-        { numRuns: 200 },
-      );
-    }
+          const seen = Object.keys(attributes.at(-1) ?? {});
+          expect(
+            seen.every((key) => ["mesh.request_id", "mesh.session_id", "mesh.peer"].includes(key)),
+          ).toBe(true);
+          expect(seen).toContain("mesh.request_id");
+        },
+      ),
+      { numRuns: 200 },
+    );
   });
 });

@@ -78,9 +78,7 @@ const GrantFields = {
   expiresAtMs: TimestampMsSchema,
 };
 
-function livesForwards<T extends { issuedAtMs: number; expiresAtMs: number }>(
-  grant: T,
-): boolean {
+function livesForwards<T extends { issuedAtMs: number; expiresAtMs: number }>(grant: T): boolean {
   return grant.expiresAtMs > grant.issuedAtMs;
 }
 

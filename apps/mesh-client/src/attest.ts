@@ -1,9 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { createSoftwareAttestationProvider } from "@mesh/attest";
-import {
-  AttestationEvidenceSchema,
-  type AttestationEvidence,
-} from "@mesh/protocol";
+import { type AttestationEvidence, AttestationEvidenceSchema } from "@mesh/protocol";
 import { fetchWithTimeout, readJsonWithLimit } from "@mesh/transport-http";
 
 const DEFAULT_MAX_AGE_MS = 60_000;
@@ -37,8 +34,7 @@ export async function fetchAndVerifyAttestation(
   const base = url.replace(/\/+$/, "");
   const maxAgeMs = options.maxAgeMs ?? DEFAULT_MAX_AGE_MS;
   const advisory = options.advisory === true;
-  const challenge =
-    options.challenge ?? randomBytes(16).toString("hex");
+  const challenge = options.challenge ?? randomBytes(16).toString("hex");
 
   let response: Response;
   if (advisory) {
@@ -53,18 +49,14 @@ export async function fetchAndVerifyAttestation(
 
   if (!response.ok) {
     await response.body?.cancel();
-    throw new Error(
-      `attestation fetch failed with status ${response.status} from ${base}`,
-    );
+    throw new Error(`attestation fetch failed with status ${response.status} from ${base}`);
   }
 
   const body = await readJsonWithLimit(response);
   const provider = createSoftwareAttestationProvider({});
   const ok = await provider.verify(
     body,
-    advisory
-      ? { maxAgeMs }
-      : { expectedChallenge: challenge, maxAgeMs },
+    advisory ? { maxAgeMs } : { expectedChallenge: challenge, maxAgeMs },
   );
   if (!ok) {
     throw new Error(
@@ -75,10 +67,7 @@ export async function fetchAndVerifyAttestation(
   }
 
   const evidence = AttestationEvidenceSchema.parse(body);
-  if (
-    options.expectedNodeId !== undefined &&
-    evidence.nodeId !== options.expectedNodeId
-  ) {
+  if (options.expectedNodeId !== undefined && evidence.nodeId !== options.expectedNodeId) {
     throw new Error(
       `attestation from ${base} rejected: nodeId ${evidence.nodeId} !== expected ${options.expectedNodeId}`,
     );

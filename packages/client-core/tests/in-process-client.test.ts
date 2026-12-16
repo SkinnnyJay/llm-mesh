@@ -1,23 +1,16 @@
 import { asRequestId, asSessionId } from "@mesh/domain";
 import { createIdentityFromSeed } from "@mesh/identity";
-import {
-  createInProcessNode,
-  createMemoryReplayMemory,
-  type Executor,
-} from "@mesh/node-core";
+import { createInProcessNode, createMemoryReplayMemory, type Executor } from "@mesh/node-core";
 import {
   canonicalBytes,
   computePolicyDigest,
-  MAX_ENVELOPE_LIFETIME_MS,
   type Envelope,
+  MAX_ENVELOPE_LIFETIME_MS,
   type SignableEnvelope,
 } from "@mesh/protocol";
 import { createMemorySessionStore } from "@mesh/sessions";
 import { describe, expect, it } from "vitest";
-import {
-  createInProcessClient,
-  createMemoryClientJournal,
-} from "../src/index.js";
+import { createInProcessClient, createMemoryClientJournal } from "../src/index.js";
 
 async function collect<T>(iterable: AsyncIterable<T>): Promise<T[]> {
   const values: T[] = [];
@@ -80,9 +73,7 @@ async function createSignedEnvelope(
       policy,
     },
   };
-  const signature = await identity.sign(
-    canonicalBytes(envelopeWithoutSignature),
-  );
+  const signature = await identity.sign(canonicalBytes(envelopeWithoutSignature));
 
   return {
     ...envelopeWithoutSignature,

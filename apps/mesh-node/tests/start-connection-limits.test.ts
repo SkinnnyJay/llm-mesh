@@ -3,7 +3,7 @@ import { connect, type Socket } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { startNode, type RunningNode } from "../src/start.js";
+import { type RunningNode, startNode } from "../src/start.js";
 
 const running: RunningNode[] = [];
 const dataDirs: string[] = [];

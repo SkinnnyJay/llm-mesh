@@ -1,7 +1,7 @@
 import { loadOrCreateIdentity } from "@mesh/identity";
 import {
-  MAX_GRANT_TTL_MS,
   canonicalGrantBytes,
+  MAX_GRANT_TTL_MS,
   type SignableGrant,
   type SignedGrant,
 } from "@mesh/protocol";
@@ -28,9 +28,7 @@ export function resolveGrantTtlSeconds(
   if (raw === undefined || raw.trim() === "") return DEFAULT_GRANT_TTL_SECONDS;
   const seconds = Number(raw);
   if (!Number.isInteger(seconds) || seconds < 1) {
-    throw new Error(
-      `grant ttl must be a positive integer number of seconds; got "${raw}"`,
-    );
+    throw new Error(`grant ttl must be a positive integer number of seconds; got "${raw}"`);
   }
   return seconds;
 }
@@ -55,13 +53,9 @@ export interface IssueGrantOptions {
   now?: number;
 }
 
-export async function issueGrant(
-  options: IssueGrantOptions,
-): Promise<SignedGrant> {
+export async function issueGrant(options: IssueGrantOptions): Promise<SignedGrant> {
   if (!/^[0-9a-f]{64}$/.test(options.subjectPublicKey)) {
-    throw new Error(
-      "--subject must be 64 lowercase hex chars (an Ed25519 public key)",
-    );
+    throw new Error("--subject must be 64 lowercase hex chars (an Ed25519 public key)");
   }
   if (options.executors.length === 0) {
     throw new Error("--executors must name at least one executor kind");

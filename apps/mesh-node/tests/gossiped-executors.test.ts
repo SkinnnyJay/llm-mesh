@@ -1,8 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  createGossipedExecutors,
-  MAX_GOSSIPED_PEERS,
-} from "../src/gossiped-executors.js";
+import { createGossipedExecutors, MAX_GOSSIPED_PEERS } from "../src/gossiped-executors.js";
 
 const PEER = "12D3KooWPeerA";
 const RELAY = "12D3KooWRelay";
@@ -21,9 +18,9 @@ describe("executors learned from capability gossip", () => {
     store.remember({ peerId: RELAY, executors: ["fake"], expiresAtMs: 2_000 });
     store.remember({ peerId: PEER, executors: ["ollama"], expiresAtMs: 2_000 });
 
-    expect(
-      store.lookup(`/ip4/10.0.0.9/tcp/4001/p2p/${RELAY}/p2p-circuit/p2p/${PEER}`),
-    ).toEqual(["ollama"]);
+    expect(store.lookup(`/ip4/10.0.0.9/tcp/4001/p2p/${RELAY}/p2p-circuit/p2p/${PEER}`)).toEqual([
+      "ollama",
+    ]);
   });
 
   it("knows nothing about an http peer or a multiaddr without a peer id", () => {

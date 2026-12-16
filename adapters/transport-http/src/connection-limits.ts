@@ -1,6 +1,6 @@
 import type { IncomingMessage, Server } from "node:http";
-import { BlockList, isIP, isIPv4 } from "node:net";
 import type { Socket } from "node:net";
+import { BlockList, isIP, isIPv4 } from "node:net";
 
 /** Sockets one client may hold open. Well above what a gateway drives at once. */
 export const DEFAULT_MAX_CONNECTIONS_PER_ADDRESS = 64;
@@ -65,7 +65,8 @@ export function connectionKey(address: string | undefined): string {
   if (groups === null) return address;
   const hex = groups.map((group) => group.toString(16));
   const mapped = groups.slice(0, 5).every((group) => group === 0) && groups[5] === 0xffff;
-  const nat64 = groups[0] === 0x64 && groups[1] === 0xff9b && groups.slice(2, 6).every((g) => g === 0);
+  const nat64 =
+    groups[0] === 0x64 && groups[1] === 0xff9b && groups.slice(2, 6).every((g) => g === 0);
   if (mapped || nat64) return ipv4From(groups[6]!, groups[7]!);
   const linkLocal = (groups[0]! & 0xffc0) === 0xfe80;
   const uniqueLocal = (groups[0]! & 0xfe00) === 0xfc00;
@@ -142,10 +143,7 @@ export interface ConnectionTracker {
  * whether or not it ever sends a request. It also remembers which sockets have
  * not yet sent a request, for shutdown.
  */
-export function trackConnections(
-  server: Server,
-  limits: ResolvedLimits,
-): ConnectionTracker {
+export function trackConnections(server: Server, limits: ResolvedLimits): ConnectionTracker {
   const { maxConnectionsPerAddress, maxConnections, uncapped } = limits;
   if (maxConnections > 0) server.maxConnections = maxConnections;
   const perClient = new Map<string, number>();

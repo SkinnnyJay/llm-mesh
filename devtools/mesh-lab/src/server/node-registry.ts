@@ -1,18 +1,18 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { startNode, type RunningNode } from "mesh-node";
+import { type RunningNode, startNode } from "mesh-node";
+import { peerRefsFor, probeNodeActor } from "./actors.js";
 import {
   colorForId,
   type LabEventBus,
-  type LabInferenceActor,
   type LabExecutor,
+  type LabInferenceActor,
   type LabLink,
   type LabNodeActor,
   type LabPeerRef,
   type TrustProfile,
 } from "./events.js";
-import { peerRefsFor, probeNodeActor } from "./actors.js";
 import type { ManagedInference, ManagedNode } from "./state.js";
 
 const LAB_HOST = "127.0.0.1";
@@ -96,9 +96,7 @@ export class NodeRegistry {
   /** The inference actor a node owns, if the node is still registered. */
   inferenceForNode(nodeActorId: string): LabInferenceActor | undefined {
     const nodeInferenceId = this.nodes.get(nodeActorId)?.inferenceActorId;
-    return nodeInferenceId === undefined
-      ? undefined
-      : this.inferences.get(nodeInferenceId)?.actor;
+    return nodeInferenceId === undefined ? undefined : this.inferences.get(nodeInferenceId)?.actor;
   }
 
   peerRefs(peerIds: string[]): LabPeerRef[] {

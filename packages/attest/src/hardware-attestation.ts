@@ -11,13 +11,9 @@ import type { AttestationProvider } from "@mesh/protocol";
  * scope for this POC — see ADR 0004.
  */
 export function createTpmAttestationProvider(): AttestationProvider {
-  throw new Error(
-    "tpm attestation is not implemented; use createSoftwareAttestationProvider",
-  );
+  throw new Error("tpm attestation is not implemented; use createSoftwareAttestationProvider");
 }
 
 export function createSgxAttestationProvider(): AttestationProvider {
-  throw new Error(
-    "sgx attestation is not implemented; use createSoftwareAttestationProvider",
-  );
+  throw new Error("sgx attestation is not implemented; use createSoftwareAttestationProvider");
 }

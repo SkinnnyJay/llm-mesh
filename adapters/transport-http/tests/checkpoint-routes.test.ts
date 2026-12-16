@@ -1,4 +1,4 @@
-import { MeshErrorCode, err, ok } from "@mesh/domain";
+import { err, MeshErrorCode, ok } from "@mesh/domain";
 import { createIdentityFromSeed } from "@mesh/identity";
 import { signCheckpoint } from "@mesh/node-core";
 import { MESH_PROTOCOL, type SessionCheckpoint } from "@mesh/protocol";
@@ -26,9 +26,7 @@ async function listen(options: HttpPeerTransportOptions): Promise<string> {
   return baseUrl;
 }
 
-async function buildCheckpoint(
-  sessionId = "session_c1",
-): Promise<SessionCheckpoint> {
+async function buildCheckpoint(sessionId = "session_c1"): Promise<SessionCheckpoint> {
   const identity = await createIdentityFromSeed(NODE_SEED);
   return signCheckpoint(identity, {
     protocol: MESH_PROTOCOL,
@@ -39,9 +37,7 @@ async function buildCheckpoint(
       { role: "user", text: "PING!" },
       { role: "assistant", text: "PONG!" },
     ],
-    consumedMessages: [
-      { sender: "node_client", messageId: "msg_c1", expiresAtMs: 61_000 },
-    ],
+    consumedMessages: [{ sender: "node_client", messageId: "msg_c1", expiresAtMs: 61_000 }],
     updatedAtMs: 1_000,
     issuerNodeId: await identity.getNodeId(),
     issuerPublicKey: Buffer.from(await identity.getPublicKey()).toString("hex"),
@@ -53,8 +49,7 @@ describe("GET /v1/sessions/:sessionId/checkpoint", () => {
     const checkpoint = await buildCheckpoint();
     const baseUrl = await listen({
       checkpointExport: { mode: "open" },
-      exportCheckpoint: (sessionId) =>
-        sessionId === checkpoint.sessionId ? checkpoint : null,
+      exportCheckpoint: (sessionId) => (sessionId === checkpoint.sessionId ? checkpoint : null),
     });
 
     const response = await fetch(`${baseUrl}/v1/sessions/session_c1/checkpoint`);
@@ -94,8 +89,7 @@ describe("GET /v1/sessions/:sessionId/checkpoint under a token policy", () => {
   ): Promise<string> {
     return listen({
       ...(checkpointExport === undefined ? {} : { checkpointExport }),
-      exportCheckpoint: (sessionId) =>
-        sessionId === checkpoint.sessionId ? checkpoint : null,
+      exportCheckpoint: (sessionId) => (sessionId === checkpoint.sessionId ? checkpoint : null),
     });
   }
 
@@ -164,12 +158,10 @@ describe("GET /v1/sessions/:sessionId/checkpoint under a token policy", () => {
     const checkpoint = await buildCheckpoint();
     const baseUrl = await listenGuarded({ mode: "token", token: "s3cret" }, checkpoint);
 
-    await expect(
-      fetchCheckpointHttp(baseUrl, "session_c1", { token: "s3cret" }),
-    ).resolves.toEqual(checkpoint);
-    await expect(fetchCheckpointHttp(baseUrl, "session_c1")).rejects.toThrow(
-      /status 401/,
+    await expect(fetchCheckpointHttp(baseUrl, "session_c1", { token: "s3cret" })).resolves.toEqual(
+      checkpoint,
     );
+    await expect(fetchCheckpointHttp(baseUrl, "session_c1")).rejects.toThrow(/status 401/);
   });
 });
 

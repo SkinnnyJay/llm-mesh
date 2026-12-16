@@ -3,9 +3,9 @@ import { canonicalBytes } from "./canonical.js";
 import {
   NonEmptyStringSchema,
   ProtocolSchema,
+  SignatureHexSchema,
   TimestampMsSchema,
 } from "./schemas.js";
-import { SignatureHexSchema } from "./schemas.js";
 
 /**
  * How the evidence was produced. `software` is a self-report signed by the
@@ -25,9 +25,7 @@ export const SignableAttestationEvidenceSchema = z
     kind: AttestationKindSchema,
     nodeId: NonEmptyStringSchema,
     /** Ed25519 public key the verifier re-derives `nodeId` from. */
-    publicKey: z
-      .string()
-      .regex(/^[0-9a-f]{64}$/, "publicKey must be 64 lowercase hex chars"),
+    publicKey: z.string().regex(/^[0-9a-f]{64}$/, "publicKey must be 64 lowercase hex chars"),
     issuedAtMs: TimestampMsSchema,
     claims: AttestationClaimsSchema,
     /**
@@ -44,9 +42,7 @@ export const AttestationEvidenceSchema = SignableAttestationEvidenceSchema.exten
 
 export type AttestationKind = z.infer<typeof AttestationKindSchema>;
 export type AttestationClaims = z.infer<typeof AttestationClaimsSchema>;
-export type SignableAttestationEvidence = z.infer<
-  typeof SignableAttestationEvidenceSchema
->;
+export type SignableAttestationEvidence = z.infer<typeof SignableAttestationEvidenceSchema>;
 export type AttestationEvidence = z.infer<typeof AttestationEvidenceSchema>;
 
 /**

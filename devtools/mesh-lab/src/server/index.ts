@@ -3,16 +3,20 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import Fastify from "fastify";
 import { z } from "zod";
-import { LabEventBus, LAB_EXECUTORS, TRUST_PROFILES } from "./events.js";
-import { LabSupervisor } from "./supervisor.js";
 import { createWorkflowScenario } from "../shared/lab-types.js";
+import { LAB_EXECUTORS, LabEventBus, TRUST_PROFILES } from "./events.js";
+import { LabSupervisor } from "./supervisor.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const WEB_DIST = path.join(ROOT, "dist/web");
 const MAX_LAB_MESSAGE_CHARS = 8_192;
 
 const MAX_ACTOR_ID_CHARS = 64;
-const ActorId = z.string().min(1).max(MAX_ACTOR_ID_CHARS).regex(/^[A-Za-z0-9_-]+$/);
+const ActorId = z
+  .string()
+  .min(1)
+  .max(MAX_ACTOR_ID_CHARS)
+  .regex(/^[A-Za-z0-9_-]+$/);
 
 const ActorParams = z.object({ id: ActorId }).strict();
 
@@ -132,9 +136,7 @@ export async function startLabServer(options: LabServerOptions) {
     const body = parsed.data;
     const actor = await supervisor.createNode({
       ...(body.label !== undefined ? { label: body.label } : {}),
-      ...(body.trustProfile !== undefined
-        ? { trustProfile: body.trustProfile }
-        : {}),
+      ...(body.trustProfile !== undefined ? { trustProfile: body.trustProfile } : {}),
       ...(body.executor !== undefined ? { executor: body.executor } : {}),
       ...(body.peerIds !== undefined ? { peerIds: body.peerIds } : {}),
     });
@@ -200,27 +202,24 @@ export async function startLabServer(options: LabServerOptions) {
     return { ok: true, topology: supervisor.topology() };
   });
 
-  app.post<{ Params: { id: string } }>(
-    "/api/clients/:id/chat",
-    async (request, reply) => {
-      const id = actorIdOf(request, reply);
-      if (id === null) return reply;
-      const parsed = ChatBody.safeParse(request.body ?? {});
-      if (!parsed.success) {
-        reply.code(400);
-        return { error: "invalid_chat_request" };
-      }
-      try {
-        const result = await supervisor.chat(id, parsed.data.message);
-        return { ...result, topology: supervisor.topology() };
-      } catch (error) {
-        reply.code(error instanceof Error && error.message.startsWith("unknown client:") ? 404 : 400);
-        return {
-          error: error instanceof Error ? error.message : String(error),
-        };
-      }
-    },
-  );
+  app.post<{ Params: { id: string } }>("/api/clients/:id/chat", async (request, reply) => {
+    const id = actorIdOf(request, reply);
+    if (id === null) return reply;
+    const parsed = ChatBody.safeParse(request.body ?? {});
+    if (!parsed.success) {
+      reply.code(400);
+      return { error: "invalid_chat_request" };
+    }
+    try {
+      const result = await supervisor.chat(id, parsed.data.message);
+      return { ...result, topology: supervisor.topology() };
+    } catch (error) {
+      reply.code(error instanceof Error && error.message.startsWith("unknown client:") ? 404 : 400);
+      return {
+        error: error instanceof Error ? error.message : String(error),
+      };
+    }
+  });
 
   app.post("/api/workflows/run", async (request, reply) => {
     const parsed = WorkflowBody.safeParse(request.body ?? {});
@@ -243,10 +242,7 @@ export async function startLabServer(options: LabServerOptions) {
       return { error: "not_found" };
     }
     const urlPath = request.url.split("?")[0] ?? "/";
-    const relative =
-      urlPath === "/" || urlPath === ""
-        ? "index.html"
-        : urlPath.replace(/^\//, "");
+    const relative = urlPath === "/" || urlPath === "" ? "index.html" : urlPath.replace(/^\//, "");
     if (relative.includes("..")) {
       reply.code(400);
       return "bad path";
@@ -298,9 +294,7 @@ export async function startLabServer(options: LabServerOptions) {
 
 export function assertLabEnv(): void {
   if (process.env["MESH_LAB"] !== "1") {
-    throw new Error(
-      "mesh-lab refuses to start without MESH_LAB=1 (local insecure debug only)",
-    );
+    throw new Error("mesh-lab refuses to start without MESH_LAB=1 (local insecure debug only)");
   }
 }
 
@@ -310,9 +304,7 @@ export function resolveLabBind(): { host: string; port: number } {
   const allowRemote = process.env["MESH_LAB_ALLOW_REMOTE"] === "1";
   const loopback = host === "127.0.0.1" || host === "localhost" || host === "::1";
   if (!loopback && !allowRemote) {
-    throw new Error(
-      `refusing non-loopback bind ${host} without MESH_LAB_ALLOW_REMOTE=1`,
-    );
+    throw new Error(`refusing non-loopback bind ${host} without MESH_LAB_ALLOW_REMOTE=1`);
   }
   if (!Number.isInteger(port) || port < 1 || port > MAX_LAB_PORT) {
     throw new Error(`invalid MESH_LAB_PORT: ${process.env["MESH_LAB_PORT"]}`);

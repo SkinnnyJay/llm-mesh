@@ -1,4 +1,4 @@
-import { MeshErrorCode, asRequestId, asSessionId } from "@mesh/domain";
+import { asRequestId, asSessionId, MeshErrorCode } from "@mesh/domain";
 import { createIdentityFromSeed, type IdentityProvider } from "@mesh/identity";
 import {
   canonicalBytes,
@@ -31,11 +31,7 @@ const echo: Executor = {
   },
 };
 
-async function envelopeFrom(
-  sender: IdentityProvider,
-  n: number,
-  now: number,
-): Promise<Envelope> {
+async function envelopeFrom(sender: IdentityProvider, n: number, now: number): Promise<Envelope> {
   const policy = { localOnly: false };
   const unsigned: SignableEnvelope = {
     protocol: "mesh/1",
@@ -84,8 +80,7 @@ async function drain(source: AsyncIterable<ExecutionEvent>) {
 
 function refused(events: ExecutionEvent[]): boolean {
   return events.some(
-    (event) =>
-      event.type === "failed" && event.error.code === MeshErrorCode.ResourceExceeded,
+    (event) => event.type === "failed" && event.error.code === MeshErrorCode.ResourceExceeded,
   );
 }
 

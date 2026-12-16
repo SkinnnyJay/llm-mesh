@@ -4,9 +4,9 @@ import { parseAllDocuments } from "yaml";
 import {
   CHECKPOINT_TOKEN_FILE_ERROR,
   FORBIDDEN_FILE_KEYS,
-  MeshNodeFileConfigSchema,
   type MergedNodeConfig,
   type MeshNodeFileConfig,
+  MeshNodeFileConfigSchema,
   type NodeConfigOverlay,
 } from "./config-shape.js";
 
@@ -60,17 +60,13 @@ const STRINGIFIED_FILE_KEYS: ReadonlySet<string> = new Set([
 ]);
 
 /** Exposed so a test can prove the set matches what the schema accepts. */
-export const STRINGIFIED_NODE_FILE_KEYS: readonly string[] = [
-  ...STRINGIFIED_FILE_KEYS,
-].sort();
+export const STRINGIFIED_NODE_FILE_KEYS: readonly string[] = [...STRINGIFIED_FILE_KEYS].sort();
 
 function fileToOverlay(file: MeshNodeFileConfig): NodeConfigOverlay {
   const out: NodeConfigOverlay = {};
   for (const [key, value] of Object.entries(file)) {
     if (value === undefined || key === "peers") continue;
-    (out as Record<string, unknown>)[key] = STRINGIFIED_FILE_KEYS.has(key)
-      ? String(value)
-      : value;
+    (out as Record<string, unknown>)[key] = STRINGIFIED_FILE_KEYS.has(key) ? String(value) : value;
   }
   if (file.peers !== undefined) {
     out.peers = file.peers.map((peer) => ({
@@ -143,13 +139,13 @@ export function mergeNodeConfig(layers: {
   return merged;
 }
 
+export { pickNodeCliOverrides } from "./config-cli.js";
+export { presentNodeEnvOverrides } from "./config-env.js";
 export {
-  MeshNodeFileConfigSchema,
-  NODE_BUILTINS,
   type MergedNodeConfig,
   type MeshNodeFileConfig,
+  MeshNodeFileConfigSchema,
+  NODE_BUILTINS,
   type NodeConfigOverlay,
   type NodePeerRef,
 } from "./config-shape.js";
-export { presentNodeEnvOverrides } from "./config-env.js";
-export { pickNodeCliOverrides } from "./config-cli.js";

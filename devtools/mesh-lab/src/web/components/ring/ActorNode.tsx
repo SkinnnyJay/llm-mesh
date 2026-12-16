@@ -1,4 +1,4 @@
-import { Handle, Position, type NodeProps } from "@xyflow/react";
+import { Handle, type NodeProps, Position } from "@xyflow/react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { LabActor } from "@/lib/types";
@@ -31,12 +31,8 @@ export function ActorNode({ data }: NodeProps) {
       <CardContent className="flex flex-wrap gap-1">
         <Badge>{actor.role}</Badge>
         {actor.status ? <Badge>{actor.status}</Badge> : null}
-        {actor.role === "node" && actor.trustProfile ? (
-          <Badge>{actor.trustProfile}</Badge>
-        ) : null}
-        {actor.role !== "client" && actor.executor ? (
-          <Badge>{actor.executor}</Badge>
-        ) : null}
+        {actor.role === "node" && actor.trustProfile ? <Badge>{actor.trustProfile}</Badge> : null}
+        {actor.role !== "client" && actor.executor ? <Badge>{actor.executor}</Badge> : null}
         {actor.role === "node" && actor.sessionCount !== undefined ? (
           <Badge>sess {actor.sessionCount}</Badge>
         ) : null}

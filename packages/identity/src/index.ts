@@ -1,10 +1,10 @@
+import type { webcrypto } from "node:crypto";
 import { randomBytes } from "node:crypto";
 import { chmod, link, mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { asNodeId, type NodeId } from "@mesh/domain";
 import { ed25519 } from "@noble/curves/ed25519.js";
-import type { webcrypto } from "node:crypto";
 import { z } from "zod";
 
 export interface IdentityProvider {
@@ -16,8 +16,7 @@ export interface IdentityProvider {
 type WebCryptoKey = webcrypto.CryptoKey;
 type WebCryptoKeyPair = webcrypto.CryptoKeyPair;
 const ED25519_PKCS8_PREFIX = Uint8Array.from([
-  0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06,
-  0x03, 0x2b, 0x65, 0x70, 0x04, 0x22, 0x04, 0x20,
+  0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x04, 0x22, 0x04, 0x20,
 ]);
 
 function bytesToHex(bytes: Uint8Array): string {
@@ -42,29 +41,19 @@ export async function verifyEd25519(
 ): Promise<boolean> {
   if (publicKey.length !== 32) return false;
   try {
-    const verifyKey = await crypto.subtle.importKey(
-      "raw",
-      publicKey,
-      "Ed25519",
-      false,
-      ["verify"],
-    );
+    const verifyKey = await crypto.subtle.importKey("raw", publicKey, "Ed25519", false, ["verify"]);
     return await crypto.subtle.verify("Ed25519", verifyKey, signature, message);
   } catch {
     return false;
   }
 }
 
-export async function deriveNodeIdFromPublicKey(
-  publicKey: Uint8Array,
-): Promise<NodeId> {
+export async function deriveNodeIdFromPublicKey(publicKey: Uint8Array): Promise<NodeId> {
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", publicKey));
   return asNodeId(`node_${bytesToHex(digest).slice(0, 32)}`);
 }
 
-function isCryptoKeyPair(
-  key: WebCryptoKeyPair | WebCryptoKey,
-): key is WebCryptoKeyPair {
+function isCryptoKeyPair(key: WebCryptoKeyPair | WebCryptoKey): key is WebCryptoKeyPair {
   return "publicKey" in key && "privateKey" in key;
 }
 
@@ -93,16 +82,12 @@ export async function createWebCryptoIdentity(): Promise<IdentityProvider> {
     throw new Error("expected Ed25519 key pair");
   }
 
-  const publicKey = new Uint8Array(
-    await crypto.subtle.exportKey("raw", generatedKey.publicKey),
-  );
+  const publicKey = new Uint8Array(await crypto.subtle.exportKey("raw", generatedKey.publicKey));
 
   return createIdentityProvider(generatedKey.privateKey, publicKey);
 }
 
-export async function createIdentityFromSeed(
-  seed: Uint8Array,
-): Promise<IdentityProvider> {
+export async function createIdentityFromSeed(seed: Uint8Array): Promise<IdentityProvider> {
   if (seed.length !== 32) {
     throw new Error("Ed25519 seeds must be 32 bytes");
   }
@@ -111,9 +96,7 @@ export async function createIdentityFromSeed(
   pkcs8.set(ED25519_PKCS8_PREFIX);
   pkcs8.set(seed, ED25519_PKCS8_PREFIX.length);
 
-  const privateKey = await crypto.subtle.importKey("pkcs8", pkcs8, "Ed25519", true, [
-    "sign",
-  ]);
+  const privateKey = await crypto.subtle.importKey("pkcs8", pkcs8, "Ed25519", true, ["sign"]);
   const publicKey = ed25519.getPublicKey(seed);
 
   return createIdentityProvider(privateKey, publicKey);
@@ -136,9 +119,7 @@ const IdentityFileSchema = z
  * that needs the raw bytes (the libp2p adapter) gets them from here rather
  * than reimplementing the file format.
  */
-export async function loadOrCreateIdentitySeed(
-  identityPath: string,
-): Promise<Uint8Array> {
+export async function loadOrCreateIdentitySeed(identityPath: string): Promise<Uint8Array> {
   const existing = await readSeedFile(identityPath);
   if (existing !== null) return existing;
 
@@ -187,9 +168,7 @@ async function readSeedFile(identityPath: string): Promise<Uint8Array | null> {
 
   const parsed = IdentityFileSchema.safeParse(JSON.parse(raw));
   if (!parsed.success) {
-    throw new Error(
-      `identity file at ${identityPath} is invalid: ${parsed.error.message}`,
-    );
+    throw new Error(`identity file at ${identityPath} is invalid: ${parsed.error.message}`);
   }
 
   return Buffer.from(parsed.data.seedHex, "hex");
@@ -201,8 +180,6 @@ async function readSeedFile(identityPath: string): Promise<Uint8Array | null> {
  *
  * Same path → same nodeId across process restarts.
  */
-export async function loadOrCreateIdentity(
-  identityPath: string,
-): Promise<IdentityProvider> {
+export async function loadOrCreateIdentity(identityPath: string): Promise<IdentityProvider> {
   return createIdentityFromSeed(await loadOrCreateIdentitySeed(identityPath));
 }

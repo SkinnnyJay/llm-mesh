@@ -12,10 +12,10 @@ import { describe, expect, it } from "vitest";
 import {
   createInProcessNode,
   createMemoryReplayMemory,
-  signCheckpoint,
-  signCheckpointPushProof,
   type Executor,
   type ReplayMemory,
+  signCheckpoint,
+  signCheckpointPushProof,
 } from "../src/index.js";
 
 const NODE_SEED = Uint8Array.from({ length: 32 }, (_, i) => i + 1);

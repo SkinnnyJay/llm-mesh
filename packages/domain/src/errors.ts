@@ -14,17 +14,13 @@ export const MeshErrorCode = {
   ResourceExceeded: "RESOURCE_EXCEEDED",
 } as const;
 
-export type MeshErrorCode =
-  (typeof MeshErrorCode)[keyof typeof MeshErrorCode];
+export type MeshErrorCode = (typeof MeshErrorCode)[keyof typeof MeshErrorCode];
 
 export type PublicMeshError = {
   code: MeshErrorCode;
   message: string;
 };
 
-export function publicError(
-  code: MeshErrorCode,
-  message: string,
-): PublicMeshError {
+export function publicError(code: MeshErrorCode, message: string): PublicMeshError {
   return { code, message };
 }

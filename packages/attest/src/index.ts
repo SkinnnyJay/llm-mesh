@@ -1,31 +1,29 @@
 import {
-  deriveNodeIdFromPublicKey,
-  verifyEd25519,
-  type IdentityProvider,
-} from "@mesh/identity";
-import { canonicalBytes } from "@mesh/protocol";
-import {
   err,
-  ok,
   MeshErrorCode,
-  publicError,
+  ok,
   type PublicMeshError,
+  publicError,
   type Result,
 } from "@mesh/domain";
+import { deriveNodeIdFromPublicKey, type IdentityProvider, verifyEd25519 } from "@mesh/identity";
+import { canonicalBytes } from "@mesh/protocol";
 import { z } from "zod";
 
 export {
   createSgxAttestationProvider,
   createTpmAttestationProvider,
 } from "./hardware-attestation.js";
-export { createSoftwareAttestationProvider } from "./software-attestation.js";
-export type { SoftwareAttestationOptions } from "./software-attestation.js";
 export {
   DEFAULT_PROFILE_TTL_MS,
   issueNodeProfile,
   verifyNodeProfile,
 } from "./node-profile.js";
+export type { SoftwareAttestationOptions } from "./software-attestation.js";
+export { createSoftwareAttestationProvider } from "./software-attestation.js";
+
 import { SignatureHexSchema } from "@mesh/protocol";
+
 export type { IssueNodeProfileOptions } from "./node-profile.js";
 
 const ReleaseManifestSchema = z
@@ -41,7 +39,9 @@ const SignedManifestSchema = z
   .object({
     manifest: ReleaseManifestSchema,
     signerNodeId: z.string().min(1).max(256),
-    signerPublicKeyHex: z.string().regex(/^[0-9a-f]{64}$/, "signerPublicKeyHex must be 64 lowercase hex chars"),
+    signerPublicKeyHex: z
+      .string()
+      .regex(/^[0-9a-f]{64}$/, "signerPublicKeyHex must be 64 lowercase hex chars"),
     signatureHex: SignatureHexSchema,
   })
   .strict();
@@ -106,10 +106,7 @@ export async function verifySignedManifest(
 
   if ((await deriveNodeIdFromPublicKey(publicKey)) !== signerNodeId) {
     return err(
-      publicError(
-        MeshErrorCode.InvalidSignature,
-        "signerNodeId does not match signerPublicKeyHex",
-      ),
+      publicError(MeshErrorCode.InvalidSignature, "signerNodeId does not match signerPublicKeyHex"),
     );
   }
 

@@ -3,7 +3,13 @@
   "events": [
     { "requestId": "req_golden", "sequence": 0, "type": "accepted" },
     { "requestId": "req_golden", "sequence": 1, "type": "token", "text": "PONG!" },
-    { "requestId": "req_golden", "sequence": 2, "type": "usage", "inputTokens": 12, "outputTokens": 3 },
+    {
+      "requestId": "req_golden",
+      "sequence": 2,
+      "type": "usage",
+      "inputTokens": 12,
+      "outputTokens": 3
+    },
     {
       "requestId": "req_golden",
       "sequence": 3,

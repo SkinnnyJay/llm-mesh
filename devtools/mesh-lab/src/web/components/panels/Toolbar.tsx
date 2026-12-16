@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -14,16 +15,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { api } from "@/lib/api";
 import { useLabStore } from "@/lib/store";
 import type { LabActor, LabExecutor, Topology } from "@/lib/types";
-import { useState } from "react";
 
 export function Toolbar() {
   const setTopology = useLabStore((s) => s.setTopology);
@@ -52,15 +47,10 @@ export function Toolbar() {
           <div className="font-[family-name:var(--font-display)] text-lg tracking-tight text-slate-50">
             Mesh Lab
           </div>
-          <div className="text-xs text-amber-400/90">
-            MESH_LAB=1 · insecure local debug
-          </div>
+          <div className="text-xs text-amber-400/90">MESH_LAB=1 · insecure local debug</div>
         </div>
 
-        <Select
-          value={executor}
-          onValueChange={(v) => setExecutor(v as LabExecutor)}
-        >
+        <Select value={executor} onValueChange={(v) => setExecutor(v as LabExecutor)}>
           <SelectTrigger className="w-[7.5rem]" aria-label="Executor">
             <SelectValue placeholder="Executor" />
           </SelectTrigger>
@@ -119,13 +109,10 @@ export function Toolbar() {
                 key={node.id}
                 onSelect={() =>
                   void run(async () => {
-                    const data = await api<{ topology: Topology }>(
-                      "/api/clients",
-                      {
-                        method: "POST",
-                        body: JSON.stringify({ gatewayId: node.id }),
-                      },
-                    );
+                    const data = await api<{ topology: Topology }>("/api/clients", {
+                      method: "POST",
+                      body: JSON.stringify({ gatewayId: node.id }),
+                    });
                     setTopology(data.topology);
                   })
                 }
@@ -145,10 +132,12 @@ export function Toolbar() {
           <DropdownMenuContent align="start">
             <DropdownMenuLabel>Local simulated stories</DropdownMenuLabel>
             <DropdownMenuSeparator />
-            {([
-              ["jira", "private", "Private Jira incident triage"],
-              ["slack", "public", "Public Slack status request"],
-            ] as const).map(([source, sensitivity, message]) => (
+            {(
+              [
+                ["jira", "private", "Private Jira incident triage"],
+                ["slack", "public", "Public Slack status request"],
+              ] as const
+            ).map(([source, sensitivity, message]) => (
               <DropdownMenuItem
                 key={`${source}-${sensitivity}`}
                 onSelect={() =>

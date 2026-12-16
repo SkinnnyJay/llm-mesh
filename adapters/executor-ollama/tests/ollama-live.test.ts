@@ -26,23 +26,19 @@ const live = process.env.MESH_OLLAMA_LIVE === "1" || probedModel !== null;
 const model = process.env.MESH_OLLAMA_MODEL ?? probedModel ?? "llama3.2";
 
 describe.skipIf(!live)("createOllamaExecutor against a live daemon", () => {
-  it(
-    "streams a real model reply",
-    async () => {
-      const executor = createOllamaExecutor({ baseUrl, model });
-      const requestId = asRequestId("request_live");
-      const events: ExecutionEvent[] = [];
+  it("streams a real model reply", async () => {
+    const executor = createOllamaExecutor({ baseUrl, model });
+    const requestId = asRequestId("request_live");
+    const events: ExecutionEvent[] = [];
 
-      for await (const event of executor.execute({
-        requestId,
-        prompt: "Reply with the single word: hi",
-      })) {
-        events.push(event);
-      }
+    for await (const event of executor.execute({
+      requestId,
+      prompt: "Reply with the single word: hi",
+    })) {
+      events.push(event);
+    }
 
-      expect(events.at(0)).toMatchObject({ type: "accepted" });
-      expect(events.at(-1)).toMatchObject({ type: "completed" });
-    },
-    60_000,
-  );
+    expect(events.at(0)).toMatchObject({ type: "accepted" });
+    expect(events.at(-1)).toMatchObject({ type: "completed" });
+  }, 60_000);
 });

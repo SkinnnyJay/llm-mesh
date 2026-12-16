@@ -1,17 +1,17 @@
-import { MeshErrorCode, asRequestId, asSessionId } from "@mesh/domain";
+import { asRequestId, asSessionId, MeshErrorCode } from "@mesh/domain";
 import { createIdentityFromSeed, type IdentityProvider } from "@mesh/identity";
+import { createMemoryLogger } from "@mesh/logging";
 import {
   canonicalBytes,
   canonicalGrantBytes,
   computePolicyDigest,
-  MAX_GRANT_TTL_MS,
   type Envelope,
-  type SignableEnvelope,
   type ExecutionEvent,
+  MAX_GRANT_TTL_MS,
+  type SignableEnvelope,
   type SignableGrant,
   type SignedGrant,
 } from "@mesh/protocol";
-import { createMemoryLogger } from "@mesh/logging";
 import { createMemorySessionStore } from "@mesh/sessions";
 import { describe, expect, it } from "vitest";
 import {
@@ -101,9 +101,7 @@ async function trustedRoots(): Promise<string[]> {
   return [hex(await (await createIdentityFromSeed(ROOT_SEED)).getPublicKey())];
 }
 
-async function collectEvents(
-  source: AsyncIterable<ExecutionEvent>,
-): Promise<ExecutionEvent[]> {
+async function collectEvents(source: AsyncIterable<ExecutionEvent>): Promise<ExecutionEvent[]> {
   const events: ExecutionEvent[] = [];
   for await (const event of source) events.push(event);
   return events;
@@ -293,10 +291,7 @@ describe("grant scope gate", () => {
     },
   };
 
-  async function nodeWith(options: {
-    executorKind: string;
-    toolExecuting?: boolean;
-  }) {
+  async function nodeWith(options: { executorKind: string; toolExecuting?: boolean }) {
     return createInProcessNode({
       identity: await createIdentityFromSeed(NODE_SEED),
       executor: echo,
@@ -316,7 +311,9 @@ describe("grant scope gate", () => {
   ) {
     const client = await createIdentityFromSeed(CLIENT_SEED);
     const grant = await issueGrant(client, { executors });
-    return collect(node.handle(await signEnvelope(client, grant, `msg_${executorKind}_${executors.join("-")}`)));
+    return collect(
+      node.handle(await signEnvelope(client, grant, `msg_${executorKind}_${executors.join("-")}`)),
+    );
   }
 
   it("admits an executor the grant names", async () => {

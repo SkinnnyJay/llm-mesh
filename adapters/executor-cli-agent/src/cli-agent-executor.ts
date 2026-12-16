@@ -210,10 +210,7 @@ export function createCliAgentExecutor(options: CliAgentExecutorOptions): Execut
           if (exitCode === 0) {
             yield { requestId: request.requestId, sequence: sequence++, type: "completed" };
           } else {
-            yield failure(
-              MeshErrorCode.Internal,
-              `cli-agent process exited with code ${exitCode}`,
-            );
+            yield failure(MeshErrorCode.Internal, `cli-agent process exited with code ${exitCode}`);
           }
         }
       } finally {

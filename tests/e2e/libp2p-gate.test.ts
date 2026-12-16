@@ -2,13 +2,6 @@ import { randomBytes } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import {
-  createLibp2pPeerTransport,
-  fetchCheckpointLibp2p,
-  peerIdFromSeed,
-  type CapabilityRecord,
-  type Libp2pPeerTransport,
-} from "@mesh/transport-libp2p";
 import { asRequestId, asSessionId } from "@mesh/domain";
 import { createIdentityFromSeed } from "@mesh/identity";
 import { createInProcessNode, createMemoryReplayMemory } from "@mesh/node-core";
@@ -21,9 +14,16 @@ import {
 import { createMemorySessionStore } from "@mesh/sessions";
 import { createFakeExecutor } from "@mesh/testing";
 import { createHttpPeerTransport } from "@mesh/transport-http";
+import {
+  type CapabilityRecord,
+  createLibp2pPeerTransport,
+  fetchCheckpointLibp2p,
+  type Libp2pPeerTransport,
+  peerIdFromSeed,
+} from "@mesh/transport-libp2p";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { chat } from "../../apps/mesh-client/src/index.js";
-import { startNode, type RunningNode } from "../../apps/mesh-node/src/start.js";
+import { type RunningNode, startNode } from "../../apps/mesh-node/src/start.js";
 
 const running: RunningNode[] = [];
 const dataDirs: string[] = [];
@@ -75,7 +75,9 @@ function userMessages(messages: readonly { role: string; text: string }[]): stri
 }
 
 describe("libp2p end to end", () => {
-  it("P1: client → http gateway → libp2p worker, checkpoint served over libp2p", { timeout: 20_000 }, async () => {
+  it("P1: client → http gateway → libp2p worker, checkpoint served over libp2p", {
+    timeout: 20_000,
+  }, async () => {
     const worker = await startWorker("worker");
     const gateway = await start({
       port: 0,
@@ -92,11 +94,7 @@ describe("libp2p end to end", () => {
       chat({ url: gateway.baseUrl, message: "hello over libp2p", sessionId }),
     ).resolves.toBe("hello over libp2p");
 
-    const checkpoint = await fetchCheckpointLibp2p(
-      dialer(),
-      worker.libp2pUrl!,
-      sessionId,
-    );
+    const checkpoint = await fetchCheckpointLibp2p(dialer(), worker.libp2pUrl!, sessionId);
     expect(checkpoint).toMatchObject({
       sessionId,
       version: 1,
@@ -108,7 +106,9 @@ describe("libp2p end to end", () => {
     });
   });
 
-  it("P2: kill the libp2p worker; the gateway continues the session on the next one", { timeout: 30_000 }, async () => {
+  it("P2: kill the libp2p worker; the gateway continues the session on the next one", {
+    timeout: 30_000,
+  }, async () => {
     const w2 = await startWorker("w2");
     const w1 = await startWorker("w1");
     const gateway = await start({
@@ -119,30 +119,31 @@ describe("libp2p end to end", () => {
     });
 
     const sessionId = "e2e-failover";
-    await expect(
-      chat({ url: gateway.baseUrl, message: "turn one", sessionId }),
-    ).resolves.toBe("turn one");
-    await expect(
-      fetchCheckpointLibp2p(dialer(), w1.libp2pUrl!, sessionId),
-    ).resolves.toMatchObject({ issuerNodeId: w1.nodeId, version: 1 });
+    await expect(chat({ url: gateway.baseUrl, message: "turn one", sessionId })).resolves.toBe(
+      "turn one",
+    );
+    await expect(fetchCheckpointLibp2p(dialer(), w1.libp2pUrl!, sessionId)).resolves.toMatchObject({
+      issuerNodeId: w1.nodeId,
+      version: 1,
+    });
 
     await kill(w1);
 
-    await expect(
-      chat({ url: gateway.baseUrl, message: "turn two", sessionId }),
-    ).resolves.toBe("turn two");
+    await expect(chat({ url: gateway.baseUrl, message: "turn two", sessionId })).resolves.toBe(
+      "turn two",
+    );
 
     const continued = await fetchCheckpointLibp2p(dialer(), w2.libp2pUrl!, sessionId);
     expect(continued).toMatchObject({ issuerNodeId: w2.nodeId, version: 2 });
     expect(userMessages(continued!.recentMessages)).toEqual(["turn one", "turn two"]);
   });
 
-  it("P3: the peer allowlist decides which workers the gateway may dial", { timeout: 20_000 }, async () => {
+  it("P3: the peer allowlist decides which workers the gateway may dial", {
+    timeout: 20_000,
+  }, async () => {
     const worker = await startWorker("worker");
     const workerPeerId = worker.libp2pUrl!.split("/p2p/")[1]!;
-    const stranger = await peerIdFromSeed(
-      Uint8Array.from({ length: 32 }, (_, i) => i + 7),
-    );
+    const stranger = await peerIdFromSeed(Uint8Array.from({ length: 32 }, (_, i) => i + 7));
 
     const gated = await start({
       port: 0,
@@ -169,7 +170,9 @@ describe("libp2p end to end", () => {
 
   const RELAY_CHECKPOINT_TOKEN = "relay-checkpoint-secret";
 
-  it("P5: a worker reserves a relay slot, and work reaches it there", { timeout: 30_000 }, async () => {
+  it("P5: a worker reserves a relay slot, and work reaches it there", {
+    timeout: 30_000,
+  }, async () => {
     const relay = await start({
       port: 0,
       dataDir: await tempDir("relay"),
@@ -205,9 +208,9 @@ describe("libp2p end to end", () => {
       chat({ url: gateway.baseUrl, message: "hello through a relay", sessionId }),
     ).resolves.toBe("hello through a relay");
 
-    await expect(
-      fetchCheckpointLibp2p(dialer(), worker.libp2pUrl!, sessionId),
-    ).rejects.toThrow(/POLICY_DENY/);
+    await expect(fetchCheckpointLibp2p(dialer(), worker.libp2pUrl!, sessionId)).rejects.toThrow(
+      /POLICY_DENY/,
+    );
 
     await expect(
       fetchCheckpointLibp2p(dialer(), worker.libp2pUrl!, sessionId, {
@@ -221,12 +224,12 @@ describe("libp2p end to end", () => {
         { role: "assistant", text: "hello through a relay" },
       ],
     });
-    await expect(
-      fetchCheckpointLibp2p(dialer(), relay.libp2pUrl!, sessionId),
-    ).resolves.toBeNull();
+    await expect(fetchCheckpointLibp2p(dialer(), relay.libp2pUrl!, sessionId)).resolves.toBeNull();
   });
 
-  it("P4: a --gossip node publishes a verifiable capability record", { timeout: 20_000 }, async () => {
+  it("P4: a --gossip node publishes a verifiable capability record", {
+    timeout: 20_000,
+  }, async () => {
     const node = await start({
       port: 0,
       dataDir: await tempDir("gossip"),
@@ -255,7 +258,9 @@ describe("libp2p end to end", () => {
     expect(record.expiresAtMs).toBeGreaterThan(Date.now());
   });
 
-  it("P6: a --gossip gateway places a peer from its record, without probing it", { timeout: 30_000 }, async () => {
+  it("P6: a --gossip gateway places a peer from its record, without probing it", {
+    timeout: 30_000,
+  }, async () => {
     const seed = Uint8Array.from({ length: 32 }, (_, i) => i + 61);
     const identity = await createIdentityFromSeed(seed);
     const nodeId = await identity.getNodeId();
@@ -288,9 +293,7 @@ describe("libp2p end to end", () => {
       peers: [{ baseUrl: workerUrl }],
     });
 
-    const client = await createIdentityFromSeed(
-      Uint8Array.from({ length: 32 }, (_, i) => i + 91),
-    );
+    const client = await createIdentityFromSeed(Uint8Array.from({ length: 32 }, (_, i) => i + 91));
     const send = async (executor?: string): Promise<ExecutionEvent[]> => {
       const policy = { localOnly: false };
       const issuedAtMs = Date.now();
@@ -341,9 +344,7 @@ describe("libp2p end to end", () => {
 
     const events = await send("fake");
 
-    expect(events.filter((event) => event.type === "token").map((e) => e.text)).toEqual([
-      "PONG!",
-    ]);
+    expect(events.filter((event) => event.type === "token").map((e) => e.text)).toEqual(["PONG!"]);
     expect(asked).toBe(0);
   });
 });

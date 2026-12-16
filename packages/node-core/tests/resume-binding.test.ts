@@ -1,4 +1,4 @@
-import { MeshErrorCode, asRequestId, asSessionId } from "@mesh/domain";
+import { asRequestId, asSessionId, MeshErrorCode } from "@mesh/domain";
 import { createIdentityFromSeed, type IdentityProvider } from "@mesh/identity";
 import {
   canonicalBytes,
@@ -9,11 +9,7 @@ import {
 } from "@mesh/protocol";
 import { createMemorySessionStore } from "@mesh/sessions";
 import { describe, expect, it } from "vitest";
-import {
-  createInProcessNode,
-  createMemoryReplayMemory,
-  type Executor,
-} from "../src/index.js";
+import { createInProcessNode, createMemoryReplayMemory, type Executor } from "../src/index.js";
 
 const NODE_SEED = Uint8Array.from({ length: 32 }, (_, i) => i + 1);
 const AUTHOR_SEED = Uint8Array.from({ length: 32 }, (_, i) => i + 101);
@@ -24,10 +20,7 @@ function hex(bytes: Uint8Array): string {
   return Buffer.from(bytes).toString("hex");
 }
 
-async function envelopeFrom(
-  sender: IdentityProvider,
-  messageId: string,
-): Promise<Envelope> {
+async function envelopeFrom(sender: IdentityProvider, messageId: string): Promise<Envelope> {
   const policy = { localOnly: false };
   const unsigned: SignableEnvelope = {
     protocol: "mesh/1",
@@ -77,9 +70,9 @@ describe("resume is bound to the sender whose output it is", () => {
 
     const author = await createIdentityFromSeed(AUTHOR_SEED);
     const produced = await collect(node.handle(await envelopeFrom(author, "msg_author")));
-    expect(
-      produced.filter((event) => event.type === "token").map((event) => event.text),
-    ).toEqual(["run-1"]);
+    expect(produced.filter((event) => event.type === "token").map((event) => event.text)).toEqual([
+      "run-1",
+    ]);
 
     const stranger = await createIdentityFromSeed(STRANGER_SEED);
     const replayed = await collect(
@@ -88,9 +81,7 @@ describe("resume is bound to the sender whose output it is", () => {
       }),
     );
 
-    expect(
-      replayed.some((event) => event.type === "token" && event.text === "run-1"),
-    ).toBe(false);
+    expect(replayed.some((event) => event.type === "token" && event.text === "run-1")).toBe(false);
   });
 
   it("still lets the original sender resume its own output", async () => {
@@ -109,14 +100,11 @@ describe("resume is bound to the sender whose output it is", () => {
       node.handle(await envelopeFrom(author, "msg_one"), { resumeFromSequence: 0 }),
     );
 
+    expect(resumed.filter((event) => event.type === "token").map((event) => event.text)).toEqual([
+      "run-1",
+    ]);
     expect(
-      resumed.filter((event) => event.type === "token").map((event) => event.text),
-    ).toEqual(["run-1"]);
-    expect(
-      resumed.some(
-        (event) =>
-          event.type === "failed" && event.error.code === MeshErrorCode.Replay,
-      ),
+      resumed.some((event) => event.type === "failed" && event.error.code === MeshErrorCode.Replay),
     ).toBe(false);
   });
 });

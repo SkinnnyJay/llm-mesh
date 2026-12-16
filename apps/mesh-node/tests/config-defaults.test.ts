@@ -21,7 +21,10 @@ describe("mesh-node config defaults", () => {
         const b = JSON.stringify(comparable(builtins[key]));
         return a !== b;
       })
-      .map((key) => `${key}: schema=${JSON.stringify(parsed[key])} builtin=${JSON.stringify(builtins[key])}`);
+      .map(
+        (key) =>
+          `${key}: schema=${JSON.stringify(parsed[key])} builtin=${JSON.stringify(builtins[key])}`,
+      );
 
     expect(disagreements).toEqual([]);
   });

@@ -1,20 +1,20 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { createServer, type Server } from "node:http";
 import { mkdtemp, rm } from "node:fs/promises";
+import { createServer, type Server } from "node:http";
 import os from "node:os";
 import path from "node:path";
-import { MeshErrorCode, asRequestId, asSessionId } from "@mesh/domain";
+import { asRequestId, asSessionId, MeshErrorCode } from "@mesh/domain";
 import { createWebCryptoIdentity, type IdentityProvider } from "@mesh/identity";
 import {
   canonicalBytes,
   computePolicyDigest,
   type Envelope,
-  type SignableEnvelope,
   type ExecutionEvent,
+  type SignableEnvelope,
 } from "@mesh/protocol";
 import { createHttpPeerTransport } from "@mesh/transport-http";
 import { afterEach, describe, expect, it } from "vitest";
-import { startNode, type RunningNode } from "../../apps/mesh-node/src/start.js";
+import { type RunningNode, startNode } from "../../apps/mesh-node/src/start.js";
 
 const running: RunningNode[] = [];
 const dataDirs: string[] = [];
@@ -74,10 +74,7 @@ async function startRefusingPeer(): Promise<{ baseUrl: string; executeAttempts: 
   };
 }
 
-async function signEnvelope(
-  identity: IdentityProvider,
-  prompt: string,
-): Promise<Envelope> {
+async function signEnvelope(identity: IdentityProvider, prompt: string): Promise<Envelope> {
   const policy = { localOnly: false };
   const issuedAtMs = Date.now();
   const unsigned: SignableEnvelope = {
@@ -98,10 +95,7 @@ async function signEnvelope(
   return { ...unsigned, signature: Buffer.from(signature).toString("hex") };
 }
 
-async function executeAgainst(
-  baseUrl: string,
-  envelope: Envelope,
-): Promise<ExecutionEvent[]> {
+async function executeAgainst(baseUrl: string, envelope: Envelope): Promise<ExecutionEvent[]> {
   const transport = createHttpPeerTransport();
   try {
     const connection = await transport.dial(baseUrl);
@@ -130,15 +124,12 @@ describe("a refusing peer is skipped, not fatal", () => {
     running.push(gateway);
 
     const identity = await createWebCryptoIdentity();
-    const events = await executeAgainst(
-      gateway.baseUrl,
-      await signEnvelope(identity, "PING!"),
-    );
+    const events = await executeAgainst(gateway.baseUrl, await signEnvelope(identity, "PING!"));
 
     expect(refuser.executeAttempts()).toBe(1);
-    expect(
-      events.filter((event) => event.type === "token").map((event) => event.text),
-    ).toEqual(["PONG!"]);
+    expect(events.filter((event) => event.type === "token").map((event) => event.text)).toEqual([
+      "PONG!",
+    ]);
     expect(events.some((event) => event.type === "failed")).toBe(false);
   });
 });

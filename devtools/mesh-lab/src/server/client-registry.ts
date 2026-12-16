@@ -1,13 +1,8 @@
 import { randomUUID } from "node:crypto";
-import {
-  colorForId,
-  type LabClientActor,
-  type LabEventBus,
-  type LabLink,
-} from "./events.js";
 import { buildClientActor } from "./actors.js";
-import type { ManagedClient } from "./state.js";
+import { colorForId, type LabClientActor, type LabEventBus, type LabLink } from "./events.js";
 import type { NodeRegistry } from "./node-registry.js";
+import type { ManagedClient } from "./state.js";
 
 export interface CreateClientOptions {
   gatewayId?: string;

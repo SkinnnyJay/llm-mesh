@@ -19,13 +19,17 @@ function run(args: string[]): Promise<{ code: number; stderr: string; stdout: st
 }
 
 describe("mesh-inspector --port", () => {
-  it.each(["abc", "0", "-1", "1.5", "70000", ""])("rejects %o with a readable message", async (port) => {
-    const result = await run(["--url", "http://127.0.0.1:1", "--port", port]);
+  it.each(["abc", "0", "-1", "1.5", "70000", ""])(
+    "rejects %o with a readable message",
+    async (port) => {
+      const result = await run(["--url", "http://127.0.0.1:1", "--port", port]);
 
-    expect(result.stderr).toContain("mesh-inspector: --port must be an integer");
-    expect(result.stderr).not.toContain("ERR_SOCKET_BAD_PORT");
-    expect(result.code).not.toBe(0);
-  }, 30_000);
+      expect(result.stderr).toContain("mesh-inspector: --port must be an integer");
+      expect(result.stderr).not.toContain("ERR_SOCKET_BAD_PORT");
+      expect(result.code).not.toBe(0);
+    },
+    30_000,
+  );
 
   it("requires --url", async () => {
     const result = await run(["--port", "8799"]);

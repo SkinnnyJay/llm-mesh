@@ -1,12 +1,12 @@
-import { createServer, type Server } from "node:http";
 import { randomBytes } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
+import { createServer, type Server } from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { issueNodeProfile } from "@mesh/attest";
 import { createWebCryptoIdentity } from "@mesh/identity";
 import type { SignedNodeProfile } from "@mesh/protocol";
-import { startNode, type RunningNode } from "mesh-node";
+import { type RunningNode, startNode } from "mesh-node";
 import { afterEach, describe, expect, it } from "vitest";
 import { fetchNodeProfile, formatNodeProfile } from "../src/profile.js";
 

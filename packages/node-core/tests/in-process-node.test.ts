@@ -1,23 +1,23 @@
-import { MeshErrorCode, asRequestId, asSessionId, publicError } from "@mesh/domain";
-import type { PeerRef } from "../src/index.js";
+import { asRequestId, asSessionId, MeshErrorCode, publicError } from "@mesh/domain";
+import { createIdentityFromSeed, verifyEd25519 } from "@mesh/identity";
 import {
   canonicalBytes,
   computePolicyDigest,
   type Envelope,
-  type SignableEnvelope,
   type ExecutionEvent,
   type PeerConnection,
-  type SessionCheckpoint,
   PeerRefusedError,
+  type SessionCheckpoint,
+  type SignableEnvelope,
 } from "@mesh/protocol";
-import { createIdentityFromSeed, verifyEd25519 } from "@mesh/identity";
 import { createMemorySessionStore } from "@mesh/sessions";
 import { describe, expect, it, vi } from "vitest";
+import type { PeerRef } from "../src/index.js";
 import {
   createInProcessNode,
   createMemoryReplayMemory,
-  signCheckpoint,
   type Executor,
+  signCheckpoint,
 } from "../src/index.js";
 
 vi.mock("@mesh/protocol", async (importActual) => {
@@ -92,9 +92,7 @@ async function createSignedEnvelope(
     },
     ...overrides,
   };
-  const signature = await senderIdentity.sign(
-    canonicalBytes(envelopeWithoutSignature),
-  );
+  const signature = await senderIdentity.sign(canonicalBytes(envelopeWithoutSignature));
 
   return {
     ...envelopeWithoutSignature,
@@ -336,15 +334,11 @@ describe("createInProcessNode", () => {
       await collect(node.handle(envelope));
     }
 
-    await expect(
-      collect(node.handle(envelopes[2]!, { resumeFromSequence: 3 })),
-    ).resolves.toEqual([
+    await expect(collect(node.handle(envelopes[2]!, { resumeFromSequence: 3 }))).resolves.toEqual([
       { requestId: "request_3", sequence: 4, type: "completed" },
     ]);
 
-    await expect(
-      collect(node.handle(envelopes[0]!, { resumeFromSequence: 3 })),
-    ).resolves.toEqual([
+    await expect(collect(node.handle(envelopes[0]!, { resumeFromSequence: 3 }))).resolves.toEqual([
       {
         requestId: "request_1",
         sequence: 0,
@@ -412,9 +406,7 @@ describe("createInProcessNode", () => {
       clock: () => 1_000,
     });
 
-    await expect(
-      collect(nodeB.handle(envelope, { resumeFromSequence: 0 })),
-    ).resolves.toEqual([
+    await expect(collect(nodeB.handle(envelope, { resumeFromSequence: 0 }))).resolves.toEqual([
       {
         requestId: envelope.requestId,
         sequence: 0,
@@ -642,10 +634,7 @@ describe("createInProcessNode with static peers", () => {
       replayMemory: createMemoryReplayMemory(),
       sessionStore: createMemorySessionStore(),
       clock: () => 1_000,
-      peers: [
-        { baseUrl: "http://127.0.0.1:8788" },
-        { baseUrl: "http://127.0.0.1:8789" },
-      ],
+      peers: [{ baseUrl: "http://127.0.0.1:8788" }, { baseUrl: "http://127.0.0.1:8789" }],
       dial: async (baseUrl): Promise<PeerConnection> => {
         dialedUrls.push(baseUrl);
         if (baseUrl === "http://127.0.0.1:8788") {
@@ -668,10 +657,7 @@ describe("createInProcessNode with static peers", () => {
     });
 
     await expect(collect(node.handle(envelope))).resolves.toEqual(served);
-    expect(dialedUrls).toEqual([
-      "http://127.0.0.1:8788",
-      "http://127.0.0.1:8789",
-    ]);
+    expect(dialedUrls).toEqual(["http://127.0.0.1:8788", "http://127.0.0.1:8789"]);
   });
 
   it("does not fail over when a peer refuses after events were already yielded", async () => {
@@ -687,10 +673,7 @@ describe("createInProcessNode with static peers", () => {
       replayMemory: createMemoryReplayMemory(),
       sessionStore: createMemorySessionStore(),
       clock: () => 1_000,
-      peers: [
-        { baseUrl: "http://127.0.0.1:8788" },
-        { baseUrl: "http://127.0.0.1:8789" },
-      ],
+      peers: [{ baseUrl: "http://127.0.0.1:8788" }, { baseUrl: "http://127.0.0.1:8789" }],
       dial: async (baseUrl): Promise<PeerConnection> => {
         dialedUrls.push(baseUrl);
         return {
@@ -700,9 +683,7 @@ describe("createInProcessNode with static peers", () => {
               sequence: 0,
               type: "accepted" as const,
             };
-            throw new PeerRefusedError(
-              publicError(MeshErrorCode.PolicyDeny, "denied mid-stream"),
-            );
+            throw new PeerRefusedError(publicError(MeshErrorCode.PolicyDeny, "denied mid-stream"));
           },
           async close() {},
         };
@@ -1034,10 +1015,7 @@ describe("createInProcessNode with static peers", () => {
       replayMemory: createMemoryReplayMemory(),
       sessionStore: createMemorySessionStore(),
       clock: () => 1_000,
-      peers: [
-        { baseUrl: "http://dead.example:8788" },
-        { baseUrl: "http://127.0.0.1:8789" },
-      ],
+      peers: [{ baseUrl: "http://dead.example:8788" }, { baseUrl: "http://127.0.0.1:8789" }],
       dial: async (baseUrl): Promise<PeerConnection> => {
         dialedUrls.push(baseUrl);
         if (baseUrl.includes("dead")) {
@@ -1075,10 +1053,7 @@ describe("createInProcessNode with static peers", () => {
       replayMemory: createMemoryReplayMemory(),
       sessionStore: createMemorySessionStore(),
       clock: () => 1_000,
-      peers: [
-        { baseUrl: "http://dead-a.example:8788" },
-        { baseUrl: "http://dead-b.example:8789" },
-      ],
+      peers: [{ baseUrl: "http://dead-a.example:8788" }, { baseUrl: "http://dead-b.example:8789" }],
       dial: async () => {
         dialAttempts += 1;
         throw new Error("connect ECONNREFUSED");
@@ -1201,10 +1176,7 @@ describe("createInProcessNode with static peers", () => {
       replayMemory: createMemoryReplayMemory(),
       sessionStore: createMemorySessionStore(),
       clock: () => 1_000,
-      peers: [
-        { baseUrl: "http://peer-a.example:8001" },
-        { baseUrl: "http://peer-b.example:8002" },
-      ],
+      peers: [{ baseUrl: "http://peer-a.example:8001" }, { baseUrl: "http://peer-b.example:8002" }],
       dial: async (url): Promise<PeerConnection> => {
         dialOrder.push(url);
         return {
@@ -1641,9 +1613,7 @@ describe("gateway checkpoint hand-over", () => {
     let peerAAlive = true;
     let servingCheckpointFor: string | null = "session_1";
 
-    const checkpoint = await workerCheckpoint(
-      await computePolicyDigest(privatePolicy),
-    );
+    const checkpoint = await workerCheckpoint(await computePolicyDigest(privatePolicy));
 
     const node = await createGateway(
       {
@@ -1778,5 +1748,4 @@ describe("gateway checkpoint hand-over", () => {
       error: { code: MeshErrorCode.SchemaInvalid },
     });
   });
-
 });

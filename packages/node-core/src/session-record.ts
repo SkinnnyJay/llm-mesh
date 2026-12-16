@@ -1,11 +1,11 @@
-import type { SessionRecord } from "@mesh/sessions";
 import { ok, type PublicMeshError, type Result, type SessionId } from "@mesh/domain";
+import type { CheckpointRole } from "@mesh/protocol";
+import type { SessionRecord } from "@mesh/sessions";
 import {
+  type InProcessNodeOptions,
   MAX_SESSION_HISTORY_BYTES,
   MAX_SESSION_HISTORY_MESSAGES,
-  type InProcessNodeOptions,
 } from "./types.js";
-import type { CheckpointRole } from "@mesh/protocol";
 
 /**
  * A session's digest only ever tightens. A turn signed `sensitivity: private`
@@ -57,10 +57,7 @@ export function trimRecentMessages(
     0,
   );
 
-  while (
-    retained.length > MAX_SESSION_HISTORY_MESSAGES ||
-    byteLength > MAX_SESSION_HISTORY_BYTES
-  ) {
+  while (retained.length > MAX_SESSION_HISTORY_MESSAGES || byteLength > MAX_SESSION_HISTORY_BYTES) {
     const removed = retained.shift();
     if (removed === undefined) break;
     byteLength -= new TextEncoder().encode(removed.text).byteLength;

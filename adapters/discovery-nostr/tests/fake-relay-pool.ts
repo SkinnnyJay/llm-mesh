@@ -1,5 +1,5 @@
 import type { Event as NostrEvent } from "nostr-tools/core";
-import { matchFilter, type Filter } from "nostr-tools/filter";
+import { type Filter, matchFilter } from "nostr-tools/filter";
 import { verifyEvent } from "nostr-tools/pure";
 import type { NostrRelayPool } from "../src/nostr-discovery.js";
 

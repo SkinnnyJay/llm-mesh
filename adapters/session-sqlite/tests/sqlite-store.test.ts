@@ -1,8 +1,8 @@
-import { MeshErrorCode, asSessionId } from "@mesh/domain";
+import { randomBytes } from "node:crypto";
 import { stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { randomBytes } from "node:crypto";
+import { asSessionId, MeshErrorCode } from "@mesh/domain";
 import { afterEach, describe, expect, it } from "vitest";
 import { createSqliteMeshStore, createSqliteSessionStore } from "../src/index.js";
 
@@ -73,13 +73,16 @@ describe("createSqliteSessionStore", () => {
     const sessionId = asSessionId("session_cas");
 
     await expect(
-      store.put({
-        sessionId,
-        version: 1,
-        policyDigest: "digest_1",
-        recentMessages: [],
-        updatedAtMs: 100,
-      }, 0),
+      store.put(
+        {
+          sessionId,
+          version: 1,
+          policyDigest: "digest_1",
+          recentMessages: [],
+          updatedAtMs: 100,
+        },
+        0,
+      ),
     ).resolves.toEqual({ ok: true, value: undefined });
 
     await expect(
@@ -104,13 +107,16 @@ describe("createSqliteSessionStore", () => {
     const sessionId = asSessionId("session_new");
 
     await expect(
-      store.put({
-        sessionId,
-        version: 1,
-        policyDigest: "digest_x",
-        recentMessages: [],
-        updatedAtMs: 999,
-      }, 0),
+      store.put(
+        {
+          sessionId,
+          version: 1,
+          policyDigest: "digest_x",
+          recentMessages: [],
+          updatedAtMs: 999,
+        },
+        0,
+      ),
     ).resolves.toEqual({ ok: true, value: undefined });
   });
 
@@ -118,13 +124,16 @@ describe("createSqliteSessionStore", () => {
     const store = makeStore();
     const sessionId = asSessionId("session_update");
 
-    await store.put({
-      sessionId,
-      version: 1,
-      policyDigest: "digest_v1",
-      recentMessages: [{ role: "user" as const, text: "first" }],
-      updatedAtMs: 1000,
-    }, 0);
+    await store.put(
+      {
+        sessionId,
+        version: 1,
+        policyDigest: "digest_v1",
+        recentMessages: [{ role: "user" as const, text: "first" }],
+        updatedAtMs: 1000,
+      },
+      0,
+    );
 
     const updated = {
       sessionId,
@@ -160,9 +169,9 @@ it("releases the file when the mesh store is closed", async () => {
 
   const reopened = createSqliteMeshStore(dbPath);
   try {
-    await expect(reopened.sessionStore.get(asSessionId("session_reopen"))).resolves.toMatchObject(
-      { version: 1 },
-    );
+    await expect(reopened.sessionStore.get(asSessionId("session_reopen"))).resolves.toMatchObject({
+      version: 1,
+    });
   } finally {
     reopened.close();
   }

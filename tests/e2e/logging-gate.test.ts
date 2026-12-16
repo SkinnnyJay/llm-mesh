@@ -1,13 +1,13 @@
+import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
-import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createLogger } from "@mesh/logging";
 import { afterEach, describe, expect, it } from "vitest";
 import { chat, chatWithFailover } from "../../apps/mesh-client/src/index.js";
-import { startNode, type RunningNode } from "../../apps/mesh-node/src/start.js";
+import { type RunningNode, startNode } from "../../apps/mesh-node/src/start.js";
 
 const repoRoot = fileURLToPath(new URL("../../", import.meta.url));
 const nodeCli = path.join(repoRoot, "apps/mesh-node/dist/cli.js");
@@ -53,10 +53,7 @@ async function readLogFile(logDir: string, name: string): Promise<string> {
   return readFile(path.join(logDir, `${name}.md`), "utf8");
 }
 
-async function waitForCachedCheckpoint(
-  stateDir: string,
-  sessionId: string,
-): Promise<void> {
+async function waitForCachedCheckpoint(stateDir: string, sessionId: string): Promise<void> {
   const file = path.join(stateDir, "checkpoints", `${sessionId}.json`);
   for (let attempt = 0; attempt < 100; attempt += 1) {
     try {
@@ -91,10 +88,7 @@ describe("logging gate — markdown audit files without prompt text", () => {
     const sessionId = "e2e-logging-happy";
     const clientLogger = createLogger({ logDir, name: "client" });
     await expect(
-      chat(
-        { url: gateway.baseUrl, message: SECRET_PROMPT, sessionId },
-        clientLogger,
-      ),
+      chat({ url: gateway.baseUrl, message: SECRET_PROMPT, sessionId }, clientLogger),
     ).resolves.toBe(SECRET_PROMPT);
 
     await stopNodes();
@@ -197,49 +191,45 @@ describe("logging gate — markdown audit files without prompt text", () => {
     expect(gatewayLog).not.toContain("zebra-orbit-9f3c");
   });
 
-  it(
-    "records checkpoint handover and rehydration across a gateway failover",
-    { timeout: 20_000 },
-    async () => {
-      const logDir = await tempDir("l5");
-      const n2 = await start({
-        port: 0,
-        dataDir: await tempDir("n2"),
-        logger: createLogger({ logDir, name: "node-n2" }),
-      });
-      const n3 = await start({ port: 0, dataDir: await tempDir("n3") });
-      const n1 = await start({
-        port: 0,
-        dataDir: await tempDir("n1"),
-        peers: [{ baseUrl: n3.baseUrl }, { baseUrl: n2.baseUrl }],
-        logger: createLogger({ logDir, name: "node-n1", level: "debug" }),
-      });
+  it("records checkpoint handover and rehydration across a gateway failover", {
+    timeout: 20_000,
+  }, async () => {
+    const logDir = await tempDir("l5");
+    const n2 = await start({
+      port: 0,
+      dataDir: await tempDir("n2"),
+      logger: createLogger({ logDir, name: "node-n2" }),
+    });
+    const n3 = await start({ port: 0, dataDir: await tempDir("n3") });
+    const n1 = await start({
+      port: 0,
+      dataDir: await tempDir("n1"),
+      peers: [{ baseUrl: n3.baseUrl }, { baseUrl: n2.baseUrl }],
+      logger: createLogger({ logDir, name: "node-n1", level: "debug" }),
+    });
 
-      const sessionId = "e2e-logging-failover";
-      await expect(chat({ url: n1.baseUrl, message: "turn one", sessionId })).resolves.toBe(
-        "turn one",
-      );
-      await kill(n3);
-      await expect(chat({ url: n1.baseUrl, message: "turn two", sessionId })).resolves.toBe(
-        "turn two",
-      );
+    const sessionId = "e2e-logging-failover";
+    await expect(chat({ url: n1.baseUrl, message: "turn one", sessionId })).resolves.toBe(
+      "turn one",
+    );
+    await kill(n3);
+    await expect(chat({ url: n1.baseUrl, message: "turn two", sessionId })).resolves.toBe(
+      "turn two",
+    );
 
-      const gatewayLog = await readLogFile(logDir, "node-n1");
-      expect(events(gatewayLog)).toEqual(
-        expect.arrayContaining([
-          "peer.skip",
-          "checkpoint.handover",
-          "peer.forward",
-          "checkpoint.cached",
-        ]),
-      );
-      expect(gatewayLog).toContain(`- sessionId: ${sessionId}`);
+    const gatewayLog = await readLogFile(logDir, "node-n1");
+    expect(events(gatewayLog)).toEqual(
+      expect.arrayContaining([
+        "peer.skip",
+        "checkpoint.handover",
+        "peer.forward",
+        "checkpoint.cached",
+      ]),
+    );
+    expect(gatewayLog).toContain(`- sessionId: ${sessionId}`);
 
-      expect(events(await readLogFile(logDir, "node-n2"))).toContain(
-        "checkpoint.rehydrated",
-      );
-    },
-  );
+    expect(events(await readLogFile(logDir, "node-n2"))).toContain("checkpoint.rehydrated");
+  });
 
   it("records client.failover when the client switches nodes", { timeout: 20_000 }, async () => {
     const logDir = await tempDir("l6");
@@ -265,80 +255,72 @@ describe("logging gate — markdown audit files without prompt text", () => {
     expect(clientLog).toContain(`- to: ${n2.baseUrl}`);
   });
 
-  it(
-    "MESH_LOG_DIR alone enables CLI logs and the terminal stays log-free",
-    { timeout: 30_000 },
-    async () => {
-      const logDir = await tempDir("l7");
-      const dataDir = await tempDir("cli-node");
-      const env = {
-        ...process.env,
-        MESH_LOG_DIR: logDir,
-        MESH_LOG_NAME: "cli-node",
-      };
+  it("MESH_LOG_DIR alone enables CLI logs and the terminal stays log-free", {
+    timeout: 30_000,
+  }, async () => {
+    const logDir = await tempDir("l7");
+    const dataDir = await tempDir("cli-node");
+    const env = {
+      ...process.env,
+      MESH_LOG_DIR: logDir,
+      MESH_LOG_NAME: "cli-node",
+    };
 
-      let nodeProcess: ChildProcessWithoutNullStreams | null = spawn(
-        process.execPath,
-        [nodeCli, "start", "--port", "0", "--data-dir", dataDir],
-        { env },
-      );
-      let nodeStdout = "";
-      const baseUrl = await new Promise<string>((resolve, reject) => {
-        nodeProcess?.stdout.on("data", (chunk: Buffer) => {
-          nodeStdout += chunk.toString();
-          const match = /^listening (\S+)$/m.exec(nodeStdout);
-          if (match?.[1] !== undefined) resolve(match[1]);
-        });
-        nodeProcess?.once("exit", (code) =>
-          reject(new Error(`mesh-node exited early with ${code}`)),
+    let nodeProcess: ChildProcessWithoutNullStreams | null = spawn(
+      process.execPath,
+      [nodeCli, "start", "--port", "0", "--data-dir", dataDir],
+      { env },
+    );
+    let nodeStdout = "";
+    const baseUrl = await new Promise<string>((resolve, reject) => {
+      nodeProcess?.stdout.on("data", (chunk: Buffer) => {
+        nodeStdout += chunk.toString();
+        const match = /^listening (\S+)$/m.exec(nodeStdout);
+        if (match?.[1] !== undefined) resolve(match[1]);
+      });
+      nodeProcess?.once("exit", (code) => reject(new Error(`mesh-node exited early with ${code}`)));
+    });
+
+    try {
+      const client = await new Promise<{ stdout: string; code: number | null }>((resolve) => {
+        const child = spawn(
+          process.execPath,
+          [
+            clientCli,
+            "chat",
+            "--url",
+            baseUrl,
+            "--message",
+            SECRET_PROMPT,
+            "--session-id",
+            "e2e-logging-cli",
+          ],
+          { env: { ...env, MESH_LOG_NAME: "cli-client" } },
         );
+        let stdout = "";
+        child.stdout.on("data", (chunk: Buffer) => {
+          stdout += chunk.toString();
+        });
+        child.once("exit", (code) => resolve({ stdout, code }));
       });
 
-      try {
-        const client = await new Promise<{ stdout: string; code: number | null }>(
-          (resolve) => {
-            const child = spawn(
-              process.execPath,
-              [
-                clientCli,
-                "chat",
-                "--url",
-                baseUrl,
-                "--message",
-                SECRET_PROMPT,
-                "--session-id",
-                "e2e-logging-cli",
-              ],
-              { env: { ...env, MESH_LOG_NAME: "cli-client" } },
-            );
-            let stdout = "";
-            child.stdout.on("data", (chunk: Buffer) => {
-              stdout += chunk.toString();
-            });
-            child.once("exit", (code) => resolve({ stdout, code }));
-          },
-        );
+      expect(client.code).toBe(0);
+      expect(client.stdout).toContain(SECRET_PROMPT);
+      expect(client.stdout).not.toContain("client.request");
+      expect(nodeStdout).not.toContain("node.started");
+    } finally {
+      const exited = new Promise<void>((resolve) => nodeProcess?.once("exit", () => resolve()));
+      nodeProcess.kill("SIGINT");
+      await exited;
+      nodeProcess = null;
+    }
 
-        expect(client.code).toBe(0);
-        expect(client.stdout).toContain(SECRET_PROMPT);
-        expect(client.stdout).not.toContain("client.request");
-        expect(nodeStdout).not.toContain("node.started");
-      } finally {
-        const exited = new Promise<void>((resolve) =>
-          nodeProcess?.once("exit", () => resolve()),
-        );
-        nodeProcess.kill("SIGINT");
-        await exited;
-        nodeProcess = null;
-      }
-
-      expect((await readdir(logDir)).sort()).toEqual(["cli-client.md", "cli-node.md"]);
-      const nodeLog = await readLogFile(logDir, "cli-node");
-      expect(events(nodeLog)).toEqual(
-        expect.arrayContaining(["node.started", "request.admitted", "node.stopped"]),
-      );
-      expect(nodeLog).not.toContain("zebra-orbit-9f3c");
-      expect(await readLogFile(logDir, "cli-client")).not.toContain("zebra-orbit-9f3c");
-    },
-  );
+    expect((await readdir(logDir)).sort()).toEqual(["cli-client.md", "cli-node.md"]);
+    const nodeLog = await readLogFile(logDir, "cli-node");
+    expect(events(nodeLog)).toEqual(
+      expect.arrayContaining(["node.started", "request.admitted", "node.stopped"]),
+    );
+    expect(nodeLog).not.toContain("zebra-orbit-9f3c");
+    expect(await readLogFile(logDir, "cli-client")).not.toContain("zebra-orbit-9f3c");
+  });
 });

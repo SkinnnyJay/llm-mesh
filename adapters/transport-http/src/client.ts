@@ -1,24 +1,24 @@
 import {
-  MeshErrorCode,
   err,
+  MeshErrorCode,
   ok,
-  publicError,
   type PublicMeshError,
+  publicError,
   type Result,
 } from "@mesh/domain";
 import {
-  ExecutionEventSchema,
-  NodeCapabilitiesSchema,
-  PeerRefusedError,
-  PublicMeshErrorSchema,
-  SessionCheckpointSchema,
+  type CheckpointPushProof,
   type Envelope,
   type ExecutionEvent,
+  ExecutionEventSchema,
   type NodeCapabilities,
-  type CheckpointPushProof,
-  type SignedGrant,
+  NodeCapabilitiesSchema,
   type PeerConnection,
+  PeerRefusedError,
+  PublicMeshErrorSchema,
   type SessionCheckpoint,
+  SessionCheckpointSchema,
+  type SignedGrant,
 } from "@mesh/protocol";
 
 const DEFAULT_EXECUTION_TIMEOUT_MS = 120_000;
@@ -117,9 +117,7 @@ export async function fetchCapabilities(baseUrl: string): Promise<NodeCapabiliti
   const parsed = NodeCapabilitiesSchema.safeParse(raw);
   if (!parsed.success) {
     const proto = typeof raw.protocol === "string" ? raw.protocol : "unknown";
-    throw new Error(
-      `mesh: incompatible peer protocol "${proto}", expected "mesh/1"`,
-    );
+    throw new Error(`mesh: incompatible peer protocol "${proto}", expected "mesh/1"`);
   }
   return parsed.data;
 }
@@ -135,16 +133,12 @@ export async function fetchCheckpointHttp(
 ): Promise<SessionCheckpoint | null> {
   const response = await fetchWithTimeout(
     `${baseUrl}/v1/sessions/${encodeURIComponent(sessionId)}/checkpoint`,
-    options?.token === undefined
-      ? {}
-      : { headers: { authorization: `Bearer ${options.token}` } },
+    options?.token === undefined ? {} : { headers: { authorization: `Bearer ${options.token}` } },
   );
   if (!response.ok) {
     await response.body?.cancel();
     if (response.status === 404) return null;
-    throw new Error(
-      `mesh http transport: checkpoint fetch failed with status ${response.status}`,
-    );
+    throw new Error(`mesh http transport: checkpoint fetch failed with status ${response.status}`);
   }
   return SessionCheckpointSchema.parse(await readJsonWithLimit(response));
 }
@@ -178,10 +172,7 @@ export async function rehydrateCheckpointHttp(
   return err(
     parsed.success
       ? publicError(parsed.data.code as MeshErrorCode, parsed.data.message)
-      : publicError(
-          MeshErrorCode.Internal,
-          `rehydrate failed with status ${response.status}`,
-        ),
+      : publicError(MeshErrorCode.Internal, `rehydrate failed with status ${response.status}`),
   );
 }
 
@@ -262,9 +253,7 @@ async function* streamExecute(
   yield* readSseEvents(response.body);
 }
 
-async function* readSseEvents(
-  body: ReadableStream<Uint8Array>,
-): AsyncIterable<ExecutionEvent> {
+async function* readSseEvents(body: ReadableStream<Uint8Array>): AsyncIterable<ExecutionEvent> {
   const reader = body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";

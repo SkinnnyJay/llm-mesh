@@ -1,10 +1,10 @@
-import { describe, expect, it } from "vitest";
 import { mkdtemp } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { startNode } from "../src/start.js";
-import { resolveCheckpointExport } from "../src/options.js";
+import { describe, expect, it } from "vitest";
 import { reachesBeyondLoopback } from "../src/addresses.js";
+import { resolveCheckpointExport } from "../src/options.js";
+import { startNode } from "../src/start.js";
 
 const RELAY = "/ip4/198.51.100.7/tcp/4001/p2p/12D3KooWRCMki21ggLZopoQYdjfPDcNJrQfAZs9VcV1yZXpzgzwb";
 
@@ -20,8 +20,14 @@ describe("checkpoint export policy", () => {
   });
 
   it("prefers an explicit token over either reach", () => {
-    expect(resolveCheckpointExport(true, "s3cret", false)).toEqual({ mode: "token", token: "s3cret" });
-    expect(resolveCheckpointExport(false, "s3cret", false)).toEqual({ mode: "token", token: "s3cret" });
+    expect(resolveCheckpointExport(true, "s3cret", false)).toEqual({
+      mode: "token",
+      token: "s3cret",
+    });
+    expect(resolveCheckpointExport(false, "s3cret", false)).toEqual({
+      mode: "token",
+      token: "s3cret",
+    });
   });
 
   it("honours the operator's explicit opt-out", () => {

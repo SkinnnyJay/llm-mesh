@@ -5,7 +5,7 @@ import path from "node:path";
 import type { SessionCheckpoint } from "@mesh/protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { chat, chatWithFailover, fetchCheckpoint } from "../../apps/mesh-client/src/index.js";
-import { startNode, type RunningNode } from "../../apps/mesh-node/src/start.js";
+import { type RunningNode, startNode } from "../../apps/mesh-node/src/start.js";
 
 const LIVE = process.env["MESH_CLI_AGENT_LIVE"] === "1";
 const AGENT = (process.env["MESH_CLI_AGENT_NAME"] ?? "claude") as "claude" | "codex" | "cursor";
@@ -101,170 +101,147 @@ async function expectAnswer(promise: Promise<string>, expected: string): Promise
 const suiteTimeout = LIVE ? 180_000 : 30_000;
 
 describe("evals — resilience timing + revive (C2–C5)", () => {
-  it(
-    "kill N3; N1 hand-over to N2 under timing budget",
-    { timeout: suiteTimeout },
-    async () => {
-      const dirN2 = await tempDir("n2");
-      const n2 = await start(executorOpts(dirN2));
-      const n3 = await start(executorOpts(await tempDir("n3")));
-      const n1 = await start({
-        ...executorOpts(await tempDir("n1")),
-        peers: [{ baseUrl: n3.baseUrl }, { baseUrl: n2.baseUrl }],
-      });
+  it("kill N3; N1 hand-over to N2 under timing budget", { timeout: suiteTimeout }, async () => {
+    const dirN2 = await tempDir("n2");
+    const n2 = await start(executorOpts(dirN2));
+    const n3 = await start(executorOpts(await tempDir("n3")));
+    const n1 = await start({
+      ...executorOpts(await tempDir("n1")),
+      peers: [{ baseUrl: n3.baseUrl }, { baseUrl: n2.baseUrl }],
+    });
 
-      const sessionId = "eval-c2";
-      await expectAnswer(chat({ url: n1.baseUrl, message: "turn one", sessionId }), "turn one");
-      await kill(n3);
+    const sessionId = "eval-c2";
+    await expectAnswer(chat({ url: n1.baseUrl, message: "turn one", sessionId }), "turn one");
+    await kill(n3);
 
-      const t0 = performance.now();
-      await expectAnswer(chat({ url: n1.baseUrl, message: "turn two", sessionId }), "turn two");
-      const failoverMs = performance.now() - t0;
-      if (!LIVE) {
-        expect(failoverMs).toBeLessThan(FAILOVER_BUDGET_MS);
-      }
+    const t0 = performance.now();
+    await expectAnswer(chat({ url: n1.baseUrl, message: "turn two", sessionId }), "turn two");
+    const failoverMs = performance.now() - t0;
+    if (!LIVE) {
+      expect(failoverMs).toBeLessThan(FAILOVER_BUDGET_MS);
+    }
 
-      const onN2 = await fetchCheckpoint(n2.baseUrl, sessionId);
-      expect(onN2).not.toBeNull();
-      expect(userMessages(onN2!.recentMessages)).toEqual(["turn one", "turn two"]);
-    },
-  );
+    const onN2 = await fetchCheckpoint(n2.baseUrl, sessionId);
+    expect(onN2).not.toBeNull();
+    expect(userMessages(onN2!.recentMessages)).toEqual(["turn one", "turn two"]);
+  });
 
-  it(
-    "revive N3 (same dataDir); transcript continues on N2",
-    { timeout: suiteTimeout },
-    async () => {
-      const dirN2 = await tempDir("n2");
-      const dirN3 = await tempDir("n3");
-      const n2 = await start(executorOpts(dirN2));
-      let n3 = await start(executorOpts(dirN3));
-      const n1 = await start({
-        ...executorOpts(await tempDir("n1")),
-        peers: [{ baseUrl: n3.baseUrl }, { baseUrl: n2.baseUrl }],
-      });
+  it("revive N3 (same dataDir); transcript continues on N2", {
+    timeout: suiteTimeout,
+  }, async () => {
+    const dirN2 = await tempDir("n2");
+    const dirN3 = await tempDir("n3");
+    const n2 = await start(executorOpts(dirN2));
+    let n3 = await start(executorOpts(dirN3));
+    const n1 = await start({
+      ...executorOpts(await tempDir("n1")),
+      peers: [{ baseUrl: n3.baseUrl }, { baseUrl: n2.baseUrl }],
+    });
 
-      const sessionId = "eval-c3";
-      await expectAnswer(chat({ url: n1.baseUrl, message: "turn one", sessionId }), "turn one");
-      await kill(n3);
-      await expectAnswer(chat({ url: n1.baseUrl, message: "turn two", sessionId }), "turn two");
+    const sessionId = "eval-c3";
+    await expectAnswer(chat({ url: n1.baseUrl, message: "turn one", sessionId }), "turn one");
+    await kill(n3);
+    await expectAnswer(chat({ url: n1.baseUrl, message: "turn two", sessionId }), "turn two");
 
-      const t0 = performance.now();
-      n3 = await start(executorOpts(dirN3));
-      const bootMs = performance.now() - t0;
-      if (!LIVE) {
-        expect(bootMs).toBeLessThan(NODE_BOOT_BUDGET_MS);
-      }
-      expect(n3.baseUrl).toMatch(/^http:/);
+    const t0 = performance.now();
+    n3 = await start(executorOpts(dirN3));
+    const bootMs = performance.now() - t0;
+    if (!LIVE) {
+      expect(bootMs).toBeLessThan(NODE_BOOT_BUDGET_MS);
+    }
+    expect(n3.baseUrl).toMatch(/^http:/);
 
-      await expectAnswer(
-        chat({ url: n1.baseUrl, message: "turn three", sessionId }),
-        "turn three",
-      );
-      const onN2 = await fetchCheckpoint(n2.baseUrl, sessionId);
-      expect(onN2).not.toBeNull();
-      expect(userMessages(onN2!.recentMessages)).toEqual([
-        "turn one",
-        "turn two",
-        "turn three",
-      ]);
-    },
-  );
+    await expectAnswer(chat({ url: n1.baseUrl, message: "turn three", sessionId }), "turn three");
+    const onN2 = await fetchCheckpoint(n2.baseUrl, sessionId);
+    expect(onN2).not.toBeNull();
+    expect(userMessages(onN2!.recentMessages)).toEqual(["turn one", "turn two", "turn three"]);
+  });
 
-  it(
-    "both workers dead → EXECUTOR_UNAVAILABLE under budget",
-    { timeout: suiteTimeout },
-    async () => {
-      const n2 = await start(executorOpts(await tempDir("n2")));
-      const n3 = await start(executorOpts(await tempDir("n3")));
-      const n1 = await start({
-        ...executorOpts(await tempDir("n1")),
-        peers: [{ baseUrl: n3.baseUrl }, { baseUrl: n2.baseUrl }],
-      });
+  it("both workers dead → EXECUTOR_UNAVAILABLE under budget", {
+    timeout: suiteTimeout,
+  }, async () => {
+    const n2 = await start(executorOpts(await tempDir("n2")));
+    const n3 = await start(executorOpts(await tempDir("n3")));
+    const n1 = await start({
+      ...executorOpts(await tempDir("n1")),
+      peers: [{ baseUrl: n3.baseUrl }, { baseUrl: n2.baseUrl }],
+    });
 
-      const sessionId = "eval-c4";
-      await expectAnswer(chat({ url: n1.baseUrl, message: "turn one", sessionId }), "turn one");
-      await kill(n3);
-      await kill(n2);
+    const sessionId = "eval-c4";
+    await expectAnswer(chat({ url: n1.baseUrl, message: "turn one", sessionId }), "turn one");
+    await kill(n3);
+    await kill(n2);
 
-      const t0 = performance.now();
-      await expect(chat({ url: n1.baseUrl, message: "turn two", sessionId })).rejects.toThrow(
-        /EXECUTOR_UNAVAILABLE/,
-      );
-      const elapsed = performance.now() - t0;
-      if (!LIVE) {
-        expect(elapsed).toBeLessThan(UNAVAILABLE_BUDGET_MS);
-      }
-    },
-  );
+    const t0 = performance.now();
+    await expect(chat({ url: n1.baseUrl, message: "turn two", sessionId })).rejects.toThrow(
+      /EXECUTOR_UNAVAILABLE/,
+    );
+    const elapsed = performance.now() - t0;
+    if (!LIVE) {
+      expect(elapsed).toBeLessThan(UNAVAILABLE_BUDGET_MS);
+    }
+  });
 
-  it(
-    "kill N1; client fails; revive N1; chat works",
-    { timeout: suiteTimeout },
-    async () => {
-      const n2 = await start(executorOpts(await tempDir("n2")));
-      const n3 = await start(executorOpts(await tempDir("n3")));
-      const dirN1 = await tempDir("n1");
-      let n1 = await start({
-        ...executorOpts(dirN1),
-        peers: [{ baseUrl: n3.baseUrl }, { baseUrl: n2.baseUrl }],
-      });
-      const n1Url = n1.baseUrl;
+  it("kill N1; client fails; revive N1; chat works", { timeout: suiteTimeout }, async () => {
+    const n2 = await start(executorOpts(await tempDir("n2")));
+    const n3 = await start(executorOpts(await tempDir("n3")));
+    const dirN1 = await tempDir("n1");
+    let n1 = await start({
+      ...executorOpts(dirN1),
+      peers: [{ baseUrl: n3.baseUrl }, { baseUrl: n2.baseUrl }],
+    });
+    const n1Url = n1.baseUrl;
 
-      await expectAnswer(
-        chat({ url: n1Url, message: "before kill", sessionId: "eval-c5a" }),
-        "before kill",
-      );
-      await kill(n1);
+    await expectAnswer(
+      chat({ url: n1Url, message: "before kill", sessionId: "eval-c5a" }),
+      "before kill",
+    );
+    await kill(n1);
 
-      await expect(
-        chat({ url: n1Url, message: "while down", sessionId: "eval-c5b" }),
-      ).rejects.toThrow(/fetch failed|ECONNREFUSED|ENOTFOUND|network/i);
+    await expect(
+      chat({ url: n1Url, message: "while down", sessionId: "eval-c5b" }),
+    ).rejects.toThrow(/fetch failed|ECONNREFUSED|ENOTFOUND|network/i);
 
-      await expect(fetch(`${n2.baseUrl}/health`)).resolves.toMatchObject({ ok: true });
-      await expect(fetch(`${n3.baseUrl}/health`)).resolves.toMatchObject({ ok: true });
+    await expect(fetch(`${n2.baseUrl}/health`)).resolves.toMatchObject({ ok: true });
+    await expect(fetch(`${n3.baseUrl}/health`)).resolves.toMatchObject({ ok: true });
 
-      const t0 = performance.now();
-      n1 = await start({
-        ...executorOpts(dirN1),
-        peers: [{ baseUrl: n3.baseUrl }, { baseUrl: n2.baseUrl }],
-      });
-      const bootMs = performance.now() - t0;
-      if (!LIVE) {
-        expect(bootMs).toBeLessThan(NODE_BOOT_BUDGET_MS);
-      }
+    const t0 = performance.now();
+    n1 = await start({
+      ...executorOpts(dirN1),
+      peers: [{ baseUrl: n3.baseUrl }, { baseUrl: n2.baseUrl }],
+    });
+    const bootMs = performance.now() - t0;
+    if (!LIVE) {
+      expect(bootMs).toBeLessThan(NODE_BOOT_BUDGET_MS);
+    }
 
-      await expectAnswer(
-        chat({ url: n1.baseUrl, message: "after revive", sessionId: "eval-c5c" }),
-        "after revive",
-      );
-    },
-  );
+    await expectAnswer(
+      chat({ url: n1.baseUrl, message: "after revive", sessionId: "eval-c5c" }),
+      "after revive",
+    );
+  });
 
-  it(
-    "client failover timing after N3 kill (budget only)",
-    { timeout: suiteTimeout },
-    async () => {
-      const n2 = await start(executorOpts(await tempDir("n2")));
-      const n3 = await start(executorOpts(await tempDir("n3")));
-      const stateDir = await tempDir("client-state");
-      const sessionId = "eval-c2b";
-      const urls = [n3.baseUrl, n2.baseUrl];
+  it("client failover timing after N3 kill (budget only)", { timeout: suiteTimeout }, async () => {
+    const n2 = await start(executorOpts(await tempDir("n2")));
+    const n3 = await start(executorOpts(await tempDir("n3")));
+    const stateDir = await tempDir("client-state");
+    const sessionId = "eval-c2b";
+    const urls = [n3.baseUrl, n2.baseUrl];
 
-      await expectAnswer(
-        chatWithFailover({ urls, message: "turn one", sessionId, stateDir }),
-        "turn one",
-      );
-      await waitForCachedCheckpoint(stateDir, sessionId);
-      await kill(n3);
+    await expectAnswer(
+      chatWithFailover({ urls, message: "turn one", sessionId, stateDir }),
+      "turn one",
+    );
+    await waitForCachedCheckpoint(stateDir, sessionId);
+    await kill(n3);
 
-      const t0 = performance.now();
-      await expectAnswer(
-        chatWithFailover({ urls, message: "turn two", sessionId, stateDir }),
-        "turn two",
-      );
-      if (!LIVE) {
-        expect(performance.now() - t0).toBeLessThan(FAILOVER_BUDGET_MS);
-      }
-    },
-  );
+    const t0 = performance.now();
+    await expectAnswer(
+      chatWithFailover({ urls, message: "turn two", sessionId, stateDir }),
+      "turn two",
+    );
+    if (!LIVE) {
+      expect(performance.now() - t0).toBeLessThan(FAILOVER_BUDGET_MS);
+    }
+  });
 });

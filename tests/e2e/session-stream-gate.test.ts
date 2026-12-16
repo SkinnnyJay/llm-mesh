@@ -1,17 +1,17 @@
 import { randomBytes } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
-import { createSqliteSessionStore } from "@mesh/session-sqlite";
-import { MeshErrorCode, asRequestId, asSessionId } from "@mesh/domain";
+import { asRequestId, asSessionId, MeshErrorCode } from "@mesh/domain";
 import { createIdentityFromSeed } from "@mesh/identity";
 import { createInProcessNode, createMemoryReplayMemory } from "@mesh/node-core";
 import {
   canonicalBytes,
   computePolicyDigest,
   type Envelope,
-  type SignableEnvelope,
   type PeerTransport,
+  type SignableEnvelope,
 } from "@mesh/protocol";
+import { createSqliteSessionStore } from "@mesh/session-sqlite";
 import { createFakeExecutor } from "@mesh/testing";
 import { createHttpPeerTransport } from "@mesh/transport-http";
 import { afterEach, describe, expect, it } from "vitest";
@@ -58,9 +58,7 @@ async function buildEnvelope(
     policyDigest: await computePolicyDigest(policy),
     payload: { prompt, policy },
   };
-  const signature = await senderIdentity.sign(
-    canonicalBytes(base),
-  );
+  const signature = await senderIdentity.sign(canonicalBytes(base));
   return { ...base, signature: hex(signature) };
 }
 

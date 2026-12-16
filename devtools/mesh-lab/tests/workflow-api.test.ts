@@ -97,7 +97,9 @@ describe("POST /api/workflows/run", () => {
 
     expect(response.statusCode).toBe(400);
     expect(response.json()).toEqual({ error: "invalid_workflow_request" });
-    expect(lab.supervisor.topology().actors.filter((actor) => actor.role === "client")).toHaveLength(1);
+    expect(
+      lab.supervisor.topology().actors.filter((actor) => actor.role === "client"),
+    ).toHaveLength(1);
   });
 });
 

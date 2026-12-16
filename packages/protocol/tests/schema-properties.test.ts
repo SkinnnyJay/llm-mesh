@@ -3,12 +3,12 @@ import { describe, expect, it } from "vitest";
 import {
   AttestationEvidenceSchema,
   CheckpointPushProofSchema,
+  canonicalJson,
   EnvelopeSchema,
   NodeCapabilitiesSchema,
   SessionCheckpointSchema,
   SignedGrantSchema,
   SignedNodeProfileSchema,
-  canonicalJson,
 } from "../src/index.js";
 
 const SCHEMAS = [
@@ -43,9 +43,7 @@ describe("canonicalization", () => {
           maxKeys: 12,
         }),
         (record) => {
-          const shuffled = Object.fromEntries(
-            Object.entries(record).reverse(),
-          );
+          const shuffled = Object.fromEntries(Object.entries(record).reverse());
           expect(canonicalJson(shuffled)).toBe(canonicalJson(record));
         },
       ),

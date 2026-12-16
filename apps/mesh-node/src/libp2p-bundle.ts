@@ -1,5 +1,5 @@
-import { toMultiaddr } from "./addresses.js";
 import type { Libp2pPeerTransport } from "@mesh/transport-libp2p";
+import type { toMultiaddr } from "./addresses.js";
 
 /**
  * The libp2p transport plus the two checkpoint calls that only work over it,
@@ -9,19 +9,13 @@ export interface Libp2pBundle {
   transport: Libp2pPeerTransport;
   fetchCheckpoint: (
     address: ReturnType<typeof toMultiaddr>,
-    sessionId: Parameters<
-      typeof import("@mesh/transport-libp2p").fetchCheckpointLibp2p
-    >[2],
+    sessionId: Parameters<typeof import("@mesh/transport-libp2p").fetchCheckpointLibp2p>[2],
     auth: Parameters<typeof import("@mesh/transport-libp2p").fetchCheckpointLibp2p>[3],
   ) => ReturnType<typeof import("@mesh/transport-libp2p").fetchCheckpointLibp2p>;
   rehydrateCheckpoint: (
     address: ReturnType<typeof toMultiaddr>,
-    checkpoint: Parameters<
-      typeof import("@mesh/transport-libp2p").rehydrateCheckpointLibp2p
-    >[2],
-    proof?: Parameters<
-      typeof import("@mesh/transport-libp2p").rehydrateCheckpointLibp2p
-    >[3],
+    checkpoint: Parameters<typeof import("@mesh/transport-libp2p").rehydrateCheckpointLibp2p>[2],
+    proof?: Parameters<typeof import("@mesh/transport-libp2p").rehydrateCheckpointLibp2p>[3],
   ) => ReturnType<typeof import("@mesh/transport-libp2p").rehydrateCheckpointLibp2p>;
   fetchCapabilities: (
     address: ReturnType<typeof toMultiaddr>,

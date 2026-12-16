@@ -8,7 +8,7 @@ import { createSqliteSessionStore } from "@mesh/session-sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 import { chat, chatWithFailover, fetchCheckpoint } from "../../apps/mesh-client/src/index.js";
 import { pingDetailed } from "../../apps/mesh-client/src/ping.js";
-import { startNode, type RunningNode } from "../../apps/mesh-node/src/start.js";
+import { type RunningNode, startNode } from "../../apps/mesh-node/src/start.js";
 
 const running: RunningNode[] = [];
 const dataDirs: string[] = [];
@@ -119,47 +119,45 @@ describe("three-node failover: N1 + N2 + N3, kill N3, continue on N2", () => {
     expect(userMessages(onN3!.recentMessages)).toEqual(["turn one"]);
   });
 
-  it(
-    "client failover carries N3's transcript onto N2 after N3 dies",
-    { timeout: 20_000 },
-    async () => {
-      const dirN2 = await tempDir("n2");
-      const n2 = await start({ port: 0, dataDir: dirN2 });
-      const n3 = await start({ port: 0, dataDir: await tempDir("n3") });
-      const stateDir = await tempDir("client-state");
+  it("client failover carries N3's transcript onto N2 after N3 dies", {
+    timeout: 20_000,
+  }, async () => {
+    const dirN2 = await tempDir("n2");
+    const n2 = await start({ port: 0, dataDir: dirN2 });
+    const n3 = await start({ port: 0, dataDir: await tempDir("n3") });
+    const stateDir = await tempDir("client-state");
 
-      const sessionId = "e2e-n3-client";
-      const urls = [n3.baseUrl, n2.baseUrl];
-      await expect(
-        chatWithFailover({ urls, message: "turn one", sessionId, stateDir }),
-      ).resolves.toBe("turn one");
+    const sessionId = "e2e-n3-client";
+    const urls = [n3.baseUrl, n2.baseUrl];
+    await expect(
+      chatWithFailover({ urls, message: "turn one", sessionId, stateDir }),
+    ).resolves.toBe("turn one");
 
-      const cached = await waitForCachedCheckpoint(stateDir, sessionId);
-      expect(cached.issuerNodeId).toBe(n3.nodeId);
+    const cached = await waitForCachedCheckpoint(stateDir, sessionId);
+    expect(cached.issuerNodeId).toBe(n3.nodeId);
 
-      await kill(n3);
+    await kill(n3);
 
-      await expect(
-        chatWithFailover({ urls, message: "turn two", sessionId, stateDir }),
-      ).resolves.toBe("turn two");
+    await expect(
+      chatWithFailover({ urls, message: "turn two", sessionId, stateDir }),
+    ).resolves.toBe("turn two");
 
-      await expect(fetchCheckpoint(n2.baseUrl, sessionId)).resolves.toMatchObject({
-        issuerNodeId: n2.nodeId,
-        version: 2,
-        policyDigest: cached.policyDigest,
-        recentMessages: [
-          { role: "user", text: "turn one" },
-          { role: "assistant", text: "turn one" },
-          { role: "user", text: "turn two" },
-          { role: "assistant", text: "turn two" },
-        ],
-      });
+    await expect(fetchCheckpoint(n2.baseUrl, sessionId)).resolves.toMatchObject({
+      issuerNodeId: n2.nodeId,
+      version: 2,
+      policyDigest: cached.policyDigest,
+      recentMessages: [
+        { role: "user", text: "turn one" },
+        { role: "assistant", text: "turn one" },
+        { role: "user", text: "turn two" },
+        { role: "assistant", text: "turn two" },
+      ],
+    });
 
-      await stopNodes();
-      const onN2 = await readSession(dirN2, sessionId);
-      expect(userMessages(onN2!.recentMessages)).toEqual(["turn one", "turn two"]);
-    },
-  );
+    await stopNodes();
+    const onN2 = await readSession(dirN2, sessionId);
+    expect(userMessages(onN2!.recentMessages)).toEqual(["turn one", "turn two"]);
+  });
 
   it("G10c: N1 fails fast when its only worker is dead", { timeout: 20_000 }, async () => {
     const n3 = await start({ port: 0, dataDir: await tempDir("n3") });
@@ -176,48 +174,46 @@ describe("three-node failover: N1 + N2 + N3, kill N3, continue on N2", () => {
 
     await kill(n3);
 
-    await expect(
-      chat({ url: n1.baseUrl, message: "turn two", sessionId }),
-    ).rejects.toThrow(/EXECUTOR_UNAVAILABLE/);
+    await expect(chat({ url: n1.baseUrl, message: "turn two", sessionId })).rejects.toThrow(
+      /EXECUTOR_UNAVAILABLE/,
+    );
   });
 
-  it(
-    "G10d: private work never falls back to the surviving public peer",
-    { timeout: 20_000 },
-    async () => {
-      const dirN2 = await tempDir("n2");
-      const dirN3 = await tempDir("n3");
-      const n2 = await start({ port: 0, dataDir: dirN2 });
-      const n3 = await start({ port: 0, dataDir: dirN3 });
-      const n1 = await start({
-        port: 0,
-        dataDir: await tempDir("n1"),
-        peers: [
-          { baseUrl: n3.baseUrl, trustProfile: "owned" },
-          { baseUrl: n2.baseUrl, trustProfile: "public" },
-        ],
-      });
+  it("G10d: private work never falls back to the surviving public peer", {
+    timeout: 20_000,
+  }, async () => {
+    const dirN2 = await tempDir("n2");
+    const dirN3 = await tempDir("n3");
+    const n2 = await start({ port: 0, dataDir: dirN2 });
+    const n3 = await start({ port: 0, dataDir: dirN3 });
+    const n1 = await start({
+      port: 0,
+      dataDir: await tempDir("n1"),
+      peers: [
+        { baseUrl: n3.baseUrl, trustProfile: "owned" },
+        { baseUrl: n2.baseUrl, trustProfile: "public" },
+      ],
+    });
 
-      const sessionId = "e2e-n3-private";
-      await expect(
-        chat({ url: n1.baseUrl, message: "turn one", sessionId, private: true }),
-      ).resolves.toBe("turn one");
-      await expect(fetchCheckpoint(n3.baseUrl, sessionId)).resolves.not.toBeNull();
+    const sessionId = "e2e-n3-private";
+    await expect(
+      chat({ url: n1.baseUrl, message: "turn one", sessionId, private: true }),
+    ).resolves.toBe("turn one");
+    await expect(fetchCheckpoint(n3.baseUrl, sessionId)).resolves.not.toBeNull();
 
-      await kill(n3);
+    await kill(n3);
 
-      await expect(
-        chat({ url: n1.baseUrl, message: "turn two", sessionId, private: true }),
-      ).rejects.toThrow(/POLICY_DENY/);
-      await expect(fetchCheckpoint(n2.baseUrl, sessionId)).resolves.toBeNull();
+    await expect(
+      chat({ url: n1.baseUrl, message: "turn two", sessionId, private: true }),
+    ).rejects.toThrow(/POLICY_DENY/);
+    await expect(fetchCheckpoint(n2.baseUrl, sessionId)).resolves.toBeNull();
 
-      await stopNodes();
-      await expect(readSession(dirN2, sessionId)).resolves.toBeNull();
-      expect(userMessages((await readSession(dirN3, sessionId))!.recentMessages)).toEqual([
-        "turn one",
-      ]);
-    },
-  );
+    await stopNodes();
+    await expect(readSession(dirN2, sessionId)).resolves.toBeNull();
+    expect(userMessages((await readSession(dirN3, sessionId))!.recentMessages)).toEqual([
+      "turn one",
+    ]);
+  });
 
   it("G10e: ping --json and stats describe the gateway", { timeout: 20_000 }, async () => {
     const n2 = await start({ port: 0, dataDir: await tempDir("n2") });
@@ -241,83 +237,73 @@ describe("three-node failover: N1 + N2 + N3, kill N3, continue on N2", () => {
     });
   });
 
-  it(
-    "G10f: secret-like turn never hands its transcript to a surviving public peer",
-    { timeout: 20_000 },
-    async () => {
-      const dirN2 = await tempDir("n2");
-      const dirN3 = await tempDir("n3");
-      const n2 = await start({ port: 0, dataDir: dirN2 });
-      const n3 = await start({ port: 0, dataDir: dirN3 });
-      const n1 = await start({
-        port: 0,
-        dataDir: await tempDir("n1"),
-        peers: [
-          { baseUrl: n3.baseUrl, trustProfile: "owned" },
-          { baseUrl: n2.baseUrl, trustProfile: "public" },
-        ],
-      });
+  it("G10f: secret-like turn never hands its transcript to a surviving public peer", {
+    timeout: 20_000,
+  }, async () => {
+    const dirN2 = await tempDir("n2");
+    const dirN3 = await tempDir("n3");
+    const n2 = await start({ port: 0, dataDir: dirN2 });
+    const n3 = await start({ port: 0, dataDir: dirN3 });
+    const n1 = await start({
+      port: 0,
+      dataDir: await tempDir("n1"),
+      peers: [
+        { baseUrl: n3.baseUrl, trustProfile: "owned" },
+        { baseUrl: n2.baseUrl, trustProfile: "public" },
+      ],
+    });
 
-      const sessionId = "e2e-n3-secret";
-      const secret = "my api key is sk-abcdefghijklmnopqrstuvwxyz here";
-      await expect(chat({ url: n1.baseUrl, message: secret, sessionId })).resolves.toBe(
-        secret,
-      );
-      await expect(fetchCheckpoint(n3.baseUrl, sessionId)).resolves.not.toBeNull();
-      await expect(fetchCheckpoint(n2.baseUrl, sessionId)).resolves.toBeNull();
+    const sessionId = "e2e-n3-secret";
+    const secret = "my api key is sk-abcdefghijklmnopqrstuvwxyz here";
+    await expect(chat({ url: n1.baseUrl, message: secret, sessionId })).resolves.toBe(secret);
+    await expect(fetchCheckpoint(n3.baseUrl, sessionId)).resolves.not.toBeNull();
+    await expect(fetchCheckpoint(n2.baseUrl, sessionId)).resolves.toBeNull();
 
-      await kill(n3);
+    await kill(n3);
 
-      await expect(
-        chat({ url: n1.baseUrl, message: secret, sessionId }),
-      ).rejects.toThrow(/POLICY_DENY/);
-      await expect(fetchCheckpoint(n2.baseUrl, sessionId)).resolves.toBeNull();
+    await expect(chat({ url: n1.baseUrl, message: secret, sessionId })).rejects.toThrow(
+      /POLICY_DENY/,
+    );
+    await expect(fetchCheckpoint(n2.baseUrl, sessionId)).resolves.toBeNull();
 
-      await stopNodes();
-      await expect(readSession(dirN2, sessionId)).resolves.toBeNull();
-      expect(userMessages((await readSession(dirN3, sessionId))!.recentMessages)).toEqual([
-        secret,
-      ]);
-    },
-  );
+    await stopNodes();
+    await expect(readSession(dirN2, sessionId)).resolves.toBeNull();
+    expect(userMessages((await readSession(dirN3, sessionId))!.recentMessages)).toEqual([secret]);
+  });
 
-  it(
-    "G10g: later normal turn may use a public peer without the secret transcript",
-    { timeout: 20_000 },
-    async () => {
-      const dirN2 = await tempDir("n2");
-      const n2 = await start({ port: 0, dataDir: dirN2 });
-      const n3 = await start({ port: 0, dataDir: await tempDir("n3") });
-      const n1 = await start({
-        port: 0,
-        dataDir: await tempDir("n1"),
-        peers: [
-          { baseUrl: n3.baseUrl, trustProfile: "owned" },
-          { baseUrl: n2.baseUrl, trustProfile: "public" },
-        ],
-      });
+  it("G10g: later normal turn may use a public peer without the secret transcript", {
+    timeout: 20_000,
+  }, async () => {
+    const dirN2 = await tempDir("n2");
+    const n2 = await start({ port: 0, dataDir: dirN2 });
+    const n3 = await start({ port: 0, dataDir: await tempDir("n3") });
+    const n1 = await start({
+      port: 0,
+      dataDir: await tempDir("n1"),
+      peers: [
+        { baseUrl: n3.baseUrl, trustProfile: "owned" },
+        { baseUrl: n2.baseUrl, trustProfile: "public" },
+      ],
+    });
 
-      const sessionId = "e2e-n3-secret-then-normal";
-      const secret = "my api key is sk-abcdefghijklmnopqrstuvwxyz here";
-      await expect(chat({ url: n1.baseUrl, message: secret, sessionId })).resolves.toBe(
-        secret,
-      );
+    const sessionId = "e2e-n3-secret-then-normal";
+    const secret = "my api key is sk-abcdefghijklmnopqrstuvwxyz here";
+    await expect(chat({ url: n1.baseUrl, message: secret, sessionId })).resolves.toBe(secret);
 
-      await kill(n3);
+    await kill(n3);
 
-      await expect(
-        chat({ url: n1.baseUrl, message: "hello after secret", sessionId }),
-      ).resolves.toBe("hello after secret");
+    await expect(chat({ url: n1.baseUrl, message: "hello after secret", sessionId })).resolves.toBe(
+      "hello after secret",
+    );
 
-      const onN2 = await fetchCheckpoint(n2.baseUrl, sessionId);
-      expect(onN2).not.toBeNull();
-      expect(userMessages(onN2!.recentMessages)).toEqual(["hello after secret"]);
-      expect(onN2!.recentMessages.some((m) => m.text.includes("sk-"))).toBe(false);
+    const onN2 = await fetchCheckpoint(n2.baseUrl, sessionId);
+    expect(onN2).not.toBeNull();
+    expect(userMessages(onN2!.recentMessages)).toEqual(["hello after secret"]);
+    expect(onN2!.recentMessages.some((m) => m.text.includes("sk-"))).toBe(false);
 
-      await stopNodes();
-      expect(userMessages((await readSession(dirN2, sessionId))!.recentMessages)).toEqual([
-        "hello after secret",
-      ]);
-    },
-  );
+    await stopNodes();
+    expect(userMessages((await readSession(dirN2, sessionId))!.recentMessages)).toEqual([
+      "hello after secret",
+    ]);
+  });
 });

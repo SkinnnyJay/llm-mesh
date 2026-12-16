@@ -16,7 +16,7 @@ import {
 } from "@mesh/protocol";
 import { createHttpPeerTransport } from "@mesh/transport-http";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { startNode, type RunningNode } from "../src/start.js";
+import { type RunningNode, startNode } from "../src/start.js";
 
 let tlsCertPath: string;
 let tlsKeyPath: string;
@@ -126,8 +126,10 @@ describe("startNode TLS", () => {
 
     const events = await executeAgainstTls(node.baseUrl, "PING!");
 
-    expect(events.filter((e) => e.type === "token").map((e) => (e as Extract<ExecutionEvent, { type: "token" }>).text)).toEqual([
-      "PONG!",
-    ]);
+    expect(
+      events
+        .filter((e) => e.type === "token")
+        .map((e) => (e as Extract<ExecutionEvent, { type: "token" }>).text),
+    ).toEqual(["PONG!"]);
   });
 });

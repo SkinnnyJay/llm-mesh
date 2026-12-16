@@ -1,4 +1,4 @@
-import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -75,11 +75,7 @@ describe("mesh-node --config", () => {
     tmpDir = await mkdtemp(path.join(os.tmpdir(), "mesh-cfg-cli-"));
     const configPath = path.join(tmpDir, "node.yaml");
     const dataDir = path.join(tmpDir, "data");
-    await writeFile(
-      configPath,
-      `port: 0\ndataDir: ${JSON.stringify(dataDir)}\n`,
-      "utf8",
-    );
+    await writeFile(configPath, `port: 0\ndataDir: ${JSON.stringify(dataDir)}\n`, "utf8");
 
     const { baseUrl, stdout } = await startWithArgs(["--config", configPath], {
       MESH_NODE_PORT: undefined,
@@ -92,11 +88,7 @@ describe("mesh-node --config", () => {
     tmpDir = await mkdtemp(path.join(os.tmpdir(), "mesh-cfg-cli-"));
     const configPath = path.join(tmpDir, "node.yaml");
     const dataDir = path.join(tmpDir, "data");
-    await writeFile(
-      configPath,
-      `port: 1\ndataDir: ${JSON.stringify(dataDir)}\n`,
-      "utf8",
-    );
+    await writeFile(configPath, `port: 1\ndataDir: ${JSON.stringify(dataDir)}\n`, "utf8");
 
     const { baseUrl } = await startWithArgs(["--config", configPath, "--host", "127.0.0.1"], {
       MESH_NODE_PORT: "0",
@@ -108,16 +100,11 @@ describe("mesh-node --config", () => {
     tmpDir = await mkdtemp(path.join(os.tmpdir(), "mesh-cfg-cli-"));
     const configPath = path.join(tmpDir, "node.yaml");
     const dataDir = path.join(tmpDir, "data");
-    await writeFile(
-      configPath,
-      `port: 1\ndataDir: ${JSON.stringify(dataDir)}\n`,
-      "utf8",
-    );
+    await writeFile(configPath, `port: 1\ndataDir: ${JSON.stringify(dataDir)}\n`, "utf8");
 
-    const { baseUrl } = await startWithArgs(
-      ["--config", configPath, "--port", "0"],
-      { MESH_NODE_PORT: "1" },
-    );
+    const { baseUrl } = await startWithArgs(["--config", configPath, "--port", "0"], {
+      MESH_NODE_PORT: "1",
+    });
     expect(baseUrl.startsWith("http://127.0.0.1:")).toBe(true);
   });
 

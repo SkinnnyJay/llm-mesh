@@ -1,4 +1,4 @@
-import { SpanStatusCode, trace, type Tracer } from "@opentelemetry/api";
+import { SpanStatusCode, type Tracer, trace } from "@opentelemetry/api";
 
 /**
  * The only attributes a mesh span may carry. This allowlist is normative:
@@ -50,7 +50,7 @@ function wrapOtelTracer(otelTracer: Tracer): MeshTracer {
       if (attributes.sessionId !== undefined) otelAttrs["mesh.session_id"] = attributes.sessionId;
       if (attributes.peer !== undefined) otelAttrs["mesh.peer"] = attributes.peer;
 
-      let span = otelTracer.startSpan(name, { attributes: otelAttrs });
+      const span = otelTracer.startSpan(name, { attributes: otelAttrs });
       return {
         end() {
           try {

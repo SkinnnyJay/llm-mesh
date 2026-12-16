@@ -12,9 +12,7 @@ afterEach(async () => {
   }
 });
 
-async function listen(
-  opts: Parameters<typeof createHttpPeerTransport>[0] = {},
-): Promise<string> {
+async function listen(opts: Parameters<typeof createHttpPeerTransport>[0] = {}): Promise<string> {
   const transport = createHttpPeerTransport(opts);
   openTransports.push(transport);
   const { baseUrl } = await transport.listen(async function* () {});

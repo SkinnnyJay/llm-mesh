@@ -23,9 +23,7 @@ function peerIdOf(address: string): string | undefined {
   return peerId === "" ? undefined : peerId;
 }
 
-export function createGossipedExecutors(
-  clock: () => number = Date.now,
-): GossipedExecutors {
+export function createGossipedExecutors(clock: () => number = Date.now): GossipedExecutors {
   const byPeerId = new Map<string, GossipedExecutorRecord>();
 
   return {

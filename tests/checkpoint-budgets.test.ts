@@ -1,13 +1,10 @@
+import { MAX_CHECKPOINT_BYTES, MAX_SIGNABLE_CHECKPOINT_BYTES } from "@mesh/protocol";
 import { describe, expect, it } from "vitest";
-import {
-  MAX_CHECKPOINT_BYTES,
-  MAX_SIGNABLE_CHECKPOINT_BYTES,
-} from "@mesh/protocol";
+import { MAX_CONTROL_PLANE_RESPONSE_BYTES } from "../adapters/transport-http/src/client.js";
 import {
   MAX_SESSION_HISTORY_BYTES,
   MAX_SESSION_HISTORY_MESSAGES,
 } from "../packages/node-core/src/types.js";
-import { MAX_CONTROL_PLANE_RESPONSE_BYTES } from "../adapters/transport-http/src/client.js";
 
 describe("checkpoint byte budgets", () => {
   it("leaves the transcript room to fit inside a signable checkpoint", () => {

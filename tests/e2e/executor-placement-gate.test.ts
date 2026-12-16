@@ -1,9 +1,9 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { createServer, type Server } from "node:http";
 import { mkdtemp, rm } from "node:fs/promises";
+import { createServer, type Server } from "node:http";
 import os from "node:os";
 import path from "node:path";
-import { MeshErrorCode, asRequestId, asSessionId } from "@mesh/domain";
+import { asRequestId, asSessionId, MeshErrorCode } from "@mesh/domain";
 import { createWebCryptoIdentity, type IdentityProvider } from "@mesh/identity";
 import {
   canonicalBytes,
@@ -14,7 +14,7 @@ import {
 } from "@mesh/protocol";
 import { createHttpPeerTransport } from "@mesh/transport-http";
 import { afterEach, describe, expect, it } from "vitest";
-import { startNode, type RunningNode } from "../../apps/mesh-node/src/start.js";
+import { type RunningNode, startNode } from "../../apps/mesh-node/src/start.js";
 
 const running: RunningNode[] = [];
 const dataDirs: string[] = [];
@@ -39,10 +39,7 @@ async function tempDataDir(): Promise<string> {
   return dataDir;
 }
 
-async function startDecoyPeer(options: {
-  executors: string[];
-  capabilities?: boolean;
-}): Promise<{
+async function startDecoyPeer(options: { executors: string[]; capabilities?: boolean }): Promise<{
   baseUrl: string;
   executeAttempts: () => number;
   capabilityRequests: () => number;
@@ -119,10 +116,7 @@ async function signEnvelope(
   return { ...unsigned, signature: Buffer.from(signature).toString("hex") };
 }
 
-async function executeAgainst(
-  baseUrl: string,
-  envelope: Envelope,
-): Promise<ExecutionEvent[]> {
+async function executeAgainst(baseUrl: string, envelope: Envelope): Promise<ExecutionEvent[]> {
   const transport = createHttpPeerTransport();
   try {
     const connection = await transport.dial(baseUrl);
@@ -161,9 +155,9 @@ describe("placement prefers a peer that runs the requested executor", () => {
 
     expect(decoy.capabilityRequests()).toBeGreaterThan(0);
     expect(decoy.executeAttempts()).toBe(0);
-    expect(
-      events.filter((event) => event.type === "token").map((event) => event.text),
-    ).toEqual(["PONG!"]);
+    expect(events.filter((event) => event.type === "token").map((event) => event.text)).toEqual([
+      "PONG!",
+    ]);
   });
 
   it("does not ask when the request names no executor", async () => {
@@ -187,10 +181,7 @@ describe("placement prefers a peer that runs the requested executor", () => {
     running.push(gateway);
 
     const identity = await createWebCryptoIdentity();
-    await executeAgainst(
-      gateway.baseUrl,
-      await signEnvelope(identity, "PING!", "fake"),
-    );
+    await executeAgainst(gateway.baseUrl, await signEnvelope(identity, "PING!", "fake"));
 
     expect(decoy.capabilityRequests()).toBeGreaterThan(0);
     expect(decoy.executeAttempts()).toBe(1);

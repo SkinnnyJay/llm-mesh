@@ -148,9 +148,7 @@ export function mergeClientConfig(layers: {
   };
   const out: MergedClientConfig = {
     fallbackUrls:
-      layers.fromCli.fallbackUrls ??
-      layers.fromFile.fallbackUrls ??
-      layers.builtIns.fallbackUrls,
+      layers.fromCli.fallbackUrls ?? layers.fromFile.fallbackUrls ?? layers.builtIns.fallbackUrls,
     requireAttestation:
       layers.fromCli.requireAttestation ??
       layers.fromEnvPresent.requireAttestation ??

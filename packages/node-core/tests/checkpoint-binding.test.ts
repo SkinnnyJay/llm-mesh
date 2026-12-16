@@ -6,11 +6,7 @@ import {
   type SessionCheckpoint,
 } from "@mesh/protocol";
 import { describe, expect, it } from "vitest";
-import {
-  cachePeerCheckpoint,
-  handOverCheckpoint,
-  type ForwardContext,
-} from "../src/forwarding.js";
+import { cachePeerCheckpoint, type ForwardContext, handOverCheckpoint } from "../src/forwarding.js";
 import { verifyCheckpoint } from "../src/index.js";
 
 function bytesToHex(bytes: Uint8Array): string {
@@ -31,9 +27,7 @@ async function signedCheckpoint(sessionId: string, text: string): Promise<Sessio
     consumedMessages: [],
   };
   const signature = bytesToHex(
-    await identity.sign(
-      canonicalBytes(buildSignableCheckpoint({ ...body, signature: "" })),
-    ),
+    await identity.sign(canonicalBytes(buildSignableCheckpoint({ ...body, signature: "" }))),
   );
   return { ...body, signature };
 }

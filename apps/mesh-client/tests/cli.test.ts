@@ -1,10 +1,10 @@
 import { spawn } from "node:child_process";
-import { ed25519 } from "@noble/curves/ed25519.js";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
-import { mkdtemp, rm, readFile, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { ed25519 } from "@noble/curves/ed25519.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
@@ -187,9 +187,11 @@ describe("mesh-client chat CLI", () => {
         const chunks: Buffer[] = [];
         request.on("data", (chunk: Buffer) => chunks.push(chunk));
         request.on("end", async () => {
-          const requestId = (JSON.parse(Buffer.concat(chunks).toString("utf8")) as {
-            requestId: string;
-          }).requestId;
+          const requestId = (
+            JSON.parse(Buffer.concat(chunks).toString("utf8")) as {
+              requestId: string;
+            }
+          ).requestId;
           response.writeHead(200, { "content-type": "text/event-stream" });
           response.flushHeaders();
           response.write(
@@ -311,15 +313,7 @@ describe("mesh-client checkpoint CLI", () => {
   it("checkpoint get writes JSON to stdout", async () => {
     const baseUrl = await startNodeCli();
     const sessionId = "session_cli_get_test";
-    await runClientCli([
-      "chat",
-      "--url",
-      baseUrl,
-      "--message",
-      "hello",
-      "--session-id",
-      sessionId,
-    ]);
+    await runClientCli(["chat", "--url", baseUrl, "--message", "hello", "--session-id", sessionId]);
 
     const result = await runClientCli([
       "checkpoint",
@@ -560,7 +554,10 @@ describe("mesh-client failover CLI", () => {
         sessionId,
       ]);
 
-      const gateway = await spawnNode(["--public-peer", workerUrl], { dataDir: gatewayDir, label: "gateway" });
+      const gateway = await spawnNode(["--public-peer", workerUrl], {
+        dataDir: gatewayDir,
+        label: "gateway",
+      });
       const gatewayUrl = gateway.url;
 
       const result = await runClientCli([
@@ -610,11 +607,16 @@ describe("mesh-client chat --fallback-url CLI (auto-failover)", () => {
 
       const firstResult = await runClientCli([
         "chat",
-        "--url", nodeBUrl,
-        "--message", "hello world",
-        "--session-id", sessionId,
-        "--state-dir", stateDir,
-        "--fallback-url", "http://127.0.0.1:1",
+        "--url",
+        nodeBUrl,
+        "--message",
+        "hello world",
+        "--session-id",
+        sessionId,
+        "--state-dir",
+        stateDir,
+        "--fallback-url",
+        "http://127.0.0.1:1",
       ]);
       expect(firstResult.code).toBe(0);
       expect(firstResult.stdout.trim()).toBeTruthy();
@@ -626,11 +628,16 @@ describe("mesh-client chat --fallback-url CLI (auto-failover)", () => {
 
       const secondResult = await runClientCli([
         "chat",
-        "--url", nodeBUrl,
-        "--message", "next turn",
-        "--session-id", sessionId,
-        "--state-dir", stateDir,
-        "--fallback-url", nodeAUrl,
+        "--url",
+        nodeBUrl,
+        "--message",
+        "next turn",
+        "--session-id",
+        sessionId,
+        "--state-dir",
+        stateDir,
+        "--fallback-url",
+        nodeAUrl,
       ]);
 
       expect(secondResult.code).toBe(0);
@@ -643,10 +650,7 @@ describe("mesh-client chat --fallback-url CLI (auto-failover)", () => {
 });
 
 describe("mesh-client --help secrecy", () => {
-  function helpWithEnv(
-    args: string[],
-    envOverrides: Record<string, string>,
-  ): Promise<string> {
+  function helpWithEnv(args: string[], envOverrides: Record<string, string>): Promise<string> {
     return new Promise((resolve) => {
       const child = spawn(process.execPath, [clientCli, ...args, "--help"], {
         env: { ...process.env, ...envOverrides },
@@ -679,20 +683,18 @@ describe("mesh-client attest identity pin", () => {
   it("honours MESH_EXPECT_NODE_ID from the environment", async () => {
     const node = await spawnNode();
 
-    const result = await new Promise<{ code: number | null; stderr: string }>(
-      (resolve) => {
-        const child = spawn(
-          process.execPath,
-          [clientCli, "attest", "--url", node.url, "--advisory"],
-          { env: { ...process.env, MESH_EXPECT_NODE_ID: "node_definitely_not_this" } },
-        );
-        let stderr = "";
-        child.stderr.on("data", (c: Buffer) => {
-          stderr += c.toString();
-        });
-        child.once("exit", (code) => resolve({ code, stderr }));
-      },
-    );
+    const result = await new Promise<{ code: number | null; stderr: string }>((resolve) => {
+      const child = spawn(
+        process.execPath,
+        [clientCli, "attest", "--url", node.url, "--advisory"],
+        { env: { ...process.env, MESH_EXPECT_NODE_ID: "node_definitely_not_this" } },
+      );
+      let stderr = "";
+      child.stderr.on("data", (c: Buffer) => {
+        stderr += c.toString();
+      });
+      child.once("exit", (code) => resolve({ code, stderr }));
+    });
 
     expect(result.code).not.toBe(0);
     expect(result.stderr).toMatch(/node/i);
@@ -703,36 +705,32 @@ describe("mesh-client --url resolution", () => {
   it("accepts a url from the environment with no --url flag", async () => {
     const node = await spawnNode();
 
-    const result = await new Promise<{ code: number | null; stdout: string }>(
-      (resolve) => {
-        const child = spawn(process.execPath, [clientCli, "ping"], {
-          env: { ...process.env, MESH_NODE_URL: node.url },
-        });
-        let stdout = "";
-        child.stdout.on("data", (c: Buffer) => {
-          stdout += c.toString();
-        });
-        child.once("exit", (code) => resolve({ code, stdout }));
-      },
-    );
+    const result = await new Promise<{ code: number | null; stdout: string }>((resolve) => {
+      const child = spawn(process.execPath, [clientCli, "ping"], {
+        env: { ...process.env, MESH_NODE_URL: node.url },
+      });
+      let stdout = "";
+      child.stdout.on("data", (c: Buffer) => {
+        stdout += c.toString();
+      });
+      child.once("exit", (code) => resolve({ code, stdout }));
+    });
 
     expect(result.code).toBe(0);
     expect(result.stdout.trim()).toBe("PONG!");
   });
 
   it("exits non-zero when no layer supplies a url", async () => {
-    const result = await new Promise<{ code: number | null; stderr: string }>(
-      (resolve) => {
-        const child = spawn(process.execPath, [clientCli, "ping"], {
-          env: { ...process.env, MESH_NODE_URL: undefined },
-        });
-        let stderr = "";
-        child.stderr.on("data", (c: Buffer) => {
-          stderr += c.toString();
-        });
-        child.once("exit", (code) => resolve({ code, stderr }));
-      },
-    );
+    const result = await new Promise<{ code: number | null; stderr: string }>((resolve) => {
+      const child = spawn(process.execPath, [clientCli, "ping"], {
+        env: { ...process.env, MESH_NODE_URL: undefined },
+      });
+      let stderr = "";
+      child.stderr.on("data", (c: Buffer) => {
+        stderr += c.toString();
+      });
+      child.once("exit", (code) => resolve({ code, stderr }));
+    });
 
     expect(result.code).not.toBe(0);
     expect(result.stderr).toMatch(/--url/);

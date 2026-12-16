@@ -2,8 +2,8 @@ import { createIdentityFromSeed } from "@mesh/identity";
 import type { NodeCapabilities } from "@mesh/protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import {
-  createLibp2pPeerTransport,
   type CapabilityRecord,
+  createLibp2pPeerTransport,
   type Libp2pPeerTransport,
 } from "../src/index.js";
 
@@ -42,25 +42,21 @@ async function startGossipNode(
 }
 
 describe("live two-node gossip over a real gossipsub mesh", () => {
-  it(
-    "B receives A's verified capability record after dialling A",
-    async () => {
-      const a = await startGossipNode(SEED_A, ["fake"]);
-      const b = await startGossipNode(SEED_B, ["ollama"]);
+  it("B receives A's verified capability record after dialling A", async () => {
+    const a = await startGossipNode(SEED_A, ["fake"]);
+    const b = await startGossipNode(SEED_B, ["ollama"]);
 
-      const fromA = new Promise<CapabilityRecord>((resolve) => {
-        b.transport.subscribeCapabilities!((record) => {
-          if (record.nodeId === a.nodeId) resolve(record);
-        });
+    const fromA = new Promise<CapabilityRecord>((resolve) => {
+      b.transport.subscribeCapabilities!((record) => {
+        if (record.nodeId === a.nodeId) resolve(record);
       });
+    });
 
-      await b.transport.dial(a.address);
+    await b.transport.dial(a.address);
 
-      const record = await fromA;
-      expect(record.executors).toEqual(["fake"]);
-      expect(record.trustProfile).toBe("owned");
-      expect(record.expiresAtMs).toBeGreaterThan(Date.now());
-    },
-    5_000,
-  );
+    const record = await fromA;
+    expect(record.executors).toEqual(["fake"]);
+    expect(record.trustProfile).toBe("owned");
+    expect(record.expiresAtMs).toBeGreaterThan(Date.now());
+  }, 5_000);
 });

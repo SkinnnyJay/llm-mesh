@@ -2,21 +2,21 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { MeshErrorCode, asRequestId, asSessionId } from "@mesh/domain";
+import { asRequestId, asSessionId, MeshErrorCode } from "@mesh/domain";
 import { createWebCryptoIdentity } from "@mesh/identity";
 import {
   canonicalBytes,
   computePolicyDigest,
   type Envelope,
-  type SignableEnvelope,
   type ExecutionEvent,
   type PeerTransport,
+  type SignableEnvelope,
 } from "@mesh/protocol";
 import { createSqliteSessionStore } from "@mesh/session-sqlite";
 import { createHttpPeerTransport } from "@mesh/transport-http";
 import { afterEach, describe, expect, it } from "vitest";
 import { chat, fetchCheckpoint, rehydrate } from "../../apps/mesh-client/src/index.js";
-import { startNode, type RunningNode } from "../../apps/mesh-node/src/start.js";
+import { type RunningNode, startNode } from "../../apps/mesh-node/src/start.js";
 
 const running: RunningNode[] = [];
 const dataDirs: string[] = [];
@@ -73,9 +73,7 @@ async function execute(baseUrl: string, envelope: Envelope): Promise<ExecutionEv
 }
 
 async function tempDataDir(): Promise<string> {
-  const dataDir = await mkdtemp(
-    path.join(os.tmpdir(), `mesh-${randomBytes(4).toString("hex")}-`),
-  );
+  const dataDir = await mkdtemp(path.join(os.tmpdir(), `mesh-${randomBytes(4).toString("hex")}-`));
   dataDirs.push(dataDir);
   return dataDir;
 }
@@ -162,9 +160,8 @@ describe("kill-node checkpoint failover", () => {
       sessionId,
       version: 2,
       policyDigest: checkpoint!.policyDigest,
-      issuerNodeId: (
-        (await (await fetch(`${nodeA.baseUrl}/health`)).json()) as { nodeId: string }
-      ).nodeId,
+      issuerNodeId: ((await (await fetch(`${nodeA.baseUrl}/health`)).json()) as { nodeId: string })
+        .nodeId,
       recentMessages: [
         { role: "user", text: "hello world" },
         { role: "assistant", text: "hello world" },

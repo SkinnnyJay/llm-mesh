@@ -1,17 +1,17 @@
-import { asRequestId, asSessionId, MeshErrorCode } from "@mesh/domain";
 import { createServer } from "node:http";
+import { asRequestId, asSessionId, MeshErrorCode } from "@mesh/domain";
 import { createIdentityFromSeed } from "@mesh/identity";
 import { createInProcessNode, createMemoryReplayMemory } from "@mesh/node-core";
 import {
   canonicalBytes,
   computePolicyDigest,
   type Envelope,
-  type SignableEnvelope,
   type ExecutionEvent,
   type IncomingExecuteHandler,
-  type PeerTransport,
   PeerRefusedError,
+  type PeerTransport,
   PublicMeshErrorSchema,
+  type SignableEnvelope,
 } from "@mesh/protocol";
 import { createMemorySessionStore } from "@mesh/sessions";
 import { createFakeExecutor } from "@mesh/testing";
@@ -66,9 +66,7 @@ async function buildEnvelope(
     policyDigest: await computePolicyDigest(policy),
     payload: { prompt, policy },
   };
-  const signature = await senderIdentity.sign(
-    canonicalBytes(base),
-  );
+  const signature = await senderIdentity.sign(canonicalBytes(base));
   return { ...base, signature: hex(signature) };
 }
 
@@ -134,7 +132,10 @@ describe("createHttpPeerTransport", () => {
         { requestId: envelope.requestId, sequence: 2, type: "completed" },
       ];
       for (const event of all) {
-        if (options?.resumeFromSequence === undefined || event.sequence > options.resumeFromSequence) {
+        if (
+          options?.resumeFromSequence === undefined ||
+          event.sequence > options.resumeFromSequence
+        ) {
           yield event;
         }
       }
@@ -180,9 +181,7 @@ describe("createHttpPeerTransport", () => {
       (error: unknown) => error,
     );
     expect(refusal).toBeInstanceOf(PeerRefusedError);
-    expect((refusal as PeerRefusedError).error.code).toBe(
-      MeshErrorCode.SchemaInvalid,
-    );
+    expect((refusal as PeerRefusedError).error.code).toBe(MeshErrorCode.SchemaInvalid);
     expect((refusal as PeerRefusedError).status).toBe(400);
 
     expect(called).toBe(false);
@@ -243,7 +242,8 @@ describe("createHttpPeerTransport", () => {
     const { baseUrl } = await transport.listen(handler);
     const first = await transport.dial(baseUrl);
     const firstIterator = first
-      .execute(await buildEnvelope("first", "req_first", "msg_first"))[Symbol.asyncIterator]();
+      .execute(await buildEnvelope("first", "req_first", "msg_first"))
+      [Symbol.asyncIterator]();
     await expect(firstIterator.next()).resolves.toMatchObject({
       value: { type: "accepted" },
     });
@@ -283,9 +283,7 @@ describe("createHttpPeerTransport", () => {
       yield { requestId: envelope.requestId, sequence: 0, type: "accepted" };
       await abortedPromise;
     };
-    const transport = track(
-      createHttpPeerTransport({ executionTimeoutMs: 20 }),
-    );
+    const transport = track(createHttpPeerTransport({ executionTimeoutMs: 20 }));
     const { baseUrl } = await transport.listen(handler);
     const connection = await transport.dial(baseUrl);
 
@@ -306,13 +304,13 @@ describe("createHttpPeerTransport", () => {
     if (address === null || typeof address === "string") {
       throw new Error("expected a TCP address");
     }
-    const connection = await createHttpPeerTransport().dial(
-      `http://127.0.0.1:${address.port}`,
-    );
+    const connection = await createHttpPeerTransport().dial(`http://127.0.0.1:${address.port}`);
 
     try {
       await expect(
-        collect(connection.execute(await buildEnvelope("malformed", "req_malformed", "msg_malformed"))),
+        collect(
+          connection.execute(await buildEnvelope("malformed", "req_malformed", "msg_malformed")),
+        ),
       ).rejects.toThrow(/SSE frame exceeds/);
     } finally {
       await connection.close();
@@ -342,13 +340,15 @@ describe("createHttpPeerTransport", () => {
     if (address === null || typeof address === "string") {
       throw new Error("expected a TCP address");
     }
-    const connection = await createHttpPeerTransport().dial(
-      `http://127.0.0.1:${address.port}`,
-    );
+    const connection = await createHttpPeerTransport().dial(`http://127.0.0.1:${address.port}`);
 
     try {
       await expect(
-        collect(connection.execute(await buildEnvelope("too much", "req_total_budget", "msg_total_budget"))),
+        collect(
+          connection.execute(
+            await buildEnvelope("too much", "req_total_budget", "msg_total_budget"),
+          ),
+        ),
       ).rejects.toThrow(/SSE response exceeds/);
     } finally {
       await connection.close();
@@ -375,9 +375,7 @@ describe("createHttpPeerTransport", () => {
       executors: ["fake" as const],
       trustProfile: "owned" as const,
     };
-    const transport = track(
-      createHttpPeerTransport({ getCapabilities: () => caps }),
-    );
+    const transport = track(createHttpPeerTransport({ getCapabilities: () => caps }));
     const { baseUrl } = await transport.listen(async function* () {});
 
     const response = await fetch(`${baseUrl}/v1/capabilities`);

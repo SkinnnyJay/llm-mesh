@@ -83,11 +83,7 @@ export function rememberHistory(
   }
 }
 
-export function rememberConsumed(
-  session: SessionCache,
-  envelope: Envelope,
-  now: number,
-): void {
+export function rememberConsumed(session: SessionCache, envelope: Envelope, now: number): void {
   const consumed = session.consumed.filter((entry) => entry.expiresAtMs >= now);
   consumed.push({
     sender: envelope.sender,

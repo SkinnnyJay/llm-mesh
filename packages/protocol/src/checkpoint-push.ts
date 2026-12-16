@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { canonicalBytes } from "./canonical.js";
-import { canonicalCheckpointBytes } from "./checkpoint.js";
 import type { SessionCheckpoint } from "./checkpoint.js";
+import { canonicalCheckpointBytes } from "./checkpoint.js";
 import {
   NonEmptyStringSchema,
   ProtocolSchema,
@@ -31,9 +31,7 @@ const ProofFields = {
   expiresAtMs: TimestampMsSchema,
 };
 
-function livesForwards<T extends { issuedAtMs: number; expiresAtMs: number }>(
-  proof: T,
-): boolean {
+function livesForwards<T extends { issuedAtMs: number; expiresAtMs: number }>(proof: T): boolean {
   return proof.expiresAtMs > proof.issuedAtMs;
 }
 
@@ -47,9 +45,7 @@ export const CheckpointPushProofSchema = z
   .strict()
   .refine(livesForwards, "expiresAtMs must be after issuedAtMs");
 
-export type SignableCheckpointPushProof = z.infer<
-  typeof SignableCheckpointPushProofSchema
->;
+export type SignableCheckpointPushProof = z.infer<typeof SignableCheckpointPushProofSchema>;
 export type CheckpointPushProof = z.infer<typeof CheckpointPushProofSchema>;
 
 export function buildSignableCheckpointPushProof(
@@ -59,9 +55,7 @@ export function buildSignableCheckpointPushProof(
   return signable;
 }
 
-export function canonicalCheckpointPushProofBytes(
-  proof: SignableCheckpointPushProof,
-): Uint8Array {
+export function canonicalCheckpointPushProofBytes(proof: SignableCheckpointPushProof): Uint8Array {
   return canonicalBytes(proof);
 }
 
@@ -70,13 +64,8 @@ export function canonicalCheckpointPushProofBytes(
  * canonical bytes the checkpoint's own signature covers, so the two cannot
  * disagree about which document is being described.
  */
-export async function checkpointDigestHex(
-  checkpoint: SessionCheckpoint,
-): Promise<string> {
-  const digest = await crypto.subtle.digest(
-    "SHA-256",
-    canonicalCheckpointBytes(checkpoint),
-  );
+export async function checkpointDigestHex(checkpoint: SessionCheckpoint): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", canonicalCheckpointBytes(checkpoint));
   return Buffer.from(new Uint8Array(digest)).toString("hex");
 }
 

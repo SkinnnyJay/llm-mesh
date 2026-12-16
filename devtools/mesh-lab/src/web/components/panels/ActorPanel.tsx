@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import {
@@ -11,15 +12,10 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Textarea } from "@/components/ui/input";
 import { api } from "@/lib/api";
 import { useLabStore } from "@/lib/store";
 import type { LabActor, LabEvent, Topology } from "@/lib/types";
-import {
-  ClientMetadata,
-  InferenceMetadata,
-  NodeMetadata,
-} from "./ActorMetadata.js";
+import { ClientMetadata, InferenceMetadata, NodeMetadata } from "./ActorMetadata.js";
 
 export function ActorPanel() {
   const selectedId = useLabStore((s) => s.selectedId);
@@ -31,12 +27,9 @@ export function ActorPanel() {
     (s) => s.topology.actors.find((candidate) => candidate.id === s.selectedId) ?? null,
   );
   const [message, setMessage] = useState("hello from mesh lab");
-  const [lastReply, setLastReply] = useState<{ actorId: string; text: string } | null>(
-    null,
-  );
+  const [lastReply, setLastReply] = useState<{ actorId: string; text: string } | null>(null);
   const reply = lastReply !== null && lastReply.actorId === selectedId ? lastReply.text : null;
   const [busy, setBusy] = useState(false);
-
 
   const related = events.filter((e): e is LabEvent => {
     if (e.kind === "hello") return false;
@@ -71,8 +64,7 @@ export function ActorPanel() {
           </SheetTitle>
           <SheetDescription>
             {actor?.role ?? "…"}
-            {actor?.status ? ` · ${actor.status}` : ""} · actions run through the
-            lab supervisor
+            {actor?.status ? ` · ${actor.status}` : ""} · actions run through the lab supervisor
           </SheetDescription>
         </SheetHeader>
 
@@ -90,21 +82,15 @@ export function ActorPanel() {
                 {actor.role === "node" && actor.trustProfile ? (
                   <Badge>{actor.trustProfile}</Badge>
                 ) : null}
-                {actor.role !== "client" && actor.executor ? (
-                  <Badge>{actor.executor}</Badge>
-                ) : null}
+                {actor.role !== "client" && actor.executor ? <Badge>{actor.executor}</Badge> : null}
                 {actor.role === "client" && actor.sessionId ? (
                   <Badge>session {actor.sessionId}</Badge>
                 ) : null}
               </div>
               <Separator />
               {actor.role === "node" ? <NodeMetadata actor={actor} /> : null}
-              {actor.role === "client" ? (
-                <ClientMetadata actor={actor} />
-              ) : null}
-              {actor.role === "inference" ? (
-                <InferenceMetadata actor={actor} />
-              ) : null}
+              {actor.role === "client" ? <ClientMetadata actor={actor} /> : null}
+              {actor.role === "inference" ? <InferenceMetadata actor={actor} /> : null}
               <Separator />
               <div className="flex flex-wrap gap-2">
                 {actor.role === "node" ? (

@@ -72,9 +72,7 @@ async function buildEnvelope(prompt: string): Promise<Envelope> {
     policyDigest: await computePolicyDigest(policy),
     payload: { prompt, policy },
   };
-  const signature = await senderIdentity.sign(
-    canonicalBytes(base),
-  );
+  const signature = await senderIdentity.sign(canonicalBytes(base));
   return { ...base, signature: Buffer.from(signature).toString("hex") };
 }
 
@@ -104,9 +102,7 @@ describe("AutoNAT + DCUtR", () => {
   });
 
   it("speaks identify when only the nat services are enabled", async () => {
-    const transport = track(
-      createLibp2pPeerTransport({ autoNat: true, dcutr: true }),
-    );
+    const transport = track(createLibp2pPeerTransport({ autoNat: true, dcutr: true }));
     const { baseUrl } = await transport.listen(async function* () {});
 
     await expect(answers(baseUrl, "/ipfs/id/1.0.0")).resolves.toBe(true);
@@ -120,12 +116,8 @@ describe("AutoNAT + DCUtR", () => {
       sessionStore: createMemorySessionStore(),
       clock: () => CLOCK,
     });
-    const listener = track(
-      createLibp2pPeerTransport({ autoNat: true, dcutr: true, relay: true }),
-    );
-    const dialer = track(
-      createLibp2pPeerTransport({ autoNat: true, dcutr: true, relay: true }),
-    );
+    const listener = track(createLibp2pPeerTransport({ autoNat: true, dcutr: true, relay: true }));
+    const dialer = track(createLibp2pPeerTransport({ autoNat: true, dcutr: true, relay: true }));
 
     const { baseUrl } = await listener.listen((envelope, options) =>
       node.handle(envelope, options),

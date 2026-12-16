@@ -1,32 +1,28 @@
 import {
-  MeshErrorCode,
   err,
+  MeshErrorCode,
   ok,
-  publicError,
   type PublicMeshError,
+  publicError,
   type Result,
 } from "@mesh/domain";
+import { deriveNodeIdFromPublicKey, type IdentityProvider, verifyEd25519 } from "@mesh/identity";
 import {
+  buildSignableEnvelope,
+  buildSignableGrant,
+  type ChatRequestPayload,
   ChatRequestPayloadSchema,
+  canonicalBytes,
+  canonicalGrantBytes,
+  computePolicyDigest,
   ENVELOPE_CLOCK_SKEW_MS,
+  type Envelope,
   EnvelopeSchema,
   GRANT_CLOCK_SKEW_MS,
   MAX_ENVELOPE_LIFETIME_MS,
   MAX_GRANT_TTL_MS,
-  buildSignableEnvelope,
-  buildSignableGrant,
-  canonicalBytes,
-  canonicalGrantBytes,
-  computePolicyDigest,
-  type ChatRequestPayload,
-  type Envelope,
   type SignedGrant,
 } from "@mesh/protocol";
-import {
-  deriveNodeIdFromPublicKey,
-  verifyEd25519,
-  type IdentityProvider,
-} from "@mesh/identity";
 import { hexToBytes } from "./hex.js";
 import type { ReplayMemory } from "./replay-memory.js";
 
@@ -97,9 +93,7 @@ async function refuseGrant(
     canonicalGrantBytes(buildSignableGrant(grant)),
     signature,
   );
-  return verified
-    ? null
-    : publicError(MeshErrorCode.PolicyDeny, "invalid grant signature");
+  return verified ? null : publicError(MeshErrorCode.PolicyDeny, "invalid grant signature");
 }
 
 export async function admitEnvelope(
@@ -108,18 +102,12 @@ export async function admitEnvelope(
 ): Promise<Result<AdmittedEnvelope, PublicMeshError>> {
   const parsedEnvelope = EnvelopeSchema.safeParse(envelopeInput);
   if (!parsedEnvelope.success) {
-    return err(
-      publicError(MeshErrorCode.SchemaInvalid, "invalid envelope"),
-    );
+    return err(publicError(MeshErrorCode.SchemaInvalid, "invalid envelope"));
   }
 
-  const parsedPayload = ChatRequestPayloadSchema.safeParse(
-    parsedEnvelope.data.payload,
-  );
+  const parsedPayload = ChatRequestPayloadSchema.safeParse(parsedEnvelope.data.payload);
   if (!parsedPayload.success) {
-    return err(
-      publicError(MeshErrorCode.SchemaInvalid, "invalid chat payload"),
-    );
+    return err(publicError(MeshErrorCode.SchemaInvalid, "invalid chat payload"));
   }
 
   const envelope = {
@@ -129,9 +117,7 @@ export async function admitEnvelope(
 
   const now = options.clock?.() ?? Date.now();
   if (envelope.expiresAtMs - envelope.issuedAtMs > MAX_ENVELOPE_LIFETIME_MS) {
-    return err(
-      publicError(MeshErrorCode.PolicyDeny, "envelope lifetime exceeds the maximum"),
-    );
+    return err(publicError(MeshErrorCode.PolicyDeny, "envelope lifetime exceeds the maximum"));
   }
   if (envelope.expiresAtMs < now) {
     return err(publicError(MeshErrorCode.Expired, "envelope expired"));
@@ -144,11 +130,7 @@ export async function admitEnvelope(
   }
 
   if (!options.skipReplay) {
-    const replayed = await options.replayMemory.has(
-      envelope.sender,
-      envelope.messageId,
-      now,
-    );
+    const replayed = await options.replayMemory.has(envelope.sender, envelope.messageId, now);
     if (replayed) {
       return err(publicError(MeshErrorCode.Replay, "duplicate message id"));
     }
@@ -156,23 +138,17 @@ export async function admitEnvelope(
 
   const publicKey = hexToBytes(envelope.senderPublicKey);
   if (publicKey === null) {
-    return err(
-      publicError(MeshErrorCode.InvalidSignature, "invalid envelope signature"),
-    );
+    return err(publicError(MeshErrorCode.InvalidSignature, "invalid envelope signature"));
   }
 
   const senderNodeId = await deriveNodeIdFromPublicKey(publicKey);
   if (senderNodeId !== envelope.sender) {
-    return err(
-      publicError(MeshErrorCode.InvalidSignature, "invalid envelope signature"),
-    );
+    return err(publicError(MeshErrorCode.InvalidSignature, "invalid envelope signature"));
   }
 
   const signature = hexToBytes(envelope.signature);
   if (signature === null) {
-    return err(
-      publicError(MeshErrorCode.InvalidSignature, "invalid envelope signature"),
-    );
+    return err(publicError(MeshErrorCode.InvalidSignature, "invalid envelope signature"));
   }
 
   // Signature and digest cover the envelope exactly as it arrived; parsing
@@ -183,9 +159,7 @@ export async function admitEnvelope(
     signature,
   );
   if (!verified) {
-    return err(
-      publicError(MeshErrorCode.InvalidSignature, "invalid envelope signature"),
-    );
+    return err(publicError(MeshErrorCode.InvalidSignature, "invalid envelope signature"));
   }
 
   const { policy: wirePolicy } = parsedEnvelope.data.payload as {
@@ -193,9 +167,7 @@ export async function admitEnvelope(
   };
   const expectedPolicyDigest = await computePolicyDigest(wirePolicy);
   if (expectedPolicyDigest !== envelope.policyDigest) {
-    return err(
-      publicError(MeshErrorCode.SchemaInvalid, "policy digest mismatch"),
-    );
+    return err(publicError(MeshErrorCode.SchemaInvalid, "policy digest mismatch"));
   }
 
   const localNodeId = await options.identity.getNodeId();
@@ -213,12 +185,7 @@ export async function admitEnvelope(
   // configuring roots would deny the operator's own CLI and every demo script.
   const trustedRoots = options.trustedGrantRoots ?? [];
   if (trustedRoots.length > 0 && envelope.sender !== localNodeId) {
-    const refusal = await refuseGrant(
-      envelope.grant,
-      envelope.senderPublicKey,
-      trustedRoots,
-      now,
-    );
+    const refusal = await refuseGrant(envelope.grant, envelope.senderPublicKey, trustedRoots, now);
     if (refusal !== null) return err(refusal);
   }
 

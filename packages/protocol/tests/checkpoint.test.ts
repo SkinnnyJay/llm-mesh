@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
-  MAX_CHECKPOINT_BYTES,
-  MAX_SIGNABLE_CHECKPOINT_BYTES,
-  SessionCheckpointSchema,
-  SignableCheckpointSchema,
   buildSignableCheckpoint,
   canonicalCheckpointBytes,
   computeCheckpointDigest,
+  MAX_CHECKPOINT_BYTES,
+  MAX_SIGNABLE_CHECKPOINT_BYTES,
   type SessionCheckpoint,
+  SessionCheckpointSchema,
+  SignableCheckpointSchema,
 } from "../src/index.js";
 
 const checkpoint: SessionCheckpoint = {
@@ -19,9 +19,7 @@ const checkpoint: SessionCheckpoint = {
     { role: "user", text: "hello" },
     { role: "assistant", text: "hello" },
   ],
-  consumedMessages: [
-    { sender: "node_client", messageId: "message_1", expiresAtMs: 2_000 },
-  ],
+  consumedMessages: [{ sender: "node_client", messageId: "message_1", expiresAtMs: 2_000 }],
   updatedAtMs: 1_000,
   issuerNodeId: "node_a",
   issuerPublicKey: "abcd",
@@ -38,9 +36,7 @@ describe("SessionCheckpointSchema", () => {
   });
 
   it("rejects unknown keys", () => {
-    expect(() =>
-      SessionCheckpointSchema.parse({ ...checkpoint, extra: true }),
-    ).toThrow();
+    expect(() => SessionCheckpointSchema.parse({ ...checkpoint, extra: true })).toThrow();
   });
 
   it.each([
@@ -58,9 +54,7 @@ describe("SessionCheckpointSchema", () => {
   });
 
   it("rejects a non-positive version", () => {
-    expect(() =>
-      SessionCheckpointSchema.parse({ ...checkpoint, version: 0 }),
-    ).toThrow();
+    expect(() => SessionCheckpointSchema.parse({ ...checkpoint, version: 0 })).toThrow();
   });
 
   it("rejects an unknown message role", () => {
@@ -167,18 +161,12 @@ describe("computeCheckpointDigest", () => {
     const digest = await computeCheckpointDigest(signable);
 
     await expect(computeCheckpointDigest(signable)).resolves.toBe(digest);
-    await expect(
-      computeCheckpointDigest({ ...signable, version: 3 }),
-    ).resolves.not.toBe(digest);
+    await expect(computeCheckpointDigest({ ...signable, version: 3 })).resolves.not.toBe(digest);
   });
 
   it("ignores the signature", async () => {
     await expect(
-      computeCheckpointDigest(
-        buildSignableCheckpoint({ ...checkpoint, signature: "0bad" }),
-      ),
-    ).resolves.toBe(
-      await computeCheckpointDigest(buildSignableCheckpoint(checkpoint)),
-    );
+      computeCheckpointDigest(buildSignableCheckpoint({ ...checkpoint, signature: "0bad" })),
+    ).resolves.toBe(await computeCheckpointDigest(buildSignableCheckpoint(checkpoint)));
   });
 });

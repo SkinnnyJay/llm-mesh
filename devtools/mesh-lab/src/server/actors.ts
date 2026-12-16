@@ -1,29 +1,22 @@
 import { fetchNodeProfile } from "mesh-client";
-import {
-  type LabClientActor,
-  type LabNodeActor,
-  type ActorStatus,
-  type LabPeerRef,
-  type LabTransport,
+import type {
+  ActorStatus,
+  LabClientActor,
+  LabNodeActor,
+  LabPeerRef,
+  LabTransport,
 } from "./events.js";
 import { fetchJson, type ManagedClient, type ManagedNode } from "./state.js";
 
 /** Liveness is a property of the peer, not of registry membership. */
-export function peerRefsFor(
-  nodes: Map<string, ManagedNode>,
-  peerIds: string[],
-): LabPeerRef[] {
+export function peerRefsFor(nodes: Map<string, ManagedNode>, peerIds: string[]): LabPeerRef[] {
   return peerIds.map((peerId) => {
     const peer = nodes.get(peerId);
     return {
       labActorId: peerId,
       trustProfile: peer?.trustProfile ?? "owned",
-      ...(peer?.running.nodeId !== undefined
-        ? { nodeId: peer.running.nodeId }
-        : {}),
-      ...(peer?.running.baseUrl !== undefined
-        ? { baseUrl: peer.running.baseUrl }
-        : {}),
+      ...(peer?.running.nodeId !== undefined ? { nodeId: peer.running.nodeId } : {}),
+      ...(peer?.running.baseUrl !== undefined ? { baseUrl: peer.running.baseUrl } : {}),
       healthy: peer?.isRunning === true,
     };
   });

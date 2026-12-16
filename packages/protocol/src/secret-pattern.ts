@@ -21,10 +21,7 @@ export function looksLikeSecretPrompt(prompt: string): boolean {
  * normal — callers that can re-sign should persist this upgrade into the wire
  * policy so `policyDigest` matches what placement enforced.
  */
-export function effectiveDataPolicy(
-  policy: DataPolicy,
-  prompt: string,
-): DataPolicy {
+export function effectiveDataPolicy(policy: DataPolicy, prompt: string): DataPolicy {
   if (policy.sensitivity === "private") return policy;
   if (looksLikeSecretPrompt(prompt)) {
     return { ...policy, sensitivity: "private" };
@@ -36,7 +33,5 @@ export function effectiveDataPolicy(
 export function transcriptContainsSecretLike(
   messages: readonly { role: string; text: string }[],
 ): boolean {
-  return messages.some(
-    (message) => message.role === "user" && looksLikeSecretPrompt(message.text),
-  );
+  return messages.some((message) => message.role === "user" && looksLikeSecretPrompt(message.text));
 }

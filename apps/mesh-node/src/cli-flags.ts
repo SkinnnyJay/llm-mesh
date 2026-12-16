@@ -27,7 +27,10 @@ export function defineStartCommand(program: Command): Command {
       "allow requests whose sender is not this node's identity to use cli-agent (required for mesh-client; also required for non-loopback binds)",
       false,
     )
-    .option("--cli-agent-binary <path>", "binary to spawn for the cli-agent executor (default: acpx)")
+    .option(
+      "--cli-agent-binary <path>",
+      "binary to spawn for the cli-agent executor (default: acpx)",
+    )
     .option(
       "--cli-agent-agent <name>",
       "ACPX agent: claude, codex, or cursor (alias: cursor-agent; default: claude)",
@@ -162,11 +165,7 @@ export function defineStartCommand(program: Command): Command {
       "refuse a checkpoint push that does not prove who is delivering it",
       false,
     )
-    .option(
-      "--require-allowed-issuers",
-      "refuse to start unless --allowed-issuer is set",
-      false,
-    )
+    .option("--require-allowed-issuers", "refuse to start unless --allowed-issuer is set", false)
     .option(
       "--allow-open-rehydrate",
       "bind beyond loopback while accepting checkpoints from any signer (dangerous)",
@@ -183,10 +182,24 @@ export function defineStartCommand(program: Command): Command {
     )
     .option("--insecure", "allow non-loopback cleartext bind (dev only)", false)
     .option("--tls-cert <path>", "path to TLS certificate file (PEM); enables HTTPS")
-    .option("--tls-key <path>", "path to TLS private key file (PEM); must be paired with --tls-cert")
-    .option("--mdns", "advertise this node via mDNS after binding (supplemental; --peer still works without mDNS)", false)
-    .option("--mdns-host <ip>", "LAN interface IP to advertise via mDNS (default: listen host; 127.0.0.1 is loopback-only)")
-    .option("--mdns-peers", "browse mDNS once after binding and add what it finds as public peers (never receive private work)", false)
+    .option(
+      "--tls-key <path>",
+      "path to TLS private key file (PEM); must be paired with --tls-cert",
+    )
+    .option(
+      "--mdns",
+      "advertise this node via mDNS after binding (supplemental; --peer still works without mDNS)",
+      false,
+    )
+    .option(
+      "--mdns-host <ip>",
+      "LAN interface IP to advertise via mDNS (default: listen host; 127.0.0.1 is loopback-only)",
+    )
+    .option(
+      "--mdns-peers",
+      "browse mDNS once after binding and add what it finds as public peers (never receive private work)",
+      false,
+    )
     .option("--mdns-peers-timeout <ms>", "how long the post-bind mDNS browse listens", "1500")
     .option(
       "--nostr-relay <url>",
@@ -194,8 +207,16 @@ export function defineStartCommand(program: Command): Command {
       collectPeer,
       [],
     )
-    .option("--nostr", "publish a signed announcement to --nostr-relay after binding (optional; --peer still works without it)", false)
-    .option("--nostr-peers", "read --nostr-relay once after binding and add verified announcements as public peers (never receive private work)", false)
+    .option(
+      "--nostr",
+      "publish a signed announcement to --nostr-relay after binding (optional; --peer still works without it)",
+      false,
+    )
+    .option(
+      "--nostr-peers",
+      "read --nostr-relay once after binding and add verified announcements as public peers (never receive private work)",
+      false,
+    )
     .option("--nostr-peers-timeout <ms>", "how long the post-bind relay read waits", "3000")
     .option(
       "--nostr-announcer <nodeId>",
@@ -203,10 +224,7 @@ export function defineStartCommand(program: Command): Command {
       collectPeer,
       [],
     )
-    .option(
-      "--log-dir <path>",
-      "append markdown logs to <path>/<log-name>.md (off unless set)",
-    )
+    .option("--log-dir <path>", "append markdown logs to <path>/<log-name>.md (off unless set)")
     .option("--log-name <name>", "log file stem; one file per process")
     .option("--log-level <level>", "error, warn, info, or debug");
 }

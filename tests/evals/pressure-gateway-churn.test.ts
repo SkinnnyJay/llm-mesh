@@ -1,11 +1,7 @@
-import { createIdentityFromSeed } from "@mesh/identity";
-import {
-  createInProcessNode,
-  createMemoryReplayMemory,
-  type Executor,
-} from "@mesh/node-core";
 import { MeshErrorCode, publicError } from "@mesh/domain";
-import { PeerRefusedError, type PeerConnection } from "@mesh/protocol";
+import { createIdentityFromSeed } from "@mesh/identity";
+import { createInProcessNode, createMemoryReplayMemory, type Executor } from "@mesh/node-core";
+import { type PeerConnection, PeerRefusedError } from "@mesh/protocol";
 import { createMemorySessionStore } from "@mesh/sessions";
 import {
   checkInvariants,
@@ -30,9 +26,7 @@ function peerConnection(
     async *execute(envelope, options) {
       const state = stateOf();
       if (state === "refuses") {
-        throw new PeerRefusedError(
-          publicError(MeshErrorCode.SchemaInvalid, `${label} refused`),
-        );
+        throw new PeerRefusedError(publicError(MeshErrorCode.SchemaInvalid, `${label} refused`));
       }
       let seen = 0;
       for await (const event of worker.handle(envelope, options ?? {})) {

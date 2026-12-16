@@ -1,17 +1,11 @@
 #!/usr/bin/env node
 import { Command } from "commander";
-import {
-  assertLabEnv,
-  resolveLabBind,
-  startLabServer,
-} from "./server/index.js";
+import { assertLabEnv, resolveLabBind, startLabServer } from "./server/index.js";
 
 const program = new Command();
 program
   .name("mesh-lab")
-  .description(
-    "Interactive Mesh Lab (requires MESH_LAB=1). Local supervisor + ring UI.",
-  );
+  .description("Interactive Mesh Lab (requires MESH_LAB=1). Local supervisor + ring UI.");
 
 program
   .command("start")
@@ -50,9 +44,7 @@ program
       process.once("SIGINT", () => void shutdown());
       process.once("SIGTERM", () => void shutdown());
     } catch (error) {
-      process.stderr.write(
-        `${error instanceof Error ? error.message : String(error)}\n`,
-      );
+      process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
       process.exit(1);
     }
   });

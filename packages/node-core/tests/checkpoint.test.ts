@@ -1,4 +1,5 @@
-import { MeshErrorCode, asRequestId, asSessionId } from "@mesh/domain";
+import { readFile } from "node:fs/promises";
+import { asRequestId, asSessionId, MeshErrorCode } from "@mesh/domain";
 import { createIdentityFromSeed, type IdentityProvider } from "@mesh/identity";
 import {
   buildSignableCheckpoint,
@@ -6,19 +7,18 @@ import {
   computeCheckpointDigest,
   computePolicyDigest,
   type Envelope,
-  type SignableEnvelope,
   type SessionCheckpoint,
+  type SignableEnvelope,
 } from "@mesh/protocol";
 import { createMemorySessionStore, type SessionStore } from "@mesh/sessions";
 import { describe, expect, it } from "vitest";
-import { readFile } from "node:fs/promises";
 import {
   admitEnvelope,
   createInProcessNode,
   createMemoryReplayMemory,
-  verifyCheckpoint,
   type Executor,
   type InProcessNode,
+  verifyCheckpoint,
 } from "../src/index.js";
 
 async function collect<T>(iterable: AsyncIterable<T>): Promise<T[]> {
@@ -47,9 +47,7 @@ const echoExecutor: Executor = {
 };
 
 async function createNodeIdentity(offset: number): Promise<IdentityProvider> {
-  return createIdentityFromSeed(
-    Uint8Array.from({ length: 32 }, (_, index) => index + offset),
-  );
+  return createIdentityFromSeed(Uint8Array.from({ length: 32 }, (_, index) => index + offset));
 }
 
 function createNode(
@@ -88,17 +86,12 @@ async function createSignedEnvelope(
     payload: { prompt, policy },
     ...overrides,
   };
-  const signature = await senderIdentity.sign(
-    canonicalBytes(unsigned),
-  );
+  const signature = await senderIdentity.sign(canonicalBytes(unsigned));
 
   return { ...unsigned, signature: bytesToHex(signature) };
 }
 
-async function chatOnce(
-  node: InProcessNode,
-  prompt = "PING",
-): Promise<SessionCheckpoint> {
+async function chatOnce(node: InProcessNode, prompt = "PING"): Promise<SessionCheckpoint> {
   await collect(node.handle(await createSignedEnvelope(prompt)));
   const checkpoint = node.exportCheckpoint(asSessionId("session_1"));
   if (checkpoint === null) {
@@ -152,9 +145,7 @@ describe("checkpoint export", () => {
       requestId: "request_1",
       sequence: 3,
       type: "checkpoint",
-      checkpointDigest: await computeCheckpointDigest(
-        buildSignableCheckpoint(checkpoint),
-      ),
+      checkpointDigest: await computeCheckpointDigest(buildSignableCheckpoint(checkpoint)),
       createdAtMs: 1_000,
     });
   });
@@ -327,13 +318,16 @@ describe("checkpoint rehydrate", () => {
     const checkpoint = await chatOnce(source);
 
     const targetStore = createMemorySessionStore();
-    await targetStore.put({
-      sessionId: asSessionId("session_1"),
-      version: 1,
-      policyDigest: "some_other_policy_digest",
-      recentMessages: [{ role: "user", text: "local history" }],
-      updatedAtMs: 900,
-    }, 0);
+    await targetStore.put(
+      {
+        sessionId: asSessionId("session_1"),
+        version: 1,
+        policyDigest: "some_other_policy_digest",
+        recentMessages: [{ role: "user", text: "local history" }],
+        updatedAtMs: 900,
+      },
+      0,
+    );
     const target = createNode(await createNodeIdentity(202), targetStore);
 
     await expect(target.rehydrateCheckpoint(checkpoint)).resolves.toEqual({
@@ -379,9 +373,7 @@ describe("checkpoint rehydrate", () => {
     const checkpoint = await chatOnce(source);
 
     const targetStore = createMemorySessionStore();
-    const target = createNode(await createNodeIdentity(202), targetStore, [
-      "node_someone_else",
-    ]);
+    const target = createNode(await createNodeIdentity(202), targetStore, ["node_someone_else"]);
 
     await expect(target.rehydrateCheckpoint(checkpoint)).resolves.toEqual({
       ok: false,
@@ -445,10 +437,7 @@ describe("checkpoint rehydrate", () => {
 describe("wire golden admissibility", () => {
   it("admits the envelope from the published wire golden", async () => {
     const fixture = JSON.parse(
-      await readFile(
-        new URL("../../protocol/tests/goldens/wire-v1.json", import.meta.url),
-        "utf8",
-      ),
+      await readFile(new URL("../../protocol/tests/goldens/wire-v1.json", import.meta.url), "utf8"),
     ) as { envelope: Envelope };
 
     const admitted = await admitEnvelope(fixture.envelope, {

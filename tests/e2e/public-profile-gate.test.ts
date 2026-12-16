@@ -2,12 +2,12 @@ import { randomBytes } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { MeshErrorCode } from "@mesh/domain";
 import { verifyNodeProfile } from "@mesh/attest";
+import { MeshErrorCode } from "@mesh/domain";
 import { SignedNodeProfileSchema } from "@mesh/protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { fetchNodeProfile } from "../../apps/mesh-client/src/profile.js";
-import { startNode, type RunningNode } from "../../apps/mesh-node/src/start.js";
+import { type RunningNode, startNode } from "../../apps/mesh-node/src/start.js";
 
 const running: RunningNode[] = [];
 const dataDirs: string[] = [];
@@ -21,12 +21,8 @@ afterEach(async () => {
   }
 });
 
-async function start(
-  options: Partial<Parameters<typeof startNode>[0]> = {},
-): Promise<RunningNode> {
-  const dataDir = await mkdtemp(
-    path.join(os.tmpdir(), `mesh-${randomBytes(4).toString("hex")}-`),
-  );
+async function start(options: Partial<Parameters<typeof startNode>[0]> = {}): Promise<RunningNode> {
+  const dataDir = await mkdtemp(path.join(os.tmpdir(), `mesh-${randomBytes(4).toString("hex")}-`));
   dataDirs.push(dataDir);
   const node = await startNode({ port: 0, dataDir, ...options });
   running.push(node);
@@ -54,9 +50,7 @@ describe("signed public node profiles", () => {
     );
 
     await expect(verifyNodeProfile(served)).resolves.toMatchObject({ ok: true });
-    await expect(
-      verifyNodeProfile({ ...served, trustProfile: "public" }),
-    ).resolves.toMatchObject({
+    await expect(verifyNodeProfile({ ...served, trustProfile: "public" })).resolves.toMatchObject({
       ok: false,
       error: { code: MeshErrorCode.InvalidSignature },
     });
@@ -66,9 +60,11 @@ describe("signed public node profiles", () => {
     const node = await start({ executor: "ollama", model: "llama3.2" });
 
     const profile = await fetchNodeProfile(node.baseUrl);
-    const capabilities = (await (
-      await fetch(`${node.baseUrl}/v1/capabilities`)
-    ).json()) as { nodeId: string; executors: string[]; trustProfile: string };
+    const capabilities = (await (await fetch(`${node.baseUrl}/v1/capabilities`)).json()) as {
+      nodeId: string;
+      executors: string[];
+      trustProfile: string;
+    };
 
     expect(profile.nodeId).toBe(capabilities.nodeId);
     expect(profile.executors).toEqual(capabilities.executors);

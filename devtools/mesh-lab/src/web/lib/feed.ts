@@ -14,8 +14,7 @@ function refreshTopology(): void {
     .then((data: Topology) => {
       if (request === latestRequest) useLabStore.getState().setTopology(data);
     })
-    .catch(() => {
-    });
+    .catch(() => {});
 }
 
 /** Connects to the supervisor for the life of the page. */
@@ -28,8 +27,7 @@ export function connectLabFeed(): void {
       const event = JSON.parse(msg.data as string) as LabEvent;
       useLabStore.getState().pushEvent(event);
       if (event.kind === "actor.up" || event.kind === "actor.down") refreshTopology();
-    } catch {
-    }
+    } catch {}
   };
 
   setInterval(() => useLabStore.getState().prunePackets(), PRUNE_INTERVAL_MS);

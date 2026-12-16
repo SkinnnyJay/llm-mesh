@@ -1,9 +1,9 @@
-import { createServer } from "node:http";
 import { randomBytes } from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
 import os from "node:os";
 import path from "node:path";
-import { startNode, type RunningNode } from "mesh-node";
+import { type RunningNode, startNode } from "mesh-node";
 import { afterEach, describe, expect, it } from "vitest";
 import { chat } from "../src/chat.js";
 
@@ -12,7 +12,10 @@ const dataDirs: string[] = [];
 
 afterEach(async () => {
   while (running.length > 0) {
-    await running.pop()!.stop().catch(() => {});
+    await running
+      .pop()!
+      .stop()
+      .catch(() => {});
   }
   while (dataDirs.length > 0) {
     await rm(dataDirs.pop()!, { recursive: true, force: true });
@@ -41,39 +44,31 @@ describe("chat", () => {
     expect(answer).toContain("world");
   });
 
-  it(
-    "opt-in requireAttestation verifies challenge–response then chats",
-    async () => {
-      const node = await startFakeNode();
+  it("opt-in requireAttestation verifies challenge–response then chats", async () => {
+    const node = await startFakeNode();
 
-      const answer = await chat({
+    const answer = await chat({
+      url: node.baseUrl,
+      message: "hello attested",
+      requireAttestation: true,
+      expectedNodeId: node.nodeId,
+    });
+
+    expect(answer).toContain("hello");
+  }, 30_000);
+
+  it("requireAttestation refuses a wrong nodeId pin before execute", async () => {
+    const node = await startFakeNode();
+
+    await expect(
+      chat({
         url: node.baseUrl,
-        message: "hello attested",
+        message: "should not run",
         requireAttestation: true,
-        expectedNodeId: node.nodeId,
-      });
-
-      expect(answer).toContain("hello");
-    },
-    30_000,
-  );
-
-  it(
-    "requireAttestation refuses a wrong nodeId pin before execute",
-    async () => {
-      const node = await startFakeNode();
-
-      await expect(
-        chat({
-          url: node.baseUrl,
-          message: "should not run",
-          requireAttestation: true,
-          expectedNodeId: "node_not_this_peer",
-        }),
-      ).rejects.toThrow(/nodeId/);
-    },
-    30_000,
-  );
+        expectedNodeId: "node_not_this_peer",
+      }),
+    ).rejects.toThrow(/nodeId/);
+  }, 30_000);
 
   it("default off: chat still works when /v1/attestation is unavailable", async () => {
     const caps = JSON.stringify({
@@ -124,14 +119,10 @@ describe("chat", () => {
       res.writeHead(404).end();
     });
     const port = await new Promise<number>((resolve) =>
-      server.listen(0, "127.0.0.1", () =>
-        resolve((server.address() as { port: number }).port),
-      ),
+      server.listen(0, "127.0.0.1", () => resolve((server.address() as { port: number }).port)),
     );
     try {
-      await expect(
-        chat({ url: `http://127.0.0.1:${port}`, message: "hello" }),
-      ).resolves.toBe("ok");
+      await expect(chat({ url: `http://127.0.0.1:${port}`, message: "hello" })).resolves.toBe("ok");
       expect(executeHits).toBe(1);
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
@@ -143,9 +134,9 @@ describe("chat", () => {
       { baseUrl: "http://public.example:8790", trustProfile: "public" },
     ]);
 
-    await expect(
-      chat({ url: node.baseUrl, message: "secret", private: true }),
-    ).rejects.toThrow(/POLICY_DENY/);
+    await expect(chat({ url: node.baseUrl, message: "secret", private: true })).rejects.toThrow(
+      /POLICY_DENY/,
+    );
   });
 
   it("signs secret-like prompts as private even without --private", async () => {
@@ -163,13 +154,9 @@ describe("chat", () => {
 
   it("sends a non-private prompt to a public peer", async () => {
     const worker = await startFakeNode();
-    const gateway = await startFakeNode([
-      { baseUrl: worker.baseUrl, trustProfile: "public" },
-    ]);
+    const gateway = await startFakeNode([{ baseUrl: worker.baseUrl, trustProfile: "public" }]);
 
-    await expect(chat({ url: gateway.baseUrl, message: "hello" })).resolves.toContain(
-      "hello",
-    );
+    await expect(chat({ url: gateway.baseUrl, message: "hello" })).resolves.toContain("hello");
   });
 
   it("rejects when the node fails the request", async () => {
@@ -197,14 +184,12 @@ describe("chat", () => {
       }
     });
     const port = await new Promise<number>((resolve) =>
-      server.listen(0, "127.0.0.1", () =>
-        resolve((server.address() as { port: number }).port),
-      ),
+      server.listen(0, "127.0.0.1", () => resolve((server.address() as { port: number }).port)),
     );
     try {
-      await expect(
-        chat({ url: `http://127.0.0.1:${port}`, message: "hello" }),
-      ).rejects.toThrow(/incompatible/);
+      await expect(chat({ url: `http://127.0.0.1:${port}`, message: "hello" })).rejects.toThrow(
+        /incompatible/,
+      );
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
@@ -262,9 +247,7 @@ describe("chat identity persistence", () => {
       res.writeHead(404).end();
     });
     const port = await new Promise<number>((resolve) =>
-      server.listen(0, "127.0.0.1", () =>
-        resolve((server.address() as { port: number }).port),
-      ),
+      server.listen(0, "127.0.0.1", () => resolve((server.address() as { port: number }).port)),
     );
     return {
       url: `http://127.0.0.1:${port}`,

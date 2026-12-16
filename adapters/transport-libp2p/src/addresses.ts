@@ -24,10 +24,7 @@ export function isPeerIdOnlyAddress(address: Multiaddr): boolean {
  * (ADR 0010); circuit-before-direct would burn the relay on every dial even
  * when a routable address exists.
  */
-export function pickDialAddress(
-  addresses: readonly Multiaddr[],
-  peerId: string,
-): Multiaddr | null {
+export function pickDialAddress(addresses: readonly Multiaddr[], peerId: string): Multiaddr | null {
   if (addresses.length === 0) return null;
   const withPeer = addresses.map((address) => {
     const last = address.getComponents().at(-1);
@@ -42,4 +39,3 @@ export function pickDialAddress(
     null
   );
 }
-

@@ -10,11 +10,7 @@ import {
 import { createMemorySessionStore } from "@mesh/sessions";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import {
-  createInProcessNode,
-  createMemoryReplayMemory,
-  type Executor,
-} from "../src/index.js";
+import { createInProcessNode, createMemoryReplayMemory, type Executor } from "../src/index.js";
 
 const NODE_SEED = Uint8Array.from({ length: 32 }, (_, i) => i + 1);
 const CLIENT_SEED = Uint8Array.from({ length: 32 }, (_, i) => i + 101);

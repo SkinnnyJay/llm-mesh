@@ -1,6 +1,6 @@
 import { createCliAgentExecutor, normalizeCliAgentName } from "@mesh/executor-cli-agent";
 import { createOllamaExecutor, probeOllamaModelDigest } from "@mesh/executor-ollama";
-import { type Executor, createFakeExecutor } from "@mesh/node-core";
+import { createFakeExecutor, type Executor } from "@mesh/node-core";
 import type { ExecutorKind } from "./options.js";
 
 export interface ExecutorChoice {
@@ -30,9 +30,7 @@ export interface SelectedExecutor {
   readonly claims: Readonly<Record<string, string>>;
 }
 
-export async function selectExecutor(
-  choice: ExecutorChoice,
-): Promise<SelectedExecutor> {
+export async function selectExecutor(choice: ExecutorChoice): Promise<SelectedExecutor> {
   const { kind } = choice;
   const toolExecuting = kind === "cli-agent";
   const models = kind === "ollama" ? [choice.model] : [];

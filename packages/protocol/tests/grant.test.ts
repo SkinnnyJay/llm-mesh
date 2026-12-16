@@ -4,10 +4,10 @@ import {
   buildSignableGrant,
   canonicalGrantBytes,
   canonicalJson,
-  scopesAdmitExecutor,
-  SignedGrantSchema,
   type SignableGrant,
   type SignedGrant,
+  SignedGrantSchema,
+  scopesAdmitExecutor,
 } from "../src/index.js";
 
 const ROOT_SEED = Uint8Array.from({ length: 32 }, (_, i) => i + 1);
@@ -17,9 +17,7 @@ function hex(bytes: Uint8Array): string {
   return Buffer.from(bytes).toString("hex");
 }
 
-async function signGrant(
-  overrides: Partial<SignableGrant> = {},
-): Promise<SignedGrant> {
+async function signGrant(overrides: Partial<SignableGrant> = {}): Promise<SignedGrant> {
   const root = await createIdentityFromSeed(ROOT_SEED);
   const subject = await createIdentityFromSeed(SUBJECT_SEED);
   const signable: SignableGrant = {
@@ -51,36 +49,45 @@ describe("grant", () => {
 
   it("refuses a grant whose lifetime runs backwards", async () => {
     const grant = await signGrant();
-    expect(
-      SignedGrantSchema.safeParse({ ...grant, expiresAtMs: grant.issuedAtMs })
-        .success,
-    ).toBe(false);
+    expect(SignedGrantSchema.safeParse({ ...grant, expiresAtMs: grant.issuedAtMs }).success).toBe(
+      false,
+    );
   });
 
   it("refuses unknown fields rather than ignoring them", async () => {
     const grant = await signGrant();
-    expect(
-      SignedGrantSchema.safeParse({ ...grant, quota: 1_000 }).success,
-    ).toBe(false);
+    expect(SignedGrantSchema.safeParse({ ...grant, quota: 1_000 }).success).toBe(false);
   });
 
   for (const [what, mutate] of [
-    ["widened scopes", (g: SignedGrant) => ({
-      ...g,
-      scopes: { ...g.scopes, executors: ["cli-agent"] },
-    })],
-    ["an extended expiry", (g: SignedGrant) => ({
-      ...g,
-      expiresAtMs: g.expiresAtMs + 86_400_000,
-    })],
-    ["a swapped subject", (g: SignedGrant) => ({
-      ...g,
-      subjectPublicKey: "f".repeat(64),
-    })],
-    ["a flipped checkpointPush", (g: SignedGrant) => ({
-      ...g,
-      scopes: { ...g.scopes, checkpointPush: true },
-    })],
+    [
+      "widened scopes",
+      (g: SignedGrant) => ({
+        ...g,
+        scopes: { ...g.scopes, executors: ["cli-agent"] },
+      }),
+    ],
+    [
+      "an extended expiry",
+      (g: SignedGrant) => ({
+        ...g,
+        expiresAtMs: g.expiresAtMs + 86_400_000,
+      }),
+    ],
+    [
+      "a swapped subject",
+      (g: SignedGrant) => ({
+        ...g,
+        subjectPublicKey: "f".repeat(64),
+      }),
+    ],
+    [
+      "a flipped checkpointPush",
+      (g: SignedGrant) => ({
+        ...g,
+        scopes: { ...g.scopes, checkpointPush: true },
+      }),
+    ],
   ] as const) {
     it(`detects ${what} as an invalid signature`, async () => {
       const grant = await signGrant();
@@ -119,9 +126,7 @@ describe("scopesAdmitExecutor", () => {
   });
 
   it("admits a tool-executing executor named literally", () => {
-    expect(scopesAdmitExecutor(scopes(["cli-agent"]), "cli-agent", true)).toBe(
-      true,
-    );
+    expect(scopesAdmitExecutor(scopes(["cli-agent"]), "cli-agent", true)).toBe(true);
   });
 });
 
@@ -137,8 +142,6 @@ describe("executor scopes across a fleet", () => {
   });
 
   it("still refuses a tool-executing kind the grant does not name outright", () => {
-    expect(scopesAdmitExecutor(scopes(["ollama", "fake", "*"]), "cli-agent", true)).toBe(
-      false,
-    );
+    expect(scopesAdmitExecutor(scopes(["ollama", "fake", "*"]), "cli-agent", true)).toBe(false);
   });
 });

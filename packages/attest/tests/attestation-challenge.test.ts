@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { createWebCryptoIdentity } from "@mesh/identity";
 import { createSoftwareAttestationProvider } from "@mesh/attest";
+import { createWebCryptoIdentity } from "@mesh/identity";
+import { describe, expect, it } from "vitest";
 
 async function provider() {
   const identity = await createWebCryptoIdentity();
@@ -26,27 +26,27 @@ describe("challenge binding", () => {
     const attestation = await provider();
     const evidence = await attestation.issue({ challenge: "nonce-xyz" });
 
-    await expect(
-      attestation.verify(evidence, { expectedChallenge: "nonce-xyz" }),
-    ).resolves.toBe(true);
+    await expect(attestation.verify(evidence, { expectedChallenge: "nonce-xyz" })).resolves.toBe(
+      true,
+    );
   });
 
   it("verify rejects when evidence challenge does not match expectedChallenge", async () => {
     const attestation = await provider();
     const evidence = await attestation.issue({ challenge: "nonce-a" });
 
-    await expect(
-      attestation.verify(evidence, { expectedChallenge: "nonce-b" }),
-    ).resolves.toBe(false);
+    await expect(attestation.verify(evidence, { expectedChallenge: "nonce-b" })).resolves.toBe(
+      false,
+    );
   });
 
   it("verify rejects when expectedChallenge is provided but evidence has no challenge", async () => {
     const attestation = await provider();
     const evidence = await attestation.issue();
 
-    await expect(
-      attestation.verify(evidence, { expectedChallenge: "some-nonce" }),
-    ).resolves.toBe(false);
+    await expect(attestation.verify(evidence, { expectedChallenge: "some-nonce" })).resolves.toBe(
+      false,
+    );
   });
 
   it("verify passes without expectedChallenge even when evidence carries one", async () => {
@@ -140,12 +140,8 @@ it("does not let a forged copy burn the (nodeId, challenge) pair", async () => {
   const genuine = await verifier.issue({ challenge });
   const forged = { ...genuine, claims: { ...genuine.claims, platform: "spoofed" } };
 
-  await expect(verifier.verify(forged, { expectedChallenge: challenge })).resolves.toBe(
-    false,
-  );
-  await expect(
-    verifier.verify(genuine, { expectedChallenge: challenge }),
-  ).resolves.toBe(true);
+  await expect(verifier.verify(forged, { expectedChallenge: challenge })).resolves.toBe(false);
+  await expect(verifier.verify(genuine, { expectedChallenge: challenge })).resolves.toBe(true);
 });
 
 it("verifies without a local identity", async () => {

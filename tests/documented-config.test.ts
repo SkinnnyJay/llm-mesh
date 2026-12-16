@@ -2,15 +2,15 @@ import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
-  MeshNodeFileConfigSchema,
-  parseMeshNodeYaml,
-  presentNodeEnvOverrides,
-} from "../apps/mesh-node/src/file-config.js";
-import {
   MeshClientFileConfigSchema,
   parseMeshClientYaml,
   presentClientEnvOverrides,
 } from "../apps/mesh-client/src/file-config.js";
+import {
+  MeshNodeFileConfigSchema,
+  parseMeshNodeYaml,
+  presentNodeEnvOverrides,
+} from "../apps/mesh-node/src/file-config.js";
 
 const repoRoot = fileURLToPath(new URL("../", import.meta.url));
 
@@ -34,9 +34,7 @@ function recordingEnv(seen: Set<string>): NodeJS.ProcessEnv {
 
 async function documentedVars(): Promise<Set<string>> {
   const text = await readFile(new URL("../.env.example", import.meta.url), "utf8");
-  return new Set(
-    Array.from(text.matchAll(/^#?\s*(MESH_[A-Z0-9_]+)=/gm), (match) => match[1]!),
-  );
+  return new Set(Array.from(text.matchAll(/^#?\s*(MESH_[A-Z0-9_]+)=/gm), (match) => match[1]!));
 }
 
 describe(".env.example", () => {
@@ -51,10 +49,7 @@ describe(".env.example", () => {
     const documented = await documentedVars();
 
     const undocumented = [...seen].filter((name) => !documented.has(name)).sort();
-    expect(
-      undocumented,
-      "read by the config code but missing from .env.example",
-    ).toEqual([]);
+    expect(undocumented, "read by the config code but missing from .env.example").toEqual([]);
 
     const unread = [...documented].filter((name) => !seen.has(name)).sort();
     expect(unread, "documented in .env.example but never read").toEqual([]);

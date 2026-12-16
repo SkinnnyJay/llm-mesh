@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  LabEventBus,
-  MAX_LAB_EVENT_SUBSCRIBERS,
-  type LabEvent,
-} from "../src/server/events.js";
+import { type LabEvent, LabEventBus, MAX_LAB_EVENT_SUBSCRIBERS } from "../src/server/events.js";
 
 describe("LabEventBus", () => {
   it("returns a snapshot of recent events", () => {

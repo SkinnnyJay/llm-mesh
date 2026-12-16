@@ -1,7 +1,12 @@
 import { createHash } from "node:crypto";
-import { describe, it, expect } from "vitest";
+import {
+  assertManifestMatchesDist,
+  type ReleaseManifest,
+  signManifest,
+  verifySignedManifest,
+} from "@mesh/attest";
 import { createWebCryptoIdentity } from "@mesh/identity";
-import { assertManifestMatchesDist, signManifest, verifySignedManifest, type ReleaseManifest } from "@mesh/attest";
+import { describe, expect, it } from "vitest";
 
 const validManifest: ReleaseManifest = {
   version: 1,

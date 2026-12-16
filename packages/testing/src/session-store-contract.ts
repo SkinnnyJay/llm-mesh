@@ -31,9 +31,7 @@ export function describeSessionStoreContract(
     };
   }
 
-  async function withStore(
-    body: (store: SessionStore) => Promise<void>,
-  ): Promise<void> {
+  async function withStore(body: (store: SessionStore) => Promise<void>): Promise<void> {
     const store = await factory();
     try {
       await body(store);

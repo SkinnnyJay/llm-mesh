@@ -45,9 +45,9 @@ describe("pickClientCliOverrides", () => {
   });
 
   it("treats --require-attestation as present-or-absent, never a parsed string", () => {
-    expect(pickClientCliOverrides(fromCli("requireAttestation"), { requireAttestation: true })).toEqual(
-      { requireAttestation: true },
-    );
+    expect(
+      pickClientCliOverrides(fromCli("requireAttestation"), { requireAttestation: true }),
+    ).toEqual({ requireAttestation: true });
     expect(
       pickClientCliOverrides(fromCli("requireAttestation"), { requireAttestation: "false" }),
     ).toEqual({ requireAttestation: false });
@@ -117,7 +117,10 @@ describe("presentClientEnvOverrides", () => {
   });
 
   it("reads no variable the table above does not list", () => {
-    const declared = new Set([...ENV_SCALARS.map(([envVar]) => envVar), "MESH_REQUIRE_ATTESTATION"]);
+    const declared = new Set([
+      ...ENV_SCALARS.map(([envVar]) => envVar),
+      "MESH_REQUIRE_ATTESTATION",
+    ]);
     const read = new Set<string>();
     const spy = new Proxy(
       {},

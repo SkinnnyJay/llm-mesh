@@ -29,8 +29,7 @@ const acpChunk = (text) =>
 
 const acpDone = () => line({ jsonrpc: "2.0", id: 2, result: { stopReason: "end_turn" } });
 
-const acpError = (message) =>
-  line({ jsonrpc: "2.0", id: 2, error: { code: -32000, message } });
+const acpError = (message) => line({ jsonrpc: "2.0", id: 2, error: { code: -32000, message } });
 
 const rl = createInterface({ input: process.stdin });
 const lines = [];
@@ -52,7 +51,11 @@ rl.once("close", async () => {
 
   if (prompt === "__unterminated_error__") {
     process.stdout.write(
-      JSON.stringify({ jsonrpc: "2.0", id: 2, error: { code: -32000, message: "unterminated failure" } }),
+      JSON.stringify({
+        jsonrpc: "2.0",
+        id: 2,
+        error: { code: -32000, message: "unterminated failure" },
+      }),
     );
     return;
   }

@@ -28,7 +28,11 @@ const tokens = (events: ExecutionEvent[]): string[] =>
 
 describe("cli-agent stdout — mesh-simplified NDJSON", () => {
   it("maps text lines to tokens and done to completed", async () => {
-    const events = await run([`{"type":"text","text":"he"}`, `{"type":"text","text":"llo"}`, `{"type":"done"}`]);
+    const events = await run([
+      `{"type":"text","text":"he"}`,
+      `{"type":"text","text":"llo"}`,
+      `{"type":"done"}`,
+    ]);
 
     expect(tokens(events)).toEqual(["he", "llo"]);
     expect(events.at(-1)?.type).toBe("completed");
@@ -63,7 +67,11 @@ describe("cli-agent stdout — ACP JSON-RPC", () => {
     });
 
   it("maps agent_message_chunk updates to tokens", async () => {
-    const events = await run([chunk("Hel"), chunk("lo"), JSON.stringify({ result: { stopReason: "end_turn" } })]);
+    const events = await run([
+      chunk("Hel"),
+      chunk("lo"),
+      JSON.stringify({ result: { stopReason: "end_turn" } }),
+    ]);
 
     expect(tokens(events)).toEqual(["Hel", "lo"]);
     expect(events.at(-1)?.type).toBe("completed");
@@ -113,7 +121,12 @@ describe("cli-agent stdout — ACP JSON-RPC", () => {
 
 describe("cli-agent stdout — malformed input", () => {
   it("skips unparseable lines instead of failing the request", async () => {
-    const events = await run(["not json at all", "", `{"type":"text","text":"ok"}`, `{"type":"done"}`]);
+    const events = await run([
+      "not json at all",
+      "",
+      `{"type":"text","text":"ok"}`,
+      `{"type":"done"}`,
+    ]);
 
     expect(tokens(events)).toEqual(["ok"]);
     expect(events.at(-1)?.type).toBe("completed");

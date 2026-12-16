@@ -3,9 +3,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import {
-  startLabServer,
   assertLabEnv,
   resolveLabBind,
+  startLabServer,
 } from "../../devtools/mesh-lab/src/server/index.js";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
@@ -58,104 +58,91 @@ describe("mesh-lab env gate", () => {
 });
 
 describe("mesh-lab supervisor", () => {
-  it(
-    "seeds a ring, chats, and emits admit/forward wire events",
-    { timeout: 60_000 },
-    async () => {
-      process.env["MESH_LAB"] = "1";
-      const port = 19_000 + Math.floor(Math.random() * 1000);
-      const server = await startLabServer({
-        host: "127.0.0.1",
-        port,
-        seedDemo: true,
-      });
-      servers.push(server);
+  it("seeds a ring, chats, and emits admit/forward wire events", { timeout: 60_000 }, async () => {
+    process.env["MESH_LAB"] = "1";
+    const port = 19_000 + Math.floor(Math.random() * 1000);
+    const server = await startLabServer({
+      host: "127.0.0.1",
+      port,
+      seedDemo: true,
+    });
+    servers.push(server);
 
-      const topology = (await (
-        await fetch(`http://127.0.0.1:${port}/api/topology`)
-      ).json()) as {
-        actors: Array<{ id: string; role: string }>;
+    const topology = (await (await fetch(`http://127.0.0.1:${port}/api/topology`)).json()) as {
+      actors: Array<{ id: string; role: string }>;
+    };
+    const clients = topology.actors.filter((a) => a.role === "client");
+    const nodes = topology.actors.filter((a) => a.role === "node");
+    expect(clients.length).toBeGreaterThanOrEqual(1);
+    expect(nodes.length).toBeGreaterThanOrEqual(2);
+
+    const clientId = clients[0]!.id;
+    const chatRes = await fetch(`http://127.0.0.1:${port}/api/clients/${clientId}/chat`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ message: "lab-gate ping" }),
+    });
+    expect(chatRes.ok).toBe(true);
+    const chatBody = (await chatRes.json()) as { reply: string };
+    expect(chatBody.reply.length).toBeGreaterThan(0);
+
+    const recent = (await (await fetch(`http://127.0.0.1:${port}/api/events/recent`)).json()) as {
+      events: Array<{ kind: string; stage?: string }>;
+    };
+    const stages = recent.events.filter((e) => e.kind === "wire").map((e) => e.stage);
+    expect(stages).toContain("handshake");
+    expect(stages).toContain("admit");
+    expect(stages.some((s) => s === "forward" || s === "stream")).toBe(true);
+
+    const nodeId = nodes[0]!.id;
+    const nodeDetail = (await (
+      await fetch(`http://127.0.0.1:${port}/api/actors/${nodeId}`)
+    ).json()) as {
+      actor: {
+        role: string;
+        nodeId?: string;
+        baseUrl?: string;
+        sessionCount?: number;
+        transport?: string;
+        profileVerified?: boolean;
+        trustProfile?: string;
+        executors?: string[];
+        status?: string;
       };
-      const clients = topology.actors.filter((a) => a.role === "client");
-      const nodes = topology.actors.filter((a) => a.role === "node");
-      expect(clients.length).toBeGreaterThanOrEqual(1);
-      expect(nodes.length).toBeGreaterThanOrEqual(2);
+    };
+    expect(nodeDetail.actor.role).toBe("node");
+    expect(nodeDetail.actor.status).toBe("up");
+    expect(nodeDetail.actor.nodeId).toMatch(/^node_/);
+    expect(nodeDetail.actor.baseUrl).toMatch(/^http/);
+    expect(typeof nodeDetail.actor.sessionCount).toBe("number");
+    expect(nodeDetail.actor.transport).toBe("http");
+    expect(nodeDetail.actor.profileVerified).toBe(true);
+    expect(nodeDetail.actor.trustProfile).toBe("owned");
+    expect(nodeDetail.actor.executors?.length).toBeGreaterThan(0);
 
-      const clientId = clients[0]!.id;
-      const chatRes = await fetch(
-        `http://127.0.0.1:${port}/api/clients/${clientId}/chat`,
-        {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ message: "lab-gate ping" }),
-        },
-      );
-      expect(chatRes.ok).toBe(true);
-      const chatBody = (await chatRes.json()) as { reply: string };
-      expect(chatBody.reply.length).toBeGreaterThan(0);
-
-      const recent = (await (
-        await fetch(`http://127.0.0.1:${port}/api/events/recent`)
-      ).json()) as {
-        events: Array<{ kind: string; stage?: string }>;
+    const clientDetail = (await (
+      await fetch(`http://127.0.0.1:${port}/api/actors/${clientId}`)
+    ).json()) as {
+      actor: {
+        role: string;
+        sessionId?: string;
+        gatewayId?: string;
+        gatewayBaseUrl?: string;
+        messageCount?: number;
+        turnCount?: number;
+        lastRequestId?: string;
+        lastPromptPreview?: string;
+        lastReplyPreview?: string;
       };
-      const stages = recent.events
-        .filter((e) => e.kind === "wire")
-        .map((e) => e.stage);
-      expect(stages).toContain("handshake");
-      expect(stages).toContain("admit");
-      expect(stages.some((s) => s === "forward" || s === "stream")).toBe(true);
-
-      const nodeId = nodes[0]!.id;
-      const nodeDetail = (await (
-        await fetch(`http://127.0.0.1:${port}/api/actors/${nodeId}`)
-      ).json()) as {
-        actor: {
-          role: string;
-          nodeId?: string;
-          baseUrl?: string;
-          sessionCount?: number;
-          transport?: string;
-          profileVerified?: boolean;
-          trustProfile?: string;
-          executors?: string[];
-          status?: string;
-        };
-      };
-      expect(nodeDetail.actor.role).toBe("node");
-      expect(nodeDetail.actor.status).toBe("up");
-      expect(nodeDetail.actor.nodeId).toMatch(/^node_/);
-      expect(nodeDetail.actor.baseUrl).toMatch(/^http/);
-      expect(typeof nodeDetail.actor.sessionCount).toBe("number");
-      expect(nodeDetail.actor.transport).toBe("http");
-      expect(nodeDetail.actor.profileVerified).toBe(true);
-      expect(nodeDetail.actor.trustProfile).toBe("owned");
-      expect(nodeDetail.actor.executors?.length).toBeGreaterThan(0);
-
-      const clientDetail = (await (
-        await fetch(`http://127.0.0.1:${port}/api/actors/${clientId}`)
-      ).json()) as {
-        actor: {
-          role: string;
-          sessionId?: string;
-          gatewayId?: string;
-          gatewayBaseUrl?: string;
-          messageCount?: number;
-          turnCount?: number;
-          lastRequestId?: string;
-          lastPromptPreview?: string;
-          lastReplyPreview?: string;
-        };
-      };
-      expect(clientDetail.actor.role).toBe("client");
-      expect(clientDetail.actor.sessionId).toMatch(/^lab_/);
-      expect(clientDetail.actor.gatewayId).toBeTruthy();
-      expect(clientDetail.actor.gatewayBaseUrl).toMatch(/^http/);
-      expect(clientDetail.actor.messageCount).toBeGreaterThanOrEqual(1);
-      expect(clientDetail.actor.turnCount).toBeGreaterThanOrEqual(1);
-      expect(clientDetail.actor.lastRequestId).toMatch(/^req_/);
-      expect(clientDetail.actor.lastPromptPreview).toContain("lab-gate");
-      expect(clientDetail.actor.lastReplyPreview?.length).toBeGreaterThan(0);
-    },
-  );
+    };
+    expect(clientDetail.actor.role).toBe("client");
+    expect(clientDetail.actor.sessionId).toMatch(/^lab_/);
+    expect(clientDetail.actor.gatewayId).toBeTruthy();
+    expect(clientDetail.actor.gatewayBaseUrl).toMatch(/^http/);
+    expect(clientDetail.actor.messageCount).toBeGreaterThanOrEqual(1);
+    expect(clientDetail.actor.turnCount).toBeGreaterThanOrEqual(1);
+    expect(clientDetail.actor.lastRequestId).toMatch(/^req_/);
+    expect(clientDetail.actor.lastPromptPreview).toContain("lab-gate");
+    expect(clientDetail.actor.lastReplyPreview?.length).toBeGreaterThan(0);
+  });
 });

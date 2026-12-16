@@ -11,10 +11,10 @@ import type { InProcessNode } from "@mesh/node-core";
 import {
   canonicalBytes,
   computePolicyDigest,
-  MAX_ENVELOPE_LIFETIME_MS,
   type DataPolicy,
   type Envelope,
   type ExecutionEvent,
+  MAX_ENVELOPE_LIFETIME_MS,
   type SignableEnvelope,
 } from "@mesh/protocol";
 import type { ClientJournal, ClientJournalRecord } from "./journal.js";
@@ -38,17 +38,13 @@ export interface InProcessClient {
   chat(text: string, options?: ChatOptions): AsyncIterable<ExecutionEvent>;
 }
 
-export function createInProcessClient(
-  options: InProcessClientOptions,
-): InProcessClient {
+export function createInProcessClient(options: InProcessClientOptions): InProcessClient {
   const { expiresInMs } = options;
   if (
     expiresInMs !== undefined &&
     (!Number.isInteger(expiresInMs) || expiresInMs < 1 || expiresInMs > MAX_ENVELOPE_LIFETIME_MS)
   ) {
-    throw new RangeError(
-      `expiresInMs must be an integer from 1 to ${MAX_ENVELOPE_LIFETIME_MS}`,
-    );
+    throw new RangeError(`expiresInMs must be an integer from 1 to ${MAX_ENVELOPE_LIFETIME_MS}`);
   }
   const sessionId = options.sessionId ?? asSessionId("session_1");
   let sequence = 0;
@@ -56,13 +52,7 @@ export function createInProcessClient(
   return {
     sessionId,
     chat(text, chatOptions = {}) {
-      return streamChat(
-        text,
-        chatOptions,
-        options,
-        sessionId,
-        () => nextIds(++sequence),
-      );
+      return streamChat(text, chatOptions, options, sessionId, () => nextIds(++sequence));
     },
   };
 }
@@ -83,9 +73,14 @@ async function* streamChat(
 
   const envelope =
     pending?.envelope ??
-    (await createSignedEnvelope(text, chatOptions.policy ?? { localOnly: false }, options, sessionId, createIds));
-  const lastAckedSequence =
-    pending === null ? null : (journalRecord?.lastAckedSequence ?? null);
+    (await createSignedEnvelope(
+      text,
+      chatOptions.policy ?? { localOnly: false },
+      options,
+      sessionId,
+      createIds,
+    ));
+  const lastAckedSequence = pending === null ? null : (journalRecord?.lastAckedSequence ?? null);
   let lastCheckpoint = journalRecord?.lastCheckpoint ?? null;
   await options.journal.put({
     sessionId,
@@ -98,9 +93,7 @@ async function* streamChat(
   // must not resurrect the pending request.
   let settled = false;
   for await (const event of options.node.handle(envelope, {
-    ...(lastAckedSequence === null
-      ? {}
-      : { resumeFromSequence: lastAckedSequence }),
+    ...(lastAckedSequence === null ? {} : { resumeFromSequence: lastAckedSequence }),
     ...(chatOptions.signal === undefined ? {} : { signal: chatOptions.signal }),
   })) {
     settled ||= event.type === "completed" || event.type === "failed";

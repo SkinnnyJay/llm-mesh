@@ -1,16 +1,15 @@
-import type { SessionId } from "@mesh/domain";
+import type { PublicMeshError, Result, SessionId } from "@mesh/domain";
 import type { IdentityProvider } from "@mesh/identity";
 import type { MeshLogger } from "@mesh/logging";
-import type { SessionStore } from "@mesh/sessions";
 import type {
   CheckpointPushProof,
-  SignedGrant,
   Envelope,
   ExecutionEvent,
   PeerConnection,
   SessionCheckpoint,
+  SignedGrant,
 } from "@mesh/protocol";
-import type { PublicMeshError, Result } from "@mesh/domain";
+import type { SessionStore } from "@mesh/sessions";
 import type { Executor } from "./executor.js";
 import type { PeerRef } from "./placement.js";
 import type { ReplayMemory } from "./replay-memory.js";
@@ -44,10 +43,7 @@ export interface InProcessNodeOptions {
    * Reads a peer's signed checkpoint after it streamed for this node, so a
    * forwarding node can hand the transcript to the next peer it picks.
    */
-  fetchPeerCheckpoint?: (
-    baseUrl: string,
-    sessionId: string,
-  ) => Promise<SessionCheckpoint | null>;
+  fetchPeerCheckpoint?: (baseUrl: string, sessionId: string) => Promise<SessionCheckpoint | null>;
   /**
    * Asks a peer which executor kinds it runs, so placement can prefer one that
    * serves the requested kind (ADR 0019). Omitted leaves every peer unprobed,
@@ -179,10 +175,7 @@ export interface HandleOptions {
 }
 
 export interface InProcessNode {
-  handle(
-    envelope: Envelope,
-    options?: HandleOptions,
-  ): AsyncIterable<ExecutionEvent>;
+  handle(envelope: Envelope, options?: HandleOptions): AsyncIterable<ExecutionEvent>;
   /** Last signed checkpoint this node produced or accepted for the session. */
   exportCheckpoint(sessionId: SessionId): SessionCheckpoint | null;
   rehydrateCheckpoint(

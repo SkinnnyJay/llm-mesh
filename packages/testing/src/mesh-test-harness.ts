@@ -6,15 +6,12 @@ import {
 import { asSessionId } from "@mesh/domain";
 import { createWebCryptoIdentity } from "@mesh/identity";
 import {
+  createFakeExecutor,
   createInProcessNode,
   createMemoryReplayMemory,
   type InProcessNode,
-  createFakeExecutor,
 } from "@mesh/node-core";
-import {
-  createMemorySessionStore,
-  type SessionStore,
-} from "@mesh/sessions";
+import { createMemorySessionStore, type SessionStore } from "@mesh/sessions";
 
 export class MeshTestHarness {
   readonly client: InProcessClient;

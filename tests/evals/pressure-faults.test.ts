@@ -1,19 +1,15 @@
 import { MeshErrorCode } from "@mesh/domain";
 import { createIdentityFromSeed } from "@mesh/identity";
-import {
-  createInProcessNode,
-  createMemoryReplayMemory,
-  type Executor,
-} from "@mesh/node-core";
+import { createInProcessNode, createMemoryReplayMemory, type Executor } from "@mesh/node-core";
 import { createMemorySessionStore, type SessionStore } from "@mesh/sessions";
 import {
   checkInvariants,
+  type FaultPlan,
   makeClient,
   planFault,
   runTurnWithHangup,
   seededRandom,
   signEnvelope,
-  type FaultPlan,
   type TurnOutcome,
 } from "@mesh/testing/chaos-harness";
 import { describe, expect, it } from "vitest";
@@ -37,8 +33,7 @@ function faultyExecutor(planFor: () => FaultPlan): Executor {
       ];
       for (const [index, event] of stream.entries()) {
         if (
-          (plan.kind === "executor-throws" ||
-            plan.kind === "executor-stalls-then-throws") &&
+          (plan.kind === "executor-throws" || plan.kind === "executor-stalls-then-throws") &&
           index === plan.atEvent
         ) {
           if (plan.kind === "executor-stalls-then-throws") {
@@ -112,10 +107,9 @@ describe("pressure — faults inside the request", () => {
     for (let seed = 1; seed <= 40; seed += 1) {
       const { outcomes, plans, store } = await runWithFaults(seed, 6);
       const violations = await checkInvariants(outcomes, [store]);
-      expect(
-        violations,
-        `seed ${seed} — faults ${plans.map((p) => p.kind).join(", ")}`,
-      ).toEqual([]);
+      expect(violations, `seed ${seed} — faults ${plans.map((p) => p.kind).join(", ")}`).toEqual(
+        [],
+      );
     }
   }, 60_000);
 

@@ -14,7 +14,7 @@ import {
 } from "@mesh/protocol";
 import { createHttpPeerTransport } from "@mesh/transport-http";
 import { afterEach, describe, expect, it } from "vitest";
-import { startNode, type RunningNode } from "../../apps/mesh-node/src/start.js";
+import { type RunningNode, startNode } from "../../apps/mesh-node/src/start.js";
 
 const running: RunningNode[] = [];
 const dataDirs: string[] = [];
@@ -29,7 +29,9 @@ afterEach(async () => {
 const CAP = 32;
 
 async function node(options: { maxConnections?: number } = {}): Promise<RunningNode> {
-  const dataDir = await mkdtemp(path.join(os.tmpdir(), `mesh-hostile-${randomBytes(4).toString("hex")}-`));
+  const dataDir = await mkdtemp(
+    path.join(os.tmpdir(), `mesh-hostile-${randomBytes(4).toString("hex")}-`),
+  );
   dataDirs.push(dataDir);
   const started = await startNode({ port: 0, dataDir, ...options });
   running.push(started);
@@ -106,8 +108,7 @@ describe("pressure — hostile traffic", () => {
         const status = await rawPost(target.baseUrl, "x".repeat(2 * 1024 * 1024));
         return status === 0 || status >= 400;
       },
-      async () =>
-        !served(await execute(target.baseUrl, { ...valid, signature: "0".repeat(128) })),
+      async () => !served(await execute(target.baseUrl, { ...valid, signature: "0".repeat(128) })),
       async () =>
         !served(
           await execute(
@@ -161,7 +162,9 @@ describe("pressure — hostile traffic", () => {
         () =>
           new Promise<void>((resolve, reject) => {
             const socket = connect(Number(port), hostname, () => {
-              socket.write("POST /v1/execute HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\n");
+              socket.write(
+                "POST /v1/execute HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\n",
+              );
               resolve();
             });
             socket.on("error", reject);

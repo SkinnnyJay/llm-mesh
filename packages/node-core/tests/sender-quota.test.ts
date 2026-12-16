@@ -1,4 +1,4 @@
-import { MeshErrorCode, asRequestId, asSessionId } from "@mesh/domain";
+import { asRequestId, asSessionId, MeshErrorCode } from "@mesh/domain";
 import { createIdentityFromSeed, type IdentityProvider } from "@mesh/identity";
 import {
   canonicalBytes,
@@ -9,11 +9,7 @@ import {
 } from "@mesh/protocol";
 import { createMemorySessionStore } from "@mesh/sessions";
 import { describe, expect, it } from "vitest";
-import {
-  createInProcessNode,
-  createMemoryReplayMemory,
-  type Executor,
-} from "../src/index.js";
+import { createInProcessNode, createMemoryReplayMemory, type Executor } from "../src/index.js";
 
 const NODE_SEED = Uint8Array.from({ length: 32 }, (_, i) => i + 1);
 const CLIENT_SEED = Uint8Array.from({ length: 32 }, (_, i) => i + 101);
@@ -23,10 +19,7 @@ function hex(bytes: Uint8Array): string {
   return Buffer.from(bytes).toString("hex");
 }
 
-async function envelopeFrom(
-  sender: IdentityProvider,
-  messageId: string,
-): Promise<Envelope> {
+async function envelopeFrom(sender: IdentityProvider, messageId: string): Promise<Envelope> {
   const policy = { localOnly: false };
   const unsigned: SignableEnvelope = {
     protocol: "mesh/1",
@@ -152,9 +145,7 @@ describe("the slot is returned however the request ends", () => {
     const node = await nodeWith(executor, 1);
     const client = await createIdentityFromSeed(CLIENT_SEED);
 
-    const iterator = node.handle(await envelopeFrom(client, "m1"))[
-      Symbol.asyncIterator
-    ]();
+    const iterator = node.handle(await envelopeFrom(client, "m1"))[Symbol.asyncIterator]();
     await iterator.next();
     await iterator.return?.(undefined);
 
@@ -181,9 +172,7 @@ describe("the slot is returned however the request ends", () => {
 
     expect(
       after.some(
-        (event) =>
-          event.type === "failed" &&
-          event.error.code === MeshErrorCode.ResourceExceeded,
+        (event) => event.type === "failed" && event.error.code === MeshErrorCode.ResourceExceeded,
       ),
     ).toBe(false);
   });
@@ -202,21 +191,16 @@ describe("the slot is returned however the request ends", () => {
     const after = await collectQuietly(node.handle(await envelopeFrom(client, "m2")));
     expect(
       after.some(
-        (event) =>
-          event.type === "failed" &&
-          event.error.code === MeshErrorCode.ResourceExceeded,
+        (event) => event.type === "failed" && event.error.code === MeshErrorCode.ResourceExceeded,
       ),
     ).toBe(false);
   });
 });
 
-async function collectQuietly(
-  source: AsyncIterable<ExecutionEvent>,
-): Promise<ExecutionEvent[]> {
+async function collectQuietly(source: AsyncIterable<ExecutionEvent>): Promise<ExecutionEvent[]> {
   const events: ExecutionEvent[] = [];
   try {
     for await (const event of source) events.push(event);
-  } catch {
-  }
+  } catch {}
   return events;
 }

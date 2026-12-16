@@ -1,9 +1,9 @@
-import { afterEach, describe, it, expect } from "vitest";
+import { execFileSync } from "node:child_process";
 import { accessSync, constants } from "node:fs";
 import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { execFileSync } from "node:child_process";
 import os from "node:os";
 import { resolve } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
 
 const root = resolve(import.meta.dirname, "..");
 
@@ -54,7 +54,7 @@ describe("scripts/build.sh", () => {
       const fakeNpm = resolve(tempDir, "npm");
       await writeFile(
         fakeNpm,
-        `#!/usr/bin/env bash\nprintf '%s:%s\\n' \"\${MESH_TOPO_BUILD:-}\" \"$*\" >> \"${calls}\"\n`,
+        `#!/usr/bin/env bash\nprintf '%s:%s\\n' "\${MESH_TOPO_BUILD:-}" "$*" >> "${calls}"\n`,
       );
       await chmod(fakeNpm, 0o755);
 
@@ -84,13 +84,10 @@ describe("scripts/typecheck.sh", () => {
     const calls = resolve(tempDir, "calls.txt");
     const npmCalls = resolve(tempDir, "npm-calls.txt");
     const fakeTsc = resolve(tempDir, "tsc");
-    await writeFile(fakeTsc, `#!/usr/bin/env bash\nprintf '%s\\n' \"$*\" >> \"${calls}\"\n`);
+    await writeFile(fakeTsc, `#!/usr/bin/env bash\nprintf '%s\\n' "$*" >> "${calls}"\n`);
     await chmod(fakeTsc, 0o755);
     const fakeNpm = resolve(tempDir, "npm");
-    await writeFile(
-      fakeNpm,
-      `#!/usr/bin/env bash\nprintf '%s\\n' \"$*\" >> \"${npmCalls}\"\n`,
-    );
+    await writeFile(fakeNpm, `#!/usr/bin/env bash\nprintf '%s\\n' "$*" >> "${npmCalls}"\n`);
     await chmod(fakeNpm, 0o755);
 
     execFileSync("bash", [script], {

@@ -1,16 +1,12 @@
-import {
-  deriveNodeIdFromPublicKey,
-  verifyEd25519,
-  type IdentityProvider,
-} from "@mesh/identity";
+import { deriveNodeIdFromPublicKey, type IdentityProvider, verifyEd25519 } from "@mesh/identity";
 import {
   AttestationClaimsSchema,
   AttestationEvidenceSchema,
-  MESH_PROTOCOL,
-  SignableAttestationEvidenceSchema,
+  type AttestationProvider,
   buildSignableAttestationEvidence,
   canonicalAttestationEvidenceBytes,
-  type AttestationProvider,
+  MESH_PROTOCOL,
+  SignableAttestationEvidenceSchema,
 } from "@mesh/protocol";
 import { z } from "zod";
 
@@ -27,9 +23,7 @@ const SoftwareAttestationOptionsSchema = z
   })
   .strict();
 
-export type SoftwareAttestationOptions = z.input<
-  typeof SoftwareAttestationOptionsSchema
->;
+export type SoftwareAttestationOptions = z.input<typeof SoftwareAttestationOptionsSchema>;
 
 function replayKey(nodeId: string, challenge: string): string {
   return `${nodeId}:${challenge}`;
@@ -60,9 +54,7 @@ export function createSoftwareAttestationProvider(
   return {
     async issue(issueOptions) {
       if (identity === undefined) {
-        throw new Error(
-          "software attestation: an identity is required to issue evidence",
-        );
+        throw new Error("software attestation: an identity is required to issue evidence");
       }
       const challenge = issueOptions?.challenge;
       const signable = SignableAttestationEvidenceSchema.parse({
@@ -78,9 +70,7 @@ export function createSoftwareAttestationProvider(
         },
         ...(challenge !== undefined ? { challenge } : {}),
       });
-      const signature = await identity.sign(
-        canonicalAttestationEvidenceBytes(signable),
-      );
+      const signature = await identity.sign(canonicalAttestationEvidenceBytes(signable));
 
       return { ...signable, signature: Buffer.from(signature).toString("hex") };
     },
@@ -109,9 +99,7 @@ export function createSoftwareAttestationProvider(
       // 4096 forgeries would fail-closed every challenge for the TTL.
       const nowMs = Date.now();
       const replay =
-        data.challenge === undefined
-          ? undefined
-          : replayKey(data.nodeId, data.challenge);
+        data.challenge === undefined ? undefined : replayKey(data.nodeId, data.challenge);
       if (replay !== undefined) {
         purgeExpired(nowMs);
         if (seen.has(replay)) return false;
@@ -124,9 +112,7 @@ export function createSoftwareAttestationProvider(
 
       const authentic = await verifyEd25519(
         publicKey,
-        canonicalAttestationEvidenceBytes(
-          buildSignableAttestationEvidence(data),
-        ),
+        canonicalAttestationEvidenceBytes(buildSignableAttestationEvidence(data)),
         Buffer.from(data.signature, "hex"),
       );
       if (!authentic) return false;

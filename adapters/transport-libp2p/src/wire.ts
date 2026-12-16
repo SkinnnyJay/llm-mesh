@@ -1,11 +1,11 @@
 import { MeshErrorCode } from "@mesh/domain";
 import {
   CheckpointPushProofSchema,
-  SignedGrantSchema,
   EnvelopeSchema,
   ExecutionEventSchema,
   NodeCapabilitiesSchema,
   SessionCheckpointSchema,
+  SignedGrantSchema,
 } from "@mesh/protocol";
 import { z } from "zod";
 

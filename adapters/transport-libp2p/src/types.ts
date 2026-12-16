@@ -2,12 +2,12 @@ import type { PrivateKey } from "@libp2p/interface";
 import type { PublicMeshError, Result } from "@mesh/domain";
 import type { IdentityProvider } from "@mesh/identity";
 import type {
-  CheckpointPushProof,
-  SignedGrant,
   CheckpointExportPolicy,
+  CheckpointPushProof,
   NodeCapabilities,
   PeerTransport,
   SessionCheckpoint,
+  SignedGrant,
 } from "@mesh/protocol";
 import type { CapabilityRecord } from "./gossip.js";
 

@@ -33,8 +33,7 @@ export const useLabStore = create<LabStore>((set, get) => ({
     set((state) => ({
       topology,
       selectedId:
-        state.selectedId !== null &&
-        topology.actors.some((actor) => actor.id === state.selectedId)
+        state.selectedId !== null && topology.actors.some((actor) => actor.id === state.selectedId)
           ? state.selectedId
           : null,
     })),

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { type ExecutorChoice, selectExecutor } from "../src/executor-factory.js";
 import { EXECUTOR_KINDS } from "../src/options.js";
-import { selectExecutor, type ExecutorChoice } from "../src/executor-factory.js";
 
 function choice(kind: ExecutorChoice["kind"]): ExecutorChoice {
   return {
@@ -28,7 +28,9 @@ describe("selectExecutor", () => {
 
   it("marks only the cli-agent as tool-executing", async () => {
     const flags = await Promise.all(
-      EXECUTOR_KINDS.map(async (kind) => [kind, (await selectExecutor(choice(kind))).toolExecuting] as const),
+      EXECUTOR_KINDS.map(
+        async (kind) => [kind, (await selectExecutor(choice(kind))).toolExecuting] as const,
+      ),
     );
 
     expect(Object.fromEntries(flags)).toEqual({

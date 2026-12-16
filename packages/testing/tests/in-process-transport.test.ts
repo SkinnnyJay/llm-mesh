@@ -1,10 +1,6 @@
 import { asRequestId, asSessionId } from "@mesh/domain";
 import { createIdentityFromSeed } from "@mesh/identity";
-import {
-  createFakeExecutor,
-  createInProcessNode,
-  createMemoryReplayMemory,
-} from "@mesh/node-core";
+import { createFakeExecutor, createInProcessNode, createMemoryReplayMemory } from "@mesh/node-core";
 import {
   canonicalBytes,
   computePolicyDigest,
@@ -13,8 +9,8 @@ import {
 } from "@mesh/protocol";
 import { createMemorySessionStore } from "@mesh/sessions";
 import { describe, expect, it } from "vitest";
-import { describePeerTransportContract } from "../src/transport-contract.js";
 import { createInProcessTransport } from "../src/in-process-transport.js";
+import { describePeerTransportContract } from "../src/transport-contract.js";
 
 async function collect<T>(gen: AsyncIterable<T>): Promise<T[]> {
   const out: T[] = [];

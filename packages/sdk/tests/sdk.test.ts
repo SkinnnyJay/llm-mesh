@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { chat } from "@mesh/sdk";
-import { startNode, type RunningNode } from "mesh-node";
+import { type RunningNode, startNode } from "mesh-node";
 import { afterEach, describe, expect, it } from "vitest";
 
 const running: RunningNode[] = [];
@@ -11,7 +11,10 @@ const dataDirs: string[] = [];
 
 afterEach(async () => {
   while (running.length > 0) {
-    await running.pop()!.stop().catch(() => {});
+    await running
+      .pop()!
+      .stop()
+      .catch(() => {});
   }
   while (dataDirs.length > 0) {
     await rm(dataDirs.pop()!, { recursive: true, force: true });

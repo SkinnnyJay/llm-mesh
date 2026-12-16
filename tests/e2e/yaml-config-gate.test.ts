@@ -1,4 +1,4 @@
-import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -43,7 +43,9 @@ function runClient(
 }
 
 describe("YAML config gate", () => {
-  it("starts from --config and answers ping using client --config url", { timeout: 30_000 }, async () => {
+  it("starts from --config and answers ping using client --config url", {
+    timeout: 30_000,
+  }, async () => {
     tmpDir = await mkdtemp(path.join(os.tmpdir(), "mesh-yaml-e2e-"));
     const dataDir = path.join(tmpDir, "data");
     const nodeConfig = path.join(tmpDir, "node.yaml");
@@ -61,11 +63,7 @@ describe("YAML config gate", () => {
       const env = { ...process.env };
       delete env.MESH_NODE_PORT;
       delete env.MESH_NODE_URL;
-      nodeProcess = spawn(
-        process.execPath,
-        [nodeCli, "start", "--config", nodeConfig],
-        { env },
-      );
+      nodeProcess = spawn(process.execPath, [nodeCli, "start", "--config", nodeConfig], { env });
       nodeProcess.stdout.on("data", (chunk: Buffer) => {
         stdout += chunk.toString();
         const match = /^listening (\S+)$/m.exec(stdout);

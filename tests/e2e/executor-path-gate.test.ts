@@ -1,12 +1,12 @@
-import net from "node:net";
-import { mkdtemp, rm } from "node:fs/promises";
 import { randomBytes } from "node:crypto";
+import { mkdtemp, rm } from "node:fs/promises";
+import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { MeshErrorCode } from "@mesh/domain";
 import { afterEach, describe, expect, it } from "vitest";
-import { startNode, type RunningNode } from "../../apps/mesh-node/src/start.js";
 import { chat } from "../../apps/mesh-client/src/chat.js";
+import { type RunningNode, startNode } from "../../apps/mesh-node/src/start.js";
 
 let running: RunningNode | null = null;
 let dataDir: string | null = null;
@@ -21,9 +21,7 @@ afterEach(async () => {
 });
 
 async function tempDataDir(): Promise<string> {
-  dataDir = await mkdtemp(
-    path.join(os.tmpdir(), `mesh-${randomBytes(4).toString("hex")}-`),
-  );
+  dataDir = await mkdtemp(path.join(os.tmpdir(), `mesh-${randomBytes(4).toString("hex")}-`));
   return dataDir;
 }
 
@@ -61,8 +59,8 @@ describe("executor paths", () => {
       ollamaUrl: await closedPortUrl(),
     });
 
-    await expect(
-      chat({ url: running.baseUrl, message: "hello" }),
-    ).rejects.toThrow(MeshErrorCode.ExecutorUnavailable);
+    await expect(chat({ url: running.baseUrl, message: "hello" })).rejects.toThrow(
+      MeshErrorCode.ExecutorUnavailable,
+    );
   });
 });

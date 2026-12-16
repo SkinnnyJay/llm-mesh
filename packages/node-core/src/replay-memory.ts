@@ -8,12 +8,7 @@ export interface ReplayMemory {
    * that arrive together all pass `has` before any of them is recorded, so
    * this result, not `has`, is what decides which copy runs.
    */
-  remember(
-    sender: string,
-    messageId: string,
-    expiresAtMs: number,
-    now?: number,
-  ): Promise<boolean>;
+  remember(sender: string, messageId: string, expiresAtMs: number, now?: number): Promise<boolean>;
 }
 
 const DEFAULT_MAX_REPLAY_ENTRIES = 4_096;

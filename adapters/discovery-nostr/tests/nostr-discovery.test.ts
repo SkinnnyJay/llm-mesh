@@ -4,11 +4,7 @@ import type { Event as NostrEvent } from "nostr-tools/core";
 import { finalizeEvent, generateSecretKey, verifyEvent } from "nostr-tools/pure";
 import { describe, expect, it, vi } from "vitest";
 import type { DiscoveredPeer } from "../src/announcement.js";
-import {
-  createNostrDiscovery,
-  MESH_NOSTR_D_TAG,
-  MESH_NOSTR_KIND,
-} from "../src/nostr-discovery.js";
+import { createNostrDiscovery, MESH_NOSTR_D_TAG, MESH_NOSTR_KIND } from "../src/nostr-discovery.js";
 import { createFakeRelayPool, type FakeRelayPool } from "./fake-relay-pool.js";
 
 const RELAY_A = "wss://relay-a.test";
@@ -400,7 +396,9 @@ describe("browse()", () => {
     await discovery.close();
   });
 
-  it("bounds buffered relay events when a consumer is temporarily idle", { timeout: 30_000 }, async () => {
+  it("bounds buffered relay events when a consumer is temporarily idle", {
+    timeout: 30_000,
+  }, async () => {
     const pool = createFakeRelayPool();
     const browser = await nodeDiscovery(pool, 34, "http://10.0.0.34:8787", {
       requireSigned: false,
@@ -453,8 +451,7 @@ describe("browse()", () => {
     const browser = await nodeDiscovery(pool, 35, "http://10.0.0.35:8787", {
       _decodeAnnouncement: () => {
         started += 1;
-        return new Promise(() => {
-        });
+        return new Promise(() => {});
       },
     });
     const iterator = browser.discovery.browse()[Symbol.asyncIterator]();
@@ -571,53 +568,52 @@ describe("close()", () => {
   });
 });
 
-describe.skipIf(process.env["MESH_NOSTR_LIVE"] !== "1")(
-  "live relays (MESH_NOSTR_LIVE=1)",
-  () => {
-    const relays = (process.env["MESH_NOSTR_RELAYS"] ?? "wss://relay.damus.io,wss://nos.lol")
-      .split(",")
-      .map((relay) => relay.trim())
-      .filter((relay) => relay.length > 0);
+describe.skipIf(process.env["MESH_NOSTR_LIVE"] !== "1")("live relays (MESH_NOSTR_LIVE=1)", () => {
+  const relays = (process.env["MESH_NOSTR_RELAYS"] ?? "wss://relay.damus.io,wss://nos.lol")
+    .split(",")
+    .map((relay) => relay.trim())
+    .filter((relay) => relay.length > 0);
 
-    it("publishes to a real relay and reads the announcement back", async () => {
-      const identity = await createIdentityFromSeed(
-        new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`live-${Date.now()}`))),
-      );
-      const nodeId = await identity.getNodeId();
-      const advertiser = createNostrDiscovery({
-        relays,
-        nodeId,
-        baseUrl: "http://127.0.0.1:18787",
-        identity,
-        ttlMs: 120_000,
-      });
-      const browser = createNostrDiscovery({
-        relays,
-        nodeId: "node_live_browser",
-        baseUrl: "http://127.0.0.1:18788",
-      });
+  it("publishes to a real relay and reads the announcement back", async () => {
+    const identity = await createIdentityFromSeed(
+      new Uint8Array(
+        await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`live-${Date.now()}`)),
+      ),
+    );
+    const nodeId = await identity.getNodeId();
+    const advertiser = createNostrDiscovery({
+      relays,
+      nodeId,
+      baseUrl: "http://127.0.0.1:18787",
+      identity,
+      ttlMs: 120_000,
+    });
+    const browser = createNostrDiscovery({
+      relays,
+      nodeId: "node_live_browser",
+      baseUrl: "http://127.0.0.1:18788",
+    });
 
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 15_000);
-      try {
-        await advertiser.advertise();
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 15_000);
+    try {
+      await advertiser.advertise();
 
-        const found: DiscoveredPeer[] = [];
-        for await (const peer of browser.browse(controller.signal)) {
-          found.push(peer);
-          if (found.some((candidate) => candidate.nodeId === nodeId)) break;
-        }
-
-        expect(found.some((candidate) => candidate.nodeId === nodeId)).toBe(true);
-      } finally {
-        clearTimeout(timer);
-        controller.abort();
-        await advertiser.close();
-        await browser.close();
+      const found: DiscoveredPeer[] = [];
+      for await (const peer of browser.browse(controller.signal)) {
+        found.push(peer);
+        if (found.some((candidate) => candidate.nodeId === nodeId)) break;
       }
-    }, 30_000);
-  },
-);
+
+      expect(found.some((candidate) => candidate.nodeId === nodeId)).toBe(true);
+    } finally {
+      clearTimeout(timer);
+      controller.abort();
+      await advertiser.close();
+      await browser.close();
+    }
+  }, 30_000);
+});
 
 describe("nodeId precedence", () => {
   it("derives the announced nodeId from the identity when nodeId is omitted", async () => {

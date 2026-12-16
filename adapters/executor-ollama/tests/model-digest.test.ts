@@ -18,7 +18,7 @@ async function listen(
     const chunks: Buffer[] = [];
     req.on("data", (c: Buffer) => chunks.push(c));
     req.on("end", () => {
-      let body: unknown = undefined;
+      let body: unknown;
       if (chunks.length > 0) {
         body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
       }
@@ -46,16 +46,14 @@ describe("probeOllamaModelDigest", () => {
       };
     });
 
-    await expect(
-      probeOllamaModelDigest({ baseUrl, model: "llama3.2" }),
-    ).resolves.toBe("sha256:deadbeef");
+    await expect(probeOllamaModelDigest({ baseUrl, model: "llama3.2" })).resolves.toBe(
+      "sha256:deadbeef",
+    );
   });
 
   it("returns undefined when Ollama omits digest or is unreachable", async () => {
     const baseUrl = await listen(() => ({ status: 200, json: { details: {} } }));
-    await expect(
-      probeOllamaModelDigest({ baseUrl, model: "llama3.2" }),
-    ).resolves.toBeUndefined();
+    await expect(probeOllamaModelDigest({ baseUrl, model: "llama3.2" })).resolves.toBeUndefined();
 
     await expect(
       probeOllamaModelDigest({

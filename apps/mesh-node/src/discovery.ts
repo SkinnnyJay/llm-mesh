@@ -1,8 +1,8 @@
 import { createMdnsDiscovery } from "@mesh/discovery-mdns";
 import { createNostrDiscovery } from "@mesh/discovery-nostr";
+import type { TrustProfile } from "@mesh/protocol";
 import { fetchWithTimeout } from "@mesh/transport-http";
 import { isLibp2pAddress, toMultiaddr } from "./addresses.js";
-import type { TrustProfile } from "@mesh/protocol";
 
 const HEALTH_PROBE_TIMEOUT_MS = 300;
 
@@ -57,7 +57,6 @@ export function discoverableAddress(address: string): string | undefined {
   return url.origin;
 }
 
-
 export interface PeerAnnouncement {
   baseUrl: string;
   nodeId?: string;
@@ -71,7 +70,6 @@ export interface PeerAnnouncement {
  */
 export type BrowsePeers = (signal: AbortSignal) => AsyncIterable<PeerAnnouncement>;
 
-
 export async function healthProbe(baseUrl: string): Promise<boolean> {
   if (isLibp2pAddress(baseUrl)) return true;
   try {
@@ -82,7 +80,6 @@ export async function healthProbe(baseUrl: string): Promise<boolean> {
     return false;
   }
 }
-
 
 export function realBrowse(nodeId: string): BrowsePeers {
   return async function* browse(signal: AbortSignal) {

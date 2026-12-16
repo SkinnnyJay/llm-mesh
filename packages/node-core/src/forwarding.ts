@@ -4,12 +4,12 @@ import type { MeshLogger } from "@mesh/logging";
 import { getMeshTracer } from "@mesh/observability";
 import {
   DEFAULT_TRUST_PROFILE,
-  PeerRefusedError,
-  transcriptContainsSecretLike,
-  type PeerConnection,
   type Envelope,
   type ExecutionEvent,
+  type PeerConnection,
+  PeerRefusedError,
   type SessionCheckpoint,
+  transcriptContainsSecretLike,
 } from "@mesh/protocol";
 import { signCheckpointPushProof, verifyCheckpoint } from "./checkpoint.js";
 import { failureEvent } from "./events.js";
@@ -29,10 +29,7 @@ export function* denyNoOwnedPeer(
   requestId: string,
   sessionId: string,
 ): Generator<ExecutionEvent> {
-  const denial = publicError(
-    MeshErrorCode.PolicyDeny,
-    "no owned peer for private work",
-  );
+  const denial = publicError(MeshErrorCode.PolicyDeny, "no owned peer for private work");
   log.warn({
     event: "request.denied",
     requestId,
@@ -223,10 +220,7 @@ export async function* forwardToEligiblePeers(
  * effective sensitivity or that contains secret-like user turns — even when
  * this turn's signed policy would admit them for the new prompt alone.
  */
-export async function handOverCheckpoint(
-  peer: PeerRef,
-  context: ForwardContext,
-): Promise<boolean> {
+export async function handOverCheckpoint(peer: PeerRef, context: ForwardContext): Promise<boolean> {
   const push = context.node.pushPeerCheckpoint;
   const cached = context.session.checkpoint;
   if (push === undefined || cached === undefined) return true;
@@ -274,25 +268,17 @@ export async function handOverCheckpoint(
   }
 }
 
-export function requiresOwnedHandOver(
-  context: ForwardContext,
-  cached: SessionCheckpoint,
-): boolean {
+export function requiresOwnedHandOver(context: ForwardContext, cached: SessionCheckpoint): boolean {
   if (context.session.ownedHandOverOnly) return true;
   return transcriptContainsSecretLike(cached.recentMessages);
 }
 
 /** Keeps the worker's signed checkpoint so this node can pass it on. */
-export async function cachePeerCheckpoint(
-  peer: PeerRef,
-  context: ForwardContext,
-): Promise<void> {
+export async function cachePeerCheckpoint(peer: PeerRef, context: ForwardContext): Promise<void> {
   const fetchPeerCheckpoint = context.node.fetchPeerCheckpoint;
   if (fetchPeerCheckpoint === undefined) return;
 
-  const checkpoint = await fetchPeerCheckpoint(peer.baseUrl, context.sessionId).catch(
-    () => null,
-  );
+  const checkpoint = await fetchPeerCheckpoint(peer.baseUrl, context.sessionId).catch(() => null);
   if (checkpoint === null) return;
   if (!(await verifyCheckpoint(checkpoint))) return;
   // The signature proves who wrote it, never that it answers the session that
@@ -317,10 +303,7 @@ export async function cachePeerCheckpoint(
   });
 }
 
-export function peerUnavailableEvent(
-  requestId: string,
-  afterSequence = -1,
-): ExecutionEvent {
+export function peerUnavailableEvent(requestId: string, afterSequence = -1): ExecutionEvent {
   return failureEvent(
     requestId,
     publicError(MeshErrorCode.ExecutorUnavailable, "peer unavailable"),

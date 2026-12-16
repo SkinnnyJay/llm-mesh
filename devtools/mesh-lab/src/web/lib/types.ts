@@ -1,13 +1,13 @@
 export type {
   ActorRole,
-  WireStage,
-  LabEvent,
-  LabPeerRef,
   LabActor,
-  LabExecutor,
-  LabNodeActor,
   LabClientActor,
+  LabEvent,
+  LabExecutor,
   LabInferenceActor,
   LabLink,
+  LabNodeActor,
+  LabPeerRef,
   Topology,
+  WireStage,
 } from "../../shared/lab-types.js";

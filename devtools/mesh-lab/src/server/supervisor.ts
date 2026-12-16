@@ -1,18 +1,18 @@
 import { randomUUID } from "node:crypto";
 import { chat, NodeRejectedError } from "mesh-client";
 import { startNode } from "mesh-node";
+import { ClientRegistry, type CreateClientOptions } from "./client-registry.js";
 import {
-  previewText,
   type LabActor,
   type LabClientActor,
   type LabEventBus,
   type LabNodeActor,
+  previewText,
   type Topology,
   type WorkflowResult,
   type WorkflowScenario,
 } from "./events.js";
-import { ClientRegistry, type CreateClientOptions } from "./client-registry.js";
-import { NodeRegistry, type CreateNodeOptions } from "./node-registry.js";
+import { type CreateNodeOptions, NodeRegistry } from "./node-registry.js";
 
 export class LabSupervisor {
   private readonly nodes: NodeRegistry;
@@ -100,9 +100,7 @@ export class LabSupervisor {
       at: Date.now(),
     });
 
-    const peerIds = gateway.peers.filter(
-      (id) => this.nodes.get(id)?.isRunning === true,
-    );
+    const peerIds = gateway.peers.filter((id) => this.nodes.get(id)?.isRunning === true);
     const workerId = peerIds[0];
     const executeOn = workerId ?? client.gatewayId;
     const inference = this.nodes.inferenceForNode(executeOn);
@@ -193,10 +191,7 @@ export class LabSupervisor {
 
       return { reply, requestId, actor: this.clients.get(clientId)!.actor };
     } catch (error) {
-      const code =
-        error instanceof NodeRejectedError
-          ? error.code
-          : (error as Error).message;
+      const code = error instanceof NodeRejectedError ? error.code : (error as Error).message;
       client.lastError = code;
       client.lastLatencyMs = Date.now() - t0;
       client.lastStage = "deny";
@@ -216,9 +211,7 @@ export class LabSupervisor {
 
   /** Runs a local collaboration scenario through the existing client/node path. */
   async runWorkflow(scenario: WorkflowScenario): Promise<WorkflowResult> {
-    const ownedNodes = this.nodes
-      .values()
-      .filter((node) => node.trustProfile === "owned");
+    const ownedNodes = this.nodes.values().filter((node) => node.trustProfile === "owned");
     const gateway = ownedNodes.find((node) => node.peers.length > 0) ?? ownedNodes[0];
     if (gateway === undefined) {
       throw new Error("workflow requires an owned gateway node");

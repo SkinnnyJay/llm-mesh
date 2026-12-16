@@ -22,8 +22,7 @@ export function formatMarkdownEntry(record: Record<string, unknown>): string {
   const timestamp = new Date(
     typeof record.time === "number" ? record.time : Date.now(),
   ).toISOString();
-  const level =
-    LEVEL_LABELS[typeof record.level === "number" ? record.level : 30] ?? "INFO";
+  const level = LEVEL_LABELS[typeof record.level === "number" ? record.level : 30] ?? "INFO";
   const event = headingText(record);
 
   const lines = [`## ${timestamp}  ${level}  ${event}`];
@@ -47,7 +46,6 @@ function headingText(record: Record<string, unknown>): string {
 }
 
 function renderValue(value: unknown): string {
-  const text =
-    typeof value === "string" ? value : JSON.stringify(value) ?? String(value);
+  const text = typeof value === "string" ? value : (JSON.stringify(value) ?? String(value));
   return text.replace(/\r?\n/g, " ");
 }

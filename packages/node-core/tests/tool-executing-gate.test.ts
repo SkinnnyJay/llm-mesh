@@ -1,4 +1,4 @@
-import { MeshErrorCode, asRequestId, asSessionId } from "@mesh/domain";
+import { asRequestId, asSessionId, MeshErrorCode } from "@mesh/domain";
 import { createIdentityFromSeed } from "@mesh/identity";
 import {
   canonicalBytes,
@@ -8,11 +8,7 @@ import {
 } from "@mesh/protocol";
 import { createMemorySessionStore } from "@mesh/sessions";
 import { describe, expect, it } from "vitest";
-import {
-  createInProcessNode,
-  createMemoryReplayMemory,
-  type Executor,
-} from "../src/index.js";
+import { createInProcessNode, createMemoryReplayMemory, type Executor } from "../src/index.js";
 
 const CLOCK = (): number => 1_000;
 

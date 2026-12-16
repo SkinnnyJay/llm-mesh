@@ -1,4 +1,4 @@
-import { MeshErrorCode, asRequestId } from "@mesh/domain";
+import { asRequestId, MeshErrorCode } from "@mesh/domain";
 import { describe, expect, it } from "vitest";
 import { createFakeExecutor } from "../src/index.js";
 
@@ -31,7 +31,7 @@ describe("createFakeExecutor", () => {
     ]);
   });
 
-  it('maps PING! prompt to accepted, single PONG! token, then completed', async () => {
+  it("maps PING! prompt to accepted, single PONG! token, then completed", async () => {
     const executor = createFakeExecutor();
     const requestId = asRequestId("request_ping");
 

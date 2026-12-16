@@ -17,9 +17,7 @@ describe("DataPolicySchema", () => {
   });
 
   it("rejects an unknown sensitivity", () => {
-    expect(() =>
-      DataPolicySchema.parse({ localOnly: false, sensitivity: "secret" }),
-    ).toThrow();
+    expect(() => DataPolicySchema.parse({ localOnly: false, sensitivity: "secret" })).toThrow();
   });
 
   it("rejects unknown keys", () => {

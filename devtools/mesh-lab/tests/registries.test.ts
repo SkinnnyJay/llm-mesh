@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { LabEventBus } from "../src/server/events.js";
 import { ClientRegistry } from "../src/server/client-registry.js";
+import { LabEventBus } from "../src/server/events.js";
 import { NodeRegistry } from "../src/server/node-registry.js";
 
 const registries: NodeRegistry[] = [];
@@ -21,10 +21,12 @@ describe("NodeRegistry", () => {
     const node = await registry.create({ label: "Worker" });
 
     expect(registry.inferenceForNode(node.id)?.id).toBe(node.inferenceActorId);
-    expect(registry.actors().map((actor) => actor.role).sort()).toEqual([
-      "inference",
-      "node",
-    ]);
+    expect(
+      registry
+        .actors()
+        .map((actor) => actor.role)
+        .sort(),
+    ).toEqual(["inference", "node"]);
 
     await registry.stop(node.id);
 
@@ -37,12 +39,16 @@ describe("NodeRegistry", () => {
     const worker = await registry.create({ label: "Worker" });
     const gateway = await registry.create({ label: "Gateway", peerIds: [worker.id] });
 
-    const kinds = registry.links().map((link) => link.kind).sort();
+    const kinds = registry
+      .links()
+      .map((link) => link.kind)
+      .sort();
 
     expect(kinds).toEqual(["inference", "inference", "peer"]);
-    expect(
-      registry.links().find((link) => link.kind === "peer"),
-    ).toMatchObject({ from: gateway.id, to: worker.id });
+    expect(registry.links().find((link) => link.kind === "peer")).toMatchObject({
+      from: gateway.id,
+      to: worker.id,
+    });
   });
 
   it("refuses to stop a node it does not have", async () => {

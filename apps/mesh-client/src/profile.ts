@@ -12,16 +12,12 @@ export async function fetchNodeProfile(url: string): Promise<SignedNodeProfile> 
   const response = await fetchWithTimeout(`${base}/v1/profile`);
   if (!response.ok) {
     await response.body?.cancel();
-    throw new Error(
-      `profile fetch failed with status ${response.status} from ${base}`,
-    );
+    throw new Error(`profile fetch failed with status ${response.status} from ${base}`);
   }
 
   const result = await verifyNodeProfile(await readJsonWithLimit(response));
   if (!result.ok) {
-    throw new Error(
-      `profile from ${base} rejected: ${result.error.code} ${result.error.message}`,
-    );
+    throw new Error(`profile from ${base} rejected: ${result.error.code} ${result.error.message}`);
   }
   return result.value;
 }

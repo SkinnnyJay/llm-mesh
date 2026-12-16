@@ -1,4 +1,4 @@
-import { MeshErrorCode, asRequestId, asSessionId } from "@mesh/domain";
+import { asRequestId, asSessionId, MeshErrorCode } from "@mesh/domain";
 import { createIdentityFromSeed } from "@mesh/identity";
 import {
   canonicalBytes,
@@ -11,17 +11,17 @@ import {
 import { createMemorySessionStore } from "@mesh/sessions";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  createInProcessNode,
-  createMemoryReplayMemory,
-  type Executor,
-  type PeerRef,
-} from "../src/index.js";
-import {
   FAILED_PEER_PROBE_TTL_MS,
   MAX_CACHED_PEER_PROBES,
   PEER_PROBE_TIMEOUT_MS,
   PEER_PROBE_TTL_MS,
 } from "../src/in-process-node.js";
+import {
+  createInProcessNode,
+  createMemoryReplayMemory,
+  type Executor,
+  type PeerRef,
+} from "../src/index.js";
 
 const OLLAMA = "http://127.0.0.1:8788";
 const FAKE = "http://127.0.0.1:8789";
@@ -85,9 +85,7 @@ async function nodeWithPeers(options: {
     sessionStore: createMemorySessionStore(),
     clock: options.clock ?? (() => 1_000),
     peers: options.peers ?? [{ baseUrl: OLLAMA }, { baseUrl: FAKE }],
-    ...(options.peerExecutors === undefined
-      ? {}
-      : { peerExecutors: options.peerExecutors }),
+    ...(options.peerExecutors === undefined ? {} : { peerExecutors: options.peerExecutors }),
     dial: async (baseUrl): Promise<PeerConnection> => {
       options.dialed.push(baseUrl);
       return {
@@ -119,8 +117,7 @@ describe("a node routing by what its peers run", () => {
     const dialed: string[] = [];
     const node = await nodeWithPeers({
       dialed,
-      peerExecutors: async (baseUrl) =>
-        baseUrl === FAKE ? ["fake", "cli-agent"] : ["ollama"],
+      peerExecutors: async (baseUrl) => (baseUrl === FAKE ? ["fake", "cli-agent"] : ["ollama"]),
     });
 
     await drain(node.handle(await signedEnvelope({ executor: "cli-agent" })));
@@ -226,9 +223,7 @@ describe("a node routing by what its peers run", () => {
     });
 
     const events: ExecutionEvent[] = [];
-    for await (const event of node.handle(
-      await signedEnvelope({ executor: "cli-agent" }),
-    )) {
+    for await (const event of node.handle(await signedEnvelope({ executor: "cli-agent" }))) {
       events.push(event);
     }
 

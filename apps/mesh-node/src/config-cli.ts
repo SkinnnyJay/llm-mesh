@@ -23,7 +23,10 @@ export function pickNodeCliOverrides(
   assign("cliAgentAgent", "cliAgentAgent");
   assign("cliAgentWorkspaceRoot", "cliAgentWorkspaceRoot");
   assign("cliAgentAllowedEnv", "cliAgentAllowedEnv");
-  if (getSource("cliAgentTimeoutSeconds") === "cli" && options.cliAgentTimeoutSeconds !== undefined) {
+  if (
+    getSource("cliAgentTimeoutSeconds") === "cli" &&
+    options.cliAgentTimeoutSeconds !== undefined
+  ) {
     out.cliAgentTimeoutSeconds = String(options.cliAgentTimeoutSeconds);
   }
   assign("allowCliAgentPublic", "allowCliAgentPublic");
@@ -94,9 +97,7 @@ export function pickNodeCliOverrides(
   if (peerCli || publicPeerCli) {
     const owned = peerCli && Array.isArray(options.peer) ? (options.peer as string[]) : [];
     const pub =
-      publicPeerCli && Array.isArray(options.publicPeer)
-        ? (options.publicPeer as string[])
-        : [];
+      publicPeerCli && Array.isArray(options.publicPeer) ? (options.publicPeer as string[]) : [];
     out.peers = [
       ...owned.map((baseUrl) => ({ baseUrl, trustProfile: "owned" as const })),
       ...pub.map((baseUrl) => ({ baseUrl, trustProfile: "public" as const })),

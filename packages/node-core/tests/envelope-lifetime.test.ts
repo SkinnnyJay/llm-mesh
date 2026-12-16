@@ -1,11 +1,11 @@
-import { MeshErrorCode, asRequestId, asSessionId } from "@mesh/domain";
+import { asRequestId, asSessionId, MeshErrorCode } from "@mesh/domain";
 import { createIdentityFromSeed } from "@mesh/identity";
 import {
   canonicalBytes,
   computePolicyDigest,
   ENVELOPE_CLOCK_SKEW_MS,
-  MAX_ENVELOPE_LIFETIME_MS,
   type Envelope,
+  MAX_ENVELOPE_LIFETIME_MS,
   type SignableEnvelope,
 } from "@mesh/protocol";
 import { describe, expect, it } from "vitest";

@@ -39,10 +39,7 @@ export interface LoggerFlags {
 }
 
 /** Turns CLI/env strings into `createLogger` options, rejecting bad levels. */
-export function resolveLoggerOptions(
-  flags: LoggerFlags,
-  defaultName: string,
-): CreateLoggerOptions {
+export function resolveLoggerOptions(flags: LoggerFlags, defaultName: string): CreateLoggerOptions {
   if (flags.logLevel !== undefined && !isLogLevel(flags.logLevel)) {
     throw new Error(
       `invalid log level ${JSON.stringify(flags.logLevel)}; expected one of ${LOG_LEVELS.join(", ")}`,
@@ -142,8 +139,7 @@ function writableKey(key: string): string {
 function safeFields(obj: object): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(obj)) {
-    out[writableKey(key)] =
-      MESH_LOG_FIELDS.has(key) && isPrimitive(value) ? value : UNLISTED;
+    out[writableKey(key)] = MESH_LOG_FIELDS.has(key) && isPrimitive(value) ? value : UNLISTED;
   }
   return out;
 }
@@ -257,10 +253,7 @@ export function createMemoryLogger(
   return { logger, entries };
 }
 
-function createPino(
-  level: LogLevel,
-  destination: { write(chunk: string): void },
-): PinoLogger {
+function createPino(level: LogLevel, destination: { write(chunk: string): void }): PinoLogger {
   return pino(
     {
       level,
@@ -276,8 +269,7 @@ function wrap(
   bindings?: Record<string, unknown>,
   flush: () => Promise<void> = async () => {},
 ): MeshLogger {
-  const bound =
-    bindings === undefined ? logger : logger.child(safeFields(bindings));
+  const bound = bindings === undefined ? logger : logger.child(safeFields(bindings));
   return {
     child: (childBindings) => wrap(bound, childBindings, flush),
     flush,
@@ -288,12 +280,7 @@ function wrap(
   };
 }
 
-function emit(
-  logger: PinoLogger,
-  level: LogLevel,
-  obj: object,
-  msg: string | undefined,
-): void {
+function emit(logger: PinoLogger, level: LogLevel, obj: object, msg: string | undefined): void {
   const fields = safeFields(obj);
   if (msg === undefined) logger[level](fields);
   else logger[level](fields, msg);

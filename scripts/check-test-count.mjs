@@ -23,9 +23,7 @@ for (const doc of DOCS) {
   if (claims.length === 0) continue;
   for (const claim of claims) {
     if (claim.value !== listed) {
-      console.error(
-        `fail  ${doc} advertises ${claim.raw} tests; the suite has ${listed}`,
-      );
+      console.error(`fail  ${doc} advertises ${claim.raw} tests; the suite has ${listed}`);
       failed = true;
     }
   }

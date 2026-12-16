@@ -1,10 +1,10 @@
 import {
   PublicMeshErrorSchema,
-  SessionCheckpointSchema,
   type SessionCheckpoint,
+  SessionCheckpointSchema,
 } from "@mesh/protocol";
-import { z } from "zod";
 import { fetchWithTimeout, readJsonWithLimit } from "@mesh/transport-http";
+import { z } from "zod";
 
 const ErrorBodySchema = z.object({ error: PublicMeshErrorSchema }).loose();
 
@@ -20,9 +20,7 @@ export async function fetchCheckpoint(
 ): Promise<SessionCheckpoint | null> {
   const response = await fetchWithTimeout(
     `${trimUrl(url)}/v1/sessions/${encodeURIComponent(sessionId)}/checkpoint`,
-    options?.token === undefined
-      ? {}
-      : { headers: { authorization: `Bearer ${options.token}` } },
+    options?.token === undefined ? {} : { headers: { authorization: `Bearer ${options.token}` } },
   );
   if (response.status === 404) {
     await response.body?.cancel();
@@ -47,10 +45,7 @@ export async function fetchCheckpoint(
 }
 
 /** Installs a signed checkpoint on a node so it can continue the session. */
-export async function rehydrate(
-  url: string,
-  checkpoint: SessionCheckpoint,
-): Promise<void> {
+export async function rehydrate(url: string, checkpoint: SessionCheckpoint): Promise<void> {
   const response = await fetchWithTimeout(`${trimUrl(url)}/v1/sessions/rehydrate`, {
     method: "POST",
     headers: { "content-type": "application/json" },

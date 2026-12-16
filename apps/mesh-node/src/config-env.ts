@@ -13,9 +13,7 @@ function isPresent(env: NodeJS.ProcessEnv, key: string): string | undefined {
 }
 
 /** Only MESH_* keys actually present in the environment (after loadMeshEnv). */
-export function presentNodeEnvOverrides(
-  env: NodeJS.ProcessEnv = process.env,
-): NodeConfigOverlay {
+export function presentNodeEnvOverrides(env: NodeJS.ProcessEnv = process.env): NodeConfigOverlay {
   const out: NodeConfigOverlay = {};
   const host = isPresent(env, "MESH_NODE_HOST");
   if (host !== undefined) out.host = host;

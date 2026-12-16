@@ -29,9 +29,7 @@ describe("createWebCryptoIdentity", () => {
     const signature = await identity.sign(message);
     const publicKey = await identity.getPublicKey();
 
-    await expect(verifyEd25519(publicKey, tamperedMessage, signature)).resolves.toBe(
-      false,
-    );
+    await expect(verifyEd25519(publicKey, tamperedMessage, signature)).resolves.toBe(false);
   });
 
   it("derives a stable node id from the public key", async () => {
@@ -49,9 +47,9 @@ describe("verifyEd25519", () => {
     const message = new TextEncoder().encode("canonical bytes");
     const signature = await signer.sign(message);
 
-    await expect(
-      verifyEd25519(await signer.getPublicKey(), message, signature),
-    ).resolves.toBe(true);
+    await expect(verifyEd25519(await signer.getPublicKey(), message, signature)).resolves.toBe(
+      true,
+    );
   });
 
   it.each([1, 31, 33])(

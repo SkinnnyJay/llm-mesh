@@ -18,7 +18,7 @@ import {
   type FakeRelayPool,
 } from "../../adapters/discovery-nostr/tests/fake-relay-pool.js";
 import { chat, NodeRejectedError } from "../../apps/mesh-client/src/index.js";
-import { startNode, type RunningNode } from "../../apps/mesh-node/src/start.js";
+import { type RunningNode, startNode } from "../../apps/mesh-node/src/start.js";
 
 const RELAY = "wss://relay.invalid";
 
@@ -113,7 +113,9 @@ async function transcriptOf(dataDir: string, sessionId: string): Promise<unknown
 }
 
 describe("optional Nostr discovery", () => {
-  it("N1: work executes on a peer this node only learned about from a relay", { timeout: 30_000 }, async () => {
+  it("N1: work executes on a peer this node only learned about from a relay", {
+    timeout: 30_000,
+  }, async () => {
     const pool = createFakeRelayPool();
     const workerDir = await tempDir("worker");
     const worker = await start({ dataDir: workerDir });
@@ -172,9 +174,7 @@ describe("optional Nostr discovery", () => {
             tags: [["d", MESH_NOSTR_D_TAG]],
             content: JSON.stringify({
               ...signable,
-              signature: Buffer.from(
-                await attacker.sign(canonicalBytes(signable)),
-              ).toString("hex"),
+              signature: Buffer.from(await attacker.sign(canonicalBytes(signable))).toString("hex"),
             }),
           },
           generateSecretKey(),
@@ -196,9 +196,9 @@ describe("optional Nostr discovery", () => {
 
     const gateway = await startGateway(pool);
 
-    await expect(
-      chat({ url: gateway.baseUrl, message: "secret", private: true }),
-    ).rejects.toThrow(NodeRejectedError);
+    await expect(chat({ url: gateway.baseUrl, message: "secret", private: true })).rejects.toThrow(
+      NodeRejectedError,
+    );
 
     await announcer.close();
   });
@@ -294,43 +294,38 @@ describe("hostile / degraded relays (controlled mock)", () => {
     await expect(
       chat({ url: gateway.baseUrl, message: "PING!", sessionId: `session_${randomUUID()}` }),
     ).resolves.toBe("PONG!");
-    await expect(
-      chat({ url: gateway.baseUrl, message: "secret", private: true }),
-    ).rejects.toThrow(NodeRejectedError);
+    await expect(chat({ url: gateway.baseUrl, message: "secret", private: true })).rejects.toThrow(
+      NodeRejectedError,
+    );
   });
 });
 
-describe.skipIf(process.env["MESH_NOSTR_LIVE"] !== "1")(
-  "live relays (MESH_NOSTR_LIVE=1)",
-  () => {
-    it("N4: a node announces on real relays and a second node routes work to it", async () => {
-      const relays = (
-        process.env["MESH_NOSTR_RELAYS"] ?? "wss://relay.damus.io,wss://nos.lol"
-      )
-        .split(",")
-        .map((relay) => relay.trim())
-        .filter((relay) => relay.length > 0);
+describe.skipIf(process.env["MESH_NOSTR_LIVE"] !== "1")("live relays (MESH_NOSTR_LIVE=1)", () => {
+  it("N4: a node announces on real relays and a second node routes work to it", async () => {
+    const relays = (process.env["MESH_NOSTR_RELAYS"] ?? "wss://relay.damus.io,wss://nos.lol")
+      .split(",")
+      .map((relay) => relay.trim())
+      .filter((relay) => relay.length > 0);
 
-      const workerDir = await tempDir("live-worker");
-      await start({ dataDir: workerDir, nostrRelays: relays, nostr: true });
+    const workerDir = await tempDir("live-worker");
+    await start({ dataDir: workerDir, nostrRelays: relays, nostr: true });
 
-      const gatewayDir = await tempDir("live-gateway");
-      const gateway = await start({
-        dataDir: gatewayDir,
-        nostrRelays: relays,
-        nostrPeers: true,
-        nostrPeersTimeoutMs: 15_000,
-      });
+    const gatewayDir = await tempDir("live-gateway");
+    const gateway = await start({
+      dataDir: gatewayDir,
+      nostrRelays: relays,
+      nostrPeers: true,
+      nostrPeersTimeoutMs: 15_000,
+    });
 
-      expect(await peerCount(gateway.baseUrl)).toBeGreaterThan(0);
+    expect(await peerCount(gateway.baseUrl)).toBeGreaterThan(0);
 
-      const sessionId = `session_${randomUUID()}`;
-      await expect(
-        chat({ url: gateway.baseUrl, message: "PING!", sessionId }),
-      ).resolves.toBe("PONG!");
+    const sessionId = `session_${randomUUID()}`;
+    await expect(chat({ url: gateway.baseUrl, message: "PING!", sessionId })).resolves.toBe(
+      "PONG!",
+    );
 
-      await stopNodes();
-      await expect(transcriptOf(workerDir, sessionId)).resolves.not.toBeNull();
-    }, 90_000);
-  },
-);
+    await stopNodes();
+    await expect(transcriptOf(workerDir, sessionId)).resolves.not.toBeNull();
+  }, 90_000);
+});

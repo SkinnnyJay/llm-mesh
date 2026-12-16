@@ -1,26 +1,22 @@
-import { peerIdFromPublicKeyBytes } from "./peer-ids.js";
-import {
-  deriveNodeIdFromPublicKey,
-  verifyEd25519,
-  type IdentityProvider,
-} from "@mesh/identity";
 import {
   err,
   MeshErrorCode,
   ok,
-  publicError,
   type PublicMeshError,
+  publicError,
   type Result,
 } from "@mesh/domain";
+import { deriveNodeIdFromPublicKey, type IdentityProvider, verifyEd25519 } from "@mesh/identity";
 import {
   canonicalBytes,
   NonEmptyStringSchema,
   ProtocolSchema,
+  SignatureHexSchema,
   TimestampMsSchema,
+  TrustProfileSchema,
 } from "@mesh/protocol";
 import { z } from "zod";
-import { TrustProfileSchema } from "@mesh/protocol";
-import { SignatureHexSchema } from "@mesh/protocol";
+import { peerIdFromPublicKeyBytes } from "./peer-ids.js";
 
 /** GossipSub topic for mesh capability advertisements. Not for prompts. */
 export const GOSSIP_CAPABILITIES_TOPIC = "mesh/1/capabilities";
@@ -98,9 +94,7 @@ export async function verifyCapabilityRecord(
   const signatureBytes = Buffer.from(signatureHex, "hex");
 
   if ((await deriveNodeIdFromPublicKey(publicKeyBytes)) !== record.nodeId) {
-    return err(
-      publicError(MeshErrorCode.InvalidSignature, "nodeId does not match publicKey"),
-    );
+    return err(publicError(MeshErrorCode.InvalidSignature, "nodeId does not match publicKey"));
   }
 
   // The peerId is the name a reader dials. Binding only the nodeId would let a
@@ -110,14 +104,10 @@ export async function verifyCapabilityRecord(
   try {
     derivedPeerId = peerIdFromPublicKeyBytes(publicKeyBytes);
   } catch {
-    return err(
-      publicError(MeshErrorCode.InvalidSignature, "publicKey is not a usable peer key"),
-    );
+    return err(publicError(MeshErrorCode.InvalidSignature, "publicKey is not a usable peer key"));
   }
   if (derivedPeerId !== record.peerId) {
-    return err(
-      publicError(MeshErrorCode.InvalidSignature, "peerId does not match publicKey"),
-    );
+    return err(publicError(MeshErrorCode.InvalidSignature, "peerId does not match publicKey"));
   }
 
   if (!(await verifyEd25519(publicKeyBytes, message, signatureBytes))) {

@@ -1,9 +1,5 @@
 import { createIdentityFromSeed } from "@mesh/identity";
-import {
-  createInProcessNode,
-  createMemoryReplayMemory,
-  type Executor,
-} from "@mesh/node-core";
+import { createInProcessNode, createMemoryReplayMemory, type Executor } from "@mesh/node-core";
 import { createMemorySessionStore } from "@mesh/sessions";
 import {
   checkInvariants,

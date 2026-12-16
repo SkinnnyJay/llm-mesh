@@ -3,9 +3,9 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
-  NODE_BUILTINS,
   loadMeshNodeFileConfig,
   mergeNodeConfig,
+  NODE_BUILTINS,
   parseMeshNodeYaml,
   presentNodeEnvOverrides,
 } from "../src/file-config.js";
@@ -39,9 +39,7 @@ logName: gateway
 logLevel: debug
 `);
     expect(parsed.port).toBe(9999);
-    expect(parsed.peers).toEqual([
-      { baseUrl: "http://127.0.0.1:8790", trustProfile: "owned" },
-    ]);
+    expect(parsed.peers).toEqual([{ baseUrl: "http://127.0.0.1:8790", trustProfile: "owned" }]);
     expect(parsed.logLevel).toBe("debug");
   });
 
@@ -58,9 +56,7 @@ logLevel: debug
   it("rejects unsafe flag-only keys", () => {
     expect(() => parseMeshNodeYaml("insecure: true\n")).toThrow(/insecure/);
     expect(() => parseMeshNodeYaml("allowOpenRehydrate: true\n")).toThrow(/allowOpenRehydrate/);
-    expect(() => parseMeshNodeYaml("allowOpenCheckpoints: true\n")).toThrow(
-      /allowOpenCheckpoints/,
-    );
+    expect(() => parseMeshNodeYaml("allowOpenCheckpoints: true\n")).toThrow(/allowOpenCheckpoints/);
     expect(() => parseMeshNodeYaml("allowCliAgentPublic: true\n")).toThrow(/allowCliAgentPublic/);
   });
 
@@ -69,9 +65,9 @@ logLevel: debug
   });
 
   it("rejects !!js-style tags", () => {
-    expect(() =>
-      parseMeshNodeYaml('host: !!js/undefined "x"\n'),
-    ).toThrow(/tag|unresolved|unknown/i);
+    expect(() => parseMeshNodeYaml('host: !!js/undefined "x"\n')).toThrow(
+      /tag|unresolved|unknown/i,
+    );
   });
 });
 
@@ -93,9 +89,9 @@ describe("loadMeshNodeFileConfig", () => {
 
   it("errors when --config path is missing", async () => {
     const cwd = await tempDir();
-    await expect(
-      loadMeshNodeFileConfig({ cwd, configPath: "missing.yaml" }),
-    ).rejects.toThrow(/config file not found/);
+    await expect(loadMeshNodeFileConfig({ cwd, configPath: "missing.yaml" })).rejects.toThrow(
+      /config file not found/,
+    );
   });
 });
 

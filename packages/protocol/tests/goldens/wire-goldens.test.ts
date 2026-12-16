@@ -1,33 +1,27 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import {
-  deriveNodeIdFromPublicKey,
-  verifyEd25519,
-} from "@mesh/identity";
+import { deriveNodeIdFromPublicKey, verifyEd25519 } from "@mesh/identity";
 import { describe, expect, it } from "vitest";
 import {
   AttestationEvidenceSchema,
-  ChatRequestPayloadSchema,
-  computePolicyDigest,
-  EnvelopeSchema,
-  SessionCheckpointSchema,
   buildSignableAttestationEvidence,
   buildSignableCheckpoint,
   buildSignableEnvelope,
+  buildSignableGrant,
+  ChatRequestPayloadSchema,
   canonicalAttestationEvidenceBytes,
   canonicalCheckpointBytes,
-  canonicalJson,
   canonicalGrantBytes,
-  buildSignableGrant,
+  canonicalJson,
+  computePolicyDigest,
+  EnvelopeSchema,
+  SessionCheckpointSchema,
   SignedGrantSchema,
 } from "../../src/index.js";
 
 const fixture = JSON.parse(
-  readFileSync(
-    path.join(path.dirname(fileURLToPath(import.meta.url)), "wire-v1.json"),
-    "utf8",
-  ),
+  readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "wire-v1.json"), "utf8"),
 ) as {
   seedHex: string;
   nodeId: string;
@@ -49,19 +43,13 @@ describe("wire goldens v1", () => {
     const checkpoint = SessionCheckpointSchema.parse(fixture.checkpoint);
     const attestation = AttestationEvidenceSchema.parse(fixture.attestation);
 
-    expect(canonicalJson(buildSignableEnvelope(envelope))).toBe(
-      fixture.envelopeCanonical,
-    );
+    expect(canonicalJson(buildSignableEnvelope(envelope))).toBe(fixture.envelopeCanonical);
     expect(
-      new TextDecoder().decode(
-        canonicalCheckpointBytes(buildSignableCheckpoint(checkpoint)),
-      ),
+      new TextDecoder().decode(canonicalCheckpointBytes(buildSignableCheckpoint(checkpoint))),
     ).toBe(fixture.checkpointCanonical);
     expect(
       new TextDecoder().decode(
-        canonicalAttestationEvidenceBytes(
-          buildSignableAttestationEvidence(attestation),
-        ),
+        canonicalAttestationEvidenceBytes(buildSignableAttestationEvidence(attestation)),
       ),
     ).toBe(fixture.attestationCanonical);
   });
@@ -102,9 +90,7 @@ describe("wire goldens v1", () => {
       ...attestation,
       claims: { ...attestation.claims, platform: "hostile" },
     };
-    const bytes = canonicalAttestationEvidenceBytes(
-      buildSignableAttestationEvidence(tampered),
-    );
+    const bytes = canonicalAttestationEvidenceBytes(buildSignableAttestationEvidence(tampered));
     expect(
       await verifyEd25519(
         Buffer.from(attestation.publicKey, "hex"),
@@ -117,9 +103,9 @@ describe("wire goldens v1", () => {
 
 describe("wire goldens v1 — self-consistency", () => {
   it("derives nodeId from the published public key", async () => {
-    await expect(
-      deriveNodeIdFromPublicKey(Buffer.from(fixture.publicKey, "hex")),
-    ).resolves.toBe(fixture.nodeId);
+    await expect(deriveNodeIdFromPublicKey(Buffer.from(fixture.publicKey, "hex"))).resolves.toBe(
+      fixture.nodeId,
+    );
   });
 
   it("carries a payload a node will actually admit", () => {
@@ -141,9 +127,9 @@ describe("wire goldens v1 — grant", () => {
   it("locks canonical signable bytes and verifies the golden signature", async () => {
     const grant = SignedGrantSchema.parse(fixture.grant);
 
-    expect(
-      new TextDecoder().decode(canonicalGrantBytes(buildSignableGrant(grant))),
-    ).toBe(fixture.grantCanonical);
+    expect(new TextDecoder().decode(canonicalGrantBytes(buildSignableGrant(grant)))).toBe(
+      fixture.grantCanonical,
+    );
 
     expect(
       await verifyEd25519(
@@ -174,9 +160,7 @@ describe("wire goldens v1 — grant", () => {
     const envelope = EnvelopeSchema.parse(fixture.envelope);
 
     expect(envelope.grant).toBeUndefined();
-    expect(canonicalJson(buildSignableEnvelope(envelope))).toBe(
-      fixture.envelopeCanonical,
-    );
+    expect(canonicalJson(buildSignableEnvelope(envelope))).toBe(fixture.envelopeCanonical);
     expect(fixture.envelopeCanonical).not.toContain("grant");
   });
 });

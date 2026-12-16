@@ -2,14 +2,11 @@ import { randomBytes } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import {
-  createLibp2pPeerTransport,
-  type Libp2pPeerTransport,
-} from "@mesh/transport-libp2p";
+import { createLibp2pPeerTransport, type Libp2pPeerTransport } from "@mesh/transport-libp2p";
 import { multiaddr } from "@multiformats/multiaddr";
 import { afterEach, describe, expect, it } from "vitest";
 import { chat } from "../../apps/mesh-client/src/index.js";
-import { startNode, type RunningNode } from "../../apps/mesh-node/src/start.js";
+import { type RunningNode, startNode } from "../../apps/mesh-node/src/start.js";
 
 const running: RunningNode[] = [];
 const dataDirs: string[] = [];
@@ -41,10 +38,7 @@ async function start(options: Parameters<typeof startNode>[0]): Promise<RunningN
   return node;
 }
 
-async function startDhtNode(
-  label: string,
-  bootstrapPeers: string[] = [],
-): Promise<RunningNode> {
+async function startDhtNode(label: string, bootstrapPeers: string[] = []): Promise<RunningNode> {
   return start({
     port: 0,
     dataDir: await tempDir(label),
@@ -88,7 +82,9 @@ async function findPeerEventually(
 }
 
 describe("Kad-DHT peer routing", () => {
-  it("routes to a worker nobody configured, then runs real work over it", { timeout: 30_000 }, async () => {
+  it("routes to a worker nobody configured, then runs real work over it", {
+    timeout: 30_000,
+  }, async () => {
     const seed = await startDhtNode("seed");
     const worker = await startDhtNode("worker", [seed.libp2pUrl!]);
 
@@ -138,7 +134,9 @@ describe("Kad-DHT peer routing", () => {
     ).resolves.toBe("hello, whoever you are");
   });
 
-  it("finds nothing with no bootstrap peer, however alive the worker is", { timeout: 30_000 }, async () => {
+  it("finds nothing with no bootstrap peer, however alive the worker is", {
+    timeout: 30_000,
+  }, async () => {
     const worker = await startDhtNode("lonely-worker");
     const alone = await seeker([]);
 

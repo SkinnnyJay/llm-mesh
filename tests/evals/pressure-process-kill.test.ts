@@ -1,4 +1,4 @@
-import { spawn, type ChildProcess } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
@@ -51,7 +51,13 @@ async function tempDir(): Promise<string> {
 async function spawnNode(extraArgs: string[] = [], dataDir?: string): Promise<Spawned> {
   const dir = dataDir ?? (await tempDir());
   const child = spawn(process.execPath, [
-    nodeCli, "start", "--port", "0", "--data-dir", dir, ...extraArgs,
+    nodeCli,
+    "start",
+    "--port",
+    "0",
+    "--data-dir",
+    dir,
+    ...extraArgs,
   ]);
   let stdout = "";
   const url = await new Promise<string>((resolve, reject) => {
@@ -93,7 +99,10 @@ async function signEnvelope(
     policyDigest: await computePolicyDigest(policy),
     payload: { prompt, policy },
   };
-  return { ...unsigned, signature: Buffer.from(await identity.sign(canonicalBytes(unsigned))).toString("hex") };
+  return {
+    ...unsigned,
+    signature: Buffer.from(await identity.sign(canonicalBytes(unsigned))).toString("hex"),
+  };
 }
 
 async function chatAgainst(
@@ -119,9 +128,7 @@ async function chatAgainst(
 }
 
 function answerOf(events: ExecutionEvent[]): string {
-  return events
-    .flatMap((event) => (event.type === "token" ? [event.text] : []))
-    .join("");
+  return events.flatMap((event) => (event.type === "token" ? [event.text] : [])).join("");
 }
 
 function copiesOf(events: ExecutionEvent[], text: string): number {
@@ -132,9 +139,7 @@ describe.skipIf(!LIVE)("pressure — real processes killed mid-answer", () => {
   it("never delivers the same answer twice when the worker is killed mid-stream", async () => {
     const workerA = await spawnNode();
     const workerB = await spawnNode();
-    const gateway = await spawnNode([
-      "--peer", workerA.url, "--peer", workerB.url,
-    ]);
+    const gateway = await spawnNode(["--peer", workerA.url, "--peer", workerB.url]);
     const client = await createWebCryptoIdentity();
     const sessionId = `pressure-${randomUUID()}`;
 
@@ -153,7 +158,10 @@ describe.skipIf(!LIVE)("pressure — real processes killed mid-answer", () => {
     expect(answerOf(second).length).toBeLessThan(longPrompt.length);
     expect(copiesOf(second, "w0 w1 w2")).toBeLessThanOrEqual(1);
 
-    const third = await chatAgainst(gateway.url, await signEnvelope(client, "turn three", sessionId));
+    const third = await chatAgainst(
+      gateway.url,
+      await signEnvelope(client, "turn three", sessionId),
+    );
     expect(answerOf(third)).toBe("turn three");
   }, 120_000);
 
@@ -162,7 +170,10 @@ describe.skipIf(!LIVE)("pressure — real processes killed mid-answer", () => {
     const client = await createWebCryptoIdentity();
     const sessionId = `pressure-${randomUUID()}`;
 
-    const events = await chatAgainst(node.url, await signEnvelope(client, "durable turn", sessionId));
+    const events = await chatAgainst(
+      node.url,
+      await signEnvelope(client, "durable turn", sessionId),
+    );
     expect(answerOf(events)).toBe("durable turn");
 
     node.child.kill("SIGKILL");
@@ -190,7 +201,10 @@ describe.skipIf(!LIVE)("pressure — real processes killed mid-answer", () => {
     await new Promise((resolve) => node.child.once("exit", resolve));
 
     const revived = await spawnNode([], node.dataDir);
-    const after = await chatAgainst(revived.url, await signEnvelope(client, "after the kill", sessionId));
+    const after = await chatAgainst(
+      revived.url,
+      await signEnvelope(client, "after the kill", sessionId),
+    );
     expect(answerOf(after)).toBe("after the kill");
 
     const store = createSqliteSessionStore(path.join(node.dataDir, "sessions.sqlite"));

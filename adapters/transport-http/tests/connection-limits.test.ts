@@ -108,25 +108,37 @@ describe("connection limits", () => {
   });
 
   it("reads an IPv4-mapped entry as its IPv4 range", async () => {
-    const baseUrl = await listen({ maxConnectionsPerAddress: 1, uncappedAddresses: ["::ffff:10.0.0.0/8"] });
+    const baseUrl = await listen({
+      maxConnectionsPerAddress: 1,
+      uncappedAddresses: ["::ffff:10.0.0.0/8"],
+    });
 
     expect([(await open(baseUrl)).kept, (await open(baseUrl)).kept]).toEqual([true, false]);
   });
 
   it("exempts an IPv4-mapped entry's own range", async () => {
-    const baseUrl = await listen({ maxConnectionsPerAddress: 1, uncappedAddresses: ["::ffff:127.0.0.0/8"] });
+    const baseUrl = await listen({
+      maxConnectionsPerAddress: 1,
+      uncappedAddresses: ["::ffff:127.0.0.0/8"],
+    });
 
     expect([(await open(baseUrl)).kept, (await open(baseUrl)).kept]).toEqual([true, true]);
   });
 
   it("exempts a named proxy range", async () => {
-    const baseUrl = await listen({ maxConnectionsPerAddress: 1, uncappedAddresses: ["127.0.0.0/8"] });
+    const baseUrl = await listen({
+      maxConnectionsPerAddress: 1,
+      uncappedAddresses: ["127.0.0.0/8"],
+    });
 
     expect([(await open(baseUrl)).kept, (await open(baseUrl)).kept]).toEqual([true, true]);
   });
 
   it("still caps an address outside the named ranges", async () => {
-    const baseUrl = await listen({ maxConnectionsPerAddress: 1, uncappedAddresses: ["10.0.0.0/8"] });
+    const baseUrl = await listen({
+      maxConnectionsPerAddress: 1,
+      uncappedAddresses: ["10.0.0.0/8"],
+    });
 
     expect([(await open(baseUrl)).kept, (await open(baseUrl)).kept]).toEqual([true, false]);
   });

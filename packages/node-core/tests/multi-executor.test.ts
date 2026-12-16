@@ -1,4 +1,4 @@
-import { MeshErrorCode, asRequestId, asSessionId } from "@mesh/domain";
+import { asRequestId, asSessionId, MeshErrorCode } from "@mesh/domain";
 import { createIdentityFromSeed, type IdentityProvider } from "@mesh/identity";
 import {
   canonicalBytes,
@@ -12,11 +12,7 @@ import {
 } from "@mesh/protocol";
 import { createMemorySessionStore } from "@mesh/sessions";
 import { describe, expect, it } from "vitest";
-import {
-  createInProcessNode,
-  createMemoryReplayMemory,
-  type Executor,
-} from "../src/index.js";
+import { createInProcessNode, createMemoryReplayMemory, type Executor } from "../src/index.js";
 
 const NODE_SEED = Uint8Array.from({ length: 32 }, (_, i) => i + 1);
 const CLIENT_SEED = Uint8Array.from({ length: 32 }, (_, i) => i + 101);

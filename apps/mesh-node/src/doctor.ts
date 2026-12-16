@@ -2,16 +2,13 @@ import { execFileSync } from "node:child_process";
 import { access, constants, mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
-  loadOrCreateIdentity,
-  verifyEd25519,
-  type IdentityProvider,
-} from "@mesh/identity";
-import {
+  assertManifestMatchesDist,
   createSoftwareAttestationProvider,
   issueNodeProfile,
   verifyNodeProfile,
+  verifySignedManifest,
 } from "@mesh/attest";
-import { assertManifestMatchesDist, verifySignedManifest } from "@mesh/attest";
+import { type IdentityProvider, loadOrCreateIdentity, verifyEd25519 } from "@mesh/identity";
 import {
   buildSignableGrant,
   canonicalGrantBytes,
@@ -19,11 +16,7 @@ import {
   SignedGrantSchema,
 } from "@mesh/protocol";
 import { createSqliteMeshStore } from "@mesh/session-sqlite";
-import {
-  DEFAULT_MAX_CONNECTIONS,
-  fetchWithTimeout,
-  readJsonWithLimit,
-} from "@mesh/transport-http";
+import { DEFAULT_MAX_CONNECTIONS, fetchWithTimeout, readJsonWithLimit } from "@mesh/transport-http";
 import { z } from "zod";
 
 export const DoctorOptionsSchema = z
@@ -111,27 +104,33 @@ export async function runDoctor(
     libp2p,
   } = DoctorOptionsSchema.parse(options);
   const checks: { status: CheckStatus; check: string; detail?: string }[] = [];
-  const add = (
-    status: CheckStatus,
-    check: string,
-    detail?: string,
-  ): void => {
+  const add = (status: CheckStatus, check: string, detail?: string): void => {
     checks.push(detail === undefined ? { status, check } : { status, check, detail });
   };
 
   if (process.platform !== "win32" || dependencies.descriptorLimit !== undefined) {
     const maxConnections = Number(rawMaxConnections);
     if (!Number.isInteger(maxConnections) || maxConnections < 0) {
-      add("fail", "fds", `--max-connections is not a non-negative integer: ${String(rawMaxConnections)}`);
+      add(
+        "fail",
+        "fds",
+        `--max-connections is not a non-negative integer: ${String(rawMaxConnections)}`,
+      );
     } else {
       const limit = (dependencies.descriptorLimit ?? readDescriptorLimit)();
       const sockets = maxConnections + (libp2p ? LIBP2P_MAX_CONNECTIONS : 0);
       const needed = sockets + DESCRIPTOR_HEADROOM;
-      const listeners = libp2p ? `connection caps ${maxConnections} HTTP + ${LIBP2P_MAX_CONNECTIONS} libp2p` : `connection cap ${maxConnections}`;
+      const listeners = libp2p
+        ? `connection caps ${maxConnections} HTTP + ${LIBP2P_MAX_CONNECTIONS} libp2p`
+        : `connection cap ${maxConnections}`;
       if (limit === null) {
         add("warn", "fds", "could not read this host's open-file limit (ulimit -n)");
       } else if (maxConnections === 0) {
-        add("warn", "fds", `no connection cap; this host's limit of ${limit} open files is the only bound`);
+        add(
+          "warn",
+          "fds",
+          `no connection cap; this host's limit of ${limit} open files is the only bound`,
+        );
       } else if (limit !== "unlimited" && limit < needed) {
         add(
           "warn",
@@ -210,9 +209,7 @@ export async function runDoctor(
       "no --grant-root: any signed sender may execute here; grants are not enforced",
     );
   } else {
-    const malformed = trustedGrantRoots.filter(
-      (root) => !/^[0-9a-f]{64}$/.test(root),
-    );
+    const malformed = trustedGrantRoots.filter((root) => !/^[0-9a-f]{64}$/.test(root));
     if (malformed.length > 0) {
       add("fail", "grants", `${malformed.length} root(s) are not Ed25519 public keys`);
     } else {
@@ -223,18 +220,12 @@ export async function runDoctor(
   if (requireCheckpointProof) {
     add("ok", "push", "checkpoint pushes must prove who delivered them");
   } else {
-    add(
-      "warn",
-      "push",
-      "rehydrate accepts an unproven push; set --require-checkpoint-proof",
-    );
+    add("warn", "push", "rehydrate accepts an unproven push; set --require-checkpoint-proof");
   }
 
   if (grantFile !== undefined) {
     try {
-      const parsed = SignedGrantSchema.safeParse(
-        JSON.parse(await readFile(grantFile, "utf8")),
-      );
+      const parsed = SignedGrantSchema.safeParse(JSON.parse(await readFile(grantFile, "utf8")));
       if (!parsed.success) {
         add("fail", "grant", `${grantFile} is not a valid grant`);
       } else {
@@ -271,11 +262,7 @@ export async function runDoctor(
       if (!body.ok) {
         add("fail", "health", "response ok=false");
       } else if (nodeId !== undefined && body.nodeId !== nodeId) {
-        add(
-          "fail",
-          "health",
-          `nodeId ${body.nodeId} does not match identity ${nodeId}`,
-        );
+        add("fail", "health", `nodeId ${body.nodeId} does not match identity ${nodeId}`);
       } else {
         const detail =
           body.nodeId !== undefined
@@ -317,11 +304,7 @@ export async function runDoctor(
   }
 
   if (identity === undefined) {
-    add(
-      requireAttestation ? "fail" : "warn",
-      "attest",
-      "no identity to sign evidence with",
-    );
+    add(requireAttestation ? "fail" : "warn", "attest", "no identity to sign evidence with");
   } else {
     try {
       const attestation = createSoftwareAttestationProvider({ identity });
@@ -368,7 +351,11 @@ export async function runDoctor(
         `exit ${probe.status}${probe.stderr ? `: ${String(probe.stderr).trim().slice(0, 120)}` : ""}`;
       add("fail", "acpx", `${binary} not usable (${detail})`);
     } else {
-      const version = String(probe.stdout ?? "").trim().split(/\s+/).pop() ?? "ok";
+      const version =
+        String(probe.stdout ?? "")
+          .trim()
+          .split(/\s+/)
+          .pop() ?? "ok";
       add("ok", "acpx", `${binary} ${version}`);
     }
   }

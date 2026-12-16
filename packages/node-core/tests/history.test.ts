@@ -3,8 +3,8 @@ import { createIdentityFromSeed } from "@mesh/identity";
 import {
   canonicalBytes,
   computePolicyDigest,
-  SessionCheckpointSchema,
   type Envelope,
+  SessionCheckpointSchema,
   type SignableEnvelope,
 } from "@mesh/protocol";
 import { createMemorySessionStore } from "@mesh/sessions";
@@ -43,9 +43,7 @@ function createRecordingExecutor(seen: ExecutorRequest[]): Executor {
 }
 
 async function nodeIdentity() {
-  return createIdentityFromSeed(
-    Uint8Array.from({ length: 32 }, (_, index) => index + 101),
-  );
+  return createIdentityFromSeed(Uint8Array.from({ length: 32 }, (_, index) => index + 101));
 }
 
 async function signedEnvelope(prompt: string, turn: number): Promise<Envelope> {

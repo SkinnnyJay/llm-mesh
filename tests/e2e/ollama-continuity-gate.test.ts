@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { chat, fetchCheckpoint, rehydrate } from "../../apps/mesh-client/src/index.js";
-import { startNode, type RunningNode } from "../../apps/mesh-node/src/start.js";
+import { type RunningNode, startNode } from "../../apps/mesh-node/src/start.js";
 
 const ollamaUrl = process.env.MESH_OLLAMA_URL ?? "http://127.0.0.1:11434";
 
@@ -63,40 +63,35 @@ async function kill(node: RunningNode): Promise<void> {
 }
 
 describe.skipIf(probedModel === null)("real-model continuation across a kill", () => {
-  it(
-    "answers a fact from before the kill on a node that only holds the checkpoint",
-    async () => {
-      const sessionId = `session_${randomUUID()}`;
-      const nodeA = await start();
+  it("answers a fact from before the kill on a node that only holds the checkpoint", async () => {
+    const sessionId = `session_${randomUUID()}`;
+    const nodeA = await start();
 
-      await chat({
-        url: nodeA.baseUrl,
-        message:
-          "Remember this fact for later: my cat is named Wintermute. Reply with just: ok",
-        sessionId,
-      });
-      await chat({
-        url: nodeA.baseUrl,
-        message: "Reply with just: still here",
-        sessionId,
-      });
+    await chat({
+      url: nodeA.baseUrl,
+      message: "Remember this fact for later: my cat is named Wintermute. Reply with just: ok",
+      sessionId,
+    });
+    await chat({
+      url: nodeA.baseUrl,
+      message: "Reply with just: still here",
+      sessionId,
+    });
 
-      const checkpoint = await fetchCheckpoint(nodeA.baseUrl, sessionId);
-      expect(checkpoint?.recentMessages.length).toBe(4);
+    const checkpoint = await fetchCheckpoint(nodeA.baseUrl, sessionId);
+    expect(checkpoint?.recentMessages.length).toBe(4);
 
-      await kill(nodeA);
+    await kill(nodeA);
 
-      const nodeB = await start();
-      await rehydrate(nodeB.baseUrl, checkpoint!);
+    const nodeB = await start();
+    await rehydrate(nodeB.baseUrl, checkpoint!);
 
-      const answer = await chat({
-        url: nodeB.baseUrl,
-        message: "What is my cat's name? Reply with only the name.",
-        sessionId,
-      });
+    const answer = await chat({
+      url: nodeB.baseUrl,
+      message: "What is my cat's name? Reply with only the name.",
+      sessionId,
+    });
 
-      expect(answer.toLowerCase()).toContain("wintermute");
-    },
-    300_000,
-  );
+    expect(answer.toLowerCase()).toContain("wintermute");
+  }, 300_000);
 });

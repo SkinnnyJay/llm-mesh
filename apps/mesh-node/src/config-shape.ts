@@ -2,20 +2,16 @@ import {
   DEFAULT_MAX_CONCURRENT_PER_SENDER,
   DEFAULT_MAX_REQUESTS_PER_MINUTE_PER_SENDER,
 } from "@mesh/node-core";
-import {
-  DEFAULT_MAX_CONNECTIONS,
-  DEFAULT_MAX_CONNECTIONS_PER_ADDRESS,
-} from "@mesh/transport-http";
-import { z } from "zod";
-import { TrustProfileSchema } from "@mesh/protocol";
 import type { TrustProfile } from "@mesh/protocol";
+import { MAX_PORT, TrustProfileSchema } from "@mesh/protocol";
+import { DEFAULT_MAX_CONNECTIONS, DEFAULT_MAX_CONNECTIONS_PER_ADDRESS } from "@mesh/transport-http";
+import { z } from "zod";
 import {
-  ExecutorKindSchema,
-  TransportModeSchema,
   type ExecutorKind,
+  ExecutorKindSchema,
   type TransportMode,
+  TransportModeSchema,
 } from "./options.js";
-import { MAX_PORT } from "@mesh/protocol";
 
 export const CHECKPOINT_TOKEN_FILE_ERROR =
   "checkpointToken cannot be set from config; use MESH_CHECKPOINT_TOKEN or --checkpoint-token";

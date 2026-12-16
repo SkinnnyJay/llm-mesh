@@ -1,11 +1,7 @@
+import { DEFAULT_PROFILE_TTL_MS, issueNodeProfile, verifyNodeProfile } from "@mesh/attest";
 import { MeshErrorCode } from "@mesh/domain";
 import { createWebCryptoIdentity } from "@mesh/identity";
 import { describe, expect, it } from "vitest";
-import {
-  DEFAULT_PROFILE_TTL_MS,
-  issueNodeProfile,
-  verifyNodeProfile,
-} from "@mesh/attest";
 
 async function issue(overrides: Partial<Parameters<typeof issueNodeProfile>[0]> = {}) {
   const identity = await createWebCryptoIdentity();
@@ -31,9 +27,7 @@ describe("issueNodeProfile", () => {
 
     expect(profile.protocol).toBe("mesh/1");
     expect(profile.nodeId).toBe(await identity.getNodeId());
-    expect(profile.publicKey).toBe(
-      Buffer.from(await identity.getPublicKey()).toString("hex"),
-    );
+    expect(profile.publicKey).toBe(Buffer.from(await identity.getPublicKey()).toString("hex"));
     expect(profile.trustProfile).toBe("public");
     expect(profile.models).toEqual(["llama3.2"]);
     expect(profile.expiresAtMs).toBe(1_000 + DEFAULT_PROFILE_TTL_MS);

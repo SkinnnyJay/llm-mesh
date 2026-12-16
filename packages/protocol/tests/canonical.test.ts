@@ -6,9 +6,7 @@ describe("JCS canonicalize", () => {
     const a = { z: 1, a: { y: 2, b: 3 } };
     const b = { a: { b: 3, y: 2 }, z: 1 };
     expect(canonicalJson(a)).toBe(canonicalJson(b));
-    expect(Buffer.from(canonicalBytes(a)).equals(Buffer.from(canonicalBytes(b)))).toBe(
-      true,
-    );
+    expect(Buffer.from(canonicalBytes(a)).equals(Buffer.from(canonicalBytes(b)))).toBe(true);
   });
 
   it("matches a locked golden string", () => {

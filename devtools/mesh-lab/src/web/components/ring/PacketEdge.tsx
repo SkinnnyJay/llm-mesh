@@ -1,4 +1,4 @@
-import { BaseEdge, getBezierPath, type EdgeProps } from "@xyflow/react";
+import { BaseEdge, type EdgeProps, getBezierPath } from "@xyflow/react";
 
 export function PacketEdge({
   id,
@@ -23,11 +23,7 @@ export function PacketEdge({
 
   return (
     <>
-      <BaseEdge
-        id={id}
-        path={edgePath}
-        style={{ stroke: color, strokeWidth: 2, opacity: 0.85 }}
-      />
+      <BaseEdge id={id} path={edgePath} style={{ stroke: color, strokeWidth: 2, opacity: 0.85 }} />
       <circle r="5" fill={color}>
         <animateMotion dur="1.2s" repeatCount="1" path={edgePath} fill="freeze" />
       </circle>

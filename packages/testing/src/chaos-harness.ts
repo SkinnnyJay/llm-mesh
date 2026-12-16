@@ -79,8 +79,7 @@ export async function runTurn(
   const events: ExecutionEvent[] = [];
   try {
     for await (const event of handle(envelope)) events.push(event);
-  } catch {
-  }
+  } catch {}
   const failed = events.some((event) => event.type === "failed");
   return {
     sessionId: envelope.sessionId as string,
@@ -171,9 +170,7 @@ export async function checkInvariants(
     for (const sessionId of new Set(turns.map((t) => t.sessionId))) {
       const record = await store.get(asSessionId(sessionId) as SessionId);
       if (record === null) continue;
-      const userTurns = record.recentMessages
-        .filter((m) => m.role === "user")
-        .map((m) => m.text);
+      const userTurns = record.recentMessages.filter((m) => m.role === "user").map((m) => m.text);
       if (new Set(userTurns).size !== userTurns.length) {
         add("no duplicated turn", `${sessionId} holds a repeated user turn`);
       }
@@ -246,8 +243,7 @@ export async function runTurnWithHangup(
         break;
       }
     }
-  } catch {
-  }
+  } catch {}
   const failed = events.some((event) => event.type === "failed");
   const hungUp = hangUpAfter !== null && events.length > hangUpAfter;
   return {
@@ -256,8 +252,7 @@ export async function runTurnWithHangup(
     messageId: envelope.messageId,
     prompt,
     events,
-    acknowledged:
-      !failed && !hungUp && events.some((event) => event.type === "completed"),
+    acknowledged: !failed && !hungUp && events.some((event) => event.type === "completed"),
     tokens: events.flatMap((event) => (event.type === "token" ? [event.text] : [])),
   };
 }

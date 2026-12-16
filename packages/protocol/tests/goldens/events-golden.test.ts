@@ -5,10 +5,7 @@ import { describe, expect, it } from "vitest";
 import { canonicalJson, ExecutionEventSchema } from "../../src/index.js";
 
 const fixture = JSON.parse(
-  readFileSync(
-    path.join(path.dirname(fileURLToPath(import.meta.url)), "events-v1.json"),
-    "utf8",
-  ),
+  readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "events-v1.json"), "utf8"),
 ) as { events: unknown[]; canonical: string[] };
 
 describe("execution event goldens", () => {

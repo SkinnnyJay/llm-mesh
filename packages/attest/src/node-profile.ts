@@ -1,26 +1,22 @@
 import {
   err,
-  ok,
   MeshErrorCode,
-  publicError,
+  ok,
   type PublicMeshError,
+  publicError,
   type Result,
 } from "@mesh/domain";
+import { deriveNodeIdFromPublicKey, type IdentityProvider, verifyEd25519 } from "@mesh/identity";
 import {
-  deriveNodeIdFromPublicKey,
-  verifyEd25519,
-  type IdentityProvider,
-} from "@mesh/identity";
-import {
-  MESH_PROTOCOL,
-  SignableNodeProfileSchema,
-  SignedNodeProfileSchema,
   buildSignableNodeProfile,
   canonicalNodeProfileBytes,
+  MESH_PROTOCOL,
+  SignableNodeProfileSchema,
   type SignedNodeProfile,
+  SignedNodeProfileSchema,
+  TrustProfileSchema,
 } from "@mesh/protocol";
 import { z } from "zod";
-import { TrustProfileSchema } from "@mesh/protocol";
 
 /** Matches the gossip capability record, so both paths age out together. */
 export const DEFAULT_PROFILE_TTL_MS = 300_000;
@@ -89,21 +85,14 @@ export async function verifyNodeProfile(
 
   const publicKey = Buffer.from(parsed.data.publicKey, "hex");
   if ((await deriveNodeIdFromPublicKey(publicKey)) !== parsed.data.nodeId) {
-    return err(
-      publicError(
-        MeshErrorCode.InvalidSignature,
-        "nodeId does not match publicKey",
-      ),
-    );
+    return err(publicError(MeshErrorCode.InvalidSignature, "nodeId does not match publicKey"));
   }
 
   const message = canonicalNodeProfileBytes(buildSignableNodeProfile(parsed.data));
   const signature = Buffer.from(parsed.data.signature, "hex");
 
   if (!(await verifyEd25519(publicKey, message, signature))) {
-    return err(
-      publicError(MeshErrorCode.InvalidSignature, "signature does not match profile"),
-    );
+    return err(publicError(MeshErrorCode.InvalidSignature, "signature does not match profile"));
   }
 
   return ok(parsed.data);

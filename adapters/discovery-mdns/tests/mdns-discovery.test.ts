@@ -1,6 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
-import { createMdnsDiscovery } from '../src/mdns-discovery.js';
-import type { DiscoveredPeer } from '../src/mdns-discovery.js';
+import { describe, expect, it, vi } from "vitest";
+import type { DiscoveredPeer } from "../src/mdns-discovery.js";
+import { createMdnsDiscovery } from "../src/mdns-discovery.js";
 
 function makeServiceMock() {
   return {
@@ -39,13 +39,13 @@ function makeBonjourMock() {
   return bonjour;
 }
 
-describe('advertise()', () => {
-  it('calls bonjour.publish with correct type, port, host and TXT record', async () => {
+describe("advertise()", () => {
+  it("calls bonjour.publish with correct type, port, host and TXT record", async () => {
     const mock = makeBonjourMock();
     const discovery = createMdnsDiscovery({
-      nodeId: 'node-abc',
+      nodeId: "node-abc",
       port: 4321,
-      host: '192.168.1.5',
+      host: "192.168.1.5",
       _bonjourFactory: () => mock as never,
     });
 
@@ -53,16 +53,16 @@ describe('advertise()', () => {
 
     expect(mock.publish).toHaveBeenCalledOnce();
     const opts = mock.publish.mock.calls[0]![0] as Record<string, unknown>;
-    expect(opts['type']).toBe('mesh-node');
-    expect(opts['port']).toBe(4321);
-    expect(opts['host']).toBe('192.168.1.5');
-    expect(opts['txt']).toEqual({ nodeId: 'node-abc', protocol: 'mesh/1' });
+    expect(opts["type"]).toBe("mesh-node");
+    expect(opts["port"]).toBe(4321);
+    expect(opts["host"]).toBe("192.168.1.5");
+    expect(opts["txt"]).toEqual({ nodeId: "node-abc", protocol: "mesh/1" });
   });
 
-  it('uses nodeId as service name when no name is provided', async () => {
+  it("uses nodeId as service name when no name is provided", async () => {
     const mock = makeBonjourMock();
     const discovery = createMdnsDiscovery({
-      nodeId: 'node-xyz',
+      nodeId: "node-xyz",
       port: 8787,
       _bonjourFactory: () => mock as never,
     });
@@ -70,28 +70,28 @@ describe('advertise()', () => {
     await discovery.advertise();
 
     const opts = mock.publish.mock.calls[0]![0] as Record<string, unknown>;
-    expect(opts['name']).toBe('node-xyz');
+    expect(opts["name"]).toBe("node-xyz");
   });
 
-  it('uses the provided name when given', async () => {
+  it("uses the provided name when given", async () => {
     const mock = makeBonjourMock();
     const discovery = createMdnsDiscovery({
-      nodeId: 'node-xyz',
+      nodeId: "node-xyz",
       port: 8787,
-      name: 'my-mesh-node',
+      name: "my-mesh-node",
       _bonjourFactory: () => mock as never,
     });
 
     await discovery.advertise();
 
     const opts = mock.publish.mock.calls[0]![0] as Record<string, unknown>;
-    expect(opts['name']).toBe('my-mesh-node');
+    expect(opts["name"]).toBe("my-mesh-node");
   });
 
-  it('defaults host to 127.0.0.1', async () => {
+  it("defaults host to 127.0.0.1", async () => {
     const mock = makeBonjourMock();
     const discovery = createMdnsDiscovery({
-      nodeId: 'node-xyz',
+      nodeId: "node-xyz",
       port: 8787,
       _bonjourFactory: () => mock as never,
     });
@@ -99,13 +99,13 @@ describe('advertise()', () => {
     await discovery.advertise();
 
     const opts = mock.publish.mock.calls[0]![0] as Record<string, unknown>;
-    expect(opts['host']).toBe('127.0.0.1');
+    expect(opts["host"]).toBe("127.0.0.1");
   });
 
-  it('is idempotent — second call does not publish again', async () => {
+  it("is idempotent — second call does not publish again", async () => {
     const mock = makeBonjourMock();
     const discovery = createMdnsDiscovery({
-      nodeId: 'node-abc',
+      nodeId: "node-abc",
       port: 9000,
       _bonjourFactory: () => mock as never,
     });
@@ -117,63 +117,67 @@ describe('advertise()', () => {
   });
 });
 
-describe('browse()', () => {
-  it('yields a DiscoveredPeer when a matching service fires', async () => {
+describe("browse()", () => {
+  it("yields a DiscoveredPeer when a matching service fires", async () => {
     const mock = makeBonjourMock();
     const discovery = createMdnsDiscovery({
-      nodeId: 'consumer',
+      nodeId: "consumer",
       port: 0,
       _bonjourFactory: () => mock as never,
     });
 
     const iter = discovery.browse()[Symbol.asyncIterator]();
 
-    mock._fireFind({ host: '10.0.0.5', port: 7000, txt: { nodeId: 'found-node', protocol: 'mesh/1' } });
+    mock._fireFind({
+      host: "10.0.0.5",
+      port: 7000,
+      txt: { nodeId: "found-node", protocol: "mesh/1" },
+    });
 
     const result = await iter.next();
     expect(result.done).toBe(false);
 
     const peer = result.value as DiscoveredPeer;
-    expect(peer.host).toBe('10.0.0.5');
+    expect(peer.host).toBe("10.0.0.5");
     expect(peer.port).toBe(7000);
-    expect(peer.nodeId).toBe('found-node');
-    expect(peer.baseUrl).toBe('http://10.0.0.5:7000');
+    expect(peer.nodeId).toBe("found-node");
+    expect(peer.baseUrl).toBe("http://10.0.0.5:7000");
 
     await iter.return?.();
   });
 
-  it('yields multiple peers in order', async () => {
+  it("yields multiple peers in order", async () => {
     const mock = makeBonjourMock();
     const discovery = createMdnsDiscovery({
-      nodeId: 'consumer',
+      nodeId: "consumer",
       port: 0,
       _bonjourFactory: () => mock as never,
     });
 
     const iter = discovery.browse()[Symbol.asyncIterator]();
 
-    mock._fireFind({ host: 'a.local', port: 1111, txt: { nodeId: 'node-a', protocol: 'mesh/1' } });
-    mock._fireFind({ host: 'b.local', port: 2222, txt: { nodeId: 'node-b', protocol: 'mesh/1' } });
+    mock._fireFind({ host: "a.local", port: 1111, txt: { nodeId: "node-a", protocol: "mesh/1" } });
+    mock._fireFind({ host: "b.local", port: 2222, txt: { nodeId: "node-b", protocol: "mesh/1" } });
 
     const r1 = await iter.next();
     const r2 = await iter.next();
-    expect((r1.value as DiscoveredPeer).nodeId).toBe('node-a');
-    expect((r2.value as DiscoveredPeer).nodeId).toBe('node-b');
+    expect((r1.value as DiscoveredPeer).nodeId).toBe("node-a");
+    expect((r2.value as DiscoveredPeer).nodeId).toBe("node-b");
 
     await iter.return?.();
   });
 
-  it('tolerates null txt record (nodeId undefined)', async () => {
+  it("tolerates null txt record (nodeId undefined)", async () => {
     const mock = makeBonjourMock();
     const discovery = createMdnsDiscovery({
-      nodeId: 'consumer',
+      nodeId: "consumer",
       port: 0,
       _bonjourFactory: () => mock as never,
     });
 
     const iter = discovery.browse()[Symbol.asyncIterator]();
 
-    mock._fireFind({ host: '1.2.3.4', port: 9090, txt: null });
+    mock._fireFind({ host: "1.2.3.4", port: 9090, txt: null });
 
     const result = await iter.next();
     expect((result.value as DiscoveredPeer).nodeId).toBeUndefined();
@@ -181,10 +185,10 @@ describe('browse()', () => {
     await iter.return?.();
   });
 
-  it('stops the browser when AbortSignal fires', async () => {
+  it("stops the browser when AbortSignal fires", async () => {
     const mock = makeBonjourMock();
     const discovery = createMdnsDiscovery({
-      nodeId: 'consumer',
+      nodeId: "consumer",
       port: 0,
       _bonjourFactory: () => mock as never,
     });
@@ -200,10 +204,10 @@ describe('browse()', () => {
     expect(mock._browser.stop).toHaveBeenCalled();
   });
 
-  it('removes its abort listener when iteration ends early', async () => {
+  it("removes its abort listener when iteration ends early", async () => {
     const mock = makeBonjourMock();
     const discovery = createMdnsDiscovery({
-      nodeId: 'consumer',
+      nodeId: "consumer",
       port: 0,
       _bonjourFactory: () => mock as never,
     });
@@ -221,13 +225,13 @@ describe('browse()', () => {
 
     const listener = addEventListener.mock.calls[0]?.[1];
     expect(listener).toEqual(expect.any(Function));
-    expect(removeEventListener).toHaveBeenCalledWith('abort', listener);
+    expect(removeEventListener).toHaveBeenCalledWith("abort", listener);
   });
 
-  it('returns done immediately when signal is already aborted', async () => {
+  it("returns done immediately when signal is already aborted", async () => {
     const mock = makeBonjourMock();
     const discovery = createMdnsDiscovery({
-      nodeId: 'consumer',
+      nodeId: "consumer",
       port: 0,
       _bonjourFactory: () => mock as never,
     });
@@ -240,10 +244,10 @@ describe('browse()', () => {
     expect(result.done).toBe(true);
   });
 
-  it('bounds queued peers while a consumer is idle', async () => {
+  it("bounds queued peers while a consumer is idle", async () => {
     const mock = makeBonjourMock();
     const discovery = createMdnsDiscovery({
-      nodeId: 'consumer',
+      nodeId: "consumer",
       port: 0,
       _bonjourFactory: () => mock as never,
     });
@@ -253,28 +257,28 @@ describe('browse()', () => {
       mock._fireFind({
         host: `10.0.0.${index}`,
         port: 7000 + index,
-        txt: { nodeId: `node-${index}`, protocol: 'mesh/1' },
+        txt: { nodeId: `node-${index}`, protocol: "mesh/1" },
       });
     }
 
     const peers = await Promise.all(Array.from({ length: 256 }, () => iter.next()));
-    expect((peers.at(-1)?.value as DiscoveredPeer).nodeId).toBe('node-255');
+    expect((peers.at(-1)?.value as DiscoveredPeer).nodeId).toBe("node-255");
     await expect(
       Promise.race([
         iter.next(),
-        new Promise<'quiet'>((resolve) => setTimeout(() => resolve('quiet'), 20)),
+        new Promise<"quiet">((resolve) => setTimeout(() => resolve("quiet"), 20)),
       ]),
-    ).resolves.toBe('quiet');
+    ).resolves.toBe("quiet");
 
     await iter.return?.();
   });
 });
 
-describe('close()', () => {
-  it('stops the service and destroys bonjour after advertise', async () => {
+describe("close()", () => {
+  it("stops the service and destroys bonjour after advertise", async () => {
     const mock = makeBonjourMock();
     const discovery = createMdnsDiscovery({
-      nodeId: 'node-abc',
+      nodeId: "node-abc",
       port: 4000,
       _bonjourFactory: () => mock as never,
     });
@@ -286,10 +290,10 @@ describe('close()', () => {
     expect(mock.destroy).toHaveBeenCalled();
   });
 
-  it('is safe to call before advertise (no-op)', async () => {
+  it("is safe to call before advertise (no-op)", async () => {
     const mock = makeBonjourMock();
     const discovery = createMdnsDiscovery({
-      nodeId: 'node-abc',
+      nodeId: "node-abc",
       port: 4000,
       _bonjourFactory: () => mock as never,
     });
@@ -298,10 +302,10 @@ describe('close()', () => {
     expect(mock.destroy).not.toHaveBeenCalled();
   });
 
-  it('is idempotent — second close does not throw', async () => {
+  it("is idempotent — second close does not throw", async () => {
     const mock = makeBonjourMock();
     const discovery = createMdnsDiscovery({
-      nodeId: 'node-abc',
+      nodeId: "node-abc",
       port: 4000,
       _bonjourFactory: () => mock as never,
     });
@@ -314,15 +318,15 @@ describe('close()', () => {
   });
 });
 
-describe.skipIf(process.env['MESH_MDNS_LIVE'] !== '1')('live mDNS (MESH_MDNS_LIVE=1)', () => {
-  it('discovers an advertised mesh node on localhost within 3 s', async () => {
+describe.skipIf(process.env["MESH_MDNS_LIVE"] !== "1")("live mDNS (MESH_MDNS_LIVE=1)", () => {
+  it("discovers an advertised mesh node on localhost within 3 s", async () => {
     const advertiser = createMdnsDiscovery({
-      nodeId: 'live-test-node',
+      nodeId: "live-test-node",
       port: 17890,
-      name: 'mesh-live-test',
+      name: "mesh-live-test",
     });
     const browser = createMdnsDiscovery({
-      nodeId: 'live-test-browser',
+      nodeId: "live-test-browser",
       port: 0,
     });
 
@@ -335,10 +339,10 @@ describe.skipIf(process.env['MESH_MDNS_LIVE'] !== '1')('live mDNS (MESH_MDNS_LIV
       const peers: DiscoveredPeer[] = [];
       for await (const peer of browser.browse(controller.signal)) {
         peers.push(peer);
-        if (peers.some((p) => p.nodeId === 'live-test-node')) break;
+        if (peers.some((p) => p.nodeId === "live-test-node")) break;
       }
 
-      expect(peers.some((p) => p.nodeId === 'live-test-node')).toBe(true);
+      expect(peers.some((p) => p.nodeId === "live-test-node")).toBe(true);
     } finally {
       clearTimeout(timeout);
       controller.abort();
@@ -348,10 +352,10 @@ describe.skipIf(process.env['MESH_MDNS_LIVE'] !== '1')('live mDNS (MESH_MDNS_LIV
   }, 5000);
 });
 
-it('resolves a pending browse when close() runs', async () => {
+it("resolves a pending browse when close() runs", async () => {
   const mock = makeBonjourMock();
   const discovery = createMdnsDiscovery({
-    nodeId: 'node_close',
+    nodeId: "node_close",
     port: 8787,
     _bonjourFactory: () => mock as never,
   });

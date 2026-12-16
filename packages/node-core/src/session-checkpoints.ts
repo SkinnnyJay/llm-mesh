@@ -2,38 +2,38 @@ import {
   err,
   MeshErrorCode,
   ok,
-  publicError,
   type PublicMeshError,
+  publicError,
   type Result,
   type SessionId,
 } from "@mesh/domain";
-import type { SessionRecord } from "@mesh/sessions";
+import { deriveNodeIdFromPublicKey, verifyEd25519 } from "@mesh/identity";
 import {
-  CHECKPOINT_PUSH_REPLAY_SENDER,
-  ENVELOPE_CLOCK_SKEW_MS,
-  MAX_ENVELOPE_LIFETIME_MS,
-  MAX_GRANT_TTL_MS,
-  MESH_PROTOCOL,
-  SessionCheckpointSchema,
-  SignableCheckpointSchema,
   buildSignableCheckpoint,
   buildSignableCheckpointPushProof,
   buildSignableGrant,
+  CHECKPOINT_PUSH_REPLAY_SENDER,
+  type CheckpointPushProof,
   canonicalCheckpointPushProofBytes,
   canonicalGrantBytes,
   checkpointDigestHex,
   computeCheckpointDigest,
-  transcriptContainsSecretLike,
-  type CheckpointPushProof,
-  type SignedGrant,
+  ENVELOPE_CLOCK_SKEW_MS,
   type ExecutionEvent,
+  MAX_ENVELOPE_LIFETIME_MS,
+  MAX_GRANT_TTL_MS,
+  MESH_PROTOCOL,
   type SessionCheckpoint,
+  SessionCheckpointSchema,
+  SignableCheckpointSchema,
+  type SignedGrant,
+  transcriptContainsSecretLike,
 } from "@mesh/protocol";
-import { deriveNodeIdFromPublicKey, verifyEd25519 } from "@mesh/identity";
+import type { SessionRecord } from "@mesh/sessions";
 import { signCheckpoint, verifyCheckpoint } from "./checkpoint.js";
 import { bytesToHex, hexToBytes } from "./hex.js";
 import { loggerFor } from "./logger.js";
-import { touchSession, type SessionCache } from "./session-cache.js";
+import { type SessionCache, touchSession } from "./session-cache.js";
 import type { InProcessNodeOptions } from "./types.js";
 
 export async function issueCheckpoint(
@@ -44,9 +44,7 @@ export async function issueCheckpoint(
   session: SessionCache,
 ): Promise<ExecutionEvent> {
   const now = options.clock?.() ?? Date.now();
-  const consumedMessages = session.consumed.filter(
-    (consumed) => consumed.expiresAtMs >= now,
-  );
+  const consumedMessages = session.consumed.filter((consumed) => consumed.expiresAtMs >= now);
 
   let checkpointInput = {
     protocol: MESH_PROTOCOL,
@@ -80,9 +78,7 @@ export async function issueCheckpoint(
     requestId,
     sequence,
     type: "checkpoint",
-    checkpointDigest: await computeCheckpointDigest(
-      buildSignableCheckpoint(checkpoint),
-    ),
+    checkpointDigest: await computeCheckpointDigest(buildSignableCheckpoint(checkpoint)),
     createdAtMs: record.updatedAtMs,
   };
 }
@@ -195,9 +191,7 @@ async function refuseGrantForPush(
     canonicalGrantBytes(buildSignableGrant(grant)),
     signature,
   );
-  return verified
-    ? null
-    : publicError(MeshErrorCode.PolicyDeny, "invalid push grant signature");
+  return verified ? null : publicError(MeshErrorCode.PolicyDeny, "invalid push grant signature");
 }
 
 export async function rehydrateCheckpoint(
@@ -216,9 +210,7 @@ export async function rehydrateCheckpoint(
   const checkpoint = parsed.data;
   const verified = await verifyCheckpoint(checkpoint);
   if (!verified) {
-    return err(
-      publicError(MeshErrorCode.InvalidSignature, "invalid checkpoint signature"),
-    );
+    return err(publicError(MeshErrorCode.InvalidSignature, "invalid checkpoint signature"));
   }
 
   const pushRefusal = await refusePush(
@@ -233,24 +225,18 @@ export async function rehydrateCheckpoint(
   // The deny list covers checkpoint install as well as execution: an installed
   // transcript seeds this node's replay memory from its `consumedMessages`.
   if (options.deniedSenders?.includes(checkpoint.issuerNodeId) === true) {
-    return err(
-      publicError(MeshErrorCode.PolicyDeny, "checkpoint issuer denied by local policy"),
-    );
+    return err(publicError(MeshErrorCode.PolicyDeny, "checkpoint issuer denied by local policy"));
   }
 
   const allowedIssuers = options.allowedCheckpointIssuers ?? [];
   if (allowedIssuers.length > 0 && !allowedIssuers.includes(checkpoint.issuerNodeId)) {
-    return err(
-      publicError(MeshErrorCode.PolicyDeny, "checkpoint issuer not allowed"),
-    );
+    return err(publicError(MeshErrorCode.PolicyDeny, "checkpoint issuer not allowed"));
   }
 
   const sessionId = checkpoint.sessionId as SessionId;
   const current = await options.sessionStore.get(sessionId);
   if (current !== null && current.policyDigest !== checkpoint.policyDigest) {
-    return err(
-      publicError(MeshErrorCode.PolicyDeny, "checkpoint policy digest mismatch"),
-    );
+    return err(publicError(MeshErrorCode.PolicyDeny, "checkpoint policy digest mismatch"));
   }
 
   if (current !== null && current.version >= checkpoint.version) {

@@ -1,4 +1,4 @@
-import { MeshErrorCode, asRequestId, asSessionId } from "@mesh/domain";
+import { asRequestId, asSessionId, MeshErrorCode } from "@mesh/domain";
 import { createIdentityFromSeed, type IdentityProvider } from "@mesh/identity";
 import {
   canonicalBytes,
@@ -6,6 +6,7 @@ import {
   type Envelope,
   type SignableEnvelope,
 } from "@mesh/protocol";
+import { createMemorySessionStore } from "@mesh/sessions";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
@@ -14,7 +15,6 @@ import {
   createMemoryReplayMemory,
   signCheckpoint,
 } from "../src/index.js";
-import { createMemorySessionStore } from "@mesh/sessions";
 
 const NODE_SEED = Uint8Array.from({ length: 32 }, (_, i) => i + 1);
 const CLIENT_SEED = Uint8Array.from({ length: 32 }, (_, i) => i + 101);
@@ -32,10 +32,7 @@ async function admit(envelope: unknown) {
   });
 }
 
-async function validEnvelope(
-  sender: IdentityProvider,
-  prompt = "PING!",
-): Promise<Envelope> {
+async function validEnvelope(sender: IdentityProvider, prompt = "PING!"): Promise<Envelope> {
   const policy = { localOnly: false };
   const unsigned: SignableEnvelope = {
     protocol: "mesh/1",
@@ -121,13 +118,10 @@ describe("admission properties", () => {
     const client = await createIdentityFromSeed(CLIENT_SEED);
 
     await fc.assert(
-      fc.asyncProperty(
-        fc.string({ minLength: 1, maxLength: 512 }),
-        async (prompt) => {
-          const result = await admit(await validEnvelope(client, prompt));
-          expect(result.ok).toBe(true);
-        },
-      ),
+      fc.asyncProperty(fc.string({ minLength: 1, maxLength: 512 }), async (prompt) => {
+        const result = await admit(await validEnvelope(client, prompt));
+        expect(result.ok).toBe(true);
+      }),
       { numRuns: 100 },
     );
   });

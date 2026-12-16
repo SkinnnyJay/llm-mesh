@@ -1,9 +1,9 @@
 import {
-  MeshErrorCode,
   err,
+  MeshErrorCode,
   ok,
-  publicError,
   type PublicMeshError,
+  publicError,
   type Result,
   type SessionId,
 } from "@mesh/domain";
@@ -25,10 +25,7 @@ export interface SessionStore {
    * `current?.version ?? 0`. Making it optional would add a blind-write mode
    * whose only effect is letting a stale record overwrite a newer one.
    */
-  put(
-    record: SessionRecord,
-    expectedVersion: number,
-  ): Promise<Result<void, PublicMeshError>>;
+  put(record: SessionRecord, expectedVersion: number): Promise<Result<void, PublicMeshError>>;
 }
 
 export function createMemorySessionStore(): SessionStore {
@@ -42,9 +39,7 @@ export function createMemorySessionStore(): SessionStore {
     async put(record, expectedVersion) {
       const currentVersion = records.get(record.sessionId)?.version ?? 0;
       if (currentVersion !== expectedVersion) {
-        return err(
-          publicError(MeshErrorCode.Conflict, "version conflict"),
-        );
+        return err(publicError(MeshErrorCode.Conflict, "version conflict"));
       }
 
       records.set(record.sessionId, cloneRecord(record));

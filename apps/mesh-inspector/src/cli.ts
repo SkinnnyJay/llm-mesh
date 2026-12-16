@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
+import { createServer } from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { Command } from "commander";
 import { fetchWithTimeout, readResponseBytesWithLimit } from "@mesh/transport-http";
+import { Command } from "commander";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const STATIC = path.join(ROOT, "static");
@@ -22,7 +22,9 @@ program
     const nodeUrl = options.url.replace(/\/$/, "");
     const port = Number(options.port);
     if (!Number.isInteger(port) || port < 1 || port > MAX_INSPECTOR_PORT) {
-      throw new Error(`--port must be an integer from 1 to ${MAX_INSPECTOR_PORT}, got "${options.port}"`);
+      throw new Error(
+        `--port must be an integer from 1 to ${MAX_INSPECTOR_PORT}, got "${options.port}"`,
+      );
     }
     const host = options.host;
 
@@ -51,12 +53,11 @@ program
           return;
         }
         const content = await readFile(path.join(STATIC, file));
-        const type =
-          file.endsWith(".js")
-            ? "text/javascript"
-            : file.endsWith(".css")
-              ? "text/css"
-              : "text/html";
+        const type = file.endsWith(".js")
+          ? "text/javascript"
+          : file.endsWith(".css")
+            ? "text/css"
+            : "text/html";
         res.writeHead(200, { "content-type": type });
         res.end(content);
       } catch (error) {
@@ -68,9 +69,7 @@ program
     await new Promise<void>((resolve) => {
       server.listen(port, host, () => resolve());
     });
-    process.stdout.write(
-      `mesh-inspector listening http://${host}:${port} → ${nodeUrl}\n`,
-    );
+    process.stdout.write(`mesh-inspector listening http://${host}:${port} → ${nodeUrl}\n`);
   });
 
 try {

@@ -2,8 +2,8 @@ import type { Envelope } from "@mesh/protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   createLibp2pPeerTransport,
-  MAX_INBOUND_EXECUTE_STREAMS,
   type Libp2pPeerTransport,
+  MAX_INBOUND_EXECUTE_STREAMS,
 } from "../src/index.js";
 
 const ENVELOPE = {
@@ -26,7 +26,10 @@ const open: Array<{ close(): Promise<void> }> = [];
 
 afterEach(async () => {
   while (open.length > 0) {
-    await open.pop()!.close().catch(() => {});
+    await open
+      .pop()!
+      .close()
+      .catch(() => {});
   }
 });
 
@@ -72,7 +75,9 @@ describe("libp2p execute backpressure", () => {
     expect(completed).toBe(true);
   });
 
-  it("refuses excess concurrent execute streams beyond the inbound cap", { timeout: 30_000 }, async () => {
+  it("refuses excess concurrent execute streams beyond the inbound cap", {
+    timeout: 30_000,
+  }, async () => {
     const CAP = 2;
     const server = track(createLibp2pPeerTransport({ maxInboundExecuteStreams: CAP }));
     const { baseUrl } = await server.listen(async function* (_envelope, opts) {
@@ -119,7 +124,9 @@ describe("libp2p execute backpressure", () => {
 });
 
 describe("libp2p dial handle ownership", () => {
-  it("keeps a sibling handle's stream alive when one handle closes", { timeout: 30_000 }, async () => {
+  it("keeps a sibling handle's stream alive when one handle closes", {
+    timeout: 30_000,
+  }, async () => {
     let release: (() => void) | undefined;
     const held = new Promise<void>((resolve) => {
       release = resolve;

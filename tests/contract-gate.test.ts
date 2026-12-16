@@ -1,4 +1,4 @@
-import { readFile, readdir } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -47,9 +47,7 @@ describe("contract test gate", () => {
 
     expect(consumers.length).toBeGreaterThan(0);
 
-    const unselected = consumers.filter(
-      (file) => !patterns.some((pattern) => pattern.test(file)),
-    );
+    const unselected = consumers.filter((file) => !patterns.some((pattern) => pattern.test(file)));
     expect(
       unselected,
       "these files run a contract suite but the contract project does not select them — add them to vitest.config.ts",

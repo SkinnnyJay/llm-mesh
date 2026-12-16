@@ -7,13 +7,13 @@ import {
   buildSignableAttestationEvidence,
   buildSignableCheckpoint,
   buildSignableEnvelope,
+  buildSignableGrant,
   canonicalAttestationEvidenceBytes,
-  canonicalCheckpointBytes,
   canonicalBytes,
+  canonicalCheckpointBytes,
+  canonicalGrantBytes,
   canonicalJson,
   computePolicyDigest,
-  buildSignableGrant,
-  canonicalGrantBytes,
 } from "@mesh/protocol";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -53,16 +53,12 @@ fixture.attestation.signature = hex(
   await identity.sign(canonicalAttestationEvidenceBytes(signableAttestation)),
 );
 
-const rootIdentity = await createIdentityFromSeed(
-  Buffer.from(fixture.grantRootSeedHex, "hex"),
-);
+const rootIdentity = await createIdentityFromSeed(Buffer.from(fixture.grantRootSeedHex, "hex"));
 fixture.grant.subjectPublicKey = publicKey;
 fixture.grant.issuerPublicKey = hex(await rootIdentity.getPublicKey());
 const signableGrant = buildSignableGrant(fixture.grant);
 fixture.grantCanonical = canonicalJson(signableGrant);
-fixture.grant.signature = hex(
-  await rootIdentity.sign(canonicalGrantBytes(signableGrant)),
-);
+fixture.grant.signature = hex(await rootIdentity.sign(canonicalGrantBytes(signableGrant)));
 
 writeFileSync(file, `${JSON.stringify(fixture, null, 2)}\n`);
 console.log(`regenerated ${path.relative(process.cwd(), file)}`);

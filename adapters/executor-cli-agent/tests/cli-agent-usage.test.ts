@@ -35,7 +35,12 @@ describe("cli-agent usage", () => {
         id: 2,
         result: {
           stopReason: "end_turn",
-          usage: { input_tokens: 900, output_tokens: 75, thought_tokens: 40, total_cost_usd: 0.012 },
+          usage: {
+            input_tokens: 900,
+            output_tokens: 75,
+            thought_tokens: 40,
+            total_cost_usd: 0.012,
+          },
         },
       }),
     ).toEqual([

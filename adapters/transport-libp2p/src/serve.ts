@@ -1,7 +1,7 @@
 import type { Stream } from "@libp2p/interface";
-import { MeshErrorCode, publicError, type PublicMeshError } from "@mesh/domain";
+import { MeshErrorCode, type PublicMeshError, publicError } from "@mesh/domain";
 import type { IncomingExecuteHandler } from "@mesh/protocol";
-import { encodeLine, ExecuteRequestSchema, readLines } from "./wire.js";
+import { ExecuteRequestSchema, encodeLine, readLines } from "./wire.js";
 
 export function errorFrame(code: MeshErrorCode, message: string): { error: PublicMeshError } {
   return { error: publicError(code, message) };
@@ -33,10 +33,7 @@ export async function serveRequest(
   }
 }
 
-export async function serveStream(
-  stream: Stream,
-  handler: IncomingExecuteHandler,
-): Promise<void> {
+export async function serveStream(stream: Stream, handler: IncomingExecuteHandler): Promise<void> {
   const controller = new AbortController();
   stream.addEventListener("close", () => controller.abort());
 

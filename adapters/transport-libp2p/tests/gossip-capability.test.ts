@@ -1,14 +1,14 @@
 import { createIdentityFromSeed, type IdentityProvider } from "@mesh/identity";
 import { describe, expect, it } from "vitest";
 import {
+  type CapabilityRecord,
   decodeAndVerifyCapabilityRecord,
   encodeCapabilityRecord,
   MAX_CAPABILITY_GOSSIP_BYTES,
+  type SignableCapabilityRecord,
   signCapabilityRecord,
   subscribeCapabilityRecords,
   verifyCapabilityRecord,
-  type CapabilityRecord,
-  type SignableCapabilityRecord,
 } from "../src/gossip.js";
 import { peerIdFromPublicKeyBytes } from "../src/peer-ids.js";
 
@@ -156,8 +156,7 @@ describe("subscribeCapabilityRecords", () => {
       () => {},
       () => {
         started += 1;
-        return new Promise(() => {
-        });
+        return new Promise(() => {});
       },
     );
 

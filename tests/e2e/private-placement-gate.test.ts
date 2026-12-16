@@ -2,20 +2,20 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { MeshErrorCode, asRequestId, asSessionId } from "@mesh/domain";
+import { asRequestId, asSessionId, MeshErrorCode } from "@mesh/domain";
 import { createWebCryptoIdentity, type IdentityProvider } from "@mesh/identity";
 import {
   canonicalBytes,
   computePolicyDigest,
   type DataPolicy,
   type Envelope,
-  type SignableEnvelope,
   type ExecutionEvent,
+  type SignableEnvelope,
 } from "@mesh/protocol";
 import { createSqliteSessionStore } from "@mesh/session-sqlite";
 import { createHttpPeerTransport } from "@mesh/transport-http";
 import { afterEach, describe, expect, it } from "vitest";
-import { startNode, type RunningNode } from "../../apps/mesh-node/src/start.js";
+import { type RunningNode, startNode } from "../../apps/mesh-node/src/start.js";
 
 const PRIVATE_POLICY: DataPolicy = { localOnly: false, sensitivity: "private" };
 const NORMAL_POLICY: DataPolicy = { localOnly: false };
@@ -43,9 +43,7 @@ async function start(options: Parameters<typeof startNode>[0]): Promise<RunningN
 }
 
 async function tempDataDir(): Promise<string> {
-  const dataDir = await mkdtemp(
-    path.join(os.tmpdir(), `mesh-${randomBytes(4).toString("hex")}-`),
-  );
+  const dataDir = await mkdtemp(path.join(os.tmpdir(), `mesh-${randomBytes(4).toString("hex")}-`));
   dataDirs.push(dataDir);
   return dataDir;
 }
@@ -81,12 +79,7 @@ async function chatAgainst(
   sessionId: string,
   policy: DataPolicy,
 ): Promise<ExecutionEvent[]> {
-  const envelope = await signEnvelope(
-    await createWebCryptoIdentity(),
-    prompt,
-    sessionId,
-    policy,
-  );
+  const envelope = await signEnvelope(await createWebCryptoIdentity(), prompt, sessionId, policy);
   const transport = createHttpPeerTransport();
   try {
     const connection = await transport.dial(baseUrl);
@@ -182,9 +175,9 @@ describe("private work never reaches a public node", () => {
     const sessionId = `session_${randomUUID()}`;
     const events = await chatAgainst(gateway.baseUrl, "PING!", sessionId, NORMAL_POLICY);
 
-    expect(
-      events.filter((event) => event.type === "token").map((event) => event.text),
-    ).toEqual(["PONG!"]);
+    expect(events.filter((event) => event.type === "token").map((event) => event.text)).toEqual([
+      "PONG!",
+    ]);
 
     await stopNodes();
     await expect(readSession(workerDir, sessionId)).resolves.toMatchObject({

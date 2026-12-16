@@ -1,6 +1,5 @@
 import type { RequestId } from "@mesh/domain";
-import type { ExecutionEvent } from "@mesh/protocol";
-import type { CheckpointRole } from "@mesh/protocol";
+import type { CheckpointRole, ExecutionEvent } from "@mesh/protocol";
 
 export interface ExecutorRequest {
   requestId: RequestId;

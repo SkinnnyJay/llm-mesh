@@ -5,17 +5,13 @@ import {
   canonicalBytes,
   computePolicyDigest,
   type Envelope,
-  type SignableEnvelope,
   type ExecutionEvent,
   type PeerConnection,
+  type SignableEnvelope,
 } from "@mesh/protocol";
 import { createMemorySessionStore } from "@mesh/sessions";
 import { describe, expect, it } from "vitest";
-import {
-  createInProcessNode,
-  createMemoryReplayMemory,
-  type Executor,
-} from "../src/index.js";
+import { createInProcessNode, createMemoryReplayMemory, type Executor } from "../src/index.js";
 
 const SECRET_PROMPT = "the launch code is hunter2";
 
@@ -45,9 +41,7 @@ function createEchoExecutor(): Executor {
 }
 
 async function nodeIdentity() {
-  return createIdentityFromSeed(
-    Uint8Array.from({ length: 32 }, (_, index) => index + 101),
-  );
+  return createIdentityFromSeed(Uint8Array.from({ length: 32 }, (_, index) => index + 101));
 }
 
 async function signedEnvelope(
@@ -135,9 +129,7 @@ describe("createInProcessNode logging", () => {
       logger,
     });
 
-    await collect(
-      node.handle(await signedEnvelope(SECRET_PROMPT, { expiresAtMs: 999 })),
-    );
+    await collect(node.handle(await signedEnvelope(SECRET_PROMPT, { expiresAtMs: 999 })));
 
     expect(entries.map((entry) => entry.event)).toEqual(["request.denied"]);
     expect(entries[0]?.meta).toMatchObject({
@@ -169,9 +161,10 @@ describe("createInProcessNode logging", () => {
     await collect(node.handle(await signedEnvelope(SECRET_PROMPT)));
 
     expect(entries.map((entry) => entry.event)).toContain("peer.forward");
-    expect(
-      entries.find((entry) => entry.event === "peer.forward")?.meta,
-    ).toMatchObject({ peer: "http://127.0.0.1:9999", trustProfile: "owned" });
+    expect(entries.find((entry) => entry.event === "peer.forward")?.meta).toMatchObject({
+      peer: "http://127.0.0.1:9999",
+      trustProfile: "owned",
+    });
   });
 
   it("emits peer.unavailable when every peer fails to dial", async () => {
@@ -191,9 +184,7 @@ describe("createInProcessNode logging", () => {
 
     await collect(node.handle(await signedEnvelope(SECRET_PROMPT)));
 
-    expect(entries.filter((entry) => entry.event === "peer.unavailable")).not.toHaveLength(
-      0,
-    );
+    expect(entries.filter((entry) => entry.event === "peer.unavailable")).not.toHaveLength(0);
   });
 
   it("emits checkpoint.rehydrated when a signed checkpoint is accepted", async () => {

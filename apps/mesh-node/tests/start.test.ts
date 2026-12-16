@@ -5,20 +5,20 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createSoftwareAttestationProvider } from "@mesh/attest";
-import { MeshErrorCode, asRequestId, asSessionId } from "@mesh/domain";
+import { asRequestId, asSessionId, MeshErrorCode } from "@mesh/domain";
 import { createWebCryptoIdentity, type IdentityProvider } from "@mesh/identity";
 import {
   canonicalBytes,
   computePolicyDigest,
   type DataPolicy,
   type Envelope,
-  type SignableEnvelope,
   type ExecutionEvent,
+  type SignableEnvelope,
 } from "@mesh/protocol";
 import { createHttpPeerTransport } from "@mesh/transport-http";
 import { afterEach, describe, expect, it } from "vitest";
-import { startNode, type RunningNode } from "../src/start.js";
 import type { StartNodeOptions } from "../src/options.js";
+import { type RunningNode, startNode } from "../src/start.js";
 
 const running: RunningNode[] = [];
 const dataDirs: string[] = [];
@@ -132,7 +132,9 @@ describe("startNode bind hardening", () => {
       }),
     ).rejects.toThrow("simulated discovery failure");
 
-    await expect(start({ host: "127.0.0.1", port, dataDir: await tempDataDir() })).resolves.toBeDefined();
+    await expect(
+      start({ host: "127.0.0.1", port, dataDir: await tempDataDir() }),
+    ).resolves.toBeDefined();
   });
 
   it("stops idempotently when concurrent shutdown paths race", async () => {
@@ -477,7 +479,7 @@ describe("startNode stats", () => {
 
     const response = await fetch(`${node.baseUrl}/v1/stats`);
     expect(response.status).toBe(200);
-    const stats = await response.json() as Record<string, unknown>;
+    const stats = (await response.json()) as Record<string, unknown>;
     expect(stats.nodeId).toBe(node.nodeId);
     expect(typeof stats.startedAtMs).toBe("number");
     expect(stats.startedAtMs).toBeGreaterThan(0);
@@ -493,7 +495,7 @@ describe("startNode stats", () => {
     await executeAgainst(node.baseUrl, "PING!");
 
     const response = await fetch(`${node.baseUrl}/v1/stats`);
-    const stats = await response.json() as Record<string, unknown>;
+    const stats = (await response.json()) as Record<string, unknown>;
     expect(stats.sessionCount).toBeGreaterThanOrEqual(1);
   });
 
@@ -506,7 +508,7 @@ describe("startNode stats", () => {
     });
 
     const response = await fetch(`${gateway.baseUrl}/v1/stats`);
-    const stats = await response.json() as Record<string, unknown>;
+    const stats = (await response.json()) as Record<string, unknown>;
     expect(stats.peerCount).toBe(1);
   });
 });
@@ -574,7 +576,9 @@ describe("startNode transport selection", () => {
         port: 0,
         dataDir: await tempDataDir(),
         transport: "libp2p",
-        relayPeers: ["/ip4/127.0.0.1/tcp/1/p2p/12D3KooWRCMki21ggLZopoQYdjfPDcNJrQfAZs9VcV1yZXpzgzwb"],
+        relayPeers: [
+          "/ip4/127.0.0.1/tcp/1/p2p/12D3KooWRCMki21ggLZopoQYdjfPDcNJrQfAZs9VcV1yZXpzgzwb",
+        ],
       }),
     ).rejects.toThrow("--relay-peer reserves a slot on a relay; pass --relay too");
   });
@@ -598,7 +602,9 @@ describe("startNode transport selection", () => {
       dataDir: await tempDataDir(),
       transport: "libp2p",
       libp2pPort: 0,
-      announceAddresses: ["/dns4/localhost/tcp/9/p2p/12D3KooWEyoppNCUx8Yx66oV9fJnriXwCcXwDDUA2kj6vnc6iDEg/p2p-circuit"],
+      announceAddresses: [
+        "/dns4/localhost/tcp/9/p2p/12D3KooWEyoppNCUx8Yx66oV9fJnriXwCcXwDDUA2kj6vnc6iDEg/p2p-circuit",
+      ],
     });
 
     expect(node.libp2pUrls).toEqual([
@@ -624,9 +630,9 @@ describe("startNode transport selection", () => {
     await expect(
       startNode({ port: 0, dataDir: await tempDataDir(), autoNat: true }),
     ).rejects.toThrow("NAT traversal is a libp2p feature");
-    await expect(
-      startNode({ port: 0, dataDir: await tempDataDir(), dcutr: true }),
-    ).rejects.toThrow("NAT traversal is a libp2p feature");
+    await expect(startNode({ port: 0, dataDir: await tempDataDir(), dcutr: true })).rejects.toThrow(
+      "NAT traversal is a libp2p feature",
+    );
   });
 
   it("still forwards work to a libp2p peer with nat traversal on", async () => {
@@ -659,14 +665,16 @@ describe("startNode transport selection", () => {
   });
 
   it("refuses dht flags without a libp2p listener", async () => {
-    await expect(
-      startNode({ port: 0, dataDir: await tempDataDir(), dht: true }),
-    ).rejects.toThrow("the DHT is a libp2p feature");
+    await expect(startNode({ port: 0, dataDir: await tempDataDir(), dht: true })).rejects.toThrow(
+      "the DHT is a libp2p feature",
+    );
     await expect(
       startNode({
         port: 0,
         dataDir: await tempDataDir(),
-        bootstrapPeers: ["/ip4/127.0.0.1/tcp/4001/p2p/12D3KooWEyoppNCUx8Yx66oV9fJnriXwCcXwDDUA2kj6vnc6iDEg"],
+        bootstrapPeers: [
+          "/ip4/127.0.0.1/tcp/4001/p2p/12D3KooWEyoppNCUx8Yx66oV9fJnriXwCcXwDDUA2kj6vnc6iDEg",
+        ],
       }),
     ).rejects.toThrow("the DHT is a libp2p feature");
   });
@@ -677,7 +685,9 @@ describe("startNode transport selection", () => {
         port: 0,
         dataDir: await tempDataDir(),
         transport: "libp2p",
-        bootstrapPeers: ["/ip4/127.0.0.1/tcp/4001/p2p/12D3KooWEyoppNCUx8Yx66oV9fJnriXwCcXwDDUA2kj6vnc6iDEg"],
+        bootstrapPeers: [
+          "/ip4/127.0.0.1/tcp/4001/p2p/12D3KooWEyoppNCUx8Yx66oV9fJnriXwCcXwDDUA2kj6vnc6iDEg",
+        ],
       }),
     ).rejects.toThrow("--bootstrap seeds the DHT routing table");
   });
@@ -854,9 +864,9 @@ describe("startNode mDNS peers", () => {
 
 describe("startNode nostr discovery", () => {
   it("refuses --nostr without a relay", async () => {
-    await expect(
-      startNode({ port: 0, dataDir: await tempDataDir(), nostr: true }),
-    ).rejects.toThrow(/need at least one --nostr-relay/);
+    await expect(startNode({ port: 0, dataDir: await tempDataDir(), nostr: true })).rejects.toThrow(
+      /need at least one --nostr-relay/,
+    );
   });
 
   it("refuses --nostr-peers without a relay", async () => {
@@ -1131,7 +1141,7 @@ describe("startNode — cli-agent startup gate", () => {
     });
     const res = await fetch(`${node.baseUrl}/v1/capabilities`);
     expect(res.ok).toBe(true);
-    const caps = await res.json() as Record<string, unknown>;
+    const caps = (await res.json()) as Record<string, unknown>;
     expect(caps["toolExecuting"]).toBe(true);
     expect(caps["executors"]).toContain("cli-agent");
   });

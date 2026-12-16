@@ -1,4 +1,4 @@
-import Bonjour from 'bonjour-service';
+import Bonjour from "bonjour-service";
 
 export interface DiscoveredPeer {
   baseUrl: string;
@@ -40,7 +40,7 @@ interface BrowserHandle {
   stop(): void;
 }
 
-const SERVICE_TYPE = 'mesh-node';
+const SERVICE_TYPE = "mesh-node";
 const MAX_BUFFERED_DISCOVERED_PEERS = 256;
 
 /**
@@ -55,7 +55,7 @@ export function createMdnsDiscovery(options: MdnsDiscoveryOptions): MdnsDiscover
   const {
     nodeId,
     port,
-    host = '127.0.0.1',
+    host = "127.0.0.1",
     name = nodeId,
     _bonjourFactory = () => new Bonjour(),
   } = options;
@@ -80,7 +80,7 @@ export function createMdnsDiscovery(options: MdnsDiscoveryOptions): MdnsDiscover
         type: SERVICE_TYPE,
         port,
         host,
-        txt: { nodeId, protocol: 'mesh/1' },
+        txt: { nodeId, protocol: "mesh/1" },
       }) as unknown as ServiceHandle;
     },
 
@@ -96,7 +96,7 @@ export function createMdnsDiscovery(options: MdnsDiscoveryOptions): MdnsDiscover
           function enqueue(svc: { host: string; port: number; txt: unknown }): void {
             if (done) return;
             const txt = svc.txt as Record<string, string> | null | undefined;
-            const rawId: string | undefined = txt?.['nodeId'];
+            const rawId: string | undefined = txt?.["nodeId"];
             const peer: DiscoveredPeer = {
               host: svc.host,
               port: svc.port,
@@ -119,7 +119,7 @@ export function createMdnsDiscovery(options: MdnsDiscoveryOptions): MdnsDiscover
             browser?.stop();
             browser = null;
             if (abortListener !== null && signal !== undefined) {
-              signal.removeEventListener('abort', abortListener);
+              signal.removeEventListener("abort", abortListener);
               abortListener = null;
             }
             const pending = waiters.splice(0);
@@ -130,7 +130,7 @@ export function createMdnsDiscovery(options: MdnsDiscoveryOptions): MdnsDiscover
 
           browser = getInstance().find(
             { type: SERVICE_TYPE },
-            enqueue as Parameters<InstanceType<typeof Bonjour>['find']>[1],
+            enqueue as Parameters<InstanceType<typeof Bonjour>["find"]>[1],
           ) as BrowserHandle;
 
           liveBrowses.add(finish);
@@ -139,7 +139,7 @@ export function createMdnsDiscovery(options: MdnsDiscoveryOptions): MdnsDiscover
             finish();
           } else if (signal !== undefined) {
             abortListener = finish;
-            signal.addEventListener('abort', abortListener, { once: true });
+            signal.addEventListener("abort", abortListener, { once: true });
           }
 
           return {

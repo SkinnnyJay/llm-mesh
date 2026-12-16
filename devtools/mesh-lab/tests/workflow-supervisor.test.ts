@@ -1,6 +1,6 @@
 import { access } from "node:fs/promises";
-import { afterEach, describe, expect, it } from "vitest";
 import { startNode } from "mesh-node";
+import { afterEach, describe, expect, it } from "vitest";
 import { LabEventBus } from "../src/server/events.js";
 import { LabSupervisor } from "../src/server/supervisor.js";
 import type { LabNodeActor } from "../src/shared/lab-types.js";
@@ -88,21 +88,20 @@ describe("LabSupervisor.runWorkflow", () => {
 
   it("retries a restart after a transient start failure", async () => {
     let failNextStart = false;
-    const supervisor = new LabSupervisor(
-      new LabEventBus(),
-      async (options) => {
-        if (failNextStart) {
-          failNextStart = false;
-          throw new Error("simulated transient start failure");
-        }
-        return startNode(options);
-      },
-    );
+    const supervisor = new LabSupervisor(new LabEventBus(), async (options) => {
+      if (failNextStart) {
+        failNextStart = false;
+        throw new Error("simulated transient start failure");
+      }
+      return startNode(options);
+    });
     supervisors.push(supervisor);
     const gateway = await supervisor.createNode({ label: "Gateway" });
     failNextStart = true;
 
-    await expect(supervisor.restartNode(gateway.id)).rejects.toThrow("simulated transient start failure");
+    await expect(supervisor.restartNode(gateway.id)).rejects.toThrow(
+      "simulated transient start failure",
+    );
     expect(supervisor.topology().actors).toContainEqual(
       expect.objectContaining({ id: gateway.id, status: "down" }),
     );
@@ -111,12 +110,9 @@ describe("LabSupervisor.runWorkflow", () => {
     const workerActor = supervisor
       .topology()
       .actors.find(
-        (actor): actor is LabNodeActor =>
-          actor.id === worker.id && actor.role === "node",
+        (actor): actor is LabNodeActor => actor.id === worker.id && actor.role === "node",
       );
-    expect(
-      workerActor?.peers?.find((peer) => peer.labActorId === gateway.id)?.healthy,
-    ).toBe(false);
+    expect(workerActor?.peers?.find((peer) => peer.labActorId === gateway.id)?.healthy).toBe(false);
 
     await expect(supervisor.restartNode(gateway.id)).resolves.toMatchObject({
       id: gateway.id,

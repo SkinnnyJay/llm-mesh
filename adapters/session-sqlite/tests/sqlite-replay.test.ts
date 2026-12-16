@@ -1,6 +1,6 @@
+import { randomBytes } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
-import { randomBytes } from "node:crypto";
 import { afterEach, describe, expect, it } from "vitest";
 import { createSqliteMeshStore } from "../src/index.js";
 

@@ -6,10 +6,10 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { chat, NodeRejectedError } from "../../apps/mesh-client/src/index.js";
+import { type RunningNode, startNode } from "../../apps/mesh-node/src/start.js";
 // @ts-expect-error — the relay mock is plain JS so it can run as a container command
 import { startNostrRelayMock } from "../../scripts/nostr-relay-mock.mjs";
-import { chat, NodeRejectedError } from "../../apps/mesh-client/src/index.js";
-import { startNode, type RunningNode } from "../../apps/mesh-node/src/start.js";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -43,7 +43,9 @@ async function peerCount(baseUrl: string): Promise<number> {
 }
 
 describe("multi-host gate — the in-compose nostr relay", () => {
-  it("carries a real announcement over a real websocket, and work follows it", { timeout: 60_000 }, async () => {
+  it("carries a real announcement over a real websocket, and work follows it", {
+    timeout: 60_000,
+  }, async () => {
     const relay = startNostrRelayMock({ host: "127.0.0.1", port: 0 }) as {
       listen(): Promise<string>;
       storedEvents(): unknown[];
@@ -53,7 +55,12 @@ describe("multi-host gate — the in-compose nostr relay", () => {
     relays.push(relay);
 
     const workerDir = await tempDir("worker");
-    const worker = await start({ port: 0, dataDir: workerDir, nostrRelays: [relayUrl], nostr: true });
+    const worker = await start({
+      port: 0,
+      dataDir: workerDir,
+      nostrRelays: [relayUrl],
+      nostr: true,
+    });
 
     expect(worker.nostrRelaysAccepted).toEqual([relayUrl]);
     expect(relay.storedEvents()).toHaveLength(1);
@@ -68,13 +75,13 @@ describe("multi-host gate — the in-compose nostr relay", () => {
     expect(await peerCount(gateway.baseUrl)).toBe(1);
 
     const sessionId = `m7mh-${randomUUID()}`;
-    await expect(
-      chat({ url: gateway.baseUrl, message: "PING!", sessionId }),
-    ).resolves.toBe("PONG!");
+    await expect(chat({ url: gateway.baseUrl, message: "PING!", sessionId })).resolves.toBe(
+      "PONG!",
+    );
 
-    await expect(
-      chat({ url: gateway.baseUrl, message: "secret", private: true }),
-    ).rejects.toThrow(NodeRejectedError);
+    await expect(chat({ url: gateway.baseUrl, message: "secret", private: true })).rejects.toThrow(
+      NodeRejectedError,
+    );
   });
 });
 
@@ -132,8 +139,7 @@ describe.skipIf(!live || !dockerReachable())(
 
     beforeAll(() => {
       const reportPath =
-        process.env["MESH_MULTIHOST_REPORT"] ??
-        path.join(REPO_ROOT, "tmp/multihost-report.json");
+        process.env["MESH_MULTIHOST_REPORT"] ?? path.join(REPO_ROOT, "tmp/multihost-report.json");
       if (process.env["MESH_MULTIHOST_REPORT"] === undefined || !existsSync(reportPath)) {
         execFileSync("bash", [path.join(REPO_ROOT, "scripts/prove-multihost.sh")], {
           cwd: REPO_ROOT,
@@ -159,9 +165,7 @@ describe.skipIf(!live || !dockerReachable())(
       const { relay } = report.scenarios;
       expect(relay.answer).toBe(relay.prompt);
       expect(relay.sessionIssuerNodeId).toBe(report.topology.workerNodeId);
-      expect([report.topology.workerNodeId, "none"]).toContain(
-        relay.gatewaySessionIssuerNodeId,
-      );
+      expect([report.topology.workerNodeId, "none"]).toContain(relay.gatewaySessionIssuerNodeId);
     });
 
     it("a peer id plus a bootstrap peer is enough to route work across networks", () => {

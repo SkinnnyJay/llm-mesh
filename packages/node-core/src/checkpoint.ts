@@ -1,19 +1,15 @@
+import { deriveNodeIdFromPublicKey, type IdentityProvider, verifyEd25519 } from "@mesh/identity";
 import {
-  deriveNodeIdFromPublicKey,
-  verifyEd25519,
-  type IdentityProvider,
-} from "@mesh/identity";
-import {
-  CHECKPOINT_PUSH_PROOF_TTL_MS,
-  MESH_PROTOCOL,
   buildSignableCheckpoint,
+  CHECKPOINT_PUSH_PROOF_TTL_MS,
+  type CheckpointPushProof,
   canonicalCheckpointBytes,
   canonicalCheckpointPushProofBytes,
   checkpointDigestHex,
-  type CheckpointPushProof,
-  type SignableCheckpointPushProof,
+  MESH_PROTOCOL,
   type SessionCheckpoint,
   type SignableCheckpoint,
+  type SignableCheckpointPushProof,
 } from "@mesh/protocol";
 import { bytesToHex, hexToBytes } from "./hex.js";
 
@@ -48,9 +44,7 @@ export async function signCheckpointPushProof(
     issuedAtMs,
     expiresAtMs: issuedAtMs + (options.ttlMs ?? CHECKPOINT_PUSH_PROOF_TTL_MS),
   };
-  const signature = await identity.sign(
-    canonicalCheckpointPushProofBytes(signable),
-  );
+  const signature = await identity.sign(canonicalCheckpointPushProofBytes(signable));
   return { ...signable, signature: bytesToHex(signature) };
 }
 
@@ -58,9 +52,7 @@ export async function signCheckpointPushProof(
  * Checks a checkpoint's issuer binding and signature. Takes no identity: the
  * issuer is a peer by definition, so the local key is never the right one.
  */
-export async function verifyCheckpoint(
-  checkpoint: SessionCheckpoint,
-): Promise<boolean> {
+export async function verifyCheckpoint(checkpoint: SessionCheckpoint): Promise<boolean> {
   const publicKey = hexToBytes(checkpoint.issuerPublicKey);
   const signature = hexToBytes(checkpoint.signature);
   if (publicKey === null || signature === null) {

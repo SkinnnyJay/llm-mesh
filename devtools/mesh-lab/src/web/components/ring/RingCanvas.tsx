@@ -1,11 +1,4 @@
-import {
-  Background,
-  Controls,
-  MiniMap,
-  ReactFlow,
-  type Edge,
-  type Node,
-} from "@xyflow/react";
+import { Background, Controls, type Edge, MiniMap, type Node, ReactFlow } from "@xyflow/react";
 import { useMemo } from "react";
 import "@xyflow/react/dist/style.css";
 import { ActorNode } from "@/components/ring/ActorNode";
@@ -20,12 +13,7 @@ const CENTER = { x: 520, y: 360 };
 const RADII = { client: 280, node: 170, inference: 70 };
 
 function ringPosition(role: LabActor["role"], index: number, total: number) {
-  const radius =
-    role === "client"
-      ? RADII.client
-      : role === "node"
-        ? RADII.node
-        : RADII.inference;
+  const radius = role === "client" ? RADII.client : role === "node" ? RADII.node : RADII.inference;
   const angle = total === 0 ? 0 : (index / total) * Math.PI * 2 - Math.PI / 2;
   return {
     x: CENTER.x + Math.cos(angle) * radius,

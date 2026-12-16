@@ -1,36 +1,32 @@
 import {
   MeshErrorCode,
-  publicError,
   type PublicMeshError,
+  publicError,
   type RequestId,
   type SessionId,
 } from "@mesh/domain";
 import { getMeshTracer } from "@mesh/observability";
 import {
   DEFAULT_TRUST_PROFILE,
+  type Envelope,
+  type ExecutionEvent,
   effectiveDataPolicy,
   grantIsExpiring,
   scopesAdmitExecutor,
-  type ExecutionEvent,
-  type Envelope,
 } from "@mesh/protocol";
-import { admitEnvelope, type AdmittedEnvelope } from "./admission.js";
-import { createSenderRateLimiter, type SenderRateLimiter } from "./rate-limit.js";
-import { resolveExecutors, type ResolvedExecutors } from "./executors.js";
+import { type AdmittedEnvelope, admitEnvelope } from "./admission.js";
 import { failureEvent } from "./events.js";
-import {
-  denyNoOwnedPeer,
-  denyNoPeerRunsExecutor,
-  forwardToEligiblePeers,
-} from "./forwarding.js";
+import { type ResolvedExecutors, resolveExecutors } from "./executors.js";
+import { denyNoOwnedPeer, denyNoPeerRunsExecutor, forwardToEligiblePeers } from "./forwarding.js";
 import { loggerFor } from "./logger.js";
-import { selectPeers, type PeerRef } from "./placement.js";
+import { type PeerRef, selectPeers } from "./placement.js";
+import { createSenderRateLimiter, type SenderRateLimiter } from "./rate-limit.js";
 import {
+  type CachedRequestHistory,
   rememberConsumed,
   rememberHistory,
-  touchSession,
-  type CachedRequestHistory,
   type SessionCache,
+  touchSession,
 } from "./session-cache.js";
 import { issueCheckpoint, rehydrateCheckpoint } from "./session-checkpoints.js";
 import { persistSession } from "./session-record.js";
@@ -39,22 +35,15 @@ import {
   DEFAULT_MAX_CACHED_SESSIONS,
   DEFAULT_MAX_CONCURRENT_PER_SENDER,
   DEFAULT_MAX_REQUESTS_PER_MINUTE_PER_SENDER,
-  MAX_EXECUTION_EVENTS,
-  MAX_EXECUTION_OUTPUT_BYTES,
   type HandleOptions,
   type InProcessNode,
   type InProcessNodeOptions,
+  MAX_EXECUTION_EVENTS,
+  MAX_EXECUTION_OUTPUT_BYTES,
 } from "./types.js";
 
-
-export function createInProcessNode(
-  options: InProcessNodeOptions,
-): InProcessNode {
-  if (
-    options.peers !== undefined &&
-    options.peers.length > 0 &&
-    options.dial === undefined
-  ) {
+export function createInProcessNode(options: InProcessNodeOptions): InProcessNode {
+  if (options.peers !== undefined && options.peers.length > 0 && options.dial === undefined) {
     throw new TypeError("mesh node: peers configured without a dial function");
   }
 
@@ -66,9 +55,7 @@ export function createInProcessNode(
     options.executorKind === undefined &&
     options.executors === undefined
   ) {
-    throw new TypeError(
-      "mesh node: trustedGrantRoots configured without an executorKind",
-    );
+    throw new TypeError("mesh node: trustedGrantRoots configured without an executorKind");
   }
 
   const historyByRequestId = new Map<string, CachedRequestHistory>();
@@ -105,18 +92,10 @@ export function createInProcessNode(
       return session.checkpoint ?? null;
     },
     rehydrateCheckpoint(checkpoint, proof, grant) {
-      return rehydrateCheckpoint(
-        checkpoint,
-        options,
-        sessions,
-        maxCachedSessions,
-        proof,
-        grant,
-      );
+      return rehydrateCheckpoint(checkpoint, options, sessions, maxCachedSessions, proof, grant);
     },
   };
 }
-
 
 async function executorScopeDenial(
   admitted: AdmittedEnvelope,
@@ -132,16 +111,11 @@ async function executorScopeDenial(
     const admits =
       scopes !== undefined &&
       scopesAdmitExecutor(scopes, chosen.kind, chosen.toolExecuting === true);
-    return admits
-      ? null
-      : publicError(MeshErrorCode.PolicyDeny, "executor not within grant scope");
+    return admits ? null : publicError(MeshErrorCode.PolicyDeny, "executor not within grant scope");
   }
 
   if (chosen.toolExecuting === true && options.allowCliAgentPublic !== true) {
-    return publicError(
-      MeshErrorCode.PolicyDeny,
-      "tool-executing executor requires owned caller",
-    );
+    return publicError(MeshErrorCode.PolicyDeny, "tool-executing executor requires owned caller");
   }
   return null;
 }
@@ -160,10 +134,7 @@ export const FAILED_PEER_PROBE_TTL_MS = 30_000;
 /** Most peers remembered. Discovery lets anyone announce an address, so the cache is bounded. */
 export const MAX_CACHED_PEER_PROBES = 1_024;
 
-type PeerExecutorLookup = (
-  peers: readonly PeerRef[],
-  executor: string,
-) => Promise<PeerRef[]>;
+type PeerExecutorLookup = (peers: readonly PeerRef[], executor: string) => Promise<PeerRef[]>;
 
 interface CachedProbe {
   expiresAtMs: number;
@@ -241,7 +212,6 @@ function isResumeWithCache(
   return historyByRequestId.get(requestId)?.sender === sender;
 }
 
-
 async function* handleEnvelope(
   envelope: Envelope,
   handleOptions: HandleOptions,
@@ -270,9 +240,7 @@ async function* handleEnvelope(
     ...(options.trustedGrantRoots === undefined
       ? {}
       : { trustedGrantRoots: options.trustedGrantRoots }),
-    ...(options.deniedSenders === undefined
-      ? {}
-      : { deniedSenders: options.deniedSenders }),
+    ...(options.deniedSenders === undefined ? {} : { deniedSenders: options.deniedSenders }),
   });
   if (!admitted.ok) {
     log.warn({
@@ -345,10 +313,7 @@ async function* handleEnvelope(
   const senderId = admitted.value.sender;
 
   if (!rateLimiter.admit(senderId, options.clock?.() ?? Date.now())) {
-    const denial = publicError(
-      MeshErrorCode.ResourceExceeded,
-      "sender is sending too fast",
-    );
+    const denial = publicError(MeshErrorCode.ResourceExceeded, "sender is sending too fast");
     log.warn({
       event: "request.denied",
       requestId: envelope.requestId,
@@ -405,16 +370,11 @@ async function* handleEnvelope(
     yield failureEvent(envelope.requestId, denial);
     return;
   }
-  const session = touchSession(
-    sessions,
-    admitted.value.sessionId as string,
-    maxCachedSessions,
-  );
+  const session = touchSession(sessions, admitted.value.sessionId as string, maxCachedSessions);
   rememberConsumed(session, admitted.value, options.clock?.() ?? Date.now());
 
   inFlightBySender.set(senderId, inFlight + 1);
   try {
-
     const presentedGrant = admitted.value.grant;
     if (
       presentedGrant !== undefined &&
@@ -426,8 +386,7 @@ async function* handleEnvelope(
         event: "grant.expiring",
         sessionId: admitted.value.sessionId as string,
         sender: admitted.value.sender,
-        remainingMs:
-          presentedGrant.expiresAtMs - (options.clock?.() ?? Date.now()),
+        remainingMs: presentedGrant.expiresAtMs - (options.clock?.() ?? Date.now()),
       });
     }
 
@@ -522,9 +481,7 @@ async function* handleEnvelope(
       return;
     }
 
-    const current = await options.sessionStore.get(
-      admitted.value.sessionId as SessionId,
-    );
+    const current = await options.sessionStore.get(admitted.value.sessionId as SessionId);
     const history = current?.recentMessages ?? [];
 
     const events: ExecutionEvent[] = [];
@@ -628,4 +585,3 @@ async function* handleEnvelope(
     else inFlightBySender.delete(senderId);
   }
 }
-

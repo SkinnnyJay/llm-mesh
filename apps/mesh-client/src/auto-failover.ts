@@ -4,8 +4,8 @@ import os from "node:os";
 import path from "node:path";
 import { MeshErrorCode } from "@mesh/domain";
 import { createSilentLogger, type MeshLogger } from "@mesh/logging";
-import { SessionCheckpointSchema, type SessionCheckpoint } from "@mesh/protocol";
-import { NodeRejectedError, chat } from "./chat.js";
+import { type SessionCheckpoint, SessionCheckpointSchema } from "@mesh/protocol";
+import { chat, NodeRejectedError } from "./chat.js";
 import { fetchCheckpoint, rehydrate } from "./failover.js";
 
 export interface ChatWithFailoverOptions {
@@ -26,10 +26,7 @@ export interface ChatWithFailoverOptions {
 }
 
 function mayTryAnotherNode(error: unknown): boolean {
-  return (
-    !(error instanceof NodeRejectedError) ||
-    error.code === MeshErrorCode.ExecutorUnavailable
-  );
+  return !(error instanceof NodeRejectedError) || error.code === MeshErrorCode.ExecutorUnavailable;
 }
 
 /**
@@ -47,8 +44,7 @@ export async function chatWithFailover(
   const isPrivate = options.private ?? false;
   const requireAttestation = options.requireAttestation ?? false;
   const expectedNodeId = options.expectedNodeId;
-  const auth =
-    options.checkpointToken === undefined ? {} : { token: options.checkpointToken };
+  const auth = options.checkpointToken === undefined ? {} : { token: options.checkpointToken };
   const attestOpts = {
     requireAttestation,
     ...(expectedNodeId !== undefined ? { expectedNodeId } : {}),
@@ -93,13 +89,7 @@ export async function chatWithFailover(
     if (!mayTryAnotherNode(error)) throw error;
   }
 
-  const checkpoint = await loadCheckpoint(
-    primaryUrl,
-    fallbackUrls,
-    sessionId,
-    stateDir,
-    auth,
-  );
+  const checkpoint = await loadCheckpoint(primaryUrl, fallbackUrls, sessionId, stateDir, auth);
   if (checkpoint === null) {
     throw new Error(
       `chatWithFailover: primary node ${primaryUrl} is unreachable and no checkpoint is available for session ${sessionId}`,
@@ -154,9 +144,7 @@ async function loadCheckpoint(
     if (cached !== null) return cached;
   }
 
-  const fromPrimary = await fetchCheckpoint(primaryUrl, sessionId, auth).catch(
-    () => null,
-  );
+  const fromPrimary = await fetchCheckpoint(primaryUrl, sessionId, auth).catch(() => null);
   if (fromPrimary !== null) return fromPrimary;
 
   for (const url of fallbackUrls) {

@@ -1,17 +1,17 @@
 import type { IdentityProvider } from "@mesh/identity";
-import type { Event as NostrEvent, EventTemplate } from "nostr-tools/core";
+import { DEFAULT_TRUST_PROFILE, TrustProfileSchema } from "@mesh/protocol";
+import type { EventTemplate, Event as NostrEvent } from "nostr-tools/core";
 import type { Filter } from "nostr-tools/filter";
 import { SimplePool } from "nostr-tools/pool";
 import { finalizeEvent, generateSecretKey, getPublicKey } from "nostr-tools/pure";
 import { z } from "zod";
 import {
+  type DiscoveredPeer,
   decodeAndVerifyNodeAnnouncement,
   encodeNodeAnnouncement,
-  signNodeAnnouncement,
-  type DiscoveredPeer,
   type NodeAnnouncement,
+  signNodeAnnouncement,
 } from "./announcement.js";
-import { DEFAULT_TRUST_PROFILE, TrustProfileSchema } from "@mesh/protocol";
 
 /**
  * NIP-78 application-specific data, addressable by `d` tag. Addressable (not
@@ -53,7 +53,9 @@ const NostrDiscoveryOptionsSchema = z
     requireSigned: z.boolean().default(true),
     timeoutMs: z.number().int().positive().default(5_000),
     announcers: z.array(z.string().min(1)).optional(),
-    _pool: z.custom<NostrRelayPool>((value) => typeof value === "object" && value !== null).optional(),
+    _pool: z
+      .custom<NostrRelayPool>((value) => typeof value === "object" && value !== null)
+      .optional(),
     _decodeAnnouncement: z
       .custom<typeof decodeAndVerifyNodeAnnouncement>((value) => typeof value === "function")
       .optional(),
@@ -144,9 +146,7 @@ export function createNostrDiscovery(options: NostrDiscoveryOptions): NostrDisco
     let announcement: NodeAnnouncement;
     if (identity === undefined) {
       if (nodeId === undefined) {
-        throw new Error(
-          "nostr discovery: nodeId is required to advertise without an identity",
-        );
+        throw new Error("nostr discovery: nodeId is required to advertise without an identity");
       }
       announcement = { ...fields, nodeId };
     } else {
@@ -197,11 +197,14 @@ export function createNostrDiscovery(options: NostrDiscoveryOptions): NostrDisco
     async advertise(): Promise<string[]> {
       const accepted = await publishToAnyRelay();
       if (refreshTimer === null) {
-        refreshTimer = setInterval(() => {
-          void publishToAnyRelay().catch(() => {
-            // A relay that went away must not crash the node.
-          });
-        }, Math.max(MS_PER_SECOND, Math.floor(ttlMs / 2)));
+        refreshTimer = setInterval(
+          () => {
+            void publishToAnyRelay().catch(() => {
+              // A relay that went away must not crash the node.
+            });
+          },
+          Math.max(MS_PER_SECOND, Math.floor(ttlMs / 2)),
+        );
         refreshTimer.unref?.();
       }
       return accepted;

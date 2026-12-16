@@ -1,4 +1,4 @@
-import { MeshErrorCode, asSessionId } from "@mesh/domain";
+import { asSessionId, MeshErrorCode } from "@mesh/domain";
 import { describe, expect, it } from "vitest";
 import { createMemorySessionStore } from "../src/index.js";
 
@@ -25,13 +25,16 @@ describe("createMemorySessionStore", () => {
     const sessionId = asSessionId("session_1");
 
     await expect(
-      store.put({
-        sessionId,
-        version: 1,
-        policyDigest: "policy_digest",
-        recentMessages: [],
-        updatedAtMs: 100,
-      }, 0),
+      store.put(
+        {
+          sessionId,
+          version: 1,
+          policyDigest: "policy_digest",
+          recentMessages: [],
+          updatedAtMs: 100,
+        },
+        0,
+      ),
     ).resolves.toEqual({ ok: true, value: undefined });
 
     await expect(

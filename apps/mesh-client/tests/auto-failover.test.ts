@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { startNode, type RunningNode } from "mesh-node";
+import { type RunningNode, startNode } from "mesh-node";
 import { afterEach, describe, expect, it } from "vitest";
 import { chatWithFailover } from "../src/auto-failover.js";
 import { fetchCheckpoint } from "../src/failover.js";
@@ -12,7 +12,10 @@ const tmpDirs: string[] = [];
 
 afterEach(async () => {
   while (running.length > 0) {
-    await running.pop()!.stop().catch(() => {});
+    await running
+      .pop()!
+      .stop()
+      .catch(() => {});
   }
   while (tmpDirs.length > 0) {
     await rm(tmpDirs.pop()!, { recursive: true, force: true });
@@ -32,7 +35,9 @@ async function startFakeNode(
 }
 
 async function makeTmpDir(): Promise<string> {
-  const dir = await mkdtemp(path.join(os.tmpdir(), `mesh-af-state-${randomBytes(4).toString("hex")}-`));
+  const dir = await mkdtemp(
+    path.join(os.tmpdir(), `mesh-af-state-${randomBytes(4).toString("hex")}-`),
+  );
   tmpDirs.push(dir);
   return dir;
 }
@@ -71,19 +76,19 @@ describe("chatWithFailover", () => {
   it.skipIf(process.platform === "win32")(
     "saves a checkpoint cache with owner-only permissions",
     async () => {
-    const node = await startFakeNode();
-    const sessionId = `session_${randomUUID()}`;
-    const stateDir = await makeTmpDir();
+      const node = await startFakeNode();
+      const sessionId = `session_${randomUUID()}`;
+      const stateDir = await makeTmpDir();
 
-    await chatWithFailover({ urls: [node.baseUrl], message: "hello", sessionId, stateDir });
+      await chatWithFailover({ urls: [node.baseUrl], message: "hello", sessionId, stateDir });
 
-    const cpFile = path.join(stateDir, "checkpoints", `${sessionId}.json`);
-    const raw = await readFile(cpFile, "utf8");
-    const cp = JSON.parse(raw) as { sessionId: string; protocol: string };
-    expect(cp.sessionId).toBe(sessionId);
-    expect(cp.protocol).toBe("mesh/1");
-    expect((await stat(cpFile)).mode & 0o777).toBe(0o600);
-  },
+      const cpFile = path.join(stateDir, "checkpoints", `${sessionId}.json`);
+      const raw = await readFile(cpFile, "utf8");
+      const cp = JSON.parse(raw) as { sessionId: string; protocol: string };
+      expect(cp.sessionId).toBe(sessionId);
+      expect(cp.protocol).toBe("mesh/1");
+      expect((await stat(cpFile)).mode & 0o777).toBe(0o600);
+    },
   );
 
   it("continues on a fallback node when primary is dead (checkpoint cached in stateDir)", async () => {
@@ -99,7 +104,6 @@ describe("chatWithFailover", () => {
       stateDir,
     });
     expect(firstAnswer).toContain("hello");
-
 
     await nodeB.stop();
     forget(nodeB);
@@ -146,7 +150,11 @@ describe("chatWithFailover", () => {
     const sessionId = `session_${randomUUID()}`;
     const checkpointDir = path.join(stateDir, "checkpoints");
     await mkdir(checkpointDir, { recursive: true });
-    await writeFile(path.join(checkpointDir, `${sessionId}.json`), '{"not":"a checkpoint"}', "utf8");
+    await writeFile(
+      path.join(checkpointDir, `${sessionId}.json`),
+      '{"not":"a checkpoint"}',
+      "utf8",
+    );
 
     await expect(
       chatWithFailover({
@@ -219,10 +227,7 @@ describe("chatWithFailover checkpoint cache", () => {
       stateDir,
     });
 
-    const raw = await readFile(
-      path.join(stateDir, "checkpoints", `${sessionId}.json`),
-      "utf8",
-    );
+    const raw = await readFile(path.join(stateDir, "checkpoints", `${sessionId}.json`), "utf8");
     expect((JSON.parse(raw) as { sessionId: string }).sessionId).toBe(sessionId);
   });
 });

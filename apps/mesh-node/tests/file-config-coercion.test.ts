@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   MeshNodeFileConfigSchema,
-  STRINGIFIED_NODE_FILE_KEYS,
   mergeNodeConfig,
   NODE_BUILTINS,
+  STRINGIFIED_NODE_FILE_KEYS,
 } from "../src/file-config.js";
 
 function acceptsBothNumberAndString(key: string): boolean {
@@ -41,9 +41,7 @@ describe("file config numeric coercion", () => {
     });
 
     for (const key of STRINGIFIED_NODE_FILE_KEYS) {
-      expect(typeof (merged as unknown as Record<string, unknown>)[key], key).toBe(
-        "string",
-      );
+      expect(typeof (merged as unknown as Record<string, unknown>)[key], key).toBe("string");
     }
   });
 

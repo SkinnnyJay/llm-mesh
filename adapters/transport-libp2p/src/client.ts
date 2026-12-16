@@ -3,28 +3,29 @@ import {
   err,
   MeshErrorCode,
   ok,
-  publicError,
   type PublicMeshError,
+  publicError,
   type Result,
 } from "@mesh/domain";
-import { PeerRefusedError } from "@mesh/protocol";
-import type { CheckpointPushProof, SignedGrant } from "@mesh/protocol";
 import type {
+  CheckpointPushProof,
   Envelope,
   ExecutionEvent,
   NodeCapabilities,
   SessionCheckpoint,
+  SignedGrant,
 } from "@mesh/protocol";
+import { PeerRefusedError } from "@mesh/protocol";
 import type { Libp2pPeerTransport } from "./index.js";
 import {
-  CapabilitiesResponseSchema,
   CAPABILITIES_PROTOCOL,
-  CheckpointGetResponseSchema,
-  CheckpointRehydrateResponseSchema,
+  CapabilitiesResponseSchema,
   CHECKPOINT_GET_PROTOCOL,
   CHECKPOINT_REHYDRATE_PROTOCOL,
-  encodeLine,
+  CheckpointGetResponseSchema,
+  CheckpointRehydrateResponseSchema,
   ExecuteResponseSchema,
+  encodeLine,
   readLines,
 } from "./wire.js";
 
@@ -36,9 +37,7 @@ export async function fetchCapabilitiesLibp2p(
     await transport.request(address, CAPABILITIES_PROTOCOL, {}),
   );
   if ("error" in response) {
-    throw new Error(
-      `mesh libp2p transport: capabilities failed with ${response.error.code}`,
-    );
+    throw new Error(`mesh libp2p transport: capabilities failed with ${response.error.code}`);
   }
   return response.capabilities;
 }
@@ -63,9 +62,7 @@ export async function fetchCheckpointLibp2p(
     if (response.error.code === MeshErrorCode.NotFound) {
       return null;
     }
-    throw new Error(
-      `mesh libp2p transport: checkpoint fetch failed with ${response.error.code}`,
-    );
+    throw new Error(`mesh libp2p transport: checkpoint fetch failed with ${response.error.code}`);
   }
   return response.checkpoint;
 }

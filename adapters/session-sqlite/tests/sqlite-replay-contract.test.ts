@@ -1,6 +1,6 @@
+import { randomBytes } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
-import { randomBytes } from "node:crypto";
 import { describeReplayMemoryContract } from "@mesh/testing/replay-contract";
 import { createSqliteMeshStore } from "../src/index.js";
 

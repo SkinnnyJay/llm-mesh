@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  fetchWithTimeout,
-  readJsonWithLimit,
-  readResponseBytesWithLimit,
-} from "../src/client.js";
+import { fetchWithTimeout, readJsonWithLimit, readResponseBytesWithLimit } from "../src/client.js";
 
 function bodyOf(size: number, declared?: string): Response {
   const stream = new ReadableStream<Uint8Array>({
@@ -89,7 +85,9 @@ describe("fetchWithTimeout", () => {
       30_000,
       (_input, init) =>
         new Promise<Response>((_resolve, reject) => {
-          init?.signal?.addEventListener("abort", () => reject(init.signal?.reason), { once: true });
+          init?.signal?.addEventListener("abort", () => reject(init.signal?.reason), {
+            once: true,
+          });
         }),
     );
     controller.abort();

@@ -10,9 +10,7 @@ import { NodeTracerProvider, SimpleSpanProcessor } from "@opentelemetry/sdk-trac
  *
  * @returns a shutdown function, or a no-op if OTLP is not configured.
  */
-export function bootstrapOtel(
-  env: NodeJS.ProcessEnv = process.env,
-): () => Promise<void> {
+export function bootstrapOtel(env: NodeJS.ProcessEnv = process.env): () => Promise<void> {
   const endpoint = env["MESH_OTEL_ENDPOINT"];
   if (endpoint === undefined || endpoint === "") {
     return () => Promise.resolve();

@@ -1,11 +1,11 @@
 import { z } from "zod";
 import { canonicalBytes } from "./canonical.js";
 import {
+  CheckpointRoleSchema,
+  MAX_SIGNATURE_HEX_CHARS,
   MAX_TEXT_CHARS,
   NonEmptyStringSchema,
   ProtocolSchema,
-  CheckpointRoleSchema,
-  MAX_SIGNATURE_HEX_CHARS,
   SignatureSchema,
   TimestampMsSchema,
 } from "./schemas.js";
@@ -17,10 +17,8 @@ import {
  */
 export const MAX_CHECKPOINT_BYTES = 512 * 1024;
 const SIGNATURE_JSON_OVERHEAD_BYTES = 32;
-const MAX_SIGNATURE_FIELD_BYTES =
-  MAX_SIGNATURE_HEX_CHARS + SIGNATURE_JSON_OVERHEAD_BYTES;
-export const MAX_SIGNABLE_CHECKPOINT_BYTES =
-  MAX_CHECKPOINT_BYTES - MAX_SIGNATURE_FIELD_BYTES;
+const MAX_SIGNATURE_FIELD_BYTES = MAX_SIGNATURE_HEX_CHARS + SIGNATURE_JSON_OVERHEAD_BYTES;
+export const MAX_SIGNABLE_CHECKPOINT_BYTES = MAX_CHECKPOINT_BYTES - MAX_SIGNATURE_FIELD_BYTES;
 
 function jsonByteLength(value: unknown): number {
   return new TextEncoder().encode(JSON.stringify(value)).byteLength;
@@ -84,26 +82,17 @@ export type ConsumedMessage = z.infer<typeof ConsumedMessageSchema>;
 export type SignableCheckpoint = z.infer<typeof SignableCheckpointSchema>;
 export type SessionCheckpoint = z.infer<typeof SessionCheckpointSchema>;
 
-export function buildSignableCheckpoint(
-  checkpoint: SessionCheckpoint,
-): SignableCheckpoint {
+export function buildSignableCheckpoint(checkpoint: SessionCheckpoint): SignableCheckpoint {
   const { signature: _signature, ...signableCheckpoint } = checkpoint;
   return signableCheckpoint;
 }
 
-export function canonicalCheckpointBytes(
-  checkpoint: SignableCheckpoint,
-): Uint8Array {
+export function canonicalCheckpointBytes(checkpoint: SignableCheckpoint): Uint8Array {
   return canonicalBytes(checkpoint);
 }
 
-export async function computeCheckpointDigest(
-  checkpoint: SignableCheckpoint,
-): Promise<string> {
-  const digestBuffer = await crypto.subtle.digest(
-    "SHA-256",
-    canonicalCheckpointBytes(checkpoint),
-  );
+export async function computeCheckpointDigest(checkpoint: SignableCheckpoint): Promise<string> {
+  const digestBuffer = await crypto.subtle.digest("SHA-256", canonicalCheckpointBytes(checkpoint));
 
   return Array.from(new Uint8Array(digestBuffer), (byte) =>
     byte.toString(16).padStart(2, "0"),

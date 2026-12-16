@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { useLabStore } from "../src/web/lib/store.js";
 import type { LabActor, Topology } from "../src/shared/lab-types.js";
+import { useLabStore } from "../src/web/lib/store.js";
 
 function actor(id: string): LabActor {
   return {

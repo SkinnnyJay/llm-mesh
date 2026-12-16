@@ -1,8 +1,8 @@
-import { MeshErrorCode, asRequestId } from "@mesh/domain";
+import { asRequestId, MeshErrorCode } from "@mesh/domain";
 import type { ExecutionEvent } from "@mesh/node-core";
 import { describeExecutorContract } from "@mesh/testing/executor-contract";
 import { describe, expect, it, vi } from "vitest";
-import { MAX_OLLAMA_STREAM_BUFFER_BYTES, createOllamaExecutor } from "../src/index.js";
+import { createOllamaExecutor, MAX_OLLAMA_STREAM_BUFFER_BYTES } from "../src/index.js";
 
 const SECRET_PROMPT = "classified pineapple launch codes";
 
@@ -113,9 +113,7 @@ describe("createOllamaExecutor", () => {
 
   it("ignores malformed NDJSON lines", async () => {
     const executor = createOllamaExecutor({
-      fetch: stubFetch(() =>
-        ndjsonResponse(["not json", "", chunk("only"), "{", chunk("", true)]),
-      ),
+      fetch: stubFetch(() => ndjsonResponse(["not json", "", chunk("only"), "{", chunk("", true)])),
     });
     const requestId = asRequestId("request_malformed");
 
@@ -221,9 +219,7 @@ describe("createOllamaExecutor", () => {
 
   it("surfaces a final error line that has no trailing newline", async () => {
     const executor = createOllamaExecutor({
-      fetch: stubFetch(() =>
-        rawResponse(JSON.stringify({ error: 'model "ghost" not found' })),
-      ),
+      fetch: stubFetch(() => rawResponse(JSON.stringify({ error: 'model "ghost" not found' }))),
     });
     const requestId = asRequestId("request_unterminated_error");
 
@@ -244,12 +240,7 @@ describe("createOllamaExecutor", () => {
 
     const events = await collect(executor.execute({ requestId, prompt: "greet" }));
 
-    expect(events.map((event) => event.type)).toEqual([
-      "accepted",
-      "token",
-      "token",
-      "completed",
-    ]);
+    expect(events.map((event) => event.type)).toEqual(["accepted", "token", "token", "completed"]);
   });
 
   it("fails with INTERNAL when the stream breaks mid-flight", async () => {
@@ -292,7 +283,9 @@ describe("createOllamaExecutor", () => {
       }),
     });
 
-    const events = await collect(executor.execute({ requestId: asRequestId("request_oversized"), prompt: "hi" }));
+    const events = await collect(
+      executor.execute({ requestId: asRequestId("request_oversized"), prompt: "hi" }),
+    );
 
     expect(events.at(-1)).toMatchObject({
       type: "failed",

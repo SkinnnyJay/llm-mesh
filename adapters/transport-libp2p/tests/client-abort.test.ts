@@ -1,4 +1,4 @@
-import { asRequestId, asNodeId, asSessionId } from "@mesh/domain";
+import { asNodeId, asRequestId, asSessionId } from "@mesh/domain";
 import type { Envelope } from "@mesh/protocol";
 import { describe, expect, it } from "vitest";
 import { streamExecute } from "../src/client.js";
@@ -45,9 +45,7 @@ describe("streamExecute — cancellation before the first read", () => {
       return stream as never;
     });
 
-    const count = await drain(
-      streamExecute(pending, envelope, { signal: controller.signal }),
-    );
+    const count = await drain(streamExecute(pending, envelope, { signal: controller.signal }));
 
     expect(count).toBe(0);
     expect(aborts).toHaveLength(1);
@@ -72,8 +70,14 @@ describe("streamExecute — cancellation before the first read", () => {
     let listeners = 0;
     const signal = new Proxy(controller.signal, {
       get(target, key: string | symbol) {
-        if (key === "addEventListener") return () => { listeners += 1; };
-        if (key === "removeEventListener") return () => { listeners -= 1; };
+        if (key === "addEventListener")
+          return () => {
+            listeners += 1;
+          };
+        if (key === "removeEventListener")
+          return () => {
+            listeners -= 1;
+          };
         if (key === "aborted") return true;
         return Reflect.get(target, key);
       },

@@ -8,11 +8,11 @@ const repoRoot = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const PROJECTS = ["tsconfig.tests.json", "devtools/mesh-lab/tsconfig.web.json"];
 
 function loadedFiles(project) {
-  const stdout = execFileSync(
-    "npx",
-    ["tsc", "-p", project, "--listFiles", "--noEmit"],
-    { cwd: repoRoot, encoding: "utf8", maxBuffer: 1 << 28 },
-  );
+  const stdout = execFileSync("npx", ["tsc", "-p", project, "--listFiles", "--noEmit"], {
+    cwd: repoRoot,
+    encoding: "utf8",
+    maxBuffer: 1 << 28,
+  });
   return new Set(
     stdout
       .split("\n")

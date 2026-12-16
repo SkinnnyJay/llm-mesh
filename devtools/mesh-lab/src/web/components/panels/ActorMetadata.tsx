@@ -1,9 +1,5 @@
 import { Separator } from "@/components/ui/separator";
-import type {
-  LabClientActor,
-  LabInferenceActor,
-  LabNodeActor,
-} from "@/lib/types";
+import type { LabClientActor, LabInferenceActor, LabNodeActor } from "@/lib/types";
 import { fmtDuration, fmtMs } from "./format.js";
 import { MetaRow, MetaSection } from "./Meta.js";
 
@@ -24,11 +20,7 @@ export function NodeMetadata({ actor }: { actor: LabNodeActor }) {
         <MetaRow label="libp2pUrl" value={actor.libp2pUrl} />
         <MetaRow
           label="libp2pUrls"
-          value={
-            actor.libp2pUrls?.length
-              ? actor.libp2pUrls.join("\n")
-              : undefined
-          }
+          value={actor.libp2pUrls?.length ? actor.libp2pUrls.join("\n") : undefined}
         />
         <MetaRow label="dataDir" value={actor.dataDir} />
       </MetaSection>
@@ -44,19 +36,12 @@ export function NodeMetadata({ actor }: { actor: LabNodeActor }) {
       <MetaSection title="Policy / claims">
         <MetaRow label="trustProfile" value={actor.trustProfile} />
         <MetaRow label="executor" value={actor.executor} />
-        <MetaRow
-          label="executors"
-          value={actor.executors?.join(", ")}
-        />
+        <MetaRow label="executors" value={actor.executors?.join(", ")} />
         <MetaRow label="models" value={actor.models?.join(", ")} />
         <MetaRow label="protocol" value={actor.protocol} />
         <MetaRow
           label="toolExecuting"
-          value={
-            actor.toolExecuting === undefined
-              ? undefined
-              : String(actor.toolExecuting)
-          }
+          value={actor.toolExecuting === undefined ? undefined : String(actor.toolExecuting)}
         />
       </MetaSection>
       <Separator />
@@ -76,17 +61,13 @@ export function NodeMetadata({ actor }: { actor: LabNodeActor }) {
         <MetaRow label="expiresAt" value={fmtMs(actor.expiresAtMs)} />
         <MetaRow
           label="profileVerified"
-          value={
-            actor.profileVerified === undefined
-              ? undefined
-              : String(actor.profileVerified)
-          }
+          value={actor.profileVerified === undefined ? undefined : String(actor.profileVerified)}
         />
         <MetaRow
           label="attestation"
           value={
             actor.attestationPresent
-              ? actor.attestationPlatform ?? "present"
+              ? (actor.attestationPlatform ?? "present")
               : actor.attestationPresent === false
                 ? "absent"
                 : undefined
@@ -130,11 +111,7 @@ export function ClientMetadata({ actor }: { actor: LabClientActor }) {
         <MetaRow label="lastRequestId" value={actor.lastRequestId} />
         <MetaRow
           label="lastLatency"
-          value={
-            actor.lastLatencyMs !== undefined
-              ? `${actor.lastLatencyMs}ms`
-              : undefined
-          }
+          value={actor.lastLatencyMs !== undefined ? `${actor.lastLatencyMs}ms` : undefined}
         />
         <MetaRow label="lastStage" value={actor.lastStage} />
         <MetaRow label="lastError" value={actor.lastError} />
