@@ -8,7 +8,7 @@
 
 ## Verification
 
-The CI workflows are started by hand, so say what you actually ran locally.
+CI does not run everything `npm run verify` does, so say what you ran locally.
 
 - [ ] `npm run verify` passes
 - [ ] New behaviour has a test that fails without the change

@@ -1,6 +1,7 @@
 name: test
 
-# `npm run verify` is the same gate, run locally.
+# `npm run verify` is the fuller local gate: it also runs Biome, the evals, and
+# the attestation and CLI smoke checks.
 
 on:
   push:
@@ -29,8 +30,7 @@ jobs:
       - name: Build all packages
         run: npm run build
 
-      # Mirrors `npm run verify` minus the clean reinstall, which npm ci above
-      # already provides. Split into steps so a failure names the gate it broke.
+      # Split into steps so a failure names the gate it broke.
       - name: Typecheck (including the test tree)
         run: npm run typecheck
 

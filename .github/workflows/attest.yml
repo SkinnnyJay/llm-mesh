@@ -1,6 +1,6 @@
 name: attest
 
-# Manual only. `npm run verify` is the equivalent local gate.
+# Manual only. `npm run verify` runs the same attestation round-trip locally.
 
 on:
   workflow_dispatch:
