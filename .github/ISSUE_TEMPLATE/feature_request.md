@@ -10,7 +10,7 @@ labels: enhancement
 
 ## Why the mesh should solve it
 
-<!-- Some things are refused on purpose — see docs/ROADMAP.md and the ADRs.
+<!-- Some things are refused on purpose — see docs/LIMITATIONS.md and the ADRs.
      If you are arguing with a refusal, say which one and what changed. -->
 
 ## Constraints it has to respect

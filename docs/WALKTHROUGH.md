@@ -462,4 +462,4 @@ Then, in that topology: the gateway chats over a circuit relay; over a peer id r
 
 Everything is opt-in. Without `MESH_MULTIHOST_LIVE=1` or with the daemon down, `npm test` skips it and the script says the daemon is the reason. **What this does not prove:** home-router NAT, symmetric-NAT hole punching, the public internet, DHT behaviour at scale or under adversaries, and real Nostr relay rate limits or moderation. Docker bridge isolation is a routing table, not a middlebox. See [ADR 0010](adr/0010-multihost-proof.md).
 
-What is not yet proven is listed in the [roadmap](ROADMAP.md#not-proven).
+What is not yet proven is listed in the [limitations](LIMITATIONS.md#not-proven).

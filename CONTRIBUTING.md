@@ -8,7 +8,7 @@ a rewrite.
 
 1. [`AGENTS.md`](AGENTS.md) — the operating manual. Non-negotiable invariants,
    architecture, forbidden shortcuts. It applies to humans and agents alike.
-2. [`docs/GOAL.md`](docs/GOAL.md) — the goal, the demo it is built around, and what is out of scope.
+2. [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md) — what this is not, what is unproven, and what is refused.
 3. [`docs/LIBRARIES.md`](docs/LIBRARIES.md) — what the project depends on. A new
    dependency needs an ADR.
 

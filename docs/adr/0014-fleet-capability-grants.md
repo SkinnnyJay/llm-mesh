@@ -34,7 +34,7 @@ Adopt **fleet capability grants**: root-signed, scoped, expiring credentials, ve
 
 1. **Owned fleet only.** This admits principals an operator's own root key has vouched for.
    Sybil resistance, cost-to-attack (proof of work, stake, payment), and open permissionless
-   admission are deliberately *not* addressed. `docs/GOAL.md` rules out token and global
+   admission are deliberately *not* addressed. `docs/LIMITATIONS.md` rules out token and global
    consensus regardless, and in a fleet where one key vouches for every member, a root signature
    is both cheaper and stronger than proof of burn.
 

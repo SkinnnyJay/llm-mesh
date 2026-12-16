@@ -31,4 +31,4 @@ First public release.
   `mesh-inspector`.
 
 Known limitations are listed in [SECURITY.md](SECURITY.md) and the
-[roadmap](docs/ROADMAP.md#not-proven).
+[limitations](docs/LIMITATIONS.md#not-proven).

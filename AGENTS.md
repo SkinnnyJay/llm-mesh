@@ -6,7 +6,7 @@ the pull request process.
 
 This repository builds a **decentralized AI compute mesh**: protocol + TypeScript runtime for discovering AI nodes, admitting work under local policy, routing inference, streaming results, and recovering sessions — with **no required central service**.
 
-Read [`docs/GOAL.md`](docs/GOAL.md) before adding a feature. Do not add dependencies that are not listed in [`docs/LIBRARIES.md`](docs/LIBRARIES.md) without an ADR.
+Read [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md) before adding a feature. Do not add dependencies that are not listed in [`docs/LIBRARIES.md`](docs/LIBRARIES.md) without an ADR.
 
 ---
 
@@ -52,7 +52,7 @@ Do not build marketplaces, global reputation, blockchains, KV-cache transfer, or
 - For foundational choices, write or update an ADR under `docs/adr/` before implementing.  
 - Validate library versions and security properties before locking them in.  
 - Prefer small vertical slices over broad unfinished abstractions.  
-- Keep deferred features listed in [`docs/ROADMAP.md`](docs/ROADMAP.md) so scope does not leak into the POC.
+- Keep refused and unproven features listed in [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md) so scope does not leak into the POC.
 
 ### TDD (value-added only)
 
@@ -154,6 +154,6 @@ Run `npm run verify` before reporting a code change done. It does not check the 
 
 ## When stuck
 
-1. Re-read the invariants in this file and `docs/GOAL.md`.
+1. Re-read the invariants in this file and `docs/LIMITATIONS.md`.
 2. Prefer the narrower vertical slice that still moves the failover demo forward.
 3. If a design choice is foundational, stop and write an ADR before coding.

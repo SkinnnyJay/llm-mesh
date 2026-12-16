@@ -2,7 +2,7 @@
 
 Run AI inference across machines you own, and keep the conversation going when one of them dies.
 
-A proof of concept, not a product ([what that means](docs/GOAL.md#what-this-is-not-yet)).
+A proof of concept, not a product ([what that means](docs/LIMITATIONS.md#what-this-is-not-yet)).
 
 ## What it is
 
@@ -62,7 +62,7 @@ For a real model, start the node with `--executor ollama --model llama3.2:3b`.
 | [Configuration](docs/CONFIGURATION.md) | YAML files, `MESH_*` variables, precedence |
 | [Extending](docs/EXTENDING.md) | Adding an executor or other adapter |
 | [Setup details](docs/SETUP.md) | Repository layout and workspace conventions |
-| [Goal](docs/GOAL.md) and [roadmap](docs/ROADMAP.md) | Scope; what is built, unproven, and refused |
+| [Limitations](docs/LIMITATIONS.md) | What this is not, what is unproven, and what is refused |
 | [Decisions](docs/adr/) | Why each choice was made |
 | [Dependencies](docs/LIBRARIES.md) | What is allowed in, and why |
 | [Contributing](CONTRIBUTING.md) | How to make a change |

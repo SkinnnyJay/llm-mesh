@@ -1,0 +1,33 @@
+# Limitations
+
+This is a proof of concept. Known security limitations are in [`../SECURITY.md`](../SECURITY.md); the reasoning behind individual decisions is in [`adr/`](adr/).
+
+## What this is not (yet)
+
+- Distributed tensor or pipeline parallelism
+- Blockchain, native token, or global consensus
+- Trustless confidential inference on arbitrary hardware
+- Universal reputation score or global billing
+- Production-grade KV-cache migration
+- Required Nostr, libp2p or hosted registry
+- Production graphical dashboard (the read-only `mesh-inspector` and the opt-in `devtools/mesh-lab` exist; neither is a required central UI)
+
+## Not proven
+
+- **NAT traversal on real hardware.** AutoNAT and DCUtR are wired up and tested on loopback only. There is a [manual two-host runbook](prove-nat.md).
+- **The public internet and scale.** Tests run on loopback or one host's Docker networks ([ADR 0010](adr/0010-multihost-proof.md)). The DHT has not been tested with many nodes or an adversary.
+- **A many-address attack** against the connection caps ([ADR 0025](adr/0025-connection-limits.md)).
+- **Real Nostr relays.** The hostile-relay gate runs the adapter against a hostile in-memory relay ([ADR 0022](adr/0022-discovered-peer-budget.md)). It has never faced a real relay's rate limits, NIP-42 auth, or partial propagation between relays.
+- **Hardware-rooted attestation** does not exist; evidence is a software self-report.
+
+## Refused by design
+
+These are refusals with reasons, not omissions.
+
+- **A required central service.** Static peers and direct links must always work. Relays and registries may exist; none may be mandatory.
+- **Hardware-rooted attestation.** Interfaces exist, backends do not ([ADR 0004](adr/0004-pluggable-attestation.md)).
+- **A shared ledger of connections or peer behaviour** ([ADR 0016](adr/0016-no-connection-ledger.md)).
+- **A shared replay store.** Replay memory stays per node; an envelope can be replayed once per node inside its expiry window, which is documented rather than solved ([ADR 0018](adr/0018-replay-memory-is-per-node.md)).
+- **Tor as a transport** — deferred, and it would buy anonymity rather than confidentiality ([ADR 0015](adr/0015-tor-as-a-transport-adapter.md)).
+- **An admin console.** A password-protected control plane that changes limits and starts processes is more surface than a local-first mesh needs.
+- **Marketplaces, tokens, and global reputation.** Out of scope for this project.

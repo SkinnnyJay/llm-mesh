@@ -21,7 +21,7 @@ maintainer; there is no paid bounty.
 
 ## Scope
 
-This project is a **proof of concept**, and [`docs/ROADMAP.md`](docs/ROADMAP.md#not-proven)
+This project is a **proof of concept**, and [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md#not-proven)
 states what is unproven. Findings in unproven areas are
 still welcome, but see "Known limitations" below before filing.
 
