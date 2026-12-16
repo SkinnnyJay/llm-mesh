@@ -29,10 +29,10 @@ npm run build
 log "typecheck"
 npm run typecheck
 
-# --no-install: if the local binary were missing, plain npx would fetch an
-# unrelated registry package called `biome` and run it.
-log "biome (bans useEffect)"
-npx --no-install biome lint
+# npm puts only the local biome binary on PATH here, so a missing install fails
+# instead of fetching the unrelated registry package called `biome`.
+log "lint and format"
+npm run lint:rules
 
 # Separate from typecheck.sh so that script stays a plain "tsc every project"
 # loop: a project only checks files its include patterns reach, and this catches

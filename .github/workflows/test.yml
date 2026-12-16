@@ -1,7 +1,7 @@
 name: test
 
-# `npm run verify` is the fuller local gate: it also runs Biome, the evals, and
-# the attestation and CLI smoke checks.
+# `npm run verify` is the fuller local gate: it also runs the evals and the
+# attestation and CLI smoke checks.
 
 on:
   push:
@@ -33,6 +33,9 @@ jobs:
       # Split into steps so a failure names the gate it broke.
       - name: Typecheck (including the test tree)
         run: npm run typecheck
+
+      - name: Lint, format, string and shell checks
+        run: npm run lint:rules
 
       - name: Test-file typecheck coverage
         run: node scripts/check-test-coverage.mjs

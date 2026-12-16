@@ -46,8 +46,8 @@ all packages under `packages/`. SDK installation is an app-edge concern only.
 | Span name | Boundary | Attributes |
 |---|---|---|
 | `mesh.client.request` | `mesh-client/chat.ts` — wraps the full dial+execute | `mesh.request_id`, `mesh.session_id` |
-| `mesh.request.admit` | `node-core/in-process-node.ts` — after `admitEnvelope` returns ok | `mesh.request_id`, `mesh.session_id` |
-| `mesh.peer.forward` | `node-core/in-process-node.ts` — at each `peer.forward` log point | `mesh.request_id`, `mesh.peer` |
+| `mesh.request.admit` | `node-core/handle-envelope.ts` — after `admitEnvelope` returns ok | `mesh.request_id`, `mesh.session_id` |
+| `mesh.peer.forward` | `node-core/forwarding.ts` — at each `peer.forward` log point | `mesh.request_id`, `mesh.peer` |
 
 Spans are purely structural. No prompt text, model output, policy content, or
 session transcript may appear in any span name or attribute.

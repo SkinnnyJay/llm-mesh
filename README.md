@@ -33,7 +33,7 @@ npm run build
 | `npm run mesh-client -- chat --url http://127.0.0.1:8787 --message "hi"` | Chat with a node |
 | `./scripts/demo-local-mesh.sh` | Failover demo: two nodes, a kill, a continued session |
 | `npm test` | Full test suite |
-| `npm run lint` | Build, typecheck, Biome |
+| `npm run lint` | Build, typecheck, Biome, string and shell checks |
 | `npm run verify` | Full gate: clean install, build, typecheck, test, attestation smoke test |
 
 ## Example

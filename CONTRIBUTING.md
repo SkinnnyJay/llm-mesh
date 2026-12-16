@@ -120,6 +120,15 @@ what you deliberately did not do.
 
 ## Style
 
+`npm run lint` must pass, and CI runs the same checks. `npm run format` applies
+Biome's formatting and safe fixes. `biome.json` holds the rules: the recommended
+set as errors, no explicit `any`, no magic numbers, at most 300 lines a file, 60
+a function, and a cognitive complexity of 15. Tests are exempt from the size and
+magic-number rules only. Two scripts cover what Biome cannot:
+`check-magic-strings.mjs` fails when a string literal appears three times in a
+package, and `check-shell-size.mjs` applies the size limits to shell scripts.
+Don't silence a rule with an ignore comment.
+
 Match the file you are in. The repo leans on a few conventions:
 
 - Branded ids (`NodeId`, `SessionId`), string unions over TS enums for wire

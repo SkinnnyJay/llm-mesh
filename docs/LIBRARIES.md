@@ -32,7 +32,7 @@ Package manager: npm workspaces. Node.js 20.19.3 or later.
 | `typescript`, `@types/*` | Build and typecheck | |
 | `vitest`, `fast-check` | Unit, contract, end-to-end and property tests | |
 | `@opentelemetry/sdk-trace-base` | Capturing spans in tests | [0012](adr/0012-opentelemetry-tracing.md) |
-| `@biomejs/biome` | One lint rule, which bans `useEffect` | [0023](adr/0023-biome-bans-useeffect.md) |
+| `@biomejs/biome` | Formatting and linting, including the `useEffect` ban | [0023](adr/0023-biome-bans-useeffect.md) |
 
 ## Mesh Lab only
 

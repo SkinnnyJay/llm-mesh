@@ -99,7 +99,7 @@ Prefer deterministic tests: fake clock, seeded RNG, no fixed ports, cleanup on f
 
 ## Security posture (assume hostile peers)
 
-Treat public nodes as hostile until local policy says otherwise. Reject as cheaply and early as possible. Current order: schema parse → expiry → replay → signature → policy digest → local deny / grant / `localOnly` (`packages/node-core/src/admission.ts`), then rate and concurrency limits → replay claim → execute (`in-process-node.ts`). Quotas come after authentication so an unauthenticated flood cannot use up a sender's allowance.
+Treat public nodes as hostile until local policy says otherwise. Reject as cheaply and early as possible. Current order: schema parse → expiry → replay → signature → policy digest → local deny / grant / `localOnly` (`packages/node-core/src/admission.ts`), then rate and concurrency limits → replay claim → execute (`sender-gates.ts`, `handle-envelope.ts`). Quotas come after authentication so an unauthenticated flood cannot use up a sender's allowance.
 
 Threat classes that matter early: Sybil, eclipse, capability fraud, prompt theft, replay, exhaustion, malicious discovery/relays, checkpoint tampering, reputation poisoning.
 
@@ -129,7 +129,7 @@ npm ci
 npm run build
 npm run typecheck
 npm test                   # full vitest suite (packages + adapters + apps + e2e)
-npm run verify             # clean → ci → build → typecheck → biome → doc gates → test → smoke
+npm run verify             # clean → ci → build → typecheck → lint → doc gates → test → smoke
 npx vitest run <path>      # one test file; build first
 
 npm run test:unit          # vitest --project default (no e2e/evals)
@@ -137,7 +137,8 @@ npm run test:e2e           # vitest --project e2e (tests/e2e/**)
 npm run test:contract      # vitest --project contract (adapter interchangeability gate)
 npm run test:security
 npm run test:evals         # vitest --project evals (timing/revive budgets)
-npm run lint               # typecheck, then Biome (its only rule bans useEffect)
+npm run lint               # typecheck, Biome, repeated-string and shell-size checks
+npm run format             # apply Biome formatting and safe fixes
 
 npm run mesh-node -- start --port 8787
 npm run mesh-client -- ping --url http://127.0.0.1:8787

@@ -12,6 +12,8 @@ install and an attestation smoke test.
 |---|---|
 | `pre-commit.sh` | The fast gate — lint, typecheck, unit tests, doc gates. Enable with `git config core.hooksPath .githooks` |
 | `typecheck.sh` | Every workspace and the test tree |
+| `check-magic-strings.mjs` | No string literal is spelled out three times in a package |
+| `check-shell-size.mjs` | Shell scripts stay within 300 lines a file and 60 a function |
 | `check-doc-links.mjs` | Every relative link in Markdown resolves |
 | `check-test-count.mjs` | The test count the docs advertise matches reality |
 | `check-test-coverage.mjs` | Every test file is type-checked by exactly one project |
