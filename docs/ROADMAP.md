@@ -23,7 +23,7 @@ is in [`adr/`](adr/).
 
 ## Next
 
-- **Real-relay testing for Nostr discovery.** The M7e gate runs the adapter against a hostile in-memory relay ([ADR 0022](adr/0022-discovered-peer-budget.md)). It has still never faced a real relay's rate limits, NIP-42 auth, or partial propagation between relays.
+- **Real-relay testing for Nostr discovery.** The hostile-relay gate runs the adapter against a hostile in-memory relay ([ADR 0022](adr/0022-discovered-peer-budget.md)). It has still never faced a real relay's rate limits, NIP-42 auth, or partial propagation between relays.
 
 ## Deliberately not built
 

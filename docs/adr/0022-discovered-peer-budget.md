@@ -7,8 +7,8 @@
 ## Context
 
 [ADR 0009](0009-nostr-discovery.md) named what its tests did not prove: no
-hostile relay, no scale, and Sybil and spam unaddressed. The M7e gate
-(`tests/e2e/m7e-hostile-relay-gate.test.ts`) is that test, and its first run
+hostile relay, no scale, and Sybil and spam unaddressed. The hostile-relay gate
+(`tests/e2e/hostile-relay-gate.test.ts`) is that test, and its first run
 found two things that verification cannot catch, because every announcement
 involved was validly signed.
 
@@ -47,7 +47,7 @@ involved was validly signed.
    `http://a:1/` are one peer. Deduplication uses a set rather than a scan.
 
 4. **Loopback and private ranges stay allowed.** A LAN mesh is made of
-   private addresses, and every local demo and the M7d gate announce
+   private addresses, and every local demo and the Nostr discovery gate announce
    `127.0.0.1` nodes. Refusing them would break discovery's main use to defend
    against a relay pointing a gateway at its own host, which an operator who
    cares can prevent with `--nostr-announcer` (decision 5).

@@ -16,13 +16,13 @@ failing test, and the commit you tested. A reproduction against
 `scripts/demo-local-mesh.sh` or a `tests/e2e/*-gate.test.ts` case is the most
 useful form.
 
-We aim to acknowledge within a week. This is a pre-1.0 research project run by
-volunteers; there is no paid bounty.
+Expect an acknowledgement within a week. This is a research project with one
+maintainer; there is no paid bounty.
 
 ## Scope
 
-This project is a **proof of concept**, and the README's status section is
-deliberately explicit about what is unproven. Findings in unproven areas are
+This project is a **proof of concept**, and [`docs/STATUS.md`](docs/STATUS.md)
+states what is unproven. Findings in unproven areas are
 still welcome, but see "Known limitations" below before filing.
 
 In scope — these map to the invariants in [`AGENTS.md`](AGENTS.md):
@@ -70,7 +70,7 @@ These are documented, not hidden, and are not treated as vulnerabilities:
   for Nostr. See [ADR 0022](docs/adr/0022-discovered-peer-budget.md).
 - **P2P is not production-hardened.** The DHT is gated on loopback, relay
   discovery is tested against an in-memory relay, and the NAT services are
-  exercised where there is no NAT. See [the walkthrough](docs/WALKTHROUGH.md#production-p2p-m7).
+  exercised where there is no NAT. See [the walkthrough](docs/WALKTHROUGH.md#production-p2p).
 - **No hardware-rooted attestation.** Reserved deliberately; see ADR 0004.
 - **Resume serves cached output only to the sender that produced it.** A
   `requestId` is chosen by the sender, so the cache is keyed on both.
@@ -100,4 +100,4 @@ These are documented, not hidden, and are not treated as vulnerabilities:
 
 ## Supported versions
 
-Only the latest release on `main` is supported. There are no backported fixes.
+Only the latest code on `main` is supported. There are no backported fixes.

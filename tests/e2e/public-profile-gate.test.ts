@@ -25,7 +25,7 @@ async function start(
   options: Partial<Parameters<typeof startNode>[0]> = {},
 ): Promise<RunningNode> {
   const dataDir = await mkdtemp(
-    path.join(os.tmpdir(), `mesh-m6c-${randomBytes(4).toString("hex")}-`),
+    path.join(os.tmpdir(), `mesh-${randomBytes(4).toString("hex")}-`),
   );
   dataDirs.push(dataDir);
   const node = await startNode({ port: 0, dataDir, ...options });
@@ -33,7 +33,7 @@ async function start(
   return node;
 }
 
-describe("M6c gate — signed public node profiles", () => {
+describe("signed public node profiles", () => {
   it("P1: a client fetches and verifies a running node's profile", async () => {
     const node = await start();
 

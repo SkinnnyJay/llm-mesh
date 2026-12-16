@@ -7,6 +7,7 @@ import { createWebCryptoIdentity, type IdentityProvider } from "@mesh/identity";
 import {
   canonicalBytes,
   computePolicyDigest,
+  type DataPolicy,
   type Envelope,
   type SignableEnvelope,
   type ExecutionEvent,
@@ -15,6 +16,9 @@ import { createSqliteSessionStore } from "@mesh/session-sqlite";
 import { createHttpPeerTransport } from "@mesh/transport-http";
 import { afterEach, describe, expect, it } from "vitest";
 import { startNode, type RunningNode } from "../../apps/mesh-node/src/start.js";
+
+const PRIVATE_POLICY: DataPolicy = { localOnly: false, sensitivity: "private" };
+const NORMAL_POLICY: DataPolicy = { localOnly: false };
 
 const running: RunningNode[] = [];
 const dataDirs: string[] = [];
@@ -40,7 +44,7 @@ async function start(options: Parameters<typeof startNode>[0]): Promise<RunningN
 
 async function tempDataDir(): Promise<string> {
   const dataDir = await mkdtemp(
-    path.join(os.tmpdir(), `mesh-m3-${randomBytes(4).toString("hex")}-`),
+    path.join(os.tmpdir(), `mesh-${randomBytes(4).toString("hex")}-`),
   );
   dataDirs.push(dataDir);
   return dataDir;
@@ -49,14 +53,13 @@ async function tempDataDir(): Promise<string> {
 async function signEnvelope(
   identity: IdentityProvider,
   prompt: string,
-  sessionId = `session_${randomUUID()}`,
-  messageId = `msg_${randomUUID()}`,
+  sessionId: string,
+  policy: DataPolicy,
 ): Promise<Envelope> {
-  const policy = { localOnly: false };
   const issuedAtMs = Date.now();
   const unsigned: SignableEnvelope = {
     protocol: "mesh/1",
-    messageId,
+    messageId: `msg_${randomUUID()}`,
     sender: await identity.getNodeId(),
     senderPublicKey: Buffer.from(await identity.getPublicKey()).toString("hex"),
     payloadType: "chat",
@@ -72,7 +75,18 @@ async function signEnvelope(
   return { ...unsigned, signature: Buffer.from(signature).toString("hex") };
 }
 
-async function executeAgainst(baseUrl: string, envelope: Envelope): Promise<ExecutionEvent[]> {
+async function chatAgainst(
+  baseUrl: string,
+  prompt: string,
+  sessionId: string,
+  policy: DataPolicy,
+): Promise<ExecutionEvent[]> {
+  const envelope = await signEnvelope(
+    await createWebCryptoIdentity(),
+    prompt,
+    sessionId,
+    policy,
+  );
   const transport = createHttpPeerTransport();
   try {
     const connection = await transport.dial(baseUrl);
@@ -86,61 +100,58 @@ async function executeAgainst(baseUrl: string, envelope: Envelope): Promise<Exec
   }
 }
 
-describe("M3 gate — static two-node placement", () => {
-  it("T3/T4: gateway forwards to worker; client receives PONG! and only worker persists PING!", async () => {
-    const workerDir = await tempDataDir();
-    const gatewayDir = await tempDataDir();
-    const worker = await start({ port: 0, dataDir: workerDir });
-    const gateway = await start({ port: 0, dataDir: gatewayDir, peers: [{ baseUrl: worker.baseUrl }] });
+async function readSession(dataDir: string, sessionId: string) {
+  const store = createSqliteSessionStore(path.join(dataDir, "sessions.sqlite"));
+  try {
+    return await store.get(asSessionId(sessionId));
+  } finally {
+    store.close();
+  }
+}
 
-    const sessionId = `session_${randomUUID()}`;
-    const identity = await createWebCryptoIdentity();
-    const envelope = await signEnvelope(identity, "PING!", sessionId);
-    const events = await executeAgainst(gateway.baseUrl, envelope);
-
-    expect(events.map((event) => event.type)).toEqual([
-      "accepted",
-      "token",
-      "completed",
-      "checkpoint",
-    ]);
-    expect(events.filter((event) => event.type === "token").map((event) => event.text)).toEqual([
-      "PONG!",
-    ]);
-
-    await stopNodes();
-    const workerStore = createSqliteSessionStore(path.join(workerDir, "sessions.sqlite"));
-    const gatewayStore = createSqliteSessionStore(path.join(gatewayDir, "sessions.sqlite"));
-    try {
-      await expect(workerStore.get(asSessionId(sessionId))).resolves.toMatchObject({
-        recentMessages: [
-          { role: "user", text: "PING!" },
-          { role: "assistant", text: "PONG!" },
-        ],
-      });
-      await expect(gatewayStore.get(asSessionId(sessionId))).resolves.toBeNull();
-    } finally {
-      workerStore.close();
-      gatewayStore.close();
-    }
-  });
-
-  it("T6: gateway skips a dead peer and succeeds via the second live worker", async () => {
+describe("private work never reaches a public node", () => {
+  it("P4: denies private work when the gateway's only peer is public", async () => {
     const workerDir = await tempDataDir();
     const gatewayDir = await tempDataDir();
     const worker = await start({ port: 0, dataDir: workerDir });
     const gateway = await start({
       port: 0,
       dataDir: gatewayDir,
-      peers: [
-        { baseUrl: "http://127.0.0.1:19999" },
-        { baseUrl: worker.baseUrl },
-      ],
+      peers: [{ baseUrl: worker.baseUrl, trustProfile: "public" }],
     });
 
-    const identity = await createWebCryptoIdentity();
-    const envelope = await signEnvelope(identity, "PING!");
-    const events = await executeAgainst(gateway.baseUrl, envelope);
+    const sessionId = `session_${randomUUID()}`;
+    const events = await chatAgainst(gateway.baseUrl, "PING!", sessionId, PRIVATE_POLICY);
+
+    expect(events).toEqual([
+      {
+        requestId: expect.any(String),
+        sequence: 0,
+        type: "failed",
+        error: {
+          code: MeshErrorCode.PolicyDeny,
+          message: "no owned peer for private work",
+        },
+      },
+    ]);
+
+    await stopNodes();
+    await expect(readSession(workerDir, sessionId)).resolves.toBeNull();
+    await expect(readSession(gatewayDir, sessionId)).resolves.toBeNull();
+  });
+
+  it("P5: forwards private work to an owned peer", async () => {
+    const workerDir = await tempDataDir();
+    const gatewayDir = await tempDataDir();
+    const worker = await start({ port: 0, dataDir: workerDir });
+    const gateway = await start({
+      port: 0,
+      dataDir: gatewayDir,
+      peers: [{ baseUrl: worker.baseUrl, trustProfile: "owned" }],
+    });
+
+    const sessionId = `session_${randomUUID()}`;
+    const events = await chatAgainst(gateway.baseUrl, "PING!", sessionId, PRIVATE_POLICY);
 
     expect(events.map((event) => event.type)).toEqual([
       "accepted",
@@ -148,39 +159,39 @@ describe("M3 gate — static two-node placement", () => {
       "completed",
       "checkpoint",
     ]);
-    expect(events.filter((e) => e.type === "token").map((e) => e.text)).toEqual(["PONG!"]);
+
+    await stopNodes();
+    await expect(readSession(workerDir, sessionId)).resolves.toMatchObject({
+      recentMessages: [
+        { role: "user", text: "PING!" },
+        { role: "assistant", text: "PONG!" },
+      ],
+    });
   });
 
-  it("T5: duplicate envelope to gateway is rejected as REPLAY over HTTP", async () => {
+  it("P6: a public peer still receives normal work", async () => {
     const workerDir = await tempDataDir();
     const gatewayDir = await tempDataDir();
     const worker = await start({ port: 0, dataDir: workerDir });
-    const gateway = await start({ port: 0, dataDir: gatewayDir, peers: [{ baseUrl: worker.baseUrl }] });
+    const gateway = await start({
+      port: 0,
+      dataDir: gatewayDir,
+      peers: [{ baseUrl: worker.baseUrl, trustProfile: "public" }],
+    });
 
     const sessionId = `session_${randomUUID()}`;
-    const identity = await createWebCryptoIdentity();
-    const envelope = await signEnvelope(identity, "PING!", sessionId);
+    const events = await chatAgainst(gateway.baseUrl, "PING!", sessionId, NORMAL_POLICY);
 
-    const first = await executeAgainst(gateway.baseUrl, envelope);
-    expect(first.at(-1)).toMatchObject({ type: "checkpoint" });
-
-    const second = await executeAgainst(gateway.baseUrl, envelope);
-    expect(second).toEqual([
-      {
-        requestId: envelope.requestId,
-        sequence: 0,
-        type: "failed",
-        error: { code: MeshErrorCode.Replay, message: "duplicate message id" },
-      },
-    ]);
+    expect(
+      events.filter((event) => event.type === "token").map((event) => event.text),
+    ).toEqual(["PONG!"]);
 
     await stopNodes();
-    const workerStore = createSqliteSessionStore(path.join(workerDir, "sessions.sqlite"));
-    try {
-      const record = await workerStore.get(asSessionId(sessionId));
-      expect(record?.recentMessages.filter((message) => message.role === "user")).toHaveLength(1);
-    } finally {
-      workerStore.close();
-    }
+    await expect(readSession(workerDir, sessionId)).resolves.toMatchObject({
+      recentMessages: [
+        { role: "user", text: "PING!" },
+        { role: "assistant", text: "PONG!" },
+      ],
+    });
   });
 });

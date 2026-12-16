@@ -1,5 +1,5 @@
 import { MeshErrorCode, publicError } from "@mesh/domain";
-import type { Executor } from "@mesh/node-core";
+import type { Executor } from "./executor.js";
 
 export interface FakeExecutorOptions {
   /**

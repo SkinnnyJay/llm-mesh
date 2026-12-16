@@ -6,11 +6,11 @@
 
 ## Context
 
-HTTP/SSE is a middle stop toward multi-node LAN and later libp2p/P2P. If stream resume, acknowledgements, checkpoints, replay, and policy binding are invented ad hoc during Fastify/SQLite work, HTTP becomes the accidental architecture and the M4 kill-node demo fails.
+HTTP/SSE is one transport on the way to multi-node LAN and later libp2p/P2P. If stream resume, acknowledgements, checkpoints, replay, and policy binding are invented ad hoc during Fastify/SQLite work, HTTP becomes the accidental architecture and the kill-node demo fails.
 
 ## Decision
 
-Before M1b HTTP/SQLite APIs harden, the following invariants are normative. Implementations may start in-process (M1a) but must not contradict them.
+Before the HTTP and SQLite APIs harden, the following invariants are normative. Implementations may start in-process (in-process) but must not contradict them.
 
 ### 1. Authenticated work unit
 
@@ -30,7 +30,7 @@ Unknown **required** fields → reject. Unknown **optional** extensions → igno
 Replay rejection is **durable** and checked **before** executor work:
 
 - Keyed by `(sender, messageId)` and/or idempotency key  
-- Survives process restart (SQLite in M1b; memory only acceptable in M1a tests)  
+- Survives process restart (SQLite; memory only acceptable in tests)  
 - Same idempotency key returns the same terminal outcome when supported  
 
 ### 3. Stream events (not per-token app signatures)
@@ -53,7 +53,7 @@ To satisfy “no duplicated acknowledged tokens”:
 - Reconnect/resume sends `Last-Event-ID` / `resumeFromSequence = lastAckedSequence`  
 - Server MUST not re-emit events with `sequence <= lastAckedSequence`  
 - Duplicate delivery of unacked events is allowed; client dedupes by sequence  
-- M1a in-process harness implements the same cursor API even without HTTP headers  
+- The in-process harness implements the same cursor API even without HTTP headers  
 
 ### 5. Checkpoint contents (portable session, not KV-cache)
 
@@ -67,9 +67,9 @@ MUST include:
 - writer identity + signature + timestamps  
 - artifact refs (optional)  
 
-MUST NOT claim cross-node KV-cache portability in M1–M4.
+MUST NOT claim cross-node KV-cache portability in this version.
 
-M4 success = continue conversation facts under the same `policyDigest`, not bit-identical model internal state.
+Successful failover = continue conversation facts under the same `policyDigest`, not bit-identical model internal state.
 
 ### 6. Policy continuity
 
@@ -90,10 +90,10 @@ M4 success = continue conversation facts under the same `policyDigest`, not bit-
 
 ## Consequences
 
-- M0/M1a: schemas + harness APIs reflect these invariants (even if persistence is memory).  
-- M1b: SQLite stores replay keys, sessions, checkpoints; HTTP maps resume headers ↔ domain cursor.  
-- M2: expand goldens/compatibility matrix on this frozen base (not invent the base).  
-- M4: dropped-node tests assert policy digest continuity + ack cursor dedupe.  
+- Schemas + harness APIs reflect these invariants (even if persistence is memory).  
+- SQLite stores replay keys, sessions, checkpoints; HTTP maps resume headers ↔ domain cursor.  
+- Expand goldens/compatibility matrix on this frozen base (not invent the base).  
+- Dropped-node tests assert policy digest continuity + ack cursor dedupe.  
 
 ## Rejected alternatives
 

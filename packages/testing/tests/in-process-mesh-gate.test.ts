@@ -67,7 +67,7 @@ async function createSignedEnvelope(
   };
 }
 
-describe("M1a gate", () => {
+describe("in-process mesh gate", () => {
   it("locks JCS goldens and key-order stability", async () => {
     expect(canonicalJson({ b: 1, a: 2 })).toBe('{"a":2,"b":1}');
     expect(

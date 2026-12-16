@@ -40,7 +40,7 @@ afterEach(async () => {
 
 async function tempDir(label: string): Promise<string> {
   const dir = await mkdtemp(
-    path.join(os.tmpdir(), `mesh-m7d-${label}-${randomBytes(4).toString("hex")}-`),
+    path.join(os.tmpdir(), `mesh-${label}-${randomBytes(4).toString("hex")}-`),
   );
   dataDirs.push(dir);
   return dir;
@@ -112,7 +112,7 @@ async function transcriptOf(dataDir: string, sessionId: string): Promise<unknown
   }
 }
 
-describe("M7d gate — optional Nostr discovery", () => {
+describe("optional Nostr discovery", () => {
   it("N1: work executes on a peer this node only learned about from a relay", { timeout: 30_000 }, async () => {
     const pool = createFakeRelayPool();
     const workerDir = await tempDir("worker");
@@ -204,7 +204,7 @@ describe("M7d gate — optional Nostr discovery", () => {
   });
 });
 
-describe("M7d gate — hostile / degraded relays (controlled mock)", () => {
+describe("hostile / degraded relays (controlled mock)", () => {
   it("N5: rate-limited publish leaves the node up; static peers still work", async () => {
     const pool = createFakeRelayPool();
     pool.faults.set(RELAY, "rate-limited");
@@ -301,7 +301,7 @@ describe("M7d gate — hostile / degraded relays (controlled mock)", () => {
 });
 
 describe.skipIf(process.env["MESH_NOSTR_LIVE"] !== "1")(
-  "M7d gate — live relays (MESH_NOSTR_LIVE=1)",
+  "live relays (MESH_NOSTR_LIVE=1)",
   () => {
     it("N4: a node announces on real relays and a second node routes work to it", async () => {
       const relays = (

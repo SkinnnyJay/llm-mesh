@@ -7,7 +7,7 @@
 ## Context
 
 The protocol has carried a `usage` event, with input and output token counts,
-since M1. No executor ever sent one. The admin console (ADR 0027, since withdrawn) was meant to chart token
+from the start. No executor ever sent one. The admin console (ADR 0027, since withdrawn) was meant to chart token
 usage, model, latency, thinking and cost per agent, and the owner's direction
 was that those figures come from the models themselves, which already track
 them, not from estimates the node invents.

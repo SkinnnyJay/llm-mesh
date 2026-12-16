@@ -62,7 +62,7 @@ async function kill(node: RunningNode): Promise<void> {
   running.splice(running.indexOf(node), 1);
 }
 
-describe.skipIf(probedModel === null)("T1 gate — real-model continuation across a kill", () => {
+describe.skipIf(probedModel === null)("real-model continuation across a kill", () => {
   it(
     "answers a fact from before the kill on a node that only holds the checkpoint",
     async () => {

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# demo-libp2p-mesh.sh — the libp2p data plane, end to end (M7)
+# demo-libp2p-mesh.sh — the libp2p data plane, end to end
 #
 # Usage: ./scripts/demo-libp2p-mesh.sh
 #
@@ -197,5 +197,5 @@ ok "Phase 2: worker killed mid-session; gateway rehydrated the next worker over 
 printf '\nEvery node here can also take --autonat --dcutr --relay (libp2p only) to run AutoNAT\nreachability probes and DCUtR hole punching. This demo leaves them off: on loopback there\nis no NAT to traverse, so enabling them would prove nothing. See docs/WALKTHROUGH.md.\n'
 printf '\nAdd --dht (plus --bootstrap <multiaddr>, or reuse the --peer addresses) to resolve a peer\nid you were never configured with. This demo hands out multiaddrs directly, so routing\nwould have nothing to find. See docs/WALKTHROUGH.md.\n'
 printf '\nAdd --nostr --nostr-relay <wss://…> to announce a node on relays you supply, and\n--nostr-peers to pick up peers announced there. This demo needs no relay because every\naddress is local and already known. See docs/WALKTHROUGH.md.\n'
-printf '\nEverything here is loopback, where the direct address always works. To run the same\npaths across networks that cannot reach each other, use ./scripts/prove-m7-multihost.sh\n(needs Docker). See docs/WALKTHROUGH.md.\n'
+printf '\nEverything here is loopback, where the direct address always works. To run the same\npaths across networks that cannot reach each other, use ./scripts/prove-multihost.sh\n(needs Docker). See docs/WALKTHROUGH.md.\n'
 printf '\n\033[1;33mStill open (see docs/WALKTHROUGH.md): DHT at scale and under adversaries, NAT traversal against a real router, real-relay Nostr behaviour under rate limits and hostility.\033[0m\n'

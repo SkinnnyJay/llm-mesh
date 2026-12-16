@@ -10,7 +10,7 @@ A recurring and reasonable-sounding proposal: have nodes record who they connect
 
 It is worth writing down why the answer is no, because the idea will be proposed again, and because each time it arrives it looks like a different feature: a peer scoreboard, a relay health list, a "nodes I have seen" gossip topic, a reputation score, a shared denylist.
 
-They are the same thing. A record of third-party behaviour that travels between nodes is a **global reputation system**, and [the agent guide](../../AGENTS.md) forbids one before the M4 demo. More importantly it is forbidden for reasons that do not expire when M4 lands.
+They are the same thing. A record of third-party behaviour that travels between nodes is a **global reputation system**, and [the agent guide](../../AGENTS.md) forbids one. More importantly it is forbidden for reasons that do not expire once the failover demo works.
 
 ## Decision
 
@@ -20,7 +20,7 @@ Local, content-free observation stays: peer state in memory, structured logs und
 
 ## Consequences
 
-Three reasons this holds independently of milestone:
+Three reasons this holds independently of scope:
 
 1. **It is the attack, not the defence.** Sybil, eclipse, and reputation poisoning are listed threat classes. A protocol that accepts "peer C is bad, signed B" is the mechanism by which an attacker with cheap identities evicts an honest node, or by which an eclipsing set agrees about a victim. Invariant 3 — trust is local — exists precisely so there is no such lever. A ledger would build the lever and then ask policy to defend against it.
 2. **It is the metadata that ADR 0015 would add Tor to hide.** A record of who-connected-to-whom is the exact graph a network observer wants. Publishing it ourselves while considering onion routing to conceal it is self-defeating.

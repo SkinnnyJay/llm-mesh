@@ -2,11 +2,11 @@
 
 **Status:** Accepted  
 **Date:** 2026-07-27  
-**Deciders:** project design + M7 (production P2P hardening)  
+**Deciders:** project design  
 
 ## Context
 
-ADR 0002 bound the libp2p `PeerId` to the mesh `NodeId` through one Ed25519 seed and left the actual gating open: "the check itself is deferred until a caller needs it." M7 needs it. A node with a libp2p listener currently answers a Noise handshake from anyone who can route a TCP packet to it, and dials any multiaddr its operator (or a future discovery source) hands it.
+ADR 0002 bound the libp2p `PeerId` to the mesh `NodeId` through one Ed25519 seed and left the actual gating open: "the check itself is deferred until a caller needs it." Production peer-to-peer use needs it. A node with a libp2p listener currently answers a Noise handshake from anyone who can route a TCP packet to it, and dials any multiaddr its operator (or a future discovery source) hands it.
 
 There is an obvious wrong version of this feature: an allowlist that operators read as "only these peers can get work done here." Admission — signature, replay, expiry, policy — is what actually decides that, and it does so per envelope, not per connection. A connection-level list also cannot say anything about who is *behind* a relay, and it is unenforceable the moment a peer id it trusts is compromised.
 

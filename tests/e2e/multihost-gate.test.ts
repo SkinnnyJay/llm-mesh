@@ -42,7 +42,7 @@ async function peerCount(baseUrl: string): Promise<number> {
   return stats.peerCount;
 }
 
-describe("M7 multi-host gate — the in-compose nostr relay", () => {
+describe("multi-host gate — the in-compose nostr relay", () => {
   it("carries a real announcement over a real websocket, and work follows it", { timeout: 60_000 }, async () => {
     const relay = startNostrRelayMock({ host: "127.0.0.1", port: 0 }) as {
       listen(): Promise<string>;
@@ -126,16 +126,16 @@ function dockerReachable(): boolean {
 }
 
 describe.skipIf(!live || !dockerReachable())(
-  "M7 multi-host gate — split networks (MESH_MULTIHOST_LIVE=1)",
+  "multi-host gate — split networks (MESH_MULTIHOST_LIVE=1)",
   () => {
     let report: ScenarioReport;
 
     beforeAll(() => {
       const reportPath =
         process.env["MESH_MULTIHOST_REPORT"] ??
-        path.join(REPO_ROOT, "tmp/m7-multihost-report.json");
+        path.join(REPO_ROOT, "tmp/multihost-report.json");
       if (process.env["MESH_MULTIHOST_REPORT"] === undefined || !existsSync(reportPath)) {
-        execFileSync("bash", [path.join(REPO_ROOT, "scripts/prove-m7-multihost.sh")], {
+        execFileSync("bash", [path.join(REPO_ROOT, "scripts/prove-multihost.sh")], {
           cwd: REPO_ROOT,
           stdio: "inherit",
           env: { ...process.env, MESH_MULTIHOST_REPORT: reportPath },
@@ -144,7 +144,7 @@ describe.skipIf(!live || !dockerReachable())(
       report = JSON.parse(readFileSync(reportPath, "utf8")) as ScenarioReport;
     }, 1_800_000);
 
-    it("M0: the gateway cannot dial the worker directly", () => {
+    it("the gateway cannot dial the worker directly", () => {
       const { topology } = report;
       expect(topology.relayCanDialWorkerDirectly).toBe(true);
       expect(topology.gatewayDirectDial).toBe("UNREACHABLE");
@@ -155,7 +155,7 @@ describe.skipIf(!live || !dockerReachable())(
       );
     });
 
-    it("M1: work crosses the boundary over a circuit relay, and the worker owns it", () => {
+    it("work crosses the boundary over a circuit relay, and the worker owns it", () => {
       const { relay } = report.scenarios;
       expect(relay.answer).toBe(relay.prompt);
       expect(relay.sessionIssuerNodeId).toBe(report.topology.workerNodeId);
@@ -164,13 +164,13 @@ describe.skipIf(!live || !dockerReachable())(
       );
     });
 
-    it("M2: a peer id plus a bootstrap peer is enough to route work across networks", () => {
+    it("a peer id plus a bootstrap peer is enough to route work across networks", () => {
       const { dht } = report.scenarios;
       expect(dht.answer).toBe(dht.prompt);
       expect(dht.sessionIssuerNodeId).toBe(report.topology.workerNodeId);
     });
 
-    it("M3: a peer learned from a relay executes real work and still gets no private work", () => {
+    it("a peer learned from a relay executes real work and still gets no private work", () => {
       const { nostr } = report.scenarios;
       expect(nostr.peerCount).toBeGreaterThanOrEqual(1);
       expect(nostr.answer).toBe(nostr.prompt);
@@ -178,13 +178,13 @@ describe.skipIf(!live || !dockerReachable())(
       expect(nostr.privateWorkRefused).toBe(true);
     });
 
-    it("M4: without a bootstrap peer the DHT reaches nobody", () => {
+    it("without a bootstrap peer the DHT reaches nobody", () => {
       const { dhtWithoutBootstrap } = report.scenarios;
       expect(dhtWithoutBootstrap.chatRefused).toBe(true);
       expect(dhtWithoutBootstrap.sessionIssuerNodeId).toBe("none");
     });
 
-    it("M5: a tight relay hop budget resets an over-limit stream (does not truncate)", () => {
+    it("a tight relay hop budget resets an over-limit stream (does not truncate)", () => {
       const { relayLimit } = report.scenarios;
       expect(relayLimit.underLimitOk).toBe(true);
       expect(relayLimit.overLimitReset).toBe(true);

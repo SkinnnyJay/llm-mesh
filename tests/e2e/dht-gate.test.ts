@@ -29,7 +29,7 @@ afterEach(async () => {
 
 async function tempDir(label: string): Promise<string> {
   const dir = await mkdtemp(
-    path.join(os.tmpdir(), `mesh-m7c-${label}-${randomBytes(4).toString("hex")}-`),
+    path.join(os.tmpdir(), `mesh-${label}-${randomBytes(4).toString("hex")}-`),
   );
   dataDirs.push(dir);
   return dir;
@@ -87,8 +87,8 @@ async function findPeerEventually(
   return null;
 }
 
-describe("M7c gate — Kad-DHT peer routing", () => {
-  it("D1: routes to a worker nobody configured, then runs real work over it", { timeout: 30_000 }, async () => {
+describe("Kad-DHT peer routing", () => {
+  it("routes to a worker nobody configured, then runs real work over it", { timeout: 30_000 }, async () => {
     const seed = await startDhtNode("seed");
     const worker = await startDhtNode("worker", [seed.libp2pUrl!]);
 
@@ -109,12 +109,12 @@ describe("M7c gate — Kad-DHT peer routing", () => {
       chat({
         url: gateway.baseUrl,
         message: "hello over a routed peer",
-        sessionId: "e2e-m7c-route",
+        sessionId: "e2e-route",
       }),
     ).resolves.toBe("hello over a routed peer");
   });
 
-  it("D3: routes work to a peer configured by id alone", { timeout: 30_000 }, async () => {
+  it("routes work to a peer configured by id alone", { timeout: 30_000 }, async () => {
     const seed = await startDhtNode("id-seed");
     const worker = await startDhtNode("id-worker", [seed.libp2pUrl!]);
     const workerPeerId = peerIdOf(worker.libp2pUrl!);
@@ -133,12 +133,12 @@ describe("M7c gate — Kad-DHT peer routing", () => {
       chat({
         url: gateway.baseUrl,
         message: "hello, whoever you are",
-        sessionId: "e2e-m7c-by-id",
+        sessionId: "e2e-by-id",
       }),
     ).resolves.toBe("hello, whoever you are");
   });
 
-  it("D2: finds nothing with no bootstrap peer, however alive the worker is", { timeout: 30_000 }, async () => {
+  it("finds nothing with no bootstrap peer, however alive the worker is", { timeout: 30_000 }, async () => {
     const worker = await startDhtNode("lonely-worker");
     const alone = await seeker([]);
 

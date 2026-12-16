@@ -23,7 +23,7 @@ const CLOCK = 1_000;
 const EXPIRES = CLOCK + 60_000;
 
 function tempDbPath(): string {
-  return path.join(os.tmpdir(), `mesh-m1b-${randomBytes(8).toString("hex")}.db`);
+  return path.join(os.tmpdir(), `mesh-${randomBytes(8).toString("hex")}.db`);
 }
 
 async function collect<T>(source: AsyncIterable<T>): Promise<T[]> {
@@ -72,7 +72,7 @@ afterEach(async () => {
   }
 });
 
-describe("G5/G8 — PING→PONG streams over HTTP/SSE", () => {
+describe("PING→PONG streams over HTTP/SSE", () => {
   it("client executes PING! through HTTP transport and receives PONG! events", async () => {
     const nodeIdentity = await createIdentityFromSeed(NODE_SEED);
     const sessionStore = createSqliteSessionStore(tempDbPath());
@@ -119,7 +119,7 @@ describe("G5/G8 — PING→PONG streams over HTTP/SSE", () => {
   });
 });
 
-describe("G4 — SQLite session persisted after ping", () => {
+describe("SQLite session persisted after ping", () => {
   it("sessionStore holds user PING! message after successful execution", async () => {
     const nodeIdentity = await createIdentityFromSeed(NODE_SEED);
     const sessionStore = createSqliteSessionStore(tempDbPath());
@@ -152,7 +152,7 @@ describe("G4 — SQLite session persisted after ping", () => {
   });
 });
 
-describe("G7 — replay rejection", () => {
+describe("replay rejection", () => {
   it("second execution of the same signed envelope yields MeshErrorCode.Replay", async () => {
     const nodeIdentity = await createIdentityFromSeed(NODE_SEED);
     const sessionStore = createSqliteSessionStore(tempDbPath());

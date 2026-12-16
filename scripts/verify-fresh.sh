@@ -7,7 +7,7 @@
 # Wipes TypeScript emit + incremental caches (not node_modules), reinstalls
 # from the lockfile, builds, typechecks, and runs the full vitest suite.
 # Does not require Docker or Cosign. Multi-host Docker proof is separate:
-#   ./scripts/prove-m7-multihost.sh
+#   ./scripts/prove-multihost.sh
 
 set -euo pipefail
 
@@ -78,4 +78,4 @@ rm -rf "$DATA"
 
 ok "fresh verify passed (Docker multi-host proof not included)"
 printf 'Optional next: ./scripts/demo-local-mesh.sh\n'
-printf 'Optional next: ./scripts/prove-m7-multihost.sh  (needs healthy Docker)\n'
+printf 'Optional next: ./scripts/prove-multihost.sh  (needs healthy Docker)\n'

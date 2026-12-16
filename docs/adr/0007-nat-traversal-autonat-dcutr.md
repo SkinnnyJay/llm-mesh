@@ -2,11 +2,11 @@
 
 **Status:** Accepted  
 **Date:** 2026-07-27  
-**Deciders:** project design + M7b (NAT traversal slice)  
+**Deciders:** project design  
 
 ## Context
 
-M7 shipped circuit-relay v2 (`--relay` / `--relay-server`): a node behind a router can reserve a slot on a relay and be reached through it. Two things were still missing, and their absence is what makes "no required central service" hard for a home user.
+Circuit-relay v2 (`--relay` / `--relay-server`): a node behind a router can reserve a slot on a relay and be reached through it. Two things were still missing, and their absence is what makes "no required central service" hard for a home user.
 
 1. **A node does not know whether it needs a relay.** It listens on `/ip4/…/tcp/0`, libp2p observes some addresses, and the node advertises them whether or not anything outside its LAN can reach them. Reserving a relay slot "just in case" spends someone else's bandwidth on a node that may be directly dialable; not reserving one strands a node that is not.
 2. **A relayed connection stays relayed.** Every prompt byte and every token then flows through a third party's process. Invariant 4 says transport encryption does not hide content from the *executor*; it also does not make a relay hop free — it is latency, someone else's bandwidth, and one more machine that sees traffic patterns.
@@ -30,7 +30,7 @@ Adopt `@libp2p/autonat` and `@libp2p/dcutr`, pinned as part of the existing libp
 
 - What the tests prove: with `autoNat: true` the node answers `/libp2p/autonat/1.0.0`, with `dcutr: true` it answers `/libp2p/dcutr`, neither is answered by default, identify comes along automatically, and a two-node execute stream still carries a signed envelope end to end with both services plus relay enabled (`adapters/transport-libp2p/tests/libp2p-nat.test.ts`), including through the real CLI start path (`apps/mesh-node/tests/start.test.ts`).
 - **What the tests do not prove:** that a node behind a home router becomes reachable. There is no NAT in a loopback test, so there is nothing to traverse — no address mapping, no timing race, no router that rewrites ports. Symmetric NATs defeat DCUtR outright, and AutoNAT's answer is only as good as the set of peers willing to dial you back, which on a mesh with no public bootstrap set is currently "the peers you already configured." Claiming NAT traversal works on this evidence would be exactly the "signed claim = enforced behaviour" mistake CLAUDE.md forbids.
-- Verifying the real thing needs two hosts behind separate routers and a reachable relay — infrastructure this POC does not have. Until that exists, the README and LIBRARIES entries say "wired, unproven beyond loopback," and the milestone stays partial.
+- Verifying the real thing needs two hosts behind separate routers and a reachable relay — infrastructure this POC does not have. Until that exists, `docs/STATUS.md` says NAT traversal is unproven on real hardware, and the claim stays partial.
 - Enabling AutoNAT costs outbound dials on behalf of other peers. On a public mesh that is an amplification surface; libp2p bounds it (concurrency and rate limits per peer), but it is another reason the default is off.
 - No new wire format, no custom handshake (invariant 7). These are upstream libp2p protocols; another implementation speaking libp2p interoperates without knowing anything about mesh.
 

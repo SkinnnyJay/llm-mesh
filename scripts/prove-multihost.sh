@@ -1,29 +1,29 @@
 #!/usr/bin/env bash
-# prove-m7-multihost.sh — run the M7 discovery paths across networks that
+# prove-multihost.sh — run the discovery paths across networks that
 # cannot see each other (ADR 0010).
 #
 # Usage:
-#   ./scripts/prove-m7-multihost.sh            # build, run all scenarios, tear down
-#   ./scripts/prove-m7-multihost.sh --keep     # leave the topology up afterwards
-#   ./scripts/prove-m7-multihost.sh --no-build # reuse the existing image
+#   ./scripts/prove-multihost.sh            # build, run all scenarios, tear down
+#   ./scripts/prove-multihost.sh --keep     # leave the topology up afterwards
+#   ./scripts/prove-multihost.sh --no-build # reuse the existing image
 #
 # Needs a running Docker daemon. Everything it dials is inside the compose
 # project: no public relay, no public bootstrap peer, no hosted registry.
 #
-# Writes a machine-readable report to tmp/m7-multihost-report.json, which
-# tests/e2e/m7-multihost-gate.test.ts asserts against.
+# Writes a machine-readable report to tmp/multihost-report.json, which
+# tests/e2e/multihost-gate.test.ts asserts against.
 
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-COMPOSE_FILE="$REPO_ROOT/docker/m7-multihost/compose.yml"
-REPORT="${MESH_MULTIHOST_REPORT:-$REPO_ROOT/tmp/m7-multihost-report.json}"
+COMPOSE_FILE="$REPO_ROOT/docker/multihost/compose.yml"
+REPORT="${MESH_MULTIHOST_REPORT:-$REPO_ROOT/tmp/multihost-report.json}"
 GATEWAY_URL="http://127.0.0.1:${MESH_GATEWAY_HOST_PORT:-18787}"
 WORKER_URL="http://127.0.0.1:${MESH_WORKER_HOST_PORT:-18790}"
 CLIENT_CLI="$REPO_ROOT/apps/mesh-client/dist/cli.js"
 NODE_CLI="$REPO_ROOT/apps/mesh-node/dist/cli.js"
 
-export MESH_CHECKPOINT_TOKEN="${MESH_CHECKPOINT_TOKEN:-m7-multihost-token}"
+export MESH_CHECKPOINT_TOKEN="${MESH_CHECKPOINT_TOKEN:-multihost-token}"
 # Compose interpolates the whole file on every command, and the worker's
 # `--relay-peer` needs a peer id that does not exist until the relay is up.
 # Exporting it empty keeps `build` and `up relay` working; the real value is
@@ -391,4 +391,4 @@ JSON
 
 log "=== All five scenarios passed ==="
 ok "report written to $REPORT"
-printf '\n\033[1;33mProven: routing and discovery across networks that cannot see each other;\noperator-tunable relay hop limits reset over-budget streams (Docker isolation).\nNot proven: home-router NAT, symmetric-NAT hole punching, public DHT adversaries,\nreal Nostr relay rate limits and moderation. See docs/adr/0010-m7-multihost-proof.md.\033[0m\n'
+printf '\n\033[1;33mProven: routing and discovery across networks that cannot see each other;\noperator-tunable relay hop limits reset over-budget streams (Docker isolation).\nNot proven: home-router NAT, symmetric-NAT hole punching, public DHT adversaries,\nreal Nostr relay rate limits and moderation. See docs/adr/0010-multihost-proof.md.\033[0m\n'

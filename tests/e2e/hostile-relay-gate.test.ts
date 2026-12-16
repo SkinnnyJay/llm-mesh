@@ -33,7 +33,7 @@ afterEach(async () => {
 
 async function tempDir(label: string): Promise<string> {
   const dir = await mkdtemp(
-    path.join(os.tmpdir(), `mesh-m7e-${label}-${randomBytes(4).toString("hex")}-`),
+    path.join(os.tmpdir(), `mesh-${label}-${randomBytes(4).toString("hex")}-`),
   );
   dataDirs.push(dir);
   return dir;
@@ -113,7 +113,7 @@ async function peerCount(baseUrl: string): Promise<number> {
   return stats.peerCount;
 }
 
-describe("M7e gate — a hostile Nostr relay", () => {
+describe("a hostile Nostr relay", () => {
   it("H1: a flood of valid announcements stops at the discovery budget", { timeout: 60_000 }, async () => {
     const pool = createFakeRelayPool();
     const flood = await Promise.all(

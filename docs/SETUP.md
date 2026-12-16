@@ -52,7 +52,7 @@ sessions · identity · (policy/placement when extracted)
 protocol · domain
 ```
 
-Adapters (`transport-http`, `executor-ollama`, `session-sqlite`, …) register at app bootstrap. **Core packages must not import adapters.** Lib choices and ports: `docs/LIBRARIES.md`.
+Adapters (`transport-http`, `executor-ollama`, `session-sqlite`, …) register at app bootstrap. **Core packages must not import adapters.** Dependency choices: `docs/LIBRARIES.md`.
 
 ## Package extraction rule
 

@@ -102,7 +102,7 @@ const suiteTimeout = LIVE ? 180_000 : 30_000;
 
 describe("evals — resilience timing + revive (C2–C5)", () => {
   it(
-    "C2: kill N3; N1 hand-over to N2 under timing budget",
+    "kill N3; N1 hand-over to N2 under timing budget",
     { timeout: suiteTimeout },
     async () => {
       const dirN2 = await tempDir("n2");
@@ -131,7 +131,7 @@ describe("evals — resilience timing + revive (C2–C5)", () => {
   );
 
   it(
-    "C3: revive N3 (same dataDir); transcript continues on N2",
+    "revive N3 (same dataDir); transcript continues on N2",
     { timeout: suiteTimeout },
     async () => {
       const dirN2 = await tempDir("n2");
@@ -171,7 +171,7 @@ describe("evals — resilience timing + revive (C2–C5)", () => {
   );
 
   it(
-    "C4: both workers dead → EXECUTOR_UNAVAILABLE under budget",
+    "both workers dead → EXECUTOR_UNAVAILABLE under budget",
     { timeout: suiteTimeout },
     async () => {
       const n2 = await start(executorOpts(await tempDir("n2")));
@@ -198,7 +198,7 @@ describe("evals — resilience timing + revive (C2–C5)", () => {
   );
 
   it(
-    "C5: kill N1; client fails; revive N1; chat works",
+    "kill N1; client fails; revive N1; chat works",
     { timeout: suiteTimeout },
     async () => {
       const n2 = await start(executorOpts(await tempDir("n2")));
@@ -241,7 +241,7 @@ describe("evals — resilience timing + revive (C2–C5)", () => {
   );
 
   it(
-    "C2b: client failover timing after N3 kill (budget only)",
+    "client failover timing after N3 kill (budget only)",
     { timeout: suiteTimeout },
     async () => {
       const n2 = await start(executorOpts(await tempDir("n2")));

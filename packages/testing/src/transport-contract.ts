@@ -1,6 +1,10 @@
 import { asRequestId, asSessionId } from "@mesh/domain";
 import { createIdentityFromSeed } from "@mesh/identity";
-import { createInProcessNode, createMemoryReplayMemory } from "@mesh/node-core";
+import {
+  createInProcessNode,
+  createMemoryReplayMemory,
+  createFakeExecutor,
+} from "@mesh/node-core";
 import {
   canonicalBytes,
   canonicalGrantBytes,
@@ -15,7 +19,6 @@ import {
 } from "@mesh/protocol";
 import { createMemorySessionStore } from "@mesh/sessions";
 import { afterEach, describe, expect, it } from "vitest";
-import { createFakeExecutor } from "./fake-executor.js";
 
 const CLOCK = 1_000;
 const GRANT_ROOT_SEED = Uint8Array.from({ length: 32 }, (_, i) => i + 201);

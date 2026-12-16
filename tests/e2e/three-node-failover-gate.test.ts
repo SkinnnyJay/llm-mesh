@@ -73,8 +73,8 @@ function userMessages(messages: readonly { role: string; text: string }[]): stri
   return messages.filter((message) => message.role === "user").map((message) => message.text);
 }
 
-describe("N3 gate — N1 + N2 + N3, kill N3, continue on N2", () => {
-  it("G10a: N1 sticks to N3, then routes to N2 once N3 is dead", { timeout: 20_000 }, async () => {
+describe("three-node failover: N1 + N2 + N3, kill N3, continue on N2", () => {
+  it("N1 sticks to N3, then routes to N2 once N3 is dead", { timeout: 20_000 }, async () => {
     const dirN2 = await tempDir("n2");
     const dirN3 = await tempDir("n3");
     const n2 = await start({ port: 0, dataDir: dirN2 });
@@ -120,7 +120,7 @@ describe("N3 gate — N1 + N2 + N3, kill N3, continue on N2", () => {
   });
 
   it(
-    "G10b: client failover carries N3's transcript onto N2 after N3 dies",
+    "client failover carries N3's transcript onto N2 after N3 dies",
     { timeout: 20_000 },
     async () => {
       const dirN2 = await tempDir("n2");

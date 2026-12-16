@@ -5,7 +5,7 @@
 #   ./scripts/chaos-local-mesh.sh
 #   MESH_CHAOS_EXECUTOR=cli-agent MESH_CLI_AGENT_NAME=claude ./scripts/chaos-local-mesh.sh
 #
-# Behavioral gates live in tests/e2e/n3-failover-gate.test.ts; timing/revive
+# Behavioral gates live in tests/e2e/three-node-failover-gate.test.ts; timing/revive
 # budgets in tests/evals/. This script is for humans. Default executor is fake.
 # Report: .logs/chaos/report.md (content-free audit logs).
 

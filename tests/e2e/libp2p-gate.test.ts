@@ -43,7 +43,7 @@ afterEach(async () => {
 
 async function tempDir(label: string): Promise<string> {
   const dir = await mkdtemp(
-    path.join(os.tmpdir(), `mesh-m7-${label}-${randomBytes(4).toString("hex")}-`),
+    path.join(os.tmpdir(), `mesh-${label}-${randomBytes(4).toString("hex")}-`),
   );
   dataDirs.push(dir);
   return dir;
@@ -74,7 +74,7 @@ function userMessages(messages: readonly { role: string; text: string }[]): stri
   return messages.filter((message) => message.role === "user").map((m) => m.text);
 }
 
-describe("M7 gate — libp2p end to end", () => {
+describe("libp2p end to end", () => {
   it("P1: client → http gateway → libp2p worker, checkpoint served over libp2p", { timeout: 20_000 }, async () => {
     const worker = await startWorker("worker");
     const gateway = await start({
@@ -87,7 +87,7 @@ describe("M7 gate — libp2p end to end", () => {
     expect(worker.baseUrl).toMatch(/^\/ip4\/127\.0\.0\.1\/tcp\/\d+\/p2p\//);
     expect(gateway.baseUrl).toMatch(/^http:\/\//);
 
-    const sessionId = "e2e-m7-route";
+    const sessionId = "e2e-route";
     await expect(
       chat({ url: gateway.baseUrl, message: "hello over libp2p", sessionId }),
     ).resolves.toBe("hello over libp2p");
@@ -118,7 +118,7 @@ describe("M7 gate — libp2p end to end", () => {
       peers: [{ baseUrl: w1.libp2pUrl! }, { baseUrl: w2.libp2pUrl! }],
     });
 
-    const sessionId = "e2e-m7-failover";
+    const sessionId = "e2e-failover";
     await expect(
       chat({ url: gateway.baseUrl, message: "turn one", sessionId }),
     ).resolves.toBe("turn one");
@@ -152,7 +152,7 @@ describe("M7 gate — libp2p end to end", () => {
       allowedPeers: [stranger],
     });
     await expect(
-      chat({ url: gated.baseUrl, message: "should not arrive", sessionId: "e2e-m7-deny" }),
+      chat({ url: gated.baseUrl, message: "should not arrive", sessionId: "e2e-deny" }),
     ).rejects.toThrow(/EXECUTOR_UNAVAILABLE/);
 
     const allowed = await start({
@@ -163,7 +163,7 @@ describe("M7 gate — libp2p end to end", () => {
       allowedPeers: [stranger, workerPeerId],
     });
     await expect(
-      chat({ url: allowed.baseUrl, message: "allowed through", sessionId: "e2e-m7-allow" }),
+      chat({ url: allowed.baseUrl, message: "allowed through", sessionId: "e2e-allow" }),
     ).resolves.toBe("allowed through");
   });
 
@@ -200,7 +200,7 @@ describe("M7 gate — libp2p end to end", () => {
       checkpointToken: RELAY_CHECKPOINT_TOKEN,
     });
 
-    const sessionId = "e2e-m7-relayed";
+    const sessionId = "e2e-relayed";
     await expect(
       chat({ url: gateway.baseUrl, message: "hello through a relay", sessionId }),
     ).resolves.toBe("hello through a relay");

@@ -1,4 +1,4 @@
-# prove-m7-nat — Operator checklist for two-host AutoNAT / DCUtR / relay proof
+# prove-nat — Operator checklist for two-host AutoNAT / DCUtR / relay proof
 
 > **Scope:** This runbook proves that `--autonat` and `--dcutr` work across a real
 > home-router NAT boundary, and that DCUtR upgrades a relayed connection to a direct
@@ -6,7 +6,7 @@
 > separate NAT devices.
 >
 > **What the Docker multi-host proof does NOT prove:**
-> `scripts/prove-m7-multihost.sh` isolates two Docker networks on _one_ machine.
+> `scripts/prove-multihost.sh` isolates two Docker networks on _one_ machine.
 > Docker drops cross-network traffic at the bridge level, which is not the same as
 > a home router that rewrites source ports and times out mappings.  Symmetric NATs
 > (common on carrier-grade hardware) defeat DCUtR entirely; there is nothing in the
@@ -162,7 +162,7 @@ you have completed the manual verification steps:
 
 ```bash
 MESH_NAT_LIVE=1 MESH_NAT_OPERATOR_CONFIRMED=1 \
-  ./scripts/prove-m7-nat.sh
+  ./scripts/prove-nat.sh
 ```
 
 With `MESH_NAT_LIVE=1` alone the script prints the checklist and exits 2. Without

@@ -55,7 +55,7 @@ Out-of-band cancellation — a client sends a cancel request over a transport, o
 
 Adapter obligations:
 
-- Every `Executor` implementation MUST observe `context.signal` and stop work promptly when it fires (already true for the fake executor's abort-mid-stream behavior in the M1a plan).
+- Every `Executor` implementation MUST observe `context.signal` and stop work promptly when it fires (already true for the fake executor's abort-mid-stream behavior in the in-process harness).
 - HTTP-backed adapters (Ollama) pass `context.signal` straight through to `fetch`.
 - Any future subprocess-backed adapter MUST register an `abort` listener on `context.signal` **before** yielding its first event, and on abort must kill the **full process tree** it spawned (not just the direct child) — this is adapter-internal implementation detail, not part of the port.
 
@@ -72,4 +72,4 @@ The `cancel(executionId)` method from those notes is superseded by this ADR; imp
 ## Rejected alternatives
 
 - **Keep both `AbortSignal` and `cancel(executionId)`.** Two sources of truth for "should this stop," and every adapter has to keep them consistent (does aborting the signal also need to internally call `cancel`? does `cancel` need to also trigger the signal?). Redundant complexity with no adapter that actually needs both.
-- **Keep only `cancel(executionId)`, drop `AbortSignal` from context.** Loses idiomatic JS cancellation composition (`fetch`, `child_process` kill-on-abort patterns, `p-timeout` all compose on `AbortSignal` natively — see `docs/LIBRARIES.md` §2). Would force every adapter to build its own execution-id bookkeeping even when a same-call-stack signal is sufficient, which is the common case.
+- **Keep only `cancel(executionId)`, drop `AbortSignal` from context.** Loses idiomatic JS cancellation composition (`fetch`, `child_process` kill-on-abort patterns, `p-timeout` all compose on `AbortSignal` natively — see `docs/LIBRARIES.md`). Would force every adapter to build its own execution-id bookkeeping even when a same-call-stack signal is sufficient, which is the common case.

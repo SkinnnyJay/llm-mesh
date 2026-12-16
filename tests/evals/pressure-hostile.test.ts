@@ -94,7 +94,7 @@ async function rawPost(baseUrl: string, body: string): Promise<number> {
 }
 
 describe("pressure — hostile traffic", () => {
-  it("L1: refuses a flood of bad requests and keeps serving", { timeout: 120_000 }, async () => {
+  it("refuses a flood of bad requests and keeps serving", { timeout: 120_000 }, async () => {
     const target = await node();
     const attacker = await createIdentityFromSeed(randomBytes(32));
     const valid = await signed(attacker);
@@ -139,7 +139,7 @@ describe("pressure — hostile traffic", () => {
     expect(grewBy).toBeLessThan(256 * 1024 * 1024);
   });
 
-  it("L2: runs one envelope once when fifty copies arrive together", { timeout: 60_000 }, async () => {
+  it("runs one envelope once when fifty copies arrive together", { timeout: 60_000 }, async () => {
     const target = await node();
     const envelope = await signed(await createIdentityFromSeed(randomBytes(32)));
 
@@ -150,7 +150,7 @@ describe("pressure — hostile traffic", () => {
     expect(results.filter(served)).toHaveLength(1);
   });
 
-  it("L3: serves an honest request while fifty connections stall", { timeout: 60_000 }, async () => {
+  it("serves an honest request while fifty connections stall", { timeout: 60_000 }, async () => {
     const target = await node();
     const { hostname, port } = new URL(target.baseUrl);
     const hungUp: Array<Promise<void>> = [];
@@ -181,7 +181,7 @@ describe("pressure — hostile traffic", () => {
     expect(Date.now() - stalledAt).toBeLessThan(15_000);
   });
 
-  it("L4: caps the connections the node holds", { timeout: 60_000 }, async () => {
+  it("caps the connections the node holds", { timeout: 60_000 }, async () => {
     const target = await node({ maxConnections: CAP });
     const { hostname, port } = new URL(target.baseUrl);
 

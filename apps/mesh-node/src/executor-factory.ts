@@ -1,7 +1,6 @@
 import { createCliAgentExecutor, normalizeCliAgentName } from "@mesh/executor-cli-agent";
 import { createOllamaExecutor, probeOllamaModelDigest } from "@mesh/executor-ollama";
-import type { Executor } from "@mesh/node-core";
-import { createFakeExecutor } from "@mesh/testing";
+import { type Executor, createFakeExecutor } from "@mesh/node-core";
 import type { ExecutorKind } from "./options.js";
 
 export interface ExecutorChoice {

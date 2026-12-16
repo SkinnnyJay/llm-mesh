@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for looking. This is a pre-1.0 research project with a narrow scope and
+Thanks for looking. This is a research project with a narrow scope and
 a set of invariants it will not trade away — reading those first will save you
 a rewrite.
 
@@ -8,9 +8,9 @@ a rewrite.
 
 1. [`AGENTS.md`](AGENTS.md) — the operating manual. Non-negotiable invariants,
    architecture, forbidden shortcuts. It applies to humans and agents alike.
-2. [`docs/GOAL.md`](docs/GOAL.md) — the one-sentence goal and success criteria.
-3. [`docs/LIBRARIES.md`](docs/LIBRARIES.md) — the dependency adopt matrix. A new
-   dependency outside it needs an ADR.
+2. [`docs/GOAL.md`](docs/GOAL.md) — the goal, the demo it is built around, and what is out of scope.
+3. [`docs/LIBRARIES.md`](docs/LIBRARIES.md) — the what the project depends on. A new
+   dependency needs an ADR.
 
 The short version: **no required central service**, **trust is local**,
 **claims are not facts**, **policy before plaintext**, **core does not import
@@ -27,12 +27,11 @@ npm test
 `npm run verify` is the full gate — clean, install from the lockfile, build,
 typecheck, test, and an attestation smoke test. Run it before opening a PR.
 
-Working with an AI assistant? [`AGENTS.md`](AGENTS.md) states the
-invariants and conventions it needs. Point your assistant at that path — `CLAUDE.md` and `.cursor/rules/` point there too, so
-whichever tool you use finds the same conventions.
+Working with an AI assistant? Point it at [`AGENTS.md`](AGENTS.md). `CLAUDE.md`
+and `.cursor/rules/` already do.
 
-The GitHub Actions workflows are started by hand, so a PR is reviewed against a
-local `npm run verify`. Saying you ran it is part of the review.
+The `test` workflow runs on every pull request and on pushes to `main`. Say in
+the PR whether you also ran `npm run verify`.
 
 A faster gate runs before each commit once you opt in:
 

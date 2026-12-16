@@ -1,9 +1,15 @@
 name: test
 
-# Manual only. `npm run verify` is the local gate.
+# `npm run verify` is the same gate, run locally.
 
 on:
+  push:
+    branches: [main]
+  pull_request:
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   test:

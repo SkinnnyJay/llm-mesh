@@ -148,7 +148,7 @@ async function gatewayOver(
   return { gateway, worker };
 }
 
-describe("G1 gate — placement prefers a peer that runs the requested executor", () => {
+describe("placement prefers a peer that runs the requested executor", () => {
   it("skips a healthy peer that does not run the named kind", async () => {
     const decoy = await startDecoyPeer({ executors: ["ollama"] });
     const { gateway } = await gatewayOver([decoy.baseUrl]);

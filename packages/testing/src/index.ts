@@ -2,6 +2,6 @@
 // off this barrel so runtime consumers (mesh-node) never load the test runner.
 // Import them via "@mesh/testing/executor-contract" and
 // "@mesh/testing/transport-contract".
-export { createFakeExecutor, type FakeExecutorOptions } from "./fake-executor.js";
+export { createFakeExecutor, type FakeExecutorOptions } from "@mesh/node-core";
 export { createInProcessTransport } from "./in-process-transport.js";
 export { MeshTestHarness } from "./mesh-test-harness.js";

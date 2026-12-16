@@ -3,15 +3,15 @@
 **Date:** 2026-07-28  
 **Status:** Accepted  
 **Supersedes:** Nothing (new decision)  
-**Related:** [ADR 0006](0006-executor-cancellation-abortsignal.md) (AbortSignal cancellation), [LIBRARIES §18](../LIBRARIES.md#18-acpx-cli-agent-executor)
+**Related:** [ADR 0006](0006-executor-cancellation-abortsignal.md) (AbortSignal cancellation), [Dependencies](../LIBRARIES.md)
 
 ---
 
 ## Context
 
-The mesh `Executor` port is a pure streaming interface. Until now the only non-fake executor was Ollama (stateless HTTP chat). An operator asked to run a local coding agent (Claude Code / Codex / Cursor via `acpx`) as an executor. The T2 deferred spec listed three pre-conditions; this ADR records what we actually satisfied vs what we still do not claim:
+The mesh `Executor` port is a pure streaming interface. Until now the only non-fake executor was Ollama (stateless HTTP chat). Running a local coding agent (Claude Code, Codex or Cursor via `acpx`) as an executor is riskier than calling a model, because the agent can touch files and run commands. It needed three things first; this ADR records what is satisfied and what is still not claimed:
 
-1. **Owned-caller / bind gate (shipped; not a general `PolicyEngine`)** — D0 adds `toolExecuting: boolean` to `NodeCapabilities` and a per-request `PolicyDeny` when `toolExecutingExecutor: true` and `sender !== localNodeId` unless `--allow-cli-agent-public`. Startup refuses non-loopback binds without that flag. This is identity equality + an escape hatch, not trust-profile placement.
+1. **Owned-caller / bind gate (shipped; not a general `PolicyEngine`)** — the node adds `toolExecuting: boolean` to `NodeCapabilities` and a per-request `PolicyDeny` when `toolExecutingExecutor: true` and `sender !== localNodeId` unless `--allow-cli-agent-public`. Startup refuses non-loopback binds without that flag. This is identity equality + an escape hatch, not trust-profile placement.
 
 2. **Concrete operator use case** — a node-operator use case exists (personal owned LAN, single-node).
 
@@ -81,7 +81,7 @@ Non-zero exit without a terminal event → `INTERNAL` error.
 
 Tool-executing side-effects are not replayable. The cli-agent executor does not implement session continuity. Any attempt to restart execution after abort starts a fresh subprocess with no prior context. Operators requiring failover must use a different executor.
 
-### D0 capability gate
+### Capability gate
 
 `NodeCapabilitiesSchema` gains `toolExecuting?: boolean`. When `true` in a node's advertised capabilities, callers know the node's executor can run shell commands.
 

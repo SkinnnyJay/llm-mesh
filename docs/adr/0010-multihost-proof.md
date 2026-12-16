@@ -1,12 +1,12 @@
-# ADR 0010 — Proving M7 across a boundary, and what a boundary made of Docker is worth
+# ADR 0010 — Proving P2P discovery across a boundary, and what a boundary made of Docker is worth
 
 **Status:** Accepted  
 **Date:** 2026-07-27  
-**Deciders:** project design + M7 multi-host proof slice  
+**Deciders:** project design  
 
 ## Context
 
-M7 shipped three ways to reach a peer you were not configured with: circuit relay (ADR 0007), Kademlia peer routing (ADR 0008), and Nostr announcements (ADR 0009). Every one of them is gated on loopback, and the README says so in the "Still open" table — three separate rows amounting to "none of this has crossed a network boundary."
+There are three ways to reach a peer you were not configured with: circuit relay (ADR 0007), Kademlia peer routing (ADR 0008), and Nostr announcements (ADR 0009). Every one of them is gated on loopback, and the README says so in the "Still open" table — three separate rows amounting to "none of this has crossed a network boundary."
 
 Loopback gates are not worthless: they prove the wiring, the signatures, and the admission behaviour. But they cannot fail in the way the feature is supposed to prevent. On loopback the direct address always works, so a test that appears to prove "the gateway reached the worker through the relay" proves only "the gateway reached the worker." The interesting claim — that work still flows when the direct path is *impossible* — was never exercised. That is the difference between wiring and routing.
 
@@ -26,7 +26,7 @@ mesh-a 172.31.10.0/24            mesh-b 172.31.11.0/24
 
 `worker` and `gateway` share no network. Only the two relays are dual-homed, and both are reached by *name*, which resolves to a different address on each side.
 
-Four scenarios, orchestrated by `scripts/prove-m7-multihost.sh`, asserted by `tests/e2e/m7-multihost-gate.test.ts` against the JSON report the script emits:
+Four scenarios, orchestrated by `scripts/prove-multihost.sh`, asserted by `tests/e2e/multihost-gate.test.ts` against the JSON report the script emits:
 
 0. **The split is real.** The gateway container opens a TCP connection to the worker's own address and it times out. Every claim below is void without this one, so it runs first and aborts the script if the networks turn out to be reachable.
 1. **Relay.** The gateway is given only `/dns4/relay/…/p2p-circuit/p2p/<worker>`, chats, and the worker's own checkpoint shows it owns the session. The gateway may cache that worker-signed checkpoint for resume; it must not re-issue.
@@ -40,7 +40,7 @@ The always-on half of the gate file runs the in-compose Nostr relay (`scripts/no
 
 Building a topology where the direct path is genuinely impossible immediately broke three things that loopback had been hiding. These are the substance of this slice; the compose file is scaffolding around them.
 
-- **`--relay` never made a node reachable.** It added the circuit transport, which is the ability to *dial* a relayed address. Being reachable through a relay requires a reservation, and a reservation requires listening on `<relay>/p2p-circuit`. New `--relay-peer <multiaddr>` (repeatable, requires `--relay`) adds that listen address, so the node keeps its direct address and gains a relayed one. Without it, "M7 supports circuit relay" meant a mesh in which every node could dial through a relay and none could be found through one.
+- **`--relay` never made a node reachable.** It added the circuit transport, which is the ability to *dial* a relayed address. Being reachable through a relay requires a reservation, and a reservation requires listening on `<relay>/p2p-circuit`. New `--relay-peer <multiaddr>` (repeatable, requires `--relay`) adds that listen address, so the node keeps its direct address and gains a relayed one. Without it, "the mesh supports circuit relay" meant a mesh in which every node could dial through a relay and none could be found through one.
 - **Mesh streams did not survive a relay.** A relayed connection is *limited* — the relay caps bytes and duration — and libp2p refuses to run a protocol over a limited connection unless the protocol opts in at both ends. The dial succeeded and the stream died, surfacing as `EXECUTOR_UNAVAILABLE` with no hint of a cause. The four mesh protocols now opt in.
 - **A node behind a relay announced an address nobody could reach.** `--nostr` published whatever the node bound. A node that reserved a relay slot did so precisely because its bound address is not somewhere a stranger can dial, so it now announces the relayed address when it holds one.
 - **One relay, two addresses.** A dual-homed relay advertises both, and the reservation the worker gets is only usable from one side. New `--libp2p-port <port>` and `--announce <multiaddr>` let the relay advertise a single name (`/dns4/relay/tcp/4001`) that resolves correctly from either network — which is also what a real relay with a DNS name looks like, and what a node behind a port mapping needs.
@@ -56,7 +56,7 @@ Building a topology where the direct path is genuinely impossible immediately br
   - **Real Nostr relays.** The in-compose relay accepts everything a well-formed signature carries. It has no rate limits, no kind allowlist, no write auth, no moderation, and no partial propagation — which is most of what makes real relays hard (ADR 0009 stands unchanged; `MESH_NOSTR_LIVE=1` remains the only path that touches real ones).
 - **A relayed stream is capped.** The default circuit-relay limits are 128 KiB and two minutes per connection. A long generation over a relay will be reset mid-stream, and the client sees a failed turn rather than a truncated answer. Relaying is a way to be reachable, not a way to move bulk; a relay operator who wants otherwise raises their own limits.
 - **The compose topology is not a deployment template.** `--insecure` and `--allow-open-rehydrate` are set because it is a sealed test network with no strangers in it. Both are refusals-by-default elsewhere for good reason.
-- **The gate skips rather than fails without Docker,** and `scripts/prove-m7-multihost.sh` names a dead daemon as the cause instead of emitting compose errors. `npm test` stays green on a machine that has never installed Docker, which is the normal case for this repo.
+- **The gate skips rather than fails without Docker,** and `scripts/prove-multihost.sh` names a dead daemon as the cause instead of emitting compose errors. `npm test` stays green on a machine that has never installed Docker, which is the normal case for this repo.
 - The three README rows about multi-host gaps narrow rather than disappear: the "no multi-host run" clause is now false, everything about NAT and hostility is still true.
 
 ## Rejected alternatives

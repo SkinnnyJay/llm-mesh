@@ -4,7 +4,7 @@ Notable changes to this project. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.9.0] — 2026-11-05
+## 1.9.0 — 2026-11-05
 
 ### Removed
 
@@ -23,33 +23,13 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   the fake executor no longer reports usage by default; tests that want it
   ask for it.
 
-## [1.8.0] — 2026-11-05
+## 1.8.0 — 2026-11-05
 
 ### Added
 
-- **A Security page in the admin console.** It shows refusals by reason
-  over time, the senders refused most, and per agent: sender limits,
-  connections, refusals at the per-client cap, the deny list, grant expiry and
-  attestation.
-- **Tokens per second, queue wait and thinking share**, as measures for charts,
-  custom metrics and alerts, and on the overview and agent pages. The agent
-  page also shows how many requests ran locally, were forwarded, or resumed.
-- **Login attempts are logged** (`admin.login`, with the client address and
-  the outcome, never the password).
+- Further pages and metrics for the admin console, withdrawn in 1.9.0.
 
-### Fixed
-
-- **A forwarded request was counted twice** when the console watched both the
-  gateway and the peer that ran it. Rollups now record the serving peer, and
-  views that add agents together count the request once, under the peer
-  ([ADR 0027](docs/adr/0027-admin-console.md)). Rollups written by 1.7.0 have no
-  peer recorded, so their forwarded requests can still be counted twice until
-  they age out. The SQLite table is migrated on first start.
-- Two nodes with the same name, such as two machines named after their
-  hostname, drew as one line. A remote agent whose name is taken is now shown
-  as `name @ target`.
-
-## [1.7.0] — 2026-11-04
+## 1.7.0 — 2026-11-04
 
 ### Added
 
@@ -57,35 +37,14 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   The `usage` event carries thinking tokens, the model, load, prompt and
   generation times, and a reported cost. Ollama and cli-agent fill in what
   their models track; the fake executor reports deterministic counts.
-- **An admin console** ([ADR 0027](docs/adr/0027-admin-console.md)), off
-  unless `MESH_ADMIN_PASSWORD` is set. It is served on `MESH_ADMIN_PORT` (8790)
-  and shows:
-  - an overview time series of requests, tokens, failures, cost and p95
-    latency per agent, with a side panel of active agents, top token usage,
-    totals and the newest requests, live over server-sent events;
-  - per agent: metrics, a filterable interaction list, health (memory, event
-    loop, cached sessions, replay entries, store size, open files, Ollama's
-    installed and loaded models, connections), live limits, effective config
-    with each value's source, and a log tail;
-  - per request: a phase timeline, token and timing figures with who reported
-    them, and placement explained, both the candidates and each attempt;
-  - custom metrics, alert rules with a banner, a model price table for cost
-    estimates, and an audit log of every change;
-  - agents created, started, stopped and removed from the page, each its own
-    node on a loopback port;
-  - other nodes' consoles beside this one (`MESH_ADMIN_TARGETS`), and a
-    Prometheus endpoint at `/admin/v1/prometheus`.
-- **Per-node metrics** (`@mesh/metrics`): content-free interaction records,
-  per-minute rollups for `MESH_ADMIN_RETENTION_DAYS` (7), then gzip chunks of
-  `MESH_ADMIN_CHUNK_DAYS` (7), `MESH_ADMIN_ARCHIVE_CHUNKS` (52) of them kept.
-- Per-sender limits, the deny list and connection caps change on a running
-  node, without a restart.
+- An admin console, withdrawn in 1.9.0
+  ([ADR 0027](docs/adr/0027-admin-console.md)).
 
 ### Changed
 
 - The fake executor emits a `usage` event before `completed`.
 
-## [1.6.0] — 2026-11-04
+## 1.6.0 — 2026-11-04
 
 ### Added
 
@@ -110,7 +69,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   rate-limits inbound connections per host. `--max-connections` applies to
   the HTTP listener only.
 
-## [1.5.0] — 2026-11-04
+## 1.5.0 — 2026-11-04
 
 ### Added
 
@@ -122,7 +81,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   is answered `503` with `Retry-After: 1` and closed as soon as it connects. `0` disables either cap. Both are also
   available as `MESH_MAX_CONNECTIONS_PER_ADDRESS` and `MESH_MAX_CONNECTIONS`,
   and as YAML keys.
-- The hostile-traffic eval gains L4: a hundred sockets from one address are
+- The hostile-traffic eval gains a case: a hundred sockets from one address are
   held to the cap, and the node serves again once they go.
 
 ### Changed
@@ -131,7 +90,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   client there shares the proxy's address, so 64 sockets is a budget for all
   of them together.
 
-## [1.4.0] — 2026-11-04
+## 1.4.0 — 2026-11-04
 
 ### Added
 
@@ -178,7 +137,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   now closes connections that never finished sending a request, and still
   lets running executions finish.
 
-## [1.3.0] — 2026-11-04
+## 1.3.0 — 2026-11-04
 
 ### Added
 
@@ -187,7 +146,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   name ([ADR 0022](docs/adr/0022-discovered-peer-budget.md)). Strangers are
   dropped before signature verification, so a flood cannot crowd a named node
   out of the verification queue.
-- **The M7e gate** runs Nostr discovery against a hostile in-memory relay that
+- **A hostile-relay gate** runs Nostr discovery against a hostile in-memory relay that
   floods, stalls, ignores filters and sends garbage. It found the two fixes
   below.
 
@@ -207,13 +166,13 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   suite and with each other, and no gate can check them without running the
   suite. The docs now name what skipped tests need instead of a number.
 
-## [1.2.0] — 2026-11-04
+## 1.2.0 — 2026-11-04
 
 ### Added
 
 - **A `--gossip` gateway places peers from their capability records**
   ([ADR 0021](docs/adr/0021-placement-reads-capability-gossip.md)). Nodes have
-  published signed capability records since M7, and nothing read them. A
+  published signed capability records, and nothing read them. A
   gateway now keeps the latest record per peer and probes only peers it has no
   live record for.
 
@@ -251,7 +210,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `fast-uri` and the dev-only `vite`, `vitest`, `nanoid` and `source-map-js`.
   `npm audit` now reports none.
 
-## [1.1.0] — 2026-08-23
+## 1.1.0 — 2026-08-23
 
 ### Added
 
@@ -294,7 +253,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   memory is per node, so an envelope can execute once *per node* within its
   expiry window. A decision with a stated blast radius, not an oversight.
 
-## [1.0.1] — 2026-08-23
+## 1.0.1 — 2026-08-23
 
 ### Fixed
 
@@ -315,9 +274,9 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `MESH_PRESSURE_LIVE=1` runs the same checks against real node processes
   killed with `SIGKILL` mid-answer.
 
-## [1.0.0] — 2026-08-22
+## 1.0.0 — 2026-08-22
 
-First tagged release. The protocol, both binaries, and the north-star failover
+First release. The protocol, both binaries, and the north-star failover
 demo are complete and verified end to end; see [docs/STATUS.md](docs/STATUS.md)
 for the evidence and [docs/GOAL.md](docs/GOAL.md) for what is deliberately out
 of scope.
@@ -348,15 +307,3 @@ Listed in [SECURITY.md](SECURITY.md). In short: authorization is off unless an
 operator enables it, grant revocation is by expiry rather than a feed, there is
 no hardware-rooted attestation, and Nostr discovery has never been tested
 against a hostile relay.
-
-[1.9.0]: https://github.com/SkinnnyJay/llm-mesh/releases/tag/v1.9.0
-[1.8.0]: https://github.com/SkinnnyJay/llm-mesh/releases/tag/v1.8.0
-[1.7.0]: https://github.com/SkinnnyJay/llm-mesh/releases/tag/v1.7.0
-[1.6.0]: https://github.com/SkinnnyJay/llm-mesh/releases/tag/v1.6.0
-[1.5.0]: https://github.com/SkinnnyJay/llm-mesh/releases/tag/v1.5.0
-[1.4.0]: https://github.com/SkinnnyJay/llm-mesh/releases/tag/v1.4.0
-[1.3.0]: https://github.com/SkinnnyJay/llm-mesh/releases/tag/v1.3.0
-[1.2.0]: https://github.com/SkinnnyJay/llm-mesh/releases/tag/v1.2.0
-[1.1.0]: https://github.com/SkinnnyJay/llm-mesh/releases/tag/v1.1.0
-[1.0.1]: https://github.com/SkinnnyJay/llm-mesh/releases/tag/v1.0.1
-[1.0.0]: https://github.com/SkinnnyJay/llm-mesh/releases/tag/v1.0.0

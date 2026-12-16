@@ -3,42 +3,8 @@ description: Invariants and conventions for the LLM Mesh codebase
 alwaysApply: true
 ---
 
-Full guide: `AGENTS.md` at the repository root. Read it before non-trivial work —
-it carries the scope limits, the deferred-by-design list, and the reasoning
-these rules compress.
+The conventions for this repository are maintained in one place. Read
+`AGENTS.md` at the repository root before non-trivial work: invariants, scope
+limits and forbidden shortcuts.
 
-## Invariants (never violate)
-
-1. **No required central service.** Static peers and direct links must always work.
-2. **Claims are not facts.** Self-report, observation, cryptographic proof, and
-   attestation stay distinct — never one `trusted` boolean.
-3. **Trust is local.** Allow/deny lists and local policy win; bundles are advice.
-4. **Privacy is a placement constraint.** Transport encryption does not hide a
-   prompt from the executor.
-5. **Policy before plaintext.** No prompt content leaves a node until policy has
-   admitted the destination.
-6. **Adapters stay out of core.** Core packages define interfaces; adapters
-   implement them.
-7. **No custom crypto.** Ed25519 and established transports only.
-8. **Failover must not weaken policy.**
-9. **Observability is content-free.** Never log prompts, outputs, secrets, or raw
-   checkpoints.
-10. **The protocol stays language-portable.** Another language must be able to
-    speak the wire format.
-
-## Working rules
-
-- Sign over RFC 8785 canonical JSON (`canonicalize`), never `JSON.stringify`.
-- No Zod `.default()` in a signed schema — admission canonicalizes parse output,
-  so a default rewrites bytes the signer never saw.
-- Bind credentials to full public keys, never to a truncated `NodeId`.
-- Validate with Zod at every public boundary; trust inside.
-- Write the smallest failing test first. A test that passes before the fix is
-  not a test.
-- `npm run verify` is the full gate; CI workflows are started by hand.
-  Enable the local hook with `git config core.hooksPath .githooks`.
-- Do not add dependencies outside the adopt matrix in `docs/LIBRARIES.md`
-  without an ADR.
-- Never use `useEffect`, in any form (`import { useEffect }`, an alias, or
-  `React.useEffect`). Derive during render, act in the event handler, or
-  subscribe from a module outside React. Biome enforces it in `npm run lint`.
+@AGENTS.md

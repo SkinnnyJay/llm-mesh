@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# prove-m7-nat.sh — opt-in gate for the two-host AutoNAT / DCUtR / relay proof.
+# prove-nat.sh — opt-in gate for the two-host AutoNAT / DCUtR / relay proof.
 #
 # This proof requires two physical hosts behind separate NAT devices.
 # Docker multi-host isolation is NOT sufficient to prove home-router NAT
-# traversal or DCUtR hole punching. See docs/prove-m7-nat.md for the full
+# traversal or DCUtR hole punching. See docs/prove-nat.md for the full
 # operator runbook and ADR 0007 for the reasoning.
 #
 # Usage:
-#   ./scripts/prove-m7-nat.sh                               # skips (MESH_NAT_LIVE not set)
-#   MESH_NAT_LIVE=1 ./scripts/prove-m7-nat.sh               # prints checklist + exits 2
+#   ./scripts/prove-nat.sh                               # skips (MESH_NAT_LIVE not set)
+#   MESH_NAT_LIVE=1 ./scripts/prove-nat.sh               # prints checklist + exits 2
 #   MESH_NAT_LIVE=1 MESH_NAT_OPERATOR_CONFIRMED=1 \
-#     ./scripts/prove-m7-nat.sh                             # exits 0 (operator confirmed)
+#     ./scripts/prove-nat.sh                             # exits 0 (operator confirmed)
 
 set -euo pipefail
 
@@ -21,13 +21,13 @@ err()  { printf '\033[1;31m  ✗ %s\033[0m\n' "$*" >&2; }
 
 if [ "${MESH_NAT_LIVE:-0}" != "1" ]; then
   warn "MESH_NAT_LIVE is not set — skipping NAT proof (requires two hosts behind separate routers)."
-  warn "See docs/prove-m7-nat.md for the operator runbook."
+  warn "See docs/prove-nat.md for the operator runbook."
   exit 0
 fi
 
-log "=== M7 NAT proof — live mode ==="
+log "=== NAT proof — live mode ==="
 warn "This proof is MANUAL. Docker multi-host isolation does not simulate home-router NAT."
-warn "See docs/prove-m7-nat.md and docs/adr/0007-nat-traversal-autonat-dcutr.md."
+warn "See docs/prove-nat.md and docs/adr/0007-nat-traversal-autonat-dcutr.md."
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 NODE_CLI="$REPO_ROOT/apps/mesh-node/dist/cli.js"
@@ -76,14 +76,14 @@ printf '
   [ ] 9. AutoNAT verdict logged by both nodes.
   [ ] 10. Policy still enforced (private-work refusal still holds).
 
-  See docs/prove-m7-nat.md for the full runbook with commands.
+  See docs/prove-nat.md for the full runbook with commands.
 
 '
 
 if [ "${MESH_NAT_OPERATOR_CONFIRMED:-0}" != "1" ]; then
   err "Verification incomplete."
   err "Complete the checklist above, then re-run with:"
-  err "  MESH_NAT_LIVE=1 MESH_NAT_OPERATOR_CONFIRMED=1 ./scripts/prove-m7-nat.sh"
+  err "  MESH_NAT_LIVE=1 MESH_NAT_OPERATOR_CONFIRMED=1 ./scripts/prove-nat.sh"
   err ""
   err "Do NOT set MESH_NAT_OPERATOR_CONFIRMED=1 unless you have physically verified"
   err "each checklist item on two hosts behind separate NAT devices."
@@ -92,5 +92,5 @@ fi
 
 ok "MESH_NAT_OPERATOR_CONFIRMED=1 — operator has confirmed manual verification."
 ok "AutoNAT / DCUtR two-host proof recorded."
-printf '\n\033[1;33mProven (operator-confirmed): AutoNAT and DCUtR are wired up and were\nverified on real two-host NAT hardware by the operator.\nNot auto-proven: symmetric-NAT fallback, CGN behaviour, public bootstrap pool.\nSee docs/prove-m7-nat.md and docs/adr/0007-nat-traversal-autonat-dcutr.md.\033[0m\n'
+printf '\n\033[1;33mProven (operator-confirmed): AutoNAT and DCUtR are wired up and were\nverified on real two-host NAT hardware by the operator.\nNot auto-proven: symmetric-NAT fallback, CGN behaviour, public bootstrap pool.\nSee docs/prove-nat.md and docs/adr/0007-nat-traversal-autonat-dcutr.md.\033[0m\n'
 exit 0

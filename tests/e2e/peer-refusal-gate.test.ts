@@ -115,7 +115,7 @@ async function executeAgainst(
   }
 }
 
-describe("G0 gate — a refusing peer is skipped, not fatal", () => {
+describe("a refusing peer is skipped, not fatal", () => {
   it("routes around a peer that rejects the envelope and the next worker serves it", async () => {
     const refuser = await startRefusingPeer();
     const workerDir = await tempDataDir();

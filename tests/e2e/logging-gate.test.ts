@@ -74,7 +74,7 @@ function events(markdown: string): string[] {
 }
 
 describe("logging gate — markdown audit files without prompt text", () => {
-  it("L1: writes one file per process with the expected events", { timeout: 20_000 }, async () => {
+  it("writes one file per process with the expected events", { timeout: 20_000 }, async () => {
     const logDir = await tempDir("l1");
     const worker = await start({
       port: 0,
@@ -132,7 +132,7 @@ describe("logging gate — markdown audit files without prompt text", () => {
     }
   });
 
-  it("L2: writes nothing when no log directory is named", { timeout: 20_000 }, async () => {
+  it("writes nothing when no log directory is named", { timeout: 20_000 }, async () => {
     const logDir = await tempDir("l2");
     const node = await start({
       port: 0,
@@ -148,7 +148,7 @@ describe("logging gate — markdown audit files without prompt text", () => {
     expect(await readdir(logDir)).toEqual([]);
   });
 
-  it("L3: records a policy denial by error code only", { timeout: 20_000 }, async () => {
+  it("records a policy denial by error code only", { timeout: 20_000 }, async () => {
     const logDir = await tempDir("l3");
     const publicWorker = await start({ port: 0, dataDir: await tempDir("public") });
     const logger = createLogger({ logDir, name: "node-gateway" });
@@ -175,7 +175,7 @@ describe("logging gate — markdown audit files without prompt text", () => {
     expect(gatewayLog).not.toContain("zebra-orbit-9f3c");
   });
 
-  it("L4: records peer.unavailable when every peer is gone", { timeout: 20_000 }, async () => {
+  it("records peer.unavailable when every peer is gone", { timeout: 20_000 }, async () => {
     const logDir = await tempDir("l4");
     const worker = await start({ port: 0, dataDir: await tempDir("worker") });
     const logger = createLogger({ logDir, name: "node-gateway" });
@@ -198,7 +198,7 @@ describe("logging gate — markdown audit files without prompt text", () => {
   });
 
   it(
-    "L5: records checkpoint handover and rehydration across a gateway failover",
+    "records checkpoint handover and rehydration across a gateway failover",
     { timeout: 20_000 },
     async () => {
       const logDir = await tempDir("l5");
@@ -241,7 +241,7 @@ describe("logging gate — markdown audit files without prompt text", () => {
     },
   );
 
-  it("L6: records client.failover when the client switches nodes", { timeout: 20_000 }, async () => {
+  it("records client.failover when the client switches nodes", { timeout: 20_000 }, async () => {
     const logDir = await tempDir("l6");
     const stateDir = await tempDir("client-state");
     const n2 = await start({ port: 0, dataDir: await tempDir("n2") });
@@ -266,7 +266,7 @@ describe("logging gate — markdown audit files without prompt text", () => {
   });
 
   it(
-    "L7: MESH_LOG_DIR alone enables CLI logs and the terminal stays log-free",
+    "MESH_LOG_DIR alone enables CLI logs and the terminal stays log-free",
     { timeout: 30_000 },
     async () => {
       const logDir = await tempDir("l7");

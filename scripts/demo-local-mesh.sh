@@ -3,8 +3,8 @@
 #
 # Usage: ./scripts/demo-local-mesh.sh
 #
-# Phase 1 demonstrates M3 two-node routing: client → gateway A → worker B.
-# Phase 2 demonstrates M4 kill-node failover: chat on B, kill B, rehydrate
+# Phase 1 demonstrates two-node routing: client → gateway A → worker B.
+# Phase 2 demonstrates kill-node failover: chat on B, kill B, rehydrate
 # onto a fresh node C, continue the same session.
 # Phase 3 demonstrates the three-node layout: client only ever dials gateway
 # N1, work runs on N3, N3 dies, and N1 rehydrates N2 from its checkpoint cache
@@ -69,7 +69,7 @@ rm -rf "$LOG_DIR"
 mkdir -p "$LOG_DIR"
 ok "Markdown logs will be written to $LOG_DIR"
 
-log "=== Phase 1: two-node route (M3) ==="
+log "=== Phase 1: two-node route ==="
 require_free_ports \
   "$NODE_A_PORT" "$NODE_B_PORT" "$NODE_C_PORT" \
   "$NODE_N1_PORT" "$NODE_N2_PORT" "$NODE_N3_PORT"
@@ -105,7 +105,7 @@ log "Chatting via gateway A (B executes, owns session)…"
 ANSWER=$("$NODE_BIN" "$CLIENT_CLI" chat \
   --url "http://127.0.0.1:$NODE_A_PORT" \
   --message "hello from the mesh" \
-  --session-id "demo-session-m3" \
+  --session-id "demo-session-route" \
   --log-dir "$LOG_DIR" --log-name client-phase1 \
   2>/dev/null)
 echo "  Answer: $ANSWER"
@@ -114,7 +114,7 @@ ok "Chat via two-node route succeeded"
 log "Fetching checkpoint from worker B (it owns the session)…"
 "$NODE_BIN" "$CLIENT_CLI" checkpoint get \
   --url "http://127.0.0.1:$NODE_B_PORT" \
-  --session-id "demo-session-m3" \
+  --session-id "demo-session-route" \
   --out "$CHECKPOINT_FILE"
 ok "Checkpoint saved to $CHECKPOINT_FILE"
 
@@ -123,7 +123,7 @@ kill "$NODE_B_PID" 2>/dev/null; wait "$NODE_B_PID" 2>/dev/null || true; NODE_B_P
 kill "$NODE_A_PID" 2>/dev/null; wait "$NODE_A_PID" 2>/dev/null || true; NODE_A_PID=""
 ok "Phase 1 nodes stopped"
 
-log "=== Phase 2: kill-node auto-failover (M4) ==="
+log "=== Phase 2: kill-node auto-failover ==="
 log "Worker B alone on :$NODE_B_PORT  ·  Fresh node C on :$NODE_C_PORT (fallback)"
 
 DEMO_STATE_DIR=/tmp/mesh-demo-state
@@ -153,7 +153,7 @@ ANSWER=$("$NODE_BIN" "$CLIENT_CLI" chat \
   --url "http://127.0.0.1:$NODE_B_PORT" \
   --fallback-url "http://127.0.0.1:$NODE_C_PORT" \
   --message "hello from the mesh" \
-  --session-id "demo-session-m4" \
+  --session-id "demo-session-failover" \
   --state-dir "$DEMO_STATE_DIR" \
   --log-dir "$LOG_DIR" --log-name client-phase2 \
   2>/dev/null)
@@ -179,7 +179,7 @@ ANSWER=$("$NODE_BIN" "$CLIENT_CLI" chat \
   --url "http://127.0.0.1:$NODE_B_PORT" \
   --fallback-url "http://127.0.0.1:$NODE_C_PORT" \
   --message "continued after B was killed" \
-  --session-id "demo-session-m4" \
+  --session-id "demo-session-failover" \
   --state-dir "$DEMO_STATE_DIR" \
   --log-dir "$LOG_DIR" --log-name client-phase2 \
   2>/tmp/mesh-failover-stderr.txt)
@@ -191,7 +191,7 @@ ok "Auto-failover succeeded — session continues on C after B was killed"
 log "Verifying session on C has both turns…"
 "$NODE_BIN" "$CLIENT_CLI" checkpoint get \
   --url "http://127.0.0.1:$NODE_C_PORT" \
-  --session-id "demo-session-m4" | python3 -c "
+  --session-id "demo-session-failover" | python3 -c "
 import sys, json
 cp = json.load(sys.stdin)
 msgs = cp.get('recentMessages', [])
@@ -320,7 +320,7 @@ done
 ok "Lifecycle, admission, routing, and checkpoint events all present"
 
 log "=== Demo complete ==="
-ok "Phase 1 (M3 two-node route): client→A, A routes to B, B executes"
-ok "Phase 2 (M4 auto-failover): chat --fallback-url C; B dies; session continues on C automatically"
+ok "Phase 1 (two-node route): client→A, A routes to B, B executes"
+ok "Phase 2 (auto-failover): chat --fallback-url C; B dies; session continues on C automatically"
 ok "Phase 3 (three-node N3→N2): client→N1 only; N3 dies; N1 rehydrates N2 from checkpoint cache"
 ok "Phase 4 (audit logs): per-process markdown in $LOG_DIR, no prompt text"

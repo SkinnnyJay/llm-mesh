@@ -74,7 +74,7 @@ async function execute(baseUrl: string, envelope: Envelope): Promise<ExecutionEv
 
 async function tempDataDir(): Promise<string> {
   const dataDir = await mkdtemp(
-    path.join(os.tmpdir(), `mesh-m4-${randomBytes(4).toString("hex")}-`),
+    path.join(os.tmpdir(), `mesh-${randomBytes(4).toString("hex")}-`),
   );
   dataDirs.push(dataDir);
   return dataDir;
@@ -114,7 +114,7 @@ async function seedSession(
   }
 }
 
-describe("M4 gate — kill-node checkpoint failover", () => {
+describe("kill-node checkpoint failover", () => {
   it("F6: chat on B, kill B, continue the same session on a fresh A", async () => {
     const sessionId = `session_${randomUUID()}`;
     const nodeB = await start(await tempDataDir());

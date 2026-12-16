@@ -1,4 +1,4 @@
-# The mesh, built from this checkout, for the M7 multi-host proof.
+# The mesh, built from this checkout, for the multi-host proof.
 #
 # One image runs every role (relay, worker, gateway, nostr relay); compose
 # decides which by overriding the command. Debian rather than Alpine because

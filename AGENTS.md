@@ -1,13 +1,12 @@
 # Agent guide
 
-Conventions for AI coding assistants working in this repository. Human
-contributors want [`CONTRIBUTING.md`](CONTRIBUTING.md) instead; this file
-exists because agents need the invariants stated explicitly rather than
-inferred, and because a tool that reads one file should read the right one.
+Conventions for this repository, written for AI coding assistants and binding on
+human contributors too. [`CONTRIBUTING.md`](CONTRIBUTING.md) covers setup and
+the pull request process.
 
 This repository builds a **decentralized AI compute mesh**: protocol + TypeScript runtime for discovering AI nodes, admitting work under local policy, routing inference, streaming results, and recovering sessions — with **no required central service**.
 
-Read [`docs/GOAL.md`](docs/GOAL.md) and [`docs/LIBRARIES.md`](docs/LIBRARIES.md) before writing code. Do not add dependencies outside the adopt matrix in `docs/LIBRARIES.md` without an ADR.
+Read [`docs/GOAL.md`](docs/GOAL.md) and [`docs/LIBRARIES.md`](docs/LIBRARIES.md) before writing code. Do not add dependencies that are not listed in `docs/LIBRARIES.md` without an ADR.
 
 ---
 
@@ -44,7 +43,7 @@ Do not build marketplaces, global reputation, blockchains, KV-cache transfer, or
 | Runtime | Node.js |
 | Binaries | `mesh-node` + `mesh-client` (shared packages) |
 | Executor | Fake (default), Ollama, CLI agent |
-| Transport | HTTP + SSE / chunked streaming (Fastify) |
+| Transport | HTTP + SSE (Fastify), or libp2p |
 | Discovery | Static/loopback → mDNS → optional Nostr relays → libp2p DHT |
 | Persistence | SQLite default; memory adapter for unit/contract tests |
 | Identity | Ed25519; signed envelopes |
@@ -53,8 +52,6 @@ Do not build marketplaces, global reputation, blockchains, KV-cache transfer, or
 | Logs | Pino (structured, redacted) |
 | Libs | See `docs/LIBRARIES.md` — Nostr/libp2p/Zustand not in core |
 
-Delivery phases: **harness-first → CLI delight → protocol fortress**.  
-Transport ladder: **in-process → HTTP/SSE (protocol proof) → LAN multi-node → libp2p/P2P**. HTTP is a middle stop; goal stays decentralized.  
 KISS at the edge; strictness at wire, trust, and admission boundaries.
 
 ---
@@ -62,10 +59,11 @@ KISS at the edge; strictness at wire, trust, and admission boundaries.
 ## Architecture sketch
 
 ```text
-mesh-client ──HTTP/SSE──► mesh-node ──Executor──► Fake / Ollama
-                              │
+mesh-client ──HTTP/SSE──► mesh-node ──Executor──► Fake / Ollama / CLI agent
+                              │  ▲
+                              │  └── peers over HTTP/SSE or libp2p
                     SessionStore (SQLite) + IdentityProvider
-Thin pkgs: protocol · domain · identity · sessions · node-core · client-core · testing
+Core pkgs: protocol · domain · identity · sessions · node-core · client-core
 ```
 
 Placement is a **library every node runs locally**, not a scheduler service. Nodes may disagree on observations; correctness comes from admission + retry, not global consensus.
@@ -78,7 +76,7 @@ Placement is a **library every node runs locally**, not a scheduler service. Nod
 
 - For foundational choices, write or update an ADR under `docs/adr/` before implementing.  
 - Validate library versions and security properties before locking them in.  
-- Prefer small vertical milestones over broad unfinished abstractions.  
+- Prefer small vertical slices over broad unfinished abstractions.  
 - Keep a visible deferred-features list so scope does not leak into the POC.
 
 ### TDD (value-added only)
@@ -97,7 +95,7 @@ Loop: smallest failing behavioral test → smallest implementation → refactor 
 
 ### Interfaces first
 
-Extension points that exist today are interfaces with real adapters (Executor, DiscoveryProvider, PeerTransport, IdentityProvider, AttestationProvider, SessionStore). Placement today is a local library helper (`TrustProfile` owned/public), not a `PolicyEngine` / `TrustEngine` port — do not invent those names in new code until an ADR defines them. Contract test suites exist for **Executor** and **PeerTransport**; other ports use focused unit/integration tests until interchangeability needs a shared suite.
+Extension points that exist today are interfaces with real adapters (Executor, DiscoveryProvider, PeerTransport, IdentityProvider, AttestationProvider, SessionStore). Placement today is a local library helper (`TrustProfile` owned/public), not a `PolicyEngine` / `TrustEngine` port — do not invent those names in new code until an ADR defines them. Contract test suites exist for **Executor**, **PeerTransport**, **SessionStore** and replay memory (in `packages/testing`); other ports use focused unit/integration tests until interchangeability needs a shared suite.
 
 ### Package discipline
 
@@ -171,7 +169,7 @@ npm run mesh-node -- doctor --data-dir ./.mesh-data
 
 ./scripts/demo-local-mesh.sh           # failover demo (no Docker)
 ./scripts/chaos-local-mesh.sh          # timed kill/revive chaos + .logs/chaos/report.md
-./scripts/prove-m7-multihost.sh        # Docker multi-network proof (needs healthy Docker)
+./scripts/prove-multihost.sh        # Docker multi-network proof (needs healthy Docker)
 ```
 
 ---

@@ -12,7 +12,7 @@ OpenTelemetry was deferred pending:
 
 1. A design review — **met**.
 2. Day-one "prompt never in spans" tests — **met in this ADR's implementation**.
-3. Sustained multi-hop debugging need — **product override**: M7 multihost proof now produces multi-hop `requestId` paths across HTTP ↔ libp2p ↔ relay that grep alone handles poorly.
+3. A sustained multi-hop debugging need: **met**. The multi-host proof now produces multi-hop `requestId` paths across HTTP ↔ libp2p ↔ relay that grep alone handles poorly.
 
 Non-negotiable invariants in scope:
 
@@ -98,5 +98,4 @@ The logging gate (`packages/logging/tests/logger.test.ts`) must remain green.
 - `packages/node-core` gains a dep on `@mesh/observability`.
 - `apps/mesh-client` gains `@mesh/observability` + optional OTLP SDK packages.
 - `apps/mesh-node` gains optional OTLP SDK packages.
-- Quick adopt matrix in `LIBRARIES.md §16` updated from "defer" to "adopt (`@opentelemetry/api`); SDK planned (app-edge)."
-- Deferred spec header updated to reflect product override + shipped status.
+- `docs/LIBRARIES.md` lists `@opentelemetry/api`, with the SDK at the app edge.

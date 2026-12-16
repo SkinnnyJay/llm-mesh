@@ -9,12 +9,12 @@ import {
   createInProcessNode,
   createMemoryReplayMemory,
   type InProcessNode,
+  createFakeExecutor,
 } from "@mesh/node-core";
 import {
   createMemorySessionStore,
   type SessionStore,
 } from "@mesh/sessions";
-import { createFakeExecutor } from "./fake-executor.js";
 
 export class MeshTestHarness {
   readonly client: InProcessClient;

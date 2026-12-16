@@ -22,7 +22,7 @@ afterEach(async () => {
 
 async function tempDataDir(): Promise<string> {
   dataDir = await mkdtemp(
-    path.join(os.tmpdir(), `mesh-m1d-${randomBytes(4).toString("hex")}-`),
+    path.join(os.tmpdir(), `mesh-${randomBytes(4).toString("hex")}-`),
   );
   return dataDir;
 }
@@ -44,7 +44,7 @@ async function closedPortUrl(): Promise<string> {
   return `http://127.0.0.1:${port}`;
 }
 
-describe("M1d gate — executor paths", () => {
+describe("executor paths", () => {
   it("G-fake: chat() with fake executor returns naturally spaced joined text", async () => {
     running = await startNode({ port: 0, dataDir: await tempDataDir() });
 

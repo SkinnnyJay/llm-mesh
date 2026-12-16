@@ -2,7 +2,7 @@
 
 **Status:** Accepted  
 **Date:** 2026-07-27  
-**Deciders:** project design + M7c (peer routing slice)  
+**Deciders:** project design  
 
 ## Context
 
@@ -32,7 +32,7 @@ Adopt `@libp2p/kad-dht@16.4.1` (pinned exact, with `@libp2p/ping@3.1.10`, which 
 
 ## Consequences
 
-- What the tests prove: three nodes on loopback form a DHT through one operator-supplied bootstrap peer, and the third resolves the second's peer id into an address it was never configured with; the resolved address is dialable; the mesh kad protocol is answered when `--dht` is on and unanswered by default; the IPFS protocol is never answered; a signed execute stream still works with the DHT on; a dead bootstrap peer does not block startup (`adapters/transport-libp2p/tests/libp2p-dht.test.ts`). The M7c gate repeats the discovery through the real `startNode` path and then runs a real client turn over the discovered address (`tests/e2e/m7c-dht-gate.test.ts`).
+- What the tests prove: three nodes on loopback form a DHT through one operator-supplied bootstrap peer, and the third resolves the second's peer id into an address it was never configured with; the resolved address is dialable; the mesh kad protocol is answered when `--dht` is on and unanswered by default; the IPFS protocol is never answered; a signed execute stream still works with the DHT on; a dead bootstrap peer does not block startup (`adapters/transport-libp2p/tests/libp2p-dht.test.ts`). The end-to-end DHT gate repeats the discovery through the real `startNode` path and then runs a real client turn over the discovered address (`tests/e2e/dht-gate.test.ts`).
 - What the tests explicitly prove is *missing*: with no bootstrap peer, the same query finds nothing, however alive the target is. That negative is gated in both suites, because it is the feature's actual boundary.
 - **What the tests do not prove:** anything about scale, churn, or hostility. Three cooperating processes on one host is not a network. Kademlia's known attacks — Sybil nodes crowding a key's neighbourhood, eclipsing a victim's routing table, poisoning records — need many nodes and an adversary to demonstrate, and none of them are mitigated here beyond what the allowlist and envelope signatures already do. Routing latency, republish intervals, and behaviour under NAT are equally untested.
 - A DHT record says where a peer id claims to live. It is not a capability claim, not an admission decision, and not a trust signal (invariant 2). Everything a discovered peer sends still passes signature, replay, expiry, and policy, and a discovered peer is never `owned`.
@@ -45,5 +45,5 @@ Adopt `@libp2p/kad-dht@16.4.1` (pinned exact, with `@libp2p/ping@3.1.10`, which 
 - **Joining the public Amino DHT on `/ipfs/kad/1.0.0`.** Free bootstrap and free peers, at the cost of putting mesh nodes in a global namespace with millions of strangers, answering their queries, and inheriting their attack surface — for a project whose audience ramp starts at "personal owned LAN."
 - **Leaving `peerInfoMapper` at the default.** Correct for a WAN DHT, and it would silently make the DHT useless for every deployment this POC actually has, which is the worst failure mode: a feature that is on and finds nothing.
 - **Auto server mode (`clientMode` unset).** The upstream default, and on a LAN it produces a DHT of pure clients where every query fails. Reconsider once AutoNAT's verdict is trustworthy (ADR 0007) and nodes have real public addresses.
-- **Rendezvous or a gossip-based peer exchange instead.** Rendezvous needs a rendezvous point, which is the central service again. Gossip already carries capability records (M7) but floods rather than routes, so it does not scale to "find one peer among many" — the two are complementary, not substitutes.
+- **Rendezvous or a gossip-based peer exchange instead.** Rendezvous needs a rendezvous point, which is the central service again. Gossip already carries capability records but floods rather than routes, so it does not scale to "find one peer among many" — the two are complementary, not substitutes.
 - **Shipping nothing until a multi-host DHT gate exists.** The same argument as ADR 0007, and the same answer: the service is the prerequisite for that test. Off by default, with the bootstrap dependency stated in the README, the flag help, and the tests, is the smaller lie.

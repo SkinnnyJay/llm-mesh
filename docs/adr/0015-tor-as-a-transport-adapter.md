@@ -22,12 +22,12 @@ Three separable pieces, in increasing cost:
 
 1. **Outbound proxying — already possible, no Tor code required.** `HttpPeerTransportOptions.fetch` accepts a dispatcher, threaded through dial to the execute stream, so an embedder can route peer traffic through a SOCKS5 listener without this project depending on one. This was completed as part of this ADR's investigation; before it, the control-plane helpers took an injected fetch but the execute path — the one carrying prompts — called the global directly, so the request that mattered was the one that could not be routed. That gap is closed and covered by `adapters/transport-http/tests/dispatch-seam.test.ts`.
 2. **Inbound v3 onion service.** The interesting one, because it solves location privacy and NAT traversal in a single move and could replace circuit-relay for operators who want it. A node would publish a `.onion` address instead of an IP, and `reachesBeyondLoopback` would count it exactly as it counts a relay reservation — a publicly dialable address that a loopback bind does not describe.
-3. **libp2p over Tor.** js-libp2p has no maintained onion transport. This is a build, not a configuration, and nothing in the current milestone ladder needs it.
+3. **libp2p over Tor.** js-libp2p has no maintained onion transport. This is a build, not a configuration, and nothing in the current scope needs it.
 
 ## Consequences
 
 - Piece 1 is done and is the whole of what "layer on Tor" needs from *this* repo today: an operator who wants Tor runs a Tor daemon and supplies a dispatcher. The mesh takes no opinion on what is behind the seam, which is what keeps adapters out of core.
-- Pieces 2 and 3 stay out of the milestone ladder until something needs them. Neither is required for the failover demo.
+- Pieces 2 and 3 stay out of scope until something needs them. Neither is required for the failover demo.
 - Adding Tor as a dependency would mean an external daemon. That does not break invariant 1 — Tor is decentralised, so it is not a required central *service* — but it is a heavy adopt and needs its own entry in `docs/LIBRARIES.md` when the time comes.
 - **What must never be written in the README:** that Tor makes a public node safe to send private work to. It does not. Placement policy is the only thing that decides that, and Tor changes nothing about it.
 
