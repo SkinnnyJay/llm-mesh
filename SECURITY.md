@@ -21,7 +21,7 @@ maintainer; there is no paid bounty.
 
 ## Scope
 
-This project is a **proof of concept**, and [`docs/STATUS.md`](docs/STATUS.md)
+This project is a **proof of concept**, and [`docs/ROADMAP.md`](docs/ROADMAP.md#not-proven)
 states what is unproven. Findings in unproven areas are
 still welcome, but see "Known limitations" below before filing.
 
@@ -70,7 +70,7 @@ These are documented, not hidden, and are not treated as vulnerabilities:
   for Nostr. See [ADR 0022](docs/adr/0022-discovered-peer-budget.md).
 - **P2P is not production-hardened.** The DHT is gated on loopback, relay
   discovery is tested against an in-memory relay, and the NAT services are
-  exercised where there is no NAT. See [the walkthrough](docs/WALKTHROUGH.md#production-p2p).
+  exercised where there is no NAT. See [the walkthrough](docs/WALKTHROUGH.md#libp2p).
 - **No hardware-rooted attestation.** Reserved deliberately; see ADR 0004.
 - **Resume serves cached output only to the sender that produced it.** A
   `requestId` is chosen by the sender, so the cache is keyed on both.

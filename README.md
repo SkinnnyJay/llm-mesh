@@ -60,10 +60,11 @@ For a real model, start the node with `--executor ollama --model llama3.2:3b`.
 | [Walkthrough](docs/WALKTHROUGH.md) | Sessions, failover, two-node routing, grants, public profiles, P2P |
 | [Architecture](docs/ARCHITECTURE.md) | How a request flows and what guards it |
 | [Configuration](docs/CONFIGURATION.md) | YAML files, `MESH_*` variables, precedence |
+| [Extending](docs/EXTENDING.md) | Adding an executor or other adapter |
 | [Setup details](docs/SETUP.md) | Repository layout and workspace conventions |
-| [Goal](docs/GOAL.md) and [roadmap](docs/ROADMAP.md) | What is built, next, and refused |
+| [Goal](docs/GOAL.md) and [roadmap](docs/ROADMAP.md) | Scope; what is built, unproven, and refused |
 | [Decisions](docs/adr/) | Why each choice was made |
-| [Dependencies](docs/LIBRARIES.md) and [status](docs/STATUS.md) | What is allowed in, and the test evidence |
+| [Dependencies](docs/LIBRARIES.md) | What is allowed in, and why |
 | [Contributing](CONTRIBUTING.md) | How to make a change |
 | [Security](SECURITY.md) | Reporting and known limitations |
 | [License](LICENSE) | Apache-2.0, see [NOTICE](NOTICE) |

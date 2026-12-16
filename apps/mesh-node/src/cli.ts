@@ -291,7 +291,7 @@ grantCommand
     "--ttl-seconds <seconds>",
     `grant lifetime (default ${DEFAULT_GRANT_TTL_SECONDS}, or MESH_GRANT_TTL_SECONDS)`,
   )
-  .option("--checkpoint-push", "reserved; recorded in the grant but not yet read", false)
+  .option("--checkpoint-push", "allow checkpoint push; read only by nodes with --grant-root and --require-checkpoint-proof", false)
   .action(async (options: {
     rootKey: string;
     subject: string;

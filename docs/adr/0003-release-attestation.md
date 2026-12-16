@@ -18,11 +18,11 @@ These are complementary, not alternatives.  Collapsing them into one mechanism w
 
 ### Layer 1 — Mesh manifests (Ed25519, `@mesh/attest`)
 
-- Used by: `mesh-node doctor --require-manifest`, CI (`attest.yml`), session rehydration.  
+- Used by: `mesh-node doctor --require-manifest` and the `attest.yml` workflow.  
 - Artifact: `SignedManifest` JSON (`{ manifest, signature, publicKey }`).  
 - Key: the node's own Ed25519 identity key (or an ephemeral key in CI).  
 - Verification: `node scripts/verify-release-manifest.mjs --manifest <file> [--dist <file>]`.  
-- Runs on: every push + pull request (`attest.yml`).  
+- Runs on: manual dispatch of `attest.yml`, and `npm run verify` locally.  
 - No external network dependency; verifiable offline.
 
 ### Layer 2 — Supply-chain attestation (Cosign keyless, Sigstore)
@@ -50,7 +50,6 @@ These are complementary, not alternatives.  Collapsing them into one mechanism w
 
 ## Consequences
 
-- The `attest.yml` CI workflow and `@mesh/attest` package are unchanged.  
 - `release-attest.yml` is a new separate workflow; it does not run on PRs and does not affect the developer inner loop.  
 - Operators who want to verify a published artifact install `cosign` (no mesh stack required) and run `cosign-verify-blob.sh` with `MESH_REPO` set.  
 - Operators who prefer GitHub-native tooling can use `gh attestation verify` instead — both paths are available.

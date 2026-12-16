@@ -4,7 +4,9 @@ Every capability, driven from a terminal. Read [`../README.md`](../README.md)
 first for what the project is; this is the reference you keep open while trying
 it. Each section is self-contained — run the pieces you care about.
 
-Paths assume the repository root and a completed `npm ci && npm run build`.
+Paths assume the repository root and a completed `npm ci && npm run build`. Where
+a command starts with plain `mesh-node` or `mesh-client`, run it as
+`npm run mesh-node --` or `npm run mesh-client --`.
 
 ---
 
@@ -117,19 +119,19 @@ npm run mesh-client -- chat --url http://127.0.0.1:8787 --message "our api key" 
 
 ### Other flags worth knowing
 
-| Flag | What it does |
+| Command or flag | What it does |
 |---|---|
 | `mesh-node start --mdns` | Advertises this node on `_mesh-node._tcp`; `--mdns-host <ip>` picks the LAN IP to publish |
 | `mesh-node start --mdns-peers` | Browses mDNS once after binding and adds what it finds as **public** peers — a multicast advertisement is an unauthenticated claim, so discovered nodes take normal work but never private work. Promote one with `--peer` |
 | `mesh-node discover` | Lists nodes advertising on the LAN without starting one |
-| `mesh-node start --nostr --nostr-relay <wss://…>` | Publishes a signed announcement to relays you supply (repeatable, or `MESH_NOSTR_RELAYS`). Off by default; refuses to start without a relay, since there is no default relay set ([ADR 0009](../docs/adr/0009-nostr-discovery.md)) |
-| `mesh-node start --nostr-peers --nostr-relay <wss://…>` | Reads those relays once after binding and adds verified announcements as **public** peers. An announcement whose node id does not re-derive from the key that signed it is dropped, and one source adds at most 64 peers, each on an address worth dialing ([ADR 0022](../docs/adr/0022-discovered-peer-budget.md)) |
+| `mesh-node start --nostr --nostr-relay <wss://…>` | Publishes a signed announcement to relays you supply (repeatable, or `MESH_NOSTR_RELAYS`). Off by default; refuses to start without a relay, since there is no default relay set ([ADR 0009](adr/0009-nostr-discovery.md)) |
+| `mesh-node start --nostr-peers --nostr-relay <wss://…>` | Reads those relays once after binding and adds verified announcements as **public** peers. An announcement whose node id does not re-derive from the key that signed it is dropped, and one source adds at most 64 peers, each on an address worth dialing ([ADR 0022](adr/0022-discovered-peer-budget.md)) |
 | `mesh-node start --nostr-peers --nostr-announcer <nodeId>` | Accepts relay announcements only from the node ids you name (repeatable, or `MESH_NOSTR_ANNOUNCERS`). The only defence against a flood that fills the budget first |
 | `mesh-node start --transport http\|libp2p\|both` | Adds a tcp+noise libp2p listener; `--relay` / `--relay-server` opt into circuit-relay v2 |
-| `mesh-node start --relay-peer <multiaddr>` | Reserves a slot on that relay so peers who cannot reach this node's own address reach it at `<relay>/p2p-circuit` (repeatable, needs `--relay`). The direct address stays; a relayed link is capped by the relay ([ADR 0010](../docs/adr/0010-multihost-proof.md)) |
+| `mesh-node start --relay-peer <multiaddr>` | Reserves a slot on that relay so peers who cannot reach this node's own address reach it at `<relay>/p2p-circuit` (repeatable, needs `--relay`). The direct address stays; a relayed link is capped by the relay ([ADR 0010](adr/0010-multihost-proof.md)) |
 | `mesh-node start --libp2p-port <port> --announce <multiaddr>` | Pins the libp2p port and advertises a different address than the bound one — a DNS name, or the public side of a port mapping. libp2p only |
-| `mesh-node start --autonat --dcutr` | AutoNAT reachability probes and DCUtR hole punching (or `MESH_AUTONAT=1` / `MESH_DCUTR=1`). Off by default; libp2p only; loopback-tested only ([ADR 0007](../docs/adr/0007-nat-traversal-autonat-dcutr.md)) |
-| `mesh-node start --dht [--bootstrap <multiaddr>]` | Kademlia peer routing: resolve a peer id you were never configured with (or `MESH_DHT=1` / `MESH_BOOTSTRAP_PEERS`). Off by default; libp2p only; needs at least one reachable bootstrap peer, which you supply ([ADR 0008](../docs/adr/0008-kad-dht-peer-routing.md)) |
+| `mesh-node start --autonat --dcutr` | AutoNAT reachability probes and DCUtR hole punching (or `MESH_AUTONAT=1` / `MESH_DCUTR=1`). Off by default; libp2p only; loopback-tested only ([ADR 0007](adr/0007-nat-traversal-autonat-dcutr.md)) |
+| `mesh-node start --dht [--bootstrap <multiaddr>]` | Kademlia peer routing: resolve a peer id you were never configured with (or `MESH_DHT=1` / `MESH_BOOTSTRAP_PEERS`). Off by default; libp2p only; needs at least one reachable bootstrap peer, which you supply ([ADR 0008](adr/0008-kad-dht-peer-routing.md)) |
 | `mesh-node start --allowed-peer <multiaddr-or-peerId>` | Only these libp2p peers may be dialed or accepted (repeatable, or `MESH_ALLOWED_PEERS`). Empty means open, as before; setting it without a libp2p listener is a startup error |
 | `mesh-node start --tls-cert --tls-key` | Serves HTTPS; a non-loopback bind needs either TLS or the explicit `--insecure` dev flag |
 | `mesh-node stats --url <node>` | nodeId, uptime, base url, session count, peer count, transport (`--json` for raw) |
@@ -143,39 +145,32 @@ npm run mesh-client -- chat --url http://127.0.0.1:8787 --message "our api key" 
 | `mesh-client profile --url <node> [--json]` | Fetches and verifies the node's signed public profile; exits non-zero on a bad signature, a relabelled node id, or an expired profile |
 | `mesh-client chat --fallback-url <node> --state-dir <dir>` | Client-side auto-failover: caches the signed checkpoint per session and rehydrates a fallback when the primary is unreachable (repeat `--fallback-url` for more). A node that *refuses* the work stops the attempt — only `EXECUTOR_UNAVAILABLE` moves on |
 | `mesh-client --checkpoint-token <token>` | Presented by `chat`, `checkpoint get`, and `failover --from` to a node that guards its export. Also `MESH_CHECKPOINT_TOKEN` |
+| `mesh-client attest --url <node> [--expect-node-id <id>] [--json]` | Challenge-response check of the node's software evidence; `--advisory` skips the challenge. `chat` and `failover` run it first with `--require-attestation` |
+| `mesh-inspector --url <node> [--port 8799]` | Read-only web page showing a node's health, stats, profile and attestation. Also `mesh-node inspector --url <node>`; run it from the repository with `npm run mesh-inspector -- --url <node>` |
+| `mesh-node doctor --check-cli-agent` | Fails if the CLI-agent binary (`acpx` by default) is not on `PATH` |
 | `mesh-client failover --private` | Keeps the continued turn private, so migrating a session cannot quietly downgrade its sensitivity |
+
+### CLI agent executor
+
+```bash
+# Needs acpx on PATH and an authenticated agent (claude, codex or cursor)
+npm run mesh-node -- start --port 8787 --executor cli-agent \
+  --cli-agent-agent claude --allow-cli-agent-public
+npm run mesh-client -- chat --url http://127.0.0.1:8787 --message "hello"
+```
+
+`mesh-client` has its own identity, so without `--allow-cli-agent-public` (or a
+[grant](#who-may-spend-a-node-capability-grants) naming `cli-agent`) the request
+is refused. The agent runs with `--deny-all` in the node's data directory unless
+`--cli-agent-workspace-root` says otherwise. See [ADR 0011](adr/0011-cli-agent-executor.md).
 
 ### YAML config (optional)
 
 Durable operator settings can live in `./mesh-node.yaml` / `./mesh-client.yaml` (or `.yml`), or a path passed as `--config`. Examples: [`apps/mesh-node/examples/mesh-node.example.yaml`](../apps/mesh-node/examples/mesh-node.example.yaml), [`apps/mesh-client/examples/mesh-client.example.yaml`](../apps/mesh-client/examples/mesh-client.example.yaml).
 
-Precedence (highest wins):
-
-1. Explicit CLI flags (argv-sourced only — Commander defaults do not count)
-2. `MESH_*` keys **actually present** in the environment (after cwd `.env` load)
-3. YAML config file
-4. Built-in defaults
-
-`checkpointToken` and unsafe doors (`insecure`, `allowOpenRehydrate`, `allowOpenCheckpoints`) are **not** file-configurable — use env and/or argv. Files are never required; static `--peer` still works alone.
-
-### Environment defaults
-
-Both CLIs read `.env` from the working directory at startup. Copy [`.env.example`](../.env.example) and edit it; real environment variables win over the file when present, and explicit CLI flags win over both.
-
-| Variable | Used by | Default |
-|---|---|---|
-| `MESH_NODE_HOST` / `MESH_NODE_PORT` | `mesh-node start` | `127.0.0.1` / `8787` |
-| `MESH_DATA_DIR` | `mesh-node start` | `./.mesh-data` |
-| `MESH_OLLAMA_URL` / `MESH_OLLAMA_MODEL` | `mesh-node start --executor ollama` | `http://127.0.0.1:11434` / `llama3.2` (override with `--ollama-url` / `--model`) |
-| `MESH_ALLOWED_ISSUERS` / `MESH_REQUIRE_CHECKPOINT_ISSUERS` | `mesh-node start`, `mesh-node doctor` | empty (any signed checkpoint accepted on loopback; a non-loopback bind refuses to start) / `0` |
-| `MESH_CHECKPOINT_TOKEN` | `mesh-node start`, `mesh-client` | unset (export open on loopback, refused beyond it) |
-| `MESH_ALLOWED_PEERS` | `mesh-node start --transport libp2p\|both` | empty (any peer may connect) |
-| `MESH_AUTONAT` / `MESH_DCUTR` | `mesh-node start --transport libp2p\|both` | `0` / `0` (set to `1` to enable) |
-| `MESH_DHT` / `MESH_BOOTSTRAP_PEERS` | `mesh-node start --transport libp2p\|both` | `0` / empty (falls back to the libp2p `--peer` addresses) |
-| `MESH_NOSTR_RELAYS` | `mesh-node start --nostr` / `--nostr-peers` | empty — no default relay set; either flag without one refuses to start |
-| `MESH_NOSTR_ANNOUNCERS` | `mesh-node start --nostr-peers` | empty (any announcer, up to 64 peers) |
-| `MESH_NODE_URL` | `mesh-client --url` | none (flag required) |
-| `MESH_LOG_DIR` / `MESH_LOG_NAME` / `MESH_LOG_LEVEL` | both | off / `mesh-node`\|`mesh-client` / `info` |
+[Configuration](CONFIGURATION.md) has the keys, the precedence order and what a
+file may not set. Environment variables are listed in [`.env.example`](../.env.example);
+both CLIs also read a `.env` file from the working directory.
 
 ### Audit logs
 
@@ -256,7 +251,7 @@ Two knobs decide where a prompt may run, and both are evaluated **before any pro
 
 Placement ([`packages/node-core/src/placement.ts`](../packages/node-core/src/placement.ts)) resolves them in one pass: `localOnly` work always executes on the admitting node; private work only considers owned peers; normal work considers every peer. When peers are configured but none are eligible, the node answers `POLICY_DENY` and never dials — **it does not fall back to local execution**, because silently ignoring the operator's routing intent is the wrong kind of surprise. With no peers at all, private work simply runs locally.
 
-**Executor preference (ADR 0020).** When the request names an executor, placement narrows again *after* the trust filter: the node asks each candidate `/v1/capabilities` — once per peer for its lifetime, eight peers at a time — and puts the ones that say they run that kind first, keeping peers it could not reach behind them and dropping peers that answered without naming it. Trust always outranks capability, so a public peer running exactly the right executor is still refused private work. What a peer advertises is a claim, so this is only a preference and a cheap skip: the peer still enforces its own scopes, and a refusal is routed around as usual. If the filter empties the list, the denial says which kind was unavailable rather than blaming trust.
+**Executor preference (ADR 0020).** When the request names an executor, placement narrows again *after* the trust filter: the node asks each candidate `/v1/capabilities` — eight peers at a time, reusing an answer for five minutes — and puts the ones that say they run that kind first, keeping peers it could not reach behind them and dropping peers that answered without naming it. Trust always outranks capability, so a public peer running exactly the right executor is still refused private work. What a peer advertises is a claim, so this is only a preference and a cheap skip: the peer still enforces its own scopes, and a refusal is routed around as usual. If the filter empties the list, the denial says which kind was unavailable rather than blaming trust.
 
 `sensitivity` is part of the signed policy, so it is covered by `policyDigest` and cannot be stripped in flight; a node verifies both the signature and the digest over the envelope exactly as it arrived, and only then applies the parsed defaults.
 
@@ -267,7 +262,7 @@ A node may also pin `allowedCheckpointIssuers` (`--allowed-issuer <nodeId>`, rep
 Trust profiles decide *where* a prompt may run. Grants decide *who may run one here at all* —
 a question admission never asked before, so on any reachable bind address a stranger who could
 produce a well-formed signed envelope got inference. See
-[ADR 0014](../docs/adr/0014-fleet-capability-grants.md).
+[ADR 0014](adr/0014-fleet-capability-grants.md).
 
 A grant is a root-signed, scoped, expiring credential. It rides **inside** the signed envelope,
 so it cannot be stripped in flight, and it names the public key that must have signed that
@@ -275,19 +270,26 @@ envelope, so one lifted off someone else's request is inert. Verification is off
 no round trip, and no issuer that has to be running.
 
 ```bash
-# once per fleet — the private key never leaves this machine
-mesh-node grant root  --root-key ./fleet-root.json      # prints the public key
+# once per fleet; the private key stays on this machine
+npm run --silent mesh-node -- grant root --root-key ./fleet-root.json      # prints the root public key
 
-# once per principal, offline; renew with a cron and a file copy
-mesh-node grant issue --root-key ./fleet-root.json \
-  --subject <client public key> --executors ollama > worker.grant.json
+# the client's public key (creates the client identity if it does not exist)
+npm run --silent mesh-node -- grant root --root-key ./.mesh-client/client-identity.json
 
-mesh-node start  --grant-root <that public key>
-mesh-client chat --url http://127.0.0.1:8787 --state-dir ./.mesh-client \
+# once per principal, offline
+npm run --silent mesh-node -- grant issue --root-key ./fleet-root.json \
+  --subject <client public key> --executors fake > worker.grant.json
+
+npm run mesh-node -- start --grant-root <root public key>
+npm run mesh-client -- chat --url http://127.0.0.1:8787 --state-dir ./.mesh-client \
   --message "hi" --grant ./worker.grant.json
 ```
 
-**Off by default.** With no `--grant-root`, admission behaves exactly as it did before. Set one
+`grant root` prints the public key of any identity file, which is why it also
+serves for the client's (and, with `<data-dir>/identity.json`, a node's). Name
+the executors the node runs in `--executors`; `fake` is the default node.
+
+**Off by default.** With no `--grant-root`, grants are not required. Set one
 and every sender but the node itself must present a grant — `mesh-node doctor` reports which of
 the two a node is in, and checks a grant file for you with `--grant-file`.
 
@@ -361,9 +363,9 @@ The profile is signed over JCS canonical bytes with the node's Ed25519 identity,
 
 **Everything in a profile is a claim.** A verified signature proves the record came from the node that owns that key and was not altered in flight — it does not prove the node runs those executors, and `trustProfile` is the node's own posture, not your judgement of it. Trust stays local: your `--peer` / `--public-peer` decisions still decide where work may run. `mesh-node doctor` reports `ok profile <nodeId> self-signed and verified` when a node can produce and check its own profile.
 
-## Production P2P
+## libp2p
 
-The libp2p transport is no longer a spike you can only reach from a unit test. A worker can run with **no HTTP listener at all** and still take real work:
+A worker can run with **no HTTP listener at all** and still take real work:
 
 ```bash
 # Worker — libp2p only; prints `listening /ip4/127.0.0.1/tcp/<port>/p2p/<peerId>`
@@ -385,7 +387,7 @@ The client never learns a multiaddr; the prompt crosses a tcp+noise stream. Add 
 
 `--allowed-peer <multiaddr-or-peerId>` (repeatable, or `MESH_ALLOWED_PEERS`) installs a libp2p connection gater: peers outside the list are refused **in both directions**, dialing out and accepting in. It is empty by default, so nothing changes until an operator opts in, and setting it without `--transport libp2p|both` refuses to start rather than silently doing nothing.
 
-**It is reachability, not authorization** ([ADR 0005](../docs/adr/0005-libp2p-peer-allowlist.md)). Envelope signature, replay, expiry, and policy still decide every request; an allowlisted peer gets no shortcut through admission and is not thereby `owned`. Inbound gating happens after the Noise handshake — that is when the peer id is first known — so a denied peer still costs a TCP connection: this is not a DoS defence.
+**It is reachability, not authorization** ([ADR 0005](adr/0005-libp2p-peer-allowlist.md)). Envelope signature, replay, expiry, and policy still decide every request; an allowlisted peer gets no shortcut through admission and is not thereby `owned`. Inbound gating happens after the Noise handshake — that is when the peer id is first known — so a denied peer still costs a TCP connection: this is not a DoS defence.
 
 ### Reachable through a relay
 
@@ -405,7 +407,7 @@ mesh-node start --transport libp2p --relay \
 
 **A relayed link is capped.** Circuit-relay v2 defaults to 128 KiB and two minutes per connection, so a long generation over a relay is reset rather than truncated. Treat relaying as a way to be found, not a way to move bulk, and expect a relay you do not run to enforce its own limits. A relay carries bytes it cannot read — the link is Noise-encrypted end to end — but it does learn who is talking to whom, and the executing worker still sees the prompt in the clear (invariant 4).
 
-### NAT traversal — AutoNAT + DCUtR (wired, unproven beyond loopback)
+### NAT traversal: AutoNAT and DCUtR (unproven beyond loopback)
 
 ```bash
 # Am I reachable? Ask peers to dial me back, and hole-punch relayed links.
@@ -414,9 +416,9 @@ mesh-node start --transport libp2p --autonat --dcutr --relay --data-dir ./.mesh-
 
 `--autonat` (or `MESH_AUTONAT=1`) runs AutoNAT: peers dial this node's observed addresses back, so it learns whether it is publicly reachable instead of assuming it. `--dcutr` (or `MESH_DCUTR=1`) runs DCUtR: over an existing relayed connection the two peers exchange observed addresses and dial simultaneously, upgrading the link to direct so prompt bytes stop flowing through a third party. DCUtR only has something to upgrade when a relay is in play, so pair it with `--relay`. Either flag turns on `identify` (both services read the addresses it observes), and either without `--transport libp2p|both` refuses to start rather than doing nothing quietly. Both are **off by default** — AutoNAT means dialling other peers' addresses on their request, which is not something a loopback dev node should start doing on upgrade.
 
-**Be clear about the evidence.** The gates in [`adapters/transport-libp2p/tests/libp2p-nat.test.ts`](../adapters/transport-libp2p/tests/libp2p-nat.test.ts) prove the services are registered (the node answers `/libp2p/autonat/1.0.0` and `/libp2p/dcutr`, and answers neither by default) and that turning them on does not break a signed execute stream. They run on loopback, where every node is already directly dialable — **there is no NAT there to traverse**. A real hole punch needs two hosts behind separate routers and a reachable relay, which this POC has no way to test; symmetric NATs defeat DCUtR regardless, and AutoNAT's verdict is only as good as the peers willing to dial you back. See [ADR 0007](../docs/adr/0007-nat-traversal-autonat-dcutr.md) for what is proven and what is not. The peer allowlist still gates every connection these services create.
+**Be clear about the evidence.** The gates in [`adapters/transport-libp2p/tests/libp2p-nat.test.ts`](../adapters/transport-libp2p/tests/libp2p-nat.test.ts) prove the services are registered (the node answers `/libp2p/autonat/1.0.0` and `/libp2p/dcutr`, and answers neither by default) and that turning them on does not break a signed execute stream. They run on loopback, where every node is already directly dialable — **there is no NAT there to traverse**. A real hole punch needs two hosts behind separate routers and a reachable relay, which the automated tests cannot do ([manual runbook](prove-nat.md)); symmetric NATs defeat DCUtR regardless, and AutoNAT's verdict is only as good as the peers willing to dial you back. See [ADR 0007](adr/0007-nat-traversal-autonat-dcutr.md) for what is proven and what is not. The peer allowlist still gates every connection these services create.
 
-### Peer routing — Kad-DHT (shipped, bring your own bootstrap)
+### Peer routing: Kad-DHT (bring your own bootstrap)
 
 ```bash
 # One node an operator already runs is the whole bootstrap set.
@@ -428,9 +430,9 @@ mesh-node start --transport libp2p --dht --bootstrap /ip4/127.0.0.1/tcp/<seed-po
 
 **A DHT searches a network you have already joined; it does not join one for you.** With an empty routing table every query finds nothing, and this project ships **no default bootstrap set** — no hardcoded IPFS or libp2p servers, mandatory or otherwise, because that is a required central service under a different name (invariant 1) and an eclipse position for whoever runs it. The mesh runs its own protocol id and never joins the public Amino DHT. That bootstrap dependency is gated as a test, not just described: [`tests/e2e/dht-gate.test.ts`](../tests/e2e/dht-gate.test.ts) proves a third node routes to a worker nobody configured **and** that the same query finds nothing without a bootstrap peer.
 
-What is not proven: anything about scale, churn, or hostility. Three cooperating processes on one host is not a network, and Kademlia's real problems — Sybil crowding, routing-table eclipse, record poisoning — need many nodes and an adversary to show. A DHT record is a claim about where a peer lives, never a trust signal: `--allowed-peer` still gates every connection the DHT names, and admission still decides every request. See [ADR 0008](../docs/adr/0008-kad-dht-peer-routing.md).
+What is not proven: anything about scale, churn, or hostility. Three cooperating processes on one host is not a network, and Kademlia's real problems — Sybil crowding, routing-table eclipse, record poisoning — need many nodes and an adversary to show. A DHT record is a claim about where a peer lives, never a trust signal: `--allowed-peer` still gates every connection the DHT names, and admission still decides every request. See [ADR 0008](adr/0008-kad-dht-peer-routing.md).
 
-### Optional internet discovery — Nostr relays (shipped, bring your own relay)
+### Internet discovery: Nostr relays (bring your own relay)
 
 ```bash
 # Worker announces where it lives; gateway reads the same relays and adds it.
@@ -445,28 +447,19 @@ mesh-node start --port 8787 --data-dir ./.mesh-gw \
 
 **A relay is a pipe, not an authority.** The Nostr event's own secp256k1 signature only proves some key wrote it, so the claim inside carries an Ed25519 signature from the node's mesh identity, and a reader believes `nodeId` only after re-deriving it from the key that signed (ADR 0002). An announcement that fails that check is dropped, so **nobody can advertise a fresh address under a node id you already trust** — gated in [`tests/e2e/nostr-discovery-gate.test.ts`](../tests/e2e/nostr-discovery-gate.test.ts), which also proves work runs on a peer learned only from a relay and that such a peer is still refused private work. No relay is a required dependency: every relay being down costs an announcement and a log line, not a node.
 
-**Announcing is publishing.** A node id and a reachable address land on a stranger's disk, publicly, for as long as they choose, and the derived relay pubkey links every announcement a node makes. Nothing else goes to a relay — no prompts, outputs, models, or capacity — and the default is off for exactly this reason. Sybil and spam are unaddressed: anyone can publish a well-signed announcement for a node they control, and admission is what keeps that cheap. See [ADR 0009](../docs/adr/0009-nostr-discovery.md).
+**Announcing is publishing.** A node id and a reachable address land on a stranger's disk, publicly, for as long as they choose, and the derived relay pubkey links every announcement a node makes. Nothing else goes to a relay — no prompts, outputs, models, or capacity — and the default is off for exactly this reason. Sybil and spam are unaddressed: anyone can publish a well-signed announcement for a node they control, and admission is what keeps that cheap. See [ADR 0009](adr/0009-nostr-discovery.md).
 
 ### Multi-host proof (opt-in, needs Docker)
 
 ```bash
-./scripts/prove-multihost.sh          # build, run all four scenarios, tear down
+./scripts/prove-multihost.sh             # build, run all scenarios, tear down
 MESH_MULTIHOST_LIVE=1 npm test           # the same, asserted as a gate
 ```
 
 Loopback gates prove the wiring but cannot fail the way these features exist to prevent: when the direct address always works, "reached through the relay" and "reached" are indistinguishable. [`docker/multihost/compose.yml`](../docker/multihost/compose.yml) puts the worker and the gateway on **two Docker networks that cannot route to each other**, bridged only by a dual-homed relay, so the direct path is impossible by kernel rule rather than by agreement. The first thing the script does is open a TCP connection from the gateway to the worker and require it to fail; if the networks turn out to be reachable it aborts, because nothing after that would mean anything.
 
-Then, in that topology: the gateway chats over a circuit relay; over a peer id resolved through the DHT with no worker address configured; and with a worker it learned from a Nostr relay running inside the topology ([`scripts/nostr-relay-mock.mjs`](../scripts/nostr-relay-mock.mjs) — no public relay, no public bootstrap peer). Each asserts the worker's own checkpoint shows it owns the session (the gateway may cache that worker-signed checkpoint for resume; it must not re-issue), and the relay-discovered peer is still refused private work. The negative runs in the same topology: the same DHT configuration with no bootstrap peer reaches nobody.
+Then, in that topology: the gateway chats over a circuit relay; over a peer id resolved through the DHT with no worker address configured; and with a worker it learned from a Nostr relay running inside the topology ([`scripts/nostr-relay-mock.mjs`](../scripts/nostr-relay-mock.mjs) — no public relay, no public bootstrap peer). Each asserts the worker's own checkpoint shows it owns the session (the gateway may cache that worker-signed checkpoint for resume; it must not re-issue), and the relay-discovered peer is still refused private work. Two more scenarios run in the same topology: the same DHT configuration with no bootstrap peer reaches nobody, and a relayed stream over the relay's limit resets instead of truncating.
 
-Everything is opt-in. Without `MESH_MULTIHOST_LIVE=1` or with the daemon down, `npm test` skips it and the script says the daemon is the reason. **What this does not prove:** home-router NAT, symmetric-NAT hole punching, the public internet, DHT behaviour at scale or under adversaries, and real Nostr relay rate limits or moderation. Docker bridge isolation is a routing table, not a middlebox. See [ADR 0010](../docs/adr/0010-multihost-proof.md).
+Everything is opt-in. Without `MESH_MULTIHOST_LIVE=1` or with the daemon down, `npm test` skips it and the script says the daemon is the reason. **What this does not prove:** home-router NAT, symmetric-NAT hole punching, the public internet, DHT behaviour at scale or under adversaries, and real Nostr relay rate limits or moderation. Docker bridge isolation is a routing table, not a middlebox. See [ADR 0010](adr/0010-multihost-proof.md).
 
-### Still open (not shipped, not faked)
-
-| Gap | Where it stands |
-|---|---|
-| DHT at scale | Kademlia routing ships and routes across isolated Docker networks. Controlled allowlist-over-DHT poison resistance is gated in unit tests. Still three cooperating nodes: no public Sybil/eclipse mitigations beyond the allowlist |
-| Proven NAT traversal | Circuit relay carries work across Docker-isolated networks. AutoNAT/DCUtR remain loopback-registered; optional operator runbook at `docs/prove-nat.md` (`MESH_NAT_LIVE=1`). **Home-router NAT is still unproven** |
-| WAN / internet mesh | Everything gated here runs on loopback, a LAN, or one host's Docker networks. No public bootstrap peers and no default relay set (both by design) |
-| Nostr at scale or under hostility | Adapter ships; Docker multi-host + always-on N5–N7 controlled-mock hostility (rate-limit / silent-drop / dual-relay) gates fail-closed discovery. Real public relay moderation only under `MESH_NOSTR_LIVE=1` |
-| Relayed throughput | Operator-tunable hop limits (`--relay-data-limit-bytes` etc.); over-budget streams reset (unit + multi-host R5). Untuned under sustained WAN load |
-| Backpressure tuning | Execute path drains on `writableNeedsDrain`; inbound execute streams capped (`MAX_INBOUND_EXECUTE_STREAMS`). libp2p defaults otherwise |
+What is not yet proven is listed in the [roadmap](ROADMAP.md#not-proven).

@@ -6,7 +6,7 @@
 
 ## Context
 
-There are three ways to reach a peer you were not configured with: circuit relay (ADR 0007), Kademlia peer routing (ADR 0008), and Nostr announcements (ADR 0009). Every one of them is gated on loopback, and the README says so in the "Still open" table — three separate rows amounting to "none of this has crossed a network boundary."
+There are three ways to reach a peer you were not configured with: circuit relay (ADR 0007), Kademlia peer routing (ADR 0008), and Nostr announcements (ADR 0009). Every one of them is gated on loopback, so when this was decided none of them had crossed a network boundary.
 
 Loopback gates are not worthless: they prove the wiring, the signatures, and the admission behaviour. But they cannot fail in the way the feature is supposed to prevent. On loopback the direct address always works, so a test that appears to prove "the gateway reached the worker through the relay" proves only "the gateway reached the worker." The interesting claim — that work still flows when the direct path is *impossible* — was never exercised. That is the difference between wiring and routing.
 
@@ -57,7 +57,7 @@ Building a topology where the direct path is genuinely impossible immediately br
 - **A relayed stream is capped.** The default circuit-relay limits are 128 KiB and two minutes per connection. A long generation over a relay will be reset mid-stream, and the client sees a failed turn rather than a truncated answer. Relaying is a way to be reachable, not a way to move bulk; a relay operator who wants otherwise raises their own limits.
 - **The compose topology is not a deployment template.** `--insecure` and `--allow-open-rehydrate` are set because it is a sealed test network with no strangers in it. Both are refusals-by-default elsewhere for good reason.
 - **The gate skips rather than fails without Docker,** and `scripts/prove-multihost.sh` names a dead daemon as the cause instead of emitting compose errors. `npm test` stays green on a machine that has never installed Docker, which is the normal case for this repo.
-- The three README rows about multi-host gaps narrow rather than disappear: the "no multi-host run" clause is now false, everything about NAT and hostility is still true.
+- The multi-host gap narrows rather than disappears: everything about NAT and hostility is still open.
 
 ## Rejected alternatives
 

@@ -14,9 +14,9 @@ That demo exercises protocol separation, node identity, discovery, decentralized
 
 | Deliverable | Role |
 |---|---|
-| Protocol | Identity, handshake, capabilities, execution, streams, checkpoints, trust evidence |
+| Protocol | Identity, capabilities, execution, streams, checkpoints, trust evidence |
 | `mesh-node` | Node daemon CLI: admit, place, execute, checkpoint |
-| `mesh-client` | Client CLI: chat, sessions, inspect (built on shared libraries and an SDK) |
+| `mesh-client` | Client CLI: chat, checkpoint and failover, profile and attestation checks |
 | Pluggable adapters | Discovery, transport, identity, sessions, attestation, executors |
 | Local placement | Every node runs the same placement library, not a central scheduler |
 | Test harness and evals | One-node, two-node, dropped-node; architecture and security merge gates |

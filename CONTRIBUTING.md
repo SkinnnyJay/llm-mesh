@@ -9,8 +9,10 @@ a rewrite.
 1. [`AGENTS.md`](AGENTS.md) — the operating manual. Non-negotiable invariants,
    architecture, forbidden shortcuts. It applies to humans and agents alike.
 2. [`docs/GOAL.md`](docs/GOAL.md) — the goal, the demo it is built around, and what is out of scope.
-3. [`docs/LIBRARIES.md`](docs/LIBRARIES.md) — the what the project depends on. A new
+3. [`docs/LIBRARIES.md`](docs/LIBRARIES.md) — what the project depends on. A new
    dependency needs an ADR.
+
+To add an executor or another adapter, see [`docs/EXTENDING.md`](docs/EXTENDING.md).
 
 The short version: **no required central service**, **trust is local**,
 **claims are not facts**, **policy before plaintext**, **core does not import
@@ -94,25 +96,18 @@ failure. Never dump prompt text in a trace.
 
 ### Measuring coverage
 
-Coverage is a way to find untested paths, not a target to hit, so the provider
-is not a dependency — the repo keeps three devDependencies on purpose. Install
-it for the run and drop it again:
+Coverage is a way to find untested paths, not a target, so the provider is not a
+dependency. Install it for the run:
 
 ```bash
 npm install --no-save @vitest/coverage-v8
 npx vitest run --project default --coverage.enabled --coverage.provider=v8 \
-  --coverage.all=false --coverage.reporter=text
+  --coverage.reporter=text
 ```
 
-Leave `--coverage.all=false` on and do not filter to `src/**`: cross-package
-imports resolve to each workspace's `dist/`, so restricting the include stops
-source maps remapping and reports whole packages as untested when they are not.
-
-Instrumentation slows every test down. The two suites that spawn real nodes
-(`apps/mesh-client/tests/cli.test.ts`, `apps/mesh-node/tests/cli-config.test.ts`) can
-exceed their 20s budget under it; exclude them rather than raising the budget,
-since they cover the binaries through subprocesses that coverage cannot see
-anyway.
+The two suites that spawn real nodes (`apps/mesh-client/tests/cli.test.ts`,
+`apps/mesh-node/tests/cli-config.test.ts`) can time out under instrumentation;
+exclude them rather than raising their timeouts.
 
 ## Commits and PRs
 

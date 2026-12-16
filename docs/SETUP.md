@@ -11,7 +11,7 @@ Prerequisites, repository layout, and workspace conventions. `npm test` runs 1,4
 | Ollama | Initial local executor (optional for fake-executor tests) |
 | Git | Source control |
 
-Optional later: Docker / testcontainers, Toxiproxy, Cosign, gitleaks.
+Optional: Docker for the multi-host proof, and Cosign to verify a signed release artifact.
 
 ## Workspace layout
 
@@ -22,13 +22,14 @@ llm-mesh/
 │   ├── mesh-client/    # client binary
 │   └── mesh-inspector/ # read-only UI proxy
 ├── packages/           # protocol, domain, identity, sessions, node-core,
-│                       # client-core, testing, logging, attest, sdk
+│                       # client-core, testing, logging, observability, attest, sdk
 ├── adapters/           # transport-http, transport-libp2p, session-sqlite,
 │                       # discovery-mdns, discovery-nostr, executor-ollama,
 │                       # executor-cli-agent
 ├── devtools/           # mesh-lab
 ├── tests/              # repo gates, e2e, evals
-├── scripts/            # demo-local-mesh.sh, release manifest verification
+├── scripts/            # gates, demos, proofs; see scripts/README.md
+├── docker/             # multi-host proof topology
 ├── docs/               # guides and adr/
 ├── .env.example        # documented MESH_* defaults; copy to .env
 ├── CONTRIBUTING.md

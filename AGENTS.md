@@ -77,7 +77,7 @@ Placement is a **library every node runs locally**, not a scheduler service. Nod
 - For foundational choices, write or update an ADR under `docs/adr/` before implementing.  
 - Validate library versions and security properties before locking them in.  
 - Prefer small vertical slices over broad unfinished abstractions.  
-- Keep a visible deferred-features list so scope does not leak into the POC.
+- Keep deferred features listed in [`docs/ROADMAP.md`](docs/ROADMAP.md) so scope does not leak into the POC.
 
 ### TDD (value-added only)
 
@@ -154,7 +154,7 @@ npm ci
 npm run build
 npm run typecheck
 npm test                   # full vitest suite (packages + adapters + apps + e2e)
-npm run verify             # clean → ci → build → typecheck → test → attest smoke
+npm run verify             # clean → ci → build → typecheck → biome → doc gates → test → smoke
 
 npm run test:unit          # vitest --project default (no e2e/evals)
 npm run test:e2e           # vitest --project e2e (tests/e2e/**)

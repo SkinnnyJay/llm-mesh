@@ -7,10 +7,9 @@
 ## Context
 
 The protocol has carried a `usage` event, with input and output token counts,
-from the start. No executor ever sent one. The admin console (ADR 0027, since withdrawn) was meant to chart token
-usage, model, latency, thinking and cost per agent, and the owner's direction
-was that those figures come from the models themselves, which already track
-them, not from estimates the node invents.
+from the start. No executor ever sent one. Token usage, model, latency, thinking and cost
+should come from the models themselves, which already track them, not from
+estimates the node invents.
 
 ## Decision
 
@@ -34,8 +33,8 @@ them, not from estimates the node invents.
      and demos can assert exact totals.
 
 3. **`costUsd` is only ever a reported cost.** An operator's price table can
-   estimate cost for models that report none, but that estimate lives in the
-   node's metrics, labelled as one. It never travels as `costUsd`.
+   estimate cost for models that report none, but an estimate never travels as
+   `costUsd`.
 
 4. **No content.** The event carries counts, durations and a model name. A
    field for a model's reasoning text would be refused by the schema, and

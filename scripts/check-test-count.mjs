@@ -2,7 +2,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
-const DOCS = ["docs/STATUS.md", "docs/SETUP.md"];
+const DOCS = ["docs/SETUP.md"];
 const CLAIM = /([\d,]+) tests/g;
 
 const listed = execFileSync("npx", ["vitest", "list"], {

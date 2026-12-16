@@ -11,7 +11,7 @@ early, as a cheap reject. Much later, after the rate limit and the in-flight
 cap, the node calls `remember` to record the message id. Between the two are
 several awaits, including signature verification.
 
-Writing hostile-load tests for 1.4.0 turned up three problems with that
+Writing hostile-load tests turned up three problems with that
 arrangement:
 
 1. **Concurrent copies all executed.** Twenty copies of one signed envelope,

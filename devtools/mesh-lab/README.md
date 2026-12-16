@@ -44,12 +44,15 @@ Env:
 
 ## API (loopback)
 
+- `GET /api/health`
 - `GET /api/topology`
+- `GET /api/events/recent`
 - `GET /api/events` (SSE)
 - `GET /api/actors/:id` — live-refreshed **full metadata** for node/client/inference
 - `POST /api/nodes` · `DELETE /api/nodes/:id` · `POST /api/nodes/:id/restart`
 - `POST /api/clients` · `DELETE /api/clients/:id`
 - `POST /api/clients/:id/chat` `{ "message": "…" }`
+- `POST /api/workflows/run`
 
 ### Actor metadata
 
@@ -70,5 +73,6 @@ previews.
 
 ## Remove / exclude
 
-Delete `devtools/mesh-lab` and drop `"devtools/*"` from root workspaces if you
-do not want the lab at all. Default `build:topo` never builds this package.
+The default `npm run build` does not build this package. To remove it entirely,
+delete `devtools/mesh-lab`, `tests/e2e/lab-gate.test.ts` and `"devtools/*"` from
+the root workspaces.

@@ -10,7 +10,7 @@ HTTP/SSE is one transport on the way to multi-node LAN and later libp2p/P2P. If 
 
 ## Decision
 
-Before the HTTP and SQLite APIs harden, the following invariants are normative. Implementations may start in-process (in-process) but must not contradict them.
+Before the HTTP and SQLite APIs harden, the following invariants are normative. Implementations may start in-process but must not contradict them.
 
 ### 1. Authenticated work unit
 
@@ -40,7 +40,7 @@ Do not app-sign every token.
 Stream events MUST include:
 
 - `requestId`  
-- monotonic `sequence` (uint, start at 0 or 1 — pick one in schema ADR and freeze)  
+- monotonic `sequence` (uint, starting at 0)  
 - `type` discriminated union (`accepted` | `token` | `usage` | `checkpoint` | `completed` | `failed` | …)  
 
 Integrity of the stream = sequence discipline + authenticated channel (TLS/HTTP now; Noise/libp2p later).

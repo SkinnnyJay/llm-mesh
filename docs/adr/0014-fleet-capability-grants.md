@@ -100,7 +100,7 @@ Adopt **fleet capability grants**: root-signed, scoped, expiring credentials, ve
   a prerequisite, since `mesh-client` currently mints a throwaway keypair per invocation — turns
   that key into a durable theft target it was not before.
 - **Mixed-version rollout depends on a peer that refuses being routed around**, which is why
-  that fix shipped first and separately (`862c537`): a node predating the optional `grant` field
+  that fix shipped first and separately: a node predating the optional `grant` field
   rejects the envelope with 400 `SCHEMA_INVALID`, and before that fix one such peer at the head
   of the candidate list killed the request instead of failing over.
 - **Checkpoint push is not covered.** The rehydrate route is unauthenticated, and a first-seen
@@ -110,6 +110,10 @@ Adopt **fleet capability grants**: root-signed, scoped, expiring credentials, ve
   re-signing later; authorizing that route needs connection-level proof of possession first.
 - **Nothing here bounds resource use.** Grants make the execution queue *owned*, which is what a
   per-sender quota needs in order to mean anything, but the concurrency cap remains global.
+
+Later decisions changed two of these: [ADR 0017](0017-checkpoint-push-proof.md)
+added proof of possession, so the push scope is now read, and per-sender
+concurrency and rate limits now bound resource use.
 
 ## Rejected alternatives
 

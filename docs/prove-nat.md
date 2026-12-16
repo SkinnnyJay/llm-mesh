@@ -1,4 +1,4 @@
-# prove-nat — Operator checklist for two-host AutoNAT / DCUtR / relay proof
+# Proving AutoNAT, DCUtR and relay across two hosts
 
 > **Scope:** This runbook proves that `--autonat` and `--dcutr` work across a real
 > home-router NAT boundary, and that DCUtR upgrades a relayed connection to a direct
@@ -19,7 +19,7 @@
 
 ### On both hosts
 
-- Node ≥ 20 with this repo built (`npm run build`)
+- Node.js 20.19.3 or later with this repo built (`npm run build`)
 - Outbound TCP unrestricted (most home routers allow this)
 - A mutually reachable relay node (see step 3 below)
 
@@ -65,7 +65,7 @@ npm run mesh-node -- start \
 If the public address is forwarded rather than bound on the host, also pass
 `--announce /ip4/<PUBLIC_IP>/tcp/4001`.
 
-Note the `/ip4/<PUBLIC_IP>/tcp/4001/p2p/<RELAY_PEER_ID>` multiaddr from the logs.
+Note the `/ip4/<PUBLIC_IP>/tcp/4001/p2p/<RELAY_PEER_ID>` multiaddr it prints.
 Call it `$RELAY_ADDR` below.
 
 ---
@@ -89,17 +89,18 @@ npm run mesh-node -- start \
   --insecure
 ```
 
-Confirm in the logs:
-- `listening (/ip4/…/tcp/4101/p2p/…)` — local address
-- `listening (/dns4/<relay-host>/…/p2p-circuit/p2p/…)` — circuit address
-- `/libp2p/autonat/1.0.0` registered (look for `autonat service started`)
+Confirm in the output:
+
+- `listening /ip4/…/tcp/4101/p2p/…`: local address
+- `listening /…/p2p-circuit/p2p/…`: circuit address
 
 `--insecure` is needed because the HTTP listener is then cleartext on the local
 network, so use a network you trust.
 
-Record the circuit address as `$WORKER_CIRCUIT` and the Node A mesh nodeId
-(`$NODE_A_ID` from step 0) as
-`$WORKER_NODE_ID`.
+Record the circuit address as `$WORKER_CIRCUIT`.
+
+To see AutoNAT and DCUtR activity in steps 4 and 5, prefix this command and the
+one in step 3 with `DEBUG='libp2p:auto-nat*,libp2p:dcutr*'`.
 
 ---
 
@@ -135,23 +136,18 @@ npm run mesh-client -- chat \
   --session-id nat-proof-01
 ```
 
-Then check Node B's logs for a DCUtR upgrade event.  libp2p logs
-`"direct connection upgraded via DCUtR"` (or similar) when the hole punch
-succeeds.  If the router does not cooperate the connection stays relayed —
-this is still a valid result but does NOT count as a DCUtR proof.
+Then check the `libp2p:dcutr` debug output on both nodes. A successful upgrade
+logs `DCUtR to <peer> succeeded` and closes the relayed connection. If the
+routers do not cooperate the connection stays relayed; that is a valid result
+but does not count as a DCUtR proof.
 
 ---
 
-### 5. Verify AutoNAT reachability verdict
+### 5. Check AutoNAT activity
 
-```bash
-# On Node A — look for autonat verdict in logs
-npm run mesh-node -- doctor --data-dir ./.mesh-data
-```
-
-AutoNAT probes from peers that dial back Node A's observed addresses.
-With only one other peer the sample is small; add more peers for a stronger
-verdict.
+Look for `libp2p:auto-nat` debug output on Node A. AutoNAT asks other peers to
+dial Node A's observed addresses back. With only one or two peers the sample is
+small, so add more for a stronger verdict.
 
 ---
 
@@ -174,8 +170,8 @@ it the script skips and exits 0, which proves nothing.
 
 | Claim | How to confirm |
 |---|---|
-| AutoNAT is wired up | Both nodes register `/libp2p/autonat/1.0.0` and emit a reachability verdict |
-| DCUtR upgrade works | Node B logs a direct-connection upgrade after the initial relayed dial |
+| AutoNAT is wired up | Both nodes show `libp2p:auto-nat` debug activity |
+| DCUtR upgrade works | `libp2p:dcutr` logs a success after the initial relayed dial |
 | Work still flows | `mesh-client chat` returns the expected echo |
 | Policy unchanged | Private-work refusal still holds across the hole-punched connection |
 

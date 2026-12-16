@@ -6,7 +6,7 @@
 
 ## Context
 
-1.4.0 gave a client ten seconds to send its whole request. That bounds how
+A client has ten seconds to send its whole request. That bounds how
 long one stalled socket lives. It does not bound how many there are: inside
 those ten seconds one address could open sockets until the process ran out of
 file descriptors, and every honest client would then be refused by the
@@ -38,7 +38,7 @@ them.
    limits. Both are `--max-connections-per-address` and `--max-connections`,
    with matching environment variables and YAML keys.
 
-4. **Named proxies are exempt from the per-client cap** (added in 1.6.0).
+4. **Named proxies are exempt from the per-client cap**.
    `--trusted-proxy <address|cidr>` names them, because a proxy's pooled
    sockets carry many clients' requests and say nothing about any one of
    them. The total cap still counts every socket, and per-agent limits behind

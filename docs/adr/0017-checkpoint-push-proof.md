@@ -56,9 +56,9 @@ key, sent alongside the checkpoint.
    than presenting none. `--require-checkpoint-proof` makes a missing proof a refusal, and
    `mesh-node doctor` reports a reachable node that has not turned it on.
 
-5. **This does not re-open the grant scope.** `checkpointPush` stays reserved. Proof of
-   possession is the precondition for reading it, not a decision to read it, and turning it on
-   is a separate slice with its own gates.
+5. **The `checkpointPush` grant scope is read only with a proof.** On a node with both
+   `--grant-root` and `--require-checkpoint-proof`, the pusher must also present a grant that
+   carries the scope. Enabling grants alone does not gate pushes, so it cannot break failover.
 
 ## Consequences
 

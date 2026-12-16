@@ -16,7 +16,7 @@ They are the same thing. A record of third-party behaviour that travels between 
 
 **No node transmits observations about a third party, and no node lets another node's claim about a third party change local policy.**
 
-Local, content-free observation stays: peer state in memory, structured logs under the field allowlist, `mesh node doctor`. None of it leaves the node, and none of it is a wire format.
+Local, content-free observation stays: peer state in memory, structured logs under the field allowlist, `mesh-node doctor`. None of it leaves the node, and none of it is a wire format.
 
 ## Consequences
 

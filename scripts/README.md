@@ -19,7 +19,8 @@ install and an attestation smoke test.
 
 ## Demos and proofs
 
-Runnable evidence. The first two need nothing but Node; the last needs Docker.
+Runnable evidence. The first three need only Node, `prove-multihost.sh` needs
+Docker, and `prove-nat.sh` needs two hosts behind separate routers.
 
 | Script | Proves |
 |---|---|
@@ -45,3 +46,4 @@ Two suites carry their own opt-in flags rather than a script:
 ## Shared
 
 `lib/local-mesh.sh` is sourced by the demo and chaos scripts, never run directly.
+`working-tree-files.mjs` is imported by the doc-link and test-coverage gates.
