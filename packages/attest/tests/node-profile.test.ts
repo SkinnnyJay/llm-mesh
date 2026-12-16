@@ -1,7 +1,7 @@
 import { DEFAULT_PROFILE_TTL_MS, issueNodeProfile, verifyNodeProfile } from "@mesh/attest";
 import { MeshErrorCode } from "@mesh/domain";
 import { createWebCryptoIdentity } from "@mesh/identity";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 async function issue(overrides: Partial<Parameters<typeof issueNodeProfile>[0]> = {}) {
   const identity = await createWebCryptoIdentity();
@@ -53,6 +53,21 @@ describe("issueNodeProfile", () => {
     const profile = await issue();
 
     expect("models" in profile).toBe(false);
+  });
+
+  it("rejects a model name over the wire limit before using the identity", async () => {
+    const identity = await createWebCryptoIdentity();
+    const getPublicKey = vi.spyOn(identity, "getPublicKey");
+
+    await expect(
+      issueNodeProfile({
+        identity,
+        trustProfile: "owned",
+        executors: ["fake"],
+        models: ["m".repeat(129)],
+      }),
+    ).rejects.toThrow();
+    expect(getPublicKey).not.toHaveBeenCalled();
   });
 
   it("rejects an empty executor list", async () => {

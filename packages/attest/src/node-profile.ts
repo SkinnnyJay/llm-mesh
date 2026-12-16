@@ -11,9 +11,9 @@ import {
   buildSignableNodeProfile,
   canonicalNodeProfileBytes,
   MAX_ADVERTISED_EXECUTORS,
+  MAX_ADVERTISED_MODEL_NAME_CHARS,
   MAX_ADVERTISED_MODELS,
   MAX_EXECUTOR_NAME_CHARS,
-  MAX_MODEL_NAME_CHARS,
   MESH_PROTOCOL,
   SignableNodeProfileSchema,
   type SignedNodeProfile,
@@ -37,7 +37,7 @@ const IssueNodeProfileOptionsSchema = z
       .min(1)
       .max(MAX_ADVERTISED_EXECUTORS),
     models: z
-      .array(z.string().min(1).max(MAX_MODEL_NAME_CHARS))
+      .array(z.string().min(1).max(MAX_ADVERTISED_MODEL_NAME_CHARS))
       .max(MAX_ADVERTISED_MODELS)
       .optional(),
     ttlMs: z.number().int().positive().default(DEFAULT_PROFILE_TTL_MS),

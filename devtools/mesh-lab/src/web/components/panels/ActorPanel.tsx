@@ -10,7 +10,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useLabStore } from "@/lib/store";
 import type { LabActor } from "@/lib/types";
-import { ActorActions } from "./ActorActions.js";
+import { ActorActions, type BusyState } from "./ActorActions.js";
 import { ActorChat, type ChatDraft } from "./ActorChat.js";
 import { ActorDetail } from "./ActorDetail.js";
 import { ActorEvents } from "./ActorEvents.js";
@@ -37,7 +37,13 @@ function ActorHeading({ actor }: { actor: LabActor | null }) {
   );
 }
 
-function ActorTabs({ actor, draft }: { actor: LabActor; draft: ChatDraft }) {
+interface ActorTabsProps {
+  actor: LabActor;
+  draft: ChatDraft;
+  busyState: BusyState;
+}
+
+function ActorTabs({ actor, draft, busyState }: ActorTabsProps) {
   return (
     <Tabs defaultValue={DETAIL_TAB} className="flex min-h-0 flex-1 flex-col">
       <TabsList>
@@ -49,11 +55,11 @@ function ActorTabs({ actor, draft }: { actor: LabActor; draft: ChatDraft }) {
       <TabsContent value={DETAIL_TAB} className="min-h-0 flex-1 space-y-3 overflow-y-auto">
         <ActorDetail actor={actor} />
         <Separator />
-        <ActorActions actor={actor} />
+        <ActorActions actor={actor} {...busyState} />
       </TabsContent>
 
       <TabsContent value="chat" className="space-y-3">
-        <ActorChat actor={actor} draft={draft} />
+        <ActorChat actor={actor} draft={draft} {...busyState} />
       </TabsContent>
 
       <TabsContent value="events" className="min-h-0 flex-1">
@@ -71,6 +77,7 @@ export function ActorPanel() {
   );
   const [message, setMessage] = useState("hello from mesh lab");
   const [lastReply, setLastReply] = useState<ChatDraft["lastReply"]>(null);
+  const [busy, setBusy] = useState(false);
 
   return (
     <Sheet
@@ -84,7 +91,11 @@ export function ActorPanel() {
       <SheetContent>
         <ActorHeading actor={actor} />
         {actor ? (
-          <ActorTabs actor={actor} draft={{ message, setMessage, lastReply, setLastReply }} />
+          <ActorTabs
+            actor={actor}
+            draft={{ message, setMessage, lastReply, setLastReply }}
+            busyState={{ busy, setBusy }}
+          />
         ) : null}
       </SheetContent>
     </Sheet>

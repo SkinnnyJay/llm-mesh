@@ -1,9 +1,9 @@
-import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/input";
 import { postJson } from "@/lib/api";
 import { useLabStore } from "@/lib/store";
 import type { LabActor, Topology } from "@/lib/types";
+import type { BusyState } from "./ActorActions.js";
 
 interface Reply {
   actorId: string;
@@ -17,9 +17,13 @@ export interface ChatDraft {
   setLastReply: (reply: Reply | null) => void;
 }
 
-export function ActorChat({ actor, draft }: { actor: LabActor; draft: ChatDraft }) {
+interface ActorChatProps extends BusyState {
+  actor: LabActor;
+  draft: ChatDraft;
+}
+
+export function ActorChat({ actor, draft, busy, setBusy }: ActorChatProps) {
   const setTopology = useLabStore((s) => s.setTopology);
-  const [busy, setBusy] = useState(false);
   const { message, setMessage, lastReply, setLastReply } = draft;
   const reply = lastReply !== null && lastReply.actorId === actor.id ? lastReply.text : null;
 

@@ -1,8 +1,13 @@
-import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import { useLabStore } from "@/lib/store";
 import type { LabActor, Topology } from "@/lib/types";
+
+/** Owned by the panel, which outlives the tabs, so a running request still blocks after a switch. */
+export interface BusyState {
+  busy: boolean;
+  setBusy: (busy: boolean) => void;
+}
 
 interface Removal {
   label: string;
@@ -27,11 +32,10 @@ function removalsFor(actor: LabActor): Removal[] {
   return [];
 }
 
-export function ActorActions({ actor }: { actor: LabActor }) {
+export function ActorActions({ actor, busy, setBusy }: BusyState & { actor: LabActor }) {
   const select = useLabStore((s) => s.select);
   const refreshActor = useLabStore((s) => s.refreshActor);
   const setTopology = useLabStore((s) => s.setTopology);
-  const [busy, setBusy] = useState(false);
 
   const whileBusy = async (work: () => Promise<void>): Promise<void> => {
     setBusy(true);

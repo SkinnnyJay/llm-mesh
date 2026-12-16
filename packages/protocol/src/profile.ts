@@ -3,9 +3,9 @@ import { canonicalBytes } from "./canonical.js";
 import {
   EXPIRY_ORDER_MESSAGE,
   MAX_ADVERTISED_EXECUTORS,
+  MAX_ADVERTISED_MODEL_NAME_CHARS,
   MAX_ADVERTISED_MODELS,
   MAX_EXECUTOR_NAME_CHARS,
-  MAX_MODEL_NAME_CHARS,
 } from "./limits.js";
 import {
   NonEmptyStringSchema,
@@ -25,7 +25,7 @@ const NodeProfileFields = {
     .min(1)
     .max(MAX_ADVERTISED_EXECUTORS),
   models: z
-    .array(z.string().min(1).max(MAX_MODEL_NAME_CHARS))
+    .array(z.string().min(1).max(MAX_ADVERTISED_MODEL_NAME_CHARS))
     .max(MAX_ADVERTISED_MODELS)
     .optional(),
   issuedAtMs: TimestampMsSchema,
