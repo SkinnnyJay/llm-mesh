@@ -7,24 +7,23 @@ import { fileURLToPath } from "node:url";
 const repoRoot = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const EXCLUDED = new Set(["mesh-lab"]);
 
+/** The manifests of the workspaces matched by one `dir/*` pattern. */
+function manifestsUnder(pattern) {
+  const base = path.join(repoRoot, pattern.replace(/\/\*$/, ""));
+  if (!existsSync(base)) return [];
+  return readdirSync(base, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => path.join(base, entry.name, "package.json"))
+    .filter((manifest) => existsSync(manifest))
+    .map((manifest) => JSON.parse(readFileSync(manifest, "utf8")));
+}
+
 function readWorkspaces() {
   const root = JSON.parse(readFileSync(path.join(repoRoot, "package.json"), "utf8"));
-  const found = new Map();
-  for (const pattern of root.workspaces ?? []) {
-    const dir = pattern.replace(/\/\*$/, "");
-    const base = path.join(repoRoot, dir);
-    if (!existsSync(base)) continue;
-    for (const entry of readdirSync(base, { withFileTypes: true })) {
-      if (!entry.isDirectory()) continue;
-      const manifest = path.join(base, entry.name, "package.json");
-      if (!existsSync(manifest)) continue;
-      const pkg = JSON.parse(readFileSync(manifest, "utf8"));
-      if (pkg.scripts?.build === undefined) continue;
-      if (EXCLUDED.has(pkg.name)) continue;
-      found.set(pkg.name, Object.keys(pkg.dependencies ?? {}));
-    }
-  }
-  return found;
+  const buildable = (root.workspaces ?? [])
+    .flatMap(manifestsUnder)
+    .filter((pkg) => pkg.scripts?.build !== undefined && !EXCLUDED.has(pkg.name));
+  return new Map(buildable.map((pkg) => [pkg.name, Object.keys(pkg.dependencies ?? {})]));
 }
 
 function topoSort(workspaces) {

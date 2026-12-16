@@ -1,8 +1,4 @@
 import { useState } from "react";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/input";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import {
   Sheet,
@@ -12,36 +8,67 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { api } from "@/lib/api";
-import { eventKey } from "@/lib/event-key";
 import { useLabStore } from "@/lib/store";
-import type { LabActor, LabEvent, Topology } from "@/lib/types";
-import { ClientMetadata, InferenceMetadata, NodeMetadata } from "./ActorMetadata.js";
+import type { LabActor } from "@/lib/types";
+import { ActorActions } from "./ActorActions.js";
+import { ActorChat, type ChatDraft } from "./ActorChat.js";
+import { ActorDetail } from "./ActorDetail.js";
+import { ActorEvents } from "./ActorEvents.js";
+
+function ActorHeading({ actor }: { actor: LabActor | null }) {
+  return (
+    <SheetHeader>
+      <SheetTitle className="flex items-center gap-2">
+        {actor ? (
+          <span
+            className="inline-block h-2.5 w-2.5 rounded-full"
+            style={{ background: actor.color }}
+          />
+        ) : null}
+        {actor?.label ?? "Actor"}
+      </SheetTitle>
+      <SheetDescription>
+        {actor?.role ?? "…"}
+        {actor?.status ? ` · ${actor.status}` : ""} · actions run through the lab supervisor
+      </SheetDescription>
+    </SheetHeader>
+  );
+}
+
+function ActorTabs({ actor, draft }: { actor: LabActor; draft: ChatDraft }) {
+  return (
+    <Tabs defaultValue="detail" className="flex min-h-0 flex-1 flex-col">
+      <TabsList>
+        <TabsTrigger value="detail">Detail</TabsTrigger>
+        <TabsTrigger value="chat">Chat</TabsTrigger>
+        <TabsTrigger value="events">Events</TabsTrigger>
+      </TabsList>
+
+      <TabsContent value="detail" className="min-h-0 flex-1 space-y-3 overflow-y-auto">
+        <ActorDetail actor={actor} />
+        <Separator />
+        <ActorActions actor={actor} />
+      </TabsContent>
+
+      <TabsContent value="chat" className="space-y-3">
+        <ActorChat actor={actor} draft={draft} />
+      </TabsContent>
+
+      <TabsContent value="events" className="min-h-0 flex-1">
+        <ActorEvents actorId={actor.id} />
+      </TabsContent>
+    </Tabs>
+  );
+}
 
 export function ActorPanel() {
   const selectedId = useLabStore((s) => s.selectedId);
   const select = useLabStore((s) => s.select);
-  const refreshActor = useLabStore((s) => s.refreshActor);
-  const setTopology = useLabStore((s) => s.setTopology);
-  const events = useLabStore((s) => s.events);
   const actor = useLabStore(
     (s) => s.topology.actors.find((candidate) => candidate.id === s.selectedId) ?? null,
   );
   const [message, setMessage] = useState("hello from mesh lab");
-  const [lastReply, setLastReply] = useState<{ actorId: string; text: string } | null>(null);
-  const reply = lastReply !== null && lastReply.actorId === selectedId ? lastReply.text : null;
-  const [busy, setBusy] = useState(false);
-
-  const related = events.filter((e): e is LabEvent => {
-    if (e.kind === "hello") return false;
-    if (e.kind === "actor.up" || e.kind === "actor.down") {
-      return e.actorId === selectedId;
-    }
-    if (e.kind === "wire") {
-      return e.from === selectedId || e.to === selectedId;
-    }
-    return false;
-  });
+  const [lastReply, setLastReply] = useState<ChatDraft["lastReply"]>(null);
 
   return (
     <Sheet
@@ -53,207 +80,9 @@ export function ActorPanel() {
       }}
     >
       <SheetContent>
-        <SheetHeader>
-          <SheetTitle className="flex items-center gap-2">
-            {actor ? (
-              <span
-                className="inline-block h-2.5 w-2.5 rounded-full"
-                style={{ background: actor.color }}
-              />
-            ) : null}
-            {actor?.label ?? "Actor"}
-          </SheetTitle>
-          <SheetDescription>
-            {actor?.role ?? "…"}
-            {actor?.status ? ` · ${actor.status}` : ""} · actions run through the lab supervisor
-          </SheetDescription>
-        </SheetHeader>
-
+        <ActorHeading actor={actor} />
         {actor ? (
-          <Tabs defaultValue="detail" className="flex min-h-0 flex-1 flex-col">
-            <TabsList>
-              <TabsTrigger value="detail">Detail</TabsTrigger>
-              <TabsTrigger value="chat">Chat</TabsTrigger>
-              <TabsTrigger value="events">Events</TabsTrigger>
-            </TabsList>
-
-            <TabsContent value="detail" className="min-h-0 flex-1 space-y-3 overflow-y-auto">
-              <div className="flex flex-wrap gap-2">
-                <Badge style={{ borderColor: actor.color }}>{actor.id}</Badge>
-                {actor.role === "node" && actor.trustProfile ? (
-                  <Badge>{actor.trustProfile}</Badge>
-                ) : null}
-                {actor.role !== "client" && actor.executor ? <Badge>{actor.executor}</Badge> : null}
-                {actor.role === "client" && actor.sessionId ? (
-                  <Badge>session {actor.sessionId}</Badge>
-                ) : null}
-              </div>
-              <Separator />
-              {actor.role === "node" ? <NodeMetadata actor={actor} /> : null}
-              {actor.role === "client" ? <ClientMetadata actor={actor} /> : null}
-              {actor.role === "inference" ? <InferenceMetadata actor={actor} /> : null}
-              <Separator />
-              <div className="flex flex-wrap gap-2">
-                {actor.role === "node" ? (
-                  <>
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      disabled={busy}
-                      onClick={() =>
-                        void (async () => {
-                          setBusy(true);
-                          try {
-                            const data = await api<{ topology: Topology }>(
-                              `/api/nodes/${actor.id}/restart`,
-                              { method: "POST" },
-                            );
-                            setTopology(data.topology);
-                            select(null);
-                          } finally {
-                            setBusy(false);
-                          }
-                        })()
-                      }
-                    >
-                      Restart
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="destructive"
-                      disabled={busy}
-                      onClick={() =>
-                        void (async () => {
-                          setBusy(true);
-                          try {
-                            const data = await api<{ topology: Topology }>(
-                              `/api/nodes/${actor.id}`,
-                              { method: "DELETE" },
-                            );
-                            setTopology(data.topology);
-                            select(null);
-                          } finally {
-                            setBusy(false);
-                          }
-                        })()
-                      }
-                    >
-                      Stop
-                    </Button>
-                  </>
-                ) : null}
-                {actor.role === "client" ? (
-                  <Button
-                    size="sm"
-                    variant="destructive"
-                    disabled={busy}
-                    onClick={() =>
-                      void (async () => {
-                        setBusy(true);
-                        try {
-                          const data = await api<{ topology: Topology }>(
-                            `/api/clients/${actor.id}`,
-                            { method: "DELETE" },
-                          );
-                          setTopology(data.topology);
-                          select(null);
-                        } finally {
-                          setBusy(false);
-                        }
-                      })()
-                    }
-                  >
-                    Stop client
-                  </Button>
-                ) : null}
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={busy}
-                  onClick={() =>
-                    void (async () => {
-                      setBusy(true);
-                      try {
-                        await refreshActor(actor.id);
-                      } finally {
-                        setBusy(false);
-                      }
-                    })()
-                  }
-                >
-                  Refresh
-                </Button>
-              </div>
-            </TabsContent>
-
-            <TabsContent value="chat" className="space-y-3">
-              {actor.role !== "client" ? (
-                <p className="text-sm text-slate-400">
-                  Select a client to compose and send a message.
-                </p>
-              ) : (
-                <>
-                  <Textarea
-                    value={message}
-                    onChange={(e) => setMessage(e.target.value)}
-                    placeholder="Message…"
-                  />
-                  <Button
-                    disabled={busy || !message.trim()}
-                    onClick={() =>
-                      void (async () => {
-                        setBusy(true);
-                        try {
-                          const data = await api<{
-                            reply: string;
-                            actor?: LabActor;
-                            topology: Topology;
-                          }>(`/api/clients/${actor.id}/chat`, {
-                            method: "POST",
-                            body: JSON.stringify({ message }),
-                          });
-                          setLastReply({ actorId: actor.id, text: data.reply });
-                          setTopology(data.topology);
-                        } catch (e) {
-                          setLastReply({
-                            actorId: actor.id,
-                            text: e instanceof Error ? e.message : String(e),
-                          });
-                        } finally {
-                          setBusy(false);
-                        }
-                      })()
-                    }
-                  >
-                    Send
-                  </Button>
-                  {reply ? (
-                    <pre className="whitespace-pre-wrap rounded-md border border-slate-800 bg-slate-900 p-3 text-xs text-slate-200">
-                      {reply}
-                    </pre>
-                  ) : null}
-                </>
-              )}
-            </TabsContent>
-
-            <TabsContent value="events" className="min-h-0 flex-1">
-              <ScrollArea className="h-[60vh] rounded-md border border-slate-800 p-2">
-                <ul className="space-y-2 text-xs">
-                  {[...related].reverse().map((e) => (
-                    <li
-                      key={eventKey(e)}
-                      className="rounded border border-slate-800 bg-slate-900/70 p-2"
-                    >
-                      <div className="font-medium text-slate-200">{e.kind}</div>
-                      <pre className="mt-1 whitespace-pre-wrap text-slate-400">
-                        {JSON.stringify(e, null, 2)}
-                      </pre>
-                    </li>
-                  ))}
-                </ul>
-              </ScrollArea>
-            </TabsContent>
-          </Tabs>
+          <ActorTabs actor={actor} draft={{ message, setMessage, lastReply, setLastReply }} />
         ) : null}
       </SheetContent>
     </Sheet>

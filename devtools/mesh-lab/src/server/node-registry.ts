@@ -2,7 +2,8 @@ import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { type RunningNode, startNode } from "mesh-node";
-import { peerRefsFor, probeNodeActor } from "./actors.js";
+import { newNodeActor, peerRefsFor, probeNodeActor } from "./actors.js";
+import { defined } from "./defined.js";
 import {
   colorForId,
   type LabEventBus,
@@ -113,7 +114,6 @@ export class NodeRegistry {
   }
 
   async create(options: CreateNodeOptions = {}): Promise<LabNodeActor> {
-    const trustProfile = options.trustProfile ?? "owned";
     const executor = options.executor ?? "fake";
     const peerIds = options.peerIds ?? [];
 
@@ -134,37 +134,35 @@ export class NodeRegistry {
     }
     this.dataDirs.push(dataDir);
 
+    const managed = this.register(running, dataDir, options);
+    await this.refresh(managed.actor.id);
+    return defined(this.nodes.get(managed.actor.id)).actor;
+  }
+
+  /** Records a freshly started node and announces it and its inference actor. */
+  private register(running: RunningNode, dataDir: string, options: CreateNodeOptions): ManagedNode {
+    const trustProfile = options.trustProfile ?? "owned";
+    const executor = options.executor ?? "fake";
+    const peerIds = options.peerIds ?? [];
     const short = running.nodeId.replace(/^node_/, "").slice(0, SHORT_ID_CHARS);
     const actorId = `node_${short}`;
     const label = options.label ?? `Node ${short.slice(0, LABEL_ID_CHARS)}`;
     const createdAtMs = Date.now();
     const inferenceActorId = `inf_${actorId}`;
 
-    const actor: LabNodeActor = {
+    const actor = newNodeActor({
       id: actorId,
-      role: "node",
       label,
-      color: colorForId(actorId),
-      status: "up",
       createdAtMs,
-      baseUrl: running.baseUrl,
-      nodeId: running.nodeId,
+      running,
+      dataDir,
       trustProfile,
       executor,
       peerIds,
       peers: this.peerRefs(peerIds),
-      dataDir,
-      restartCount: 0,
       inferenceActorId,
-      transport: "http",
-      startedAtMs: createdAtMs,
-      uptimeMs: 0,
-      sessionCount: 0,
-      peerCount: peerIds.length,
-      executors: [executor],
-    };
-
-    this.nodes.set(actorId, {
+    });
+    const managed: ManagedNode = {
       actor,
       running,
       dataDir,
@@ -175,13 +173,12 @@ export class NodeRegistry {
       restartCount: 0,
       isRunning: true,
       inferenceActorId,
-    });
+    };
+    this.nodes.set(actorId, managed);
     this.bus.emit({ kind: "actor.up", actorId, role: "node", label, at: Date.now() });
 
     this.addInference(inferenceActorId, actorId, executor, label, createdAtMs);
-
-    await this.refresh(actorId);
-    return this.nodes.get(actorId)!.actor;
+    return managed;
   }
 
   async stop(id: string): Promise<void> {

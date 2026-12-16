@@ -1,5 +1,3 @@
-import { randomUUID } from "node:crypto";
-import { chat, NodeRejectedError } from "mesh-client";
 import { startNode } from "mesh-node";
 import { ClientRegistry, type CreateClientOptions } from "./client-registry.js";
 import {
@@ -12,6 +10,7 @@ import {
   type WorkflowResult,
   type WorkflowScenario,
 } from "./events.js";
+import { runLabChat } from "./lab-chat.js";
 import { type CreateNodeOptions, NodeRegistry } from "./node-registry.js";
 
 export class LabSupervisor {
@@ -70,143 +69,13 @@ export class LabSupervisor {
     this.clients.stop(id);
   }
 
-  async chat(
+  chat(
     clientId: string,
     message: string,
     privateWork = false,
   ): Promise<{ reply: string; requestId: string; actor: LabActor }> {
-    const client = this.clients.get(clientId);
-    if (!client) throw new Error(`unknown client: ${clientId}`);
-    const gateway = this.nodes.get(client.gatewayId);
-    if (!gateway) throw new Error(`gateway gone: ${client.gatewayId}`);
-
-    const requestId = `req_${randomUUID().slice(0, 10)}`;
-    const preview = previewText(message);
-    const t0 = Date.now();
-
-    client.lastRequestId = requestId;
-    client.lastPromptPreview = preview;
-    delete client.lastError;
-    client.lastStage = "handshake";
-    client.messageCount += 1;
-
-    this.bus.emit({
-      kind: "wire",
-      from: clientId,
-      to: client.gatewayId,
-      stage: "handshake",
-      requestId,
-      preview,
-      at: Date.now(),
-    });
-
-    const peerIds = gateway.peers.filter((id) => this.nodes.get(id)?.isRunning === true);
-    const workerId = peerIds[0];
-    const executeOn = workerId ?? client.gatewayId;
-    const inference = this.nodes.inferenceForNode(executeOn);
-
-    if (workerId && workerId !== client.gatewayId) {
-      client.lastStage = "forward";
-      this.bus.emit({
-        kind: "wire",
-        from: client.gatewayId,
-        to: workerId,
-        stage: "forward",
-        requestId,
-        at: Date.now(),
-      });
-    }
-
-    client.lastStage = "admit";
-    this.bus.emit({
-      kind: "wire",
-      from: clientId,
-      to: client.gatewayId,
-      stage: "admit",
-      requestId,
-      at: Date.now(),
-    });
-
-    if (inference) {
-      client.lastStage = "stream";
-      this.bus.emit({
-        kind: "wire",
-        from: executeOn,
-        to: inference.id,
-        stage: "stream",
-        requestId,
-        at: Date.now(),
-      });
-    }
-
-    try {
-      const reply = await chat({
-        url: gateway.running.baseUrl,
-        message,
-        sessionId: client.sessionId,
-        private: privateWork,
-      });
-
-      const replyPreview = previewText(reply);
-      client.lastReplyPreview = replyPreview;
-      client.lastLatencyMs = Date.now() - t0;
-      client.turnCount += 1;
-      client.lastStage = "checkpoint";
-      delete client.lastError;
-
-      if (inference) {
-        this.bus.emit({
-          kind: "wire",
-          from: inference.id,
-          to: executeOn,
-          stage: "stream",
-          requestId,
-          preview: replyPreview,
-          at: Date.now(),
-        });
-      }
-
-      this.bus.emit({
-        kind: "wire",
-        from: client.gatewayId,
-        to: clientId,
-        stage: "stream",
-        requestId,
-        preview: replyPreview,
-        at: Date.now(),
-      });
-
-      this.bus.emit({
-        kind: "wire",
-        from: executeOn,
-        to: client.gatewayId === executeOn ? clientId : client.gatewayId,
-        stage: "checkpoint",
-        requestId,
-        at: Date.now(),
-      });
-
-      this.clients.refresh(clientId);
-      await this.nodes.refresh(client.gatewayId);
-      if (workerId) await this.nodes.refresh(workerId);
-
-      return { reply, requestId, actor: this.clients.get(clientId)!.actor };
-    } catch (error) {
-      const code = error instanceof NodeRejectedError ? error.code : (error as Error).message;
-      client.lastError = code;
-      client.lastLatencyMs = Date.now() - t0;
-      client.lastStage = "deny";
-      this.clients.refresh(clientId);
-      this.bus.emit({
-        kind: "wire",
-        from: client.gatewayId,
-        to: clientId,
-        stage: "deny",
-        requestId,
-        preview: code,
-        at: Date.now(),
-      });
-      throw error;
-    }
+    const context = { bus: this.bus, nodes: this.nodes, clients: this.clients };
+    return runLabChat(context, clientId, message, privateWork);
   }
 
   /** Runs a local collaboration scenario through the existing client/node path. */

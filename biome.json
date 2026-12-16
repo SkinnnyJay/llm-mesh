@@ -3,31 +3,36 @@
   "files": {
     "includes": ["**", "!**/node_modules", "!**/dist", "!**/package-lock.json"]
   },
-  "vcs": {
-    "enabled": true,
-    "clientKind": "git",
-    "useIgnoreFile": true
-  },
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
   "formatter": {
     "enabled": true,
     "indentStyle": "space",
     "indentWidth": 2,
     "lineWidth": 100
   },
-  "assist": {
-    "enabled": true
-  },
+  "assist": { "enabled": true },
   "plugins": ["./biome/no-use-effect.grit"],
-  "css": {
-    "parser": {
-      "tailwindDirectives": true
-    }
-  },
+  "css": { "parser": { "tailwindDirectives": true } },
   "linter": {
     "enabled": true,
     "rules": {
-      "preset": "none",
+      "preset": "recommended",
+      "complexity": {
+        "noExcessiveCognitiveComplexity": {
+          "level": "error",
+          "options": { "maxAllowedComplexity": 15 }
+        },
+        "noExcessiveLinesPerFunction": {
+          "level": "error",
+          "options": { "maxLines": 60 }
+        }
+      },
       "style": {
+        "noExcessiveLinesPerFile": {
+          "level": "error",
+          "options": { "maxLines": 300 }
+        },
+        "noMagicNumbers": "error",
         "noRestrictedImports": {
           "level": "error",
           "options": {
@@ -39,7 +44,22 @@
             }
           }
         }
+      },
+      "suspicious": { "noExplicitAny": "error" }
+    }
+  },
+  "overrides": [
+    {
+      "includes": ["**/tests/**", "**/*.test.ts", "**/*.test.tsx"],
+      "linter": {
+        "rules": {
+          "complexity": { "noExcessiveLinesPerFunction": "off" },
+          "style": {
+            "noExcessiveLinesPerFile": "off",
+            "noMagicNumbers": "off"
+          }
+        }
       }
     }
-  }
+  ]
 }
