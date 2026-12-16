@@ -1,10 +1,4 @@
-import {
-  asRequestId,
-  asSessionId,
-  ED25519_KEY_BYTES,
-  MS_PER_MINUTE,
-  type SessionId,
-} from "@mesh/domain";
+import { asRequestId, asSessionId, ED25519_KEY_BYTES, MS_PER_MINUTE } from "@mesh/domain";
 import { createIdentityFromSeed, type IdentityProvider } from "@mesh/identity";
 import {
   canonicalBytes,
@@ -13,7 +7,9 @@ import {
   type ExecutionEvent,
   type SignableEnvelope,
 } from "@mesh/protocol";
-import type { SessionStore } from "@mesh/sessions";
+import { defined } from "./defined.js";
+
+export { checkInvariants, type InvariantViolation } from "./chaos-invariants.js";
 
 const MULBERRY32_INCREMENT = 0x6d2b79f5;
 const UINT32_RANGE = 0x1_0000_0000;
@@ -106,107 +102,6 @@ export async function runTurn(
   };
 }
 
-export interface InvariantViolation {
-  invariant: string;
-  detail: string;
-}
-
-/**
- * The properties that must hold however the run went. These are the promises
- * the project actually makes — a scripted assertion can only check the path it
- * was written for, and the interesting failures are on the other paths.
- */
-export async function checkInvariants(
-  turns: readonly TurnOutcome[],
-  stores: readonly SessionStore[],
-): Promise<InvariantViolation[]> {
-  const violations: InvariantViolation[] = [];
-  const add = (invariant: string, detail: string): void => {
-    violations.push({ invariant, detail });
-  };
-
-  for (const turn of turns) {
-    const seen = new Set<number>();
-    for (const event of turn.events) {
-      if (seen.has(event.sequence)) {
-        add("no duplicate sequence", `${turn.requestId} repeated sequence ${event.sequence}`);
-        break;
-      }
-      seen.add(event.sequence);
-    }
-  }
-
-  // 2. `failed` is final and singular. `completed` is not terminal here — it
-  //    means the executor finished generating, and `checkpoint` is what says
-  //    the turn is durable — so completed-then-failed is a legitimate sequence
-  //    and only a failure that is followed by anything is a contradiction.
-  for (const turn of turns) {
-    const failures = turn.events.filter((event) => event.type === "failed");
-    if (failures.length > 1) {
-      add("one failure", `${turn.requestId} reported ${failures.length} failures`);
-    }
-    const first = turn.events.findIndex((event) => event.type === "failed");
-    if (first !== -1 && first !== turn.events.length - 1) {
-      add("failure is final", `${turn.requestId} emitted events after failing`);
-    }
-  }
-
-  for (const turn of turns) {
-    for (let i = 1; i < turn.events.length; i += 1) {
-      if (turn.events[i]!.sequence <= turn.events[i - 1]!.sequence) {
-        add(
-          "sequence advances",
-          `${turn.requestId} went ${turn.events[i - 1]!.sequence} -> ${turn.events[i]!.sequence}`,
-        );
-        break;
-      }
-    }
-  }
-
-  for (const turn of turns.filter((t) => t.acknowledged)) {
-    let found = false;
-    for (const store of stores) {
-      const record = await store.get(asSessionId(turn.sessionId) as SessionId);
-      if (record?.recentMessages.some((m) => m.role === "user" && m.text === turn.prompt)) {
-        found = true;
-        break;
-      }
-    }
-    if (!found) {
-      add(
-        "acknowledged work is durable",
-        `${turn.requestId} completed but no store holds "${turn.prompt}"`,
-      );
-    }
-  }
-
-  for (const store of stores) {
-    for (const sessionId of new Set(turns.map((t) => t.sessionId))) {
-      const record = await store.get(asSessionId(sessionId) as SessionId);
-      if (record === null) continue;
-      const userTurns = record.recentMessages.filter((m) => m.role === "user").map((m) => m.text);
-      if (new Set(userTurns).size !== userTurns.length) {
-        add("no duplicated turn", `${sessionId} holds a repeated user turn`);
-      }
-    }
-  }
-
-  for (const store of stores) {
-    for (const sessionId of new Set(turns.map((t) => t.sessionId))) {
-      const record = await store.get(asSessionId(sessionId) as SessionId);
-      if (record === null) continue;
-      if (record.version < 1) {
-        add("version is positive", `${sessionId} stored version ${record.version}`);
-      }
-      if (record.recentMessages.length === 0 && record.version > 0) {
-        add("stored turn has content", `${sessionId} at version ${record.version} is empty`);
-      }
-    }
-  }
-
-  return violations;
-}
-
 /** A fault the harness can inject, chosen per turn. */
 export type FaultKind =
   | "none"
@@ -230,7 +125,7 @@ export interface FaultPlan {
 }
 
 export function planFault(random: () => number, streamLength: number): FaultPlan {
-  const kind = FAULT_KINDS[Math.floor(random() * FAULT_KINDS.length)]!;
+  const kind = defined(FAULT_KINDS[Math.floor(random() * FAULT_KINDS.length)]);
   return { kind, atEvent: Math.floor(random() * streamLength) };
 }
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { readFile } from "node:fs/promises";
-import { createServer } from "node:http";
+import { createServer, type ServerResponse } from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { fetchWithTimeout, readResponseBytesWithLimit } from "@mesh/transport-http";
@@ -14,6 +14,34 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const STATIC = path.join(ROOT, "static");
 
 const MAX_INSPECTOR_PORT = 65_535;
+
+const CONTENT_TYPES: ReadonlyArray<readonly [extension: string, type: string]> = [
+  [".js", "text/javascript"],
+  [".css", "text/css"],
+];
+
+async function proxy(res: ServerResponse, nodeUrl: string, targetPath: string): Promise<void> {
+  const upstream = await fetchWithTimeout(`${nodeUrl}${targetPath}`);
+  const body = Buffer.from(await readResponseBytesWithLimit(upstream));
+  res.writeHead(upstream.status, {
+    "content-type": upstream.headers.get("content-type") ?? "application/json",
+    "cache-control": "no-store",
+  });
+  res.end(body);
+}
+
+async function serveStatic(res: ServerResponse, pathname: string): Promise<void> {
+  const file = pathname === "/" || pathname === "" ? "index.html" : pathname.replace(/^\//, "");
+  if (file.includes("..")) {
+    res.writeHead(HTTP_BAD_REQUEST);
+    res.end("bad path");
+    return;
+  }
+  const content = await readFile(path.join(STATIC, file));
+  const type = CONTENT_TYPES.find(([extension]) => file.endsWith(extension))?.[1] ?? "text/html";
+  res.writeHead(HTTP_OK, { "content-type": type });
+  res.end(content);
+}
 
 const program = new Command();
 program
@@ -36,34 +64,10 @@ program
       const url = new URL(req.url ?? "/", `http://${host}:${port}`);
       try {
         if (url.pathname.startsWith("/proxy/")) {
-          const targetPath = url.pathname.slice("/proxy".length);
-          const upstream = await fetchWithTimeout(`${nodeUrl}${targetPath}`);
-          const body = Buffer.from(await readResponseBytesWithLimit(upstream));
-          res.writeHead(upstream.status, {
-            "content-type": upstream.headers.get("content-type") ?? "application/json",
-            "cache-control": "no-store",
-          });
-          res.end(body);
-          return;
+          await proxy(res, nodeUrl, url.pathname.slice("/proxy".length));
+        } else {
+          await serveStatic(res, url.pathname);
         }
-
-        const file =
-          url.pathname === "/" || url.pathname === ""
-            ? "index.html"
-            : url.pathname.replace(/^\//, "");
-        if (file.includes("..")) {
-          res.writeHead(HTTP_BAD_REQUEST);
-          res.end("bad path");
-          return;
-        }
-        const content = await readFile(path.join(STATIC, file));
-        const type = file.endsWith(".js")
-          ? "text/javascript"
-          : file.endsWith(".css")
-            ? "text/css"
-            : "text/html";
-        res.writeHead(HTTP_OK, { "content-type": type });
-        res.end(content);
       } catch (error) {
         res.writeHead(HTTP_NOT_FOUND);
         res.end(error instanceof Error ? error.message : "not found");

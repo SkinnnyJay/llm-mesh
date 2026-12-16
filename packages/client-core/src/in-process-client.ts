@@ -58,13 +58,16 @@ export function createInProcessClient(options: InProcessClientOptions): InProces
   };
 }
 
-async function* streamChat(
+type CreateIds = () => { messageId: MessageId; requestId: RequestId; nonce: string };
+
+/** Reuses the pending envelope for a retried prompt, so the node sees one request. */
+async function beginRequest(
   text: string,
   chatOptions: ChatOptions,
   options: InProcessClientOptions,
   sessionId: SessionId,
-  createIds: () => { messageId: MessageId; requestId: RequestId; nonce: string },
-): AsyncIterable<ExecutionEvent> {
+  createIds: CreateIds,
+) {
   const journalRecord = await options.journal.get(sessionId);
   const pending = journalRecord?.pending ?? null;
 
@@ -82,13 +85,26 @@ async function* streamChat(
       createIds,
     ));
   const lastAckedSequence = pending === null ? null : (journalRecord?.lastAckedSequence ?? null);
-  let lastCheckpoint = journalRecord?.lastCheckpoint ?? null;
+  const lastCheckpoint = journalRecord?.lastCheckpoint ?? null;
   await options.journal.put({
     sessionId,
     lastAckedSequence,
     pending: { envelope, prompt: text },
     lastCheckpoint,
   });
+  return { envelope, lastAckedSequence, lastCheckpoint };
+}
+
+async function* streamChat(
+  text: string,
+  chatOptions: ChatOptions,
+  options: InProcessClientOptions,
+  sessionId: SessionId,
+  createIds: CreateIds,
+): AsyncIterable<ExecutionEvent> {
+  const request = await beginRequest(text, chatOptions, options, sessionId, createIds);
+  const { envelope, lastAckedSequence } = request;
+  let { lastCheckpoint } = request;
 
   // Trailing events (such as `checkpoint`) may follow the terminal event, and
   // must not resurrect the pending request.
@@ -117,7 +133,7 @@ async function createSignedEnvelope(
   policy: DataPolicy,
   options: InProcessClientOptions,
   sessionId: SessionId,
-  createIds: () => { messageId: MessageId; requestId: RequestId; nonce: string },
+  createIds: CreateIds,
 ): Promise<Envelope> {
   const ids = createIds();
   const sender = await options.identity.getNodeId();

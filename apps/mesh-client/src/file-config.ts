@@ -166,31 +166,25 @@ export function mergeClientConfig(layers: {
   return out;
 }
 
+const TEXT_FLAGS = [
+  "url",
+  "stateDir",
+  "grant",
+  "checkpointToken",
+  "logDir",
+  "logName",
+  "logLevel",
+  "expectNodeId",
+] as const;
+
 export function pickClientCliOverrides(
   getSource: (name: string) => string | undefined,
   options: Record<string, unknown>,
 ): ClientConfigOverlay {
   const out: ClientConfigOverlay = {};
-  if (getSource("url") === "cli" && typeof options.url === "string") {
-    out.url = options.url;
-  }
-  if (getSource("stateDir") === "cli" && typeof options.stateDir === "string") {
-    out.stateDir = options.stateDir;
-  }
-  if (getSource("grant") === "cli" && typeof options.grant === "string") {
-    out.grant = options.grant;
-  }
-  if (getSource("checkpointToken") === "cli" && typeof options.checkpointToken === "string") {
-    out.checkpointToken = options.checkpointToken;
-  }
-  if (getSource("logDir") === "cli" && typeof options.logDir === "string") {
-    out.logDir = options.logDir;
-  }
-  if (getSource("logName") === "cli" && typeof options.logName === "string") {
-    out.logName = options.logName;
-  }
-  if (getSource("logLevel") === "cli" && typeof options.logLevel === "string") {
-    out.logLevel = options.logLevel;
+  for (const name of TEXT_FLAGS) {
+    const value = options[name];
+    if (getSource(name) === "cli" && typeof value === "string") out[name] = value;
   }
   if (getSource("fallbackUrl") === "cli" && Array.isArray(options.fallbackUrl)) {
     out.fallbackUrls = options.fallbackUrl as string[];
@@ -198,16 +192,13 @@ export function pickClientCliOverrides(
   if (getSource("requireAttestation") === "cli") {
     out.requireAttestation = options.requireAttestation === true;
   }
-  if (getSource("expectNodeId") === "cli" && typeof options.expectNodeId === "string") {
-    out.expectNodeId = options.expectNodeId;
-  }
   return out;
 }
 
 /** Early argv peek so file/env can seed Commander defaults before parse. */
 export function peekConfigPath(argv: string[] = process.argv): string | undefined {
   for (let i = 0; i < argv.length; i++) {
-    const arg = argv[i]!;
+    const arg = argv[i] ?? "";
     if (arg === "--config") {
       const value = argv[i + 1];
       if (value === undefined || value.startsWith("-")) {

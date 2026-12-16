@@ -1,11 +1,12 @@
-import { randomUUID } from "node:crypto";
-import { chmod, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
-import os from "node:os";
-import path from "node:path";
-import { MeshErrorCode, OWNER_ONLY_DIR_MODE, OWNER_ONLY_FILE_MODE } from "@mesh/domain";
+import { MeshErrorCode } from "@mesh/domain";
 import { createSilentLogger, type MeshLogger } from "@mesh/logging";
-import { type SessionCheckpoint, SessionCheckpointSchema } from "@mesh/protocol";
+import type { SessionCheckpoint } from "@mesh/protocol";
 import { chat, NodeRejectedError } from "./chat.js";
+import {
+  assertSafeCacheSessionId,
+  loadCheckpointFromDisk,
+  saveCheckpoint,
+} from "./checkpoint-cache.js";
 import { fetchCheckpoint, rehydrate } from "./failover.js";
 
 export interface ChatWithFailoverOptions {
@@ -29,73 +30,61 @@ function mayTryAnotherNode(error: unknown): boolean {
   return !(error instanceof NodeRejectedError) || error.code === MeshErrorCode.ExecutorUnavailable;
 }
 
-/**
- * Sends a chat message to the primary URL; on transport/connection failure
- * rehydrates from the last known checkpoint and tries each fallback URL in
- * order.  Returns the answer text or throws a descriptive error if every URL
- * fails.  A node that refuses the work on policy ends the attempt instead of
- * being retried elsewhere.
- */
-export async function chatWithFailover(
+type Auth = { token?: string };
+
+/** One chat attempt against one node, caching its checkpoint when it answers. */
+async function attempt(
+  url: string,
   options: ChatWithFailoverOptions,
-  logger: MeshLogger = createSilentLogger(),
+  logger: MeshLogger,
 ): Promise<string> {
-  const { urls, message, sessionId, stateDir, grantPath } = options;
-  const isPrivate = options.private ?? false;
-  const requireAttestation = options.requireAttestation ?? false;
-  const expectedNodeId = options.expectedNodeId;
-  const auth = options.checkpointToken === undefined ? {} : { token: options.checkpointToken };
-  const attestOpts = {
-    requireAttestation,
-    ...(expectedNodeId !== undefined ? { expectedNodeId } : {}),
-  };
+  const { message, sessionId, stateDir, grantPath, expectedNodeId } = options;
+  const answer = await chat(
+    {
+      url,
+      message,
+      sessionId,
+      private: options.private ?? false,
+      requireAttestation: options.requireAttestation ?? false,
+      ...(expectedNodeId !== undefined ? { expectedNodeId } : {}),
+      ...(stateDir === undefined ? {} : { stateDir }),
+      ...(grantPath === undefined ? {} : { grantPath }),
+    },
+    logger,
+  );
+  await cacheCheckpoint(url, options);
+  return answer;
+}
 
-  if (urls.length === 0) {
-    throw new Error("chatWithFailover: at least one URL is required");
-  }
-  if (stateDir !== undefined) {
-    assertSafeCacheSessionId(sessionId);
-  }
-
-  async function cacheCheckpoint(url: string): Promise<void> {
-    if (stateDir === undefined) return;
-    try {
-      const checkpoint = await fetchCheckpoint(url, sessionId, auth);
-      if (checkpoint !== null) await saveCheckpoint(stateDir, sessionId, checkpoint);
-    } catch {
-      // Non-fatal.
-    }
-  }
-
-  const primaryUrl = urls[0]!;
-  const fallbackUrls = urls.slice(1);
-
+async function cacheCheckpoint(url: string, options: ChatWithFailoverOptions): Promise<void> {
+  const { stateDir, sessionId } = options;
+  if (stateDir === undefined) return;
   try {
-    const answer = await chat(
-      {
-        url: primaryUrl,
-        message,
-        sessionId,
-        private: isPrivate,
-        ...attestOpts,
-        ...(stateDir === undefined ? {} : { stateDir }),
-        ...(grantPath === undefined ? {} : { grantPath }),
-      },
-      logger,
-    );
-    await cacheCheckpoint(primaryUrl);
-    return answer;
-  } catch (error) {
-    if (!mayTryAnotherNode(error)) throw error;
+    const checkpoint = await fetchCheckpoint(url, sessionId, authFor(options));
+    if (checkpoint !== null) await saveCheckpoint(stateDir, sessionId, checkpoint);
+  } catch {
+    // Non-fatal.
   }
+}
 
-  const checkpoint = await loadCheckpoint(primaryUrl, fallbackUrls, sessionId, stateDir, auth);
-  if (checkpoint === null) {
-    throw new Error(
-      `chatWithFailover: primary node ${primaryUrl} is unreachable and no checkpoint is available for session ${sessionId}`,
-    );
-  }
+function authFor(options: ChatWithFailoverOptions): Auth {
+  return options.checkpointToken === undefined ? {} : { token: options.checkpointToken };
+}
 
+interface Handover {
+  primaryUrl: string;
+  fallbackUrls: string[];
+  checkpoint: SessionCheckpoint;
+}
+
+/** Rehydrates each fallback in turn until one answers. */
+async function tryFallbacks(
+  handover: Handover,
+  options: ChatWithFailoverOptions,
+  logger: MeshLogger,
+): Promise<string> {
+  const { primaryUrl, fallbackUrls, checkpoint } = handover;
+  const { sessionId } = options;
   const errors: string[] = [];
   for (const url of fallbackUrls) {
     try {
@@ -107,20 +96,7 @@ export async function chatWithFailover(
         to: url,
         checkpointVersion: checkpoint.version,
       });
-      const answer = await chat(
-        {
-          url,
-          message,
-          sessionId,
-          private: isPrivate,
-          ...attestOpts,
-          ...(stateDir === undefined ? {} : { stateDir }),
-          ...(grantPath === undefined ? {} : { grantPath }),
-        },
-        logger,
-      );
-      await cacheCheckpoint(url);
-      return answer;
+      return await attempt(url, options, logger);
     } catch (err) {
       if (!mayTryAnotherNode(err)) throw err;
       errors.push(`${url}: ${(err as Error).message}`);
@@ -130,6 +106,48 @@ export async function chatWithFailover(
   throw new Error(
     `chatWithFailover: all fallback nodes failed for session ${sessionId}. Errors: ${errors.join("; ")}`,
   );
+}
+
+/**
+ * Sends a chat message to the primary URL; on transport/connection failure
+ * rehydrates from the last known checkpoint and tries each fallback URL in
+ * order.  Returns the answer text or throws a descriptive error if every URL
+ * fails.  A node that refuses the work on policy ends the attempt instead of
+ * being retried elsewhere.
+ */
+export async function chatWithFailover(
+  options: ChatWithFailoverOptions,
+  logger: MeshLogger = createSilentLogger(),
+): Promise<string> {
+  const { urls, sessionId, stateDir } = options;
+  const [primaryUrl, ...fallbackUrls] = urls;
+  if (primaryUrl === undefined) {
+    throw new Error("chatWithFailover: at least one URL is required");
+  }
+  if (stateDir !== undefined) {
+    assertSafeCacheSessionId(sessionId);
+  }
+
+  try {
+    return await attempt(primaryUrl, options, logger);
+  } catch (error) {
+    if (!mayTryAnotherNode(error)) throw error;
+  }
+
+  const checkpoint = await loadCheckpoint(
+    primaryUrl,
+    fallbackUrls,
+    sessionId,
+    stateDir,
+    authFor(options),
+  );
+  if (checkpoint === null) {
+    throw new Error(
+      `chatWithFailover: primary node ${primaryUrl} is unreachable and no checkpoint is available for session ${sessionId}`,
+    );
+  }
+
+  return tryFallbacks({ primaryUrl, fallbackUrls, checkpoint }, options, logger);
 }
 
 async function loadCheckpoint(
@@ -153,49 +171,4 @@ async function loadCheckpoint(
   }
 
   return null;
-}
-
-async function loadCheckpointFromDisk(
-  stateDir: string,
-  sessionId: string,
-): Promise<SessionCheckpoint | null> {
-  try {
-    const raw = await readFile(checkpointPath(stateDir, sessionId), "utf8");
-    const checkpoint = SessionCheckpointSchema.safeParse(JSON.parse(raw));
-    return checkpoint.success ? checkpoint.data : null;
-  } catch {
-    return null;
-  }
-}
-
-async function saveCheckpoint(
-  stateDir: string,
-  sessionId: string,
-  checkpoint: SessionCheckpoint,
-): Promise<void> {
-  const dir = path.join(stateDir, "checkpoints");
-  await mkdir(dir, { recursive: true, mode: 0o700 });
-  const file = checkpointPath(stateDir, sessionId);
-  const temporary = `${file}.${randomUUID()}.tmp`;
-  try {
-    await writeFile(temporary, JSON.stringify(checkpoint), { encoding: "utf8", mode: 0o600 });
-    await rename(temporary, file);
-  } finally {
-    await rm(temporary, { force: true });
-  }
-  if (os.platform() !== "win32") {
-    await chmod(dir, OWNER_ONLY_DIR_MODE);
-    await chmod(file, OWNER_ONLY_FILE_MODE);
-  }
-}
-
-function checkpointPath(stateDir: string, sessionId: string): string {
-  assertSafeCacheSessionId(sessionId);
-  return path.join(stateDir, "checkpoints", `${sessionId}.json`);
-}
-
-function assertSafeCacheSessionId(sessionId: string): void {
-  if (!/^[A-Za-z0-9_-]{1,128}$/.test(sessionId)) {
-    throw new Error("mesh-client: invalid session id for checkpoint cache");
-  }
 }

@@ -5,6 +5,8 @@ import type {
   PeerTransport,
 } from "@mesh/protocol";
 
+import { defined } from "./defined.js";
+
 const IN_PROCESS_URL = "inprocess://local";
 
 function pump(
@@ -17,7 +19,7 @@ function pump(
   let failure: unknown = null;
 
   const wake = (): void => {
-    while (waiters.length > 0) waiters.shift()!();
+    while (waiters.length > 0) waiters.shift()?.();
   };
 
   const drained = (async () => {
@@ -38,7 +40,7 @@ function pump(
     async *[Symbol.asyncIterator]() {
       try {
         for (;;) {
-          while (queue.length > 0) yield queue.shift()!;
+          while (queue.length > 0) yield defined(queue.shift());
           if (failure !== null) throw failure;
           if (done) return;
           await new Promise<void>((resolve) => waiters.push(resolve));

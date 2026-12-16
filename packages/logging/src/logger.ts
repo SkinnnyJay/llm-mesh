@@ -1,33 +1,17 @@
 import { chmodSync, existsSync, mkdirSync } from "node:fs";
 import { appendFile } from "node:fs/promises";
 import path from "node:path";
-import pino, { type Logger as PinoLogger } from "pino";
 import { formatMarkdownEntry } from "./markdown.js";
+import { createPino, parseRecords, wrap } from "./pino.js";
+import type { CreateLoggerOptions, LogLevel, MeshLogger } from "./types.js";
+
+export { MESH_LOG_FIELD_NAMES } from "./fields.js";
+export { createMemoryLogger, type MemoryLogEntry, type MemoryLogger } from "./memory-logger.js";
+export type { CreateLoggerOptions, LogLevel, MeshLogger } from "./types.js";
 
 const OWNER_ONLY_DIR_MODE = 0o700;
 const OWNER_ONLY_FILE_MODE = 0o600;
 const MAX_LOG_NAME_CHARS = 128;
-
-export type LogLevel = "error" | "warn" | "info" | "debug";
-
-export interface MeshLogger {
-  child(bindings: Record<string, unknown>): MeshLogger;
-  /** Waits for accepted file-log writes; safe to call during graceful shutdown. */
-  flush(): Promise<void>;
-  debug(obj: object, msg?: string): void;
-  info(obj: object, msg?: string): void;
-  warn(obj: object, msg?: string): void;
-  error(obj: object, msg?: string): void;
-}
-
-export interface CreateLoggerOptions {
-  level?: LogLevel;
-  /** When set, append markdown entries to `${logDir}/${name}.md`. */
-  logDir?: string;
-  /** File stem under `logDir`. */
-  name?: string;
-  bindings?: Record<string, unknown>;
-}
 
 export const LOG_LEVELS: readonly LogLevel[] = ["error", "warn", "info", "debug"];
 
@@ -57,97 +41,6 @@ export function resolveLoggerOptions(flags: LoggerFlags, defaultName: string): C
   };
 }
 
-const REDACT_PATHS = [
-  "prompt",
-  "prompts",
-  "output",
-  // `text` carries model output (ExecutionEvent) and transcript turns
-  // (SessionCheckpoint/SessionRecord). pino's `*` matches exactly one level, so
-  // the nested forms have to be listed too.
-  "text",
-  "secret",
-  "apiKey",
-  "privateKey",
-  "signature",
-  "checkpoint",
-  "recentMessages",
-  "payload",
-  "envelope",
-  "*.prompt",
-  "*.output",
-  "*.secret",
-  "*.apiKey",
-  "*.privateKey",
-  "*.signature",
-  "*.payload",
-  "*.text",
-  "*.*.text",
-  "*.recentMessages",
-  "*.checkpoint",
-  "*.envelope",
-];
-
-const MESH_LOG_FIELDS = new Set([
-  "baseUrl",
-  "checkpointVersion",
-  "component",
-  "errorCode",
-  "event",
-  "executor",
-  "from",
-  "issuerNodeId",
-  "libp2pUrl",
-  "mdns",
-  "message",
-  "nodeId",
-  "nostr",
-  "peer",
-  "peerCount",
-  "policyDigest",
-  "private",
-  "reason",
-  "relayCount",
-  "remainingMs",
-  "requestId",
-  "sender",
-  "sessionId",
-  "source",
-  "to",
-  "transport",
-  "trustProfile",
-  "url",
-  "version",
-]);
-
-/** Exposed so a test can prove no call site logs a field this set omits. */
-export const MESH_LOG_FIELD_NAMES: readonly string[] = [...MESH_LOG_FIELDS].sort();
-
-const UNLISTED = "[UNLISTED]";
-
-function isPrimitive(value: unknown): boolean {
-  return (
-    value === null ||
-    value === undefined ||
-    typeof value === "string" ||
-    typeof value === "number" ||
-    typeof value === "boolean"
-  );
-}
-
-const PROTOTYPE_FIELD_NAMES = new Set(Object.getOwnPropertyNames(Object.prototype));
-
-function writableKey(key: string): string {
-  return PROTOTYPE_FIELD_NAMES.has(key) ? `unlisted_${key}` : key;
-}
-
-function safeFields(obj: object): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(obj)) {
-    out[writableKey(key)] = MESH_LOG_FIELDS.has(key) && isPrimitive(value) ? value : UNLISTED;
-  }
-  return out;
-}
-
 const MAX_PENDING_FILE_LOG_WRITES = 1_024;
 
 const SILENT_LOGGER: MeshLogger = {
@@ -174,7 +67,7 @@ export function createLogger(options: CreateLoggerOptions = {}): MeshLogger {
   const name = options.name ?? "mesh";
   assertLogName(name);
   const filePath = path.join(options.logDir, `${name}.md`);
-  mkdirSync(options.logDir, { recursive: true, mode: 0o700 });
+  mkdirSync(options.logDir, { recursive: true, mode: OWNER_ONLY_DIR_MODE });
   chmodSync(options.logDir, OWNER_ONLY_DIR_MODE);
   if (existsSync(filePath)) chmodSync(filePath, OWNER_ONLY_FILE_MODE);
 
@@ -200,7 +93,9 @@ function createFileLogSink(filePath: string): {
       const markdown = toMarkdown(chunk);
       pendingWrites += 1;
       pending = pending
-        .then(() => appendFile(filePath, markdown, { encoding: "utf8", mode: 0o600 }))
+        .then(() =>
+          appendFile(filePath, markdown, { encoding: "utf8", mode: OWNER_ONLY_FILE_MODE }),
+        )
         .catch(() => {
           // A full or unavailable log volume must not stop mesh work.
         })
@@ -228,94 +123,6 @@ function assertLogName(name: string): void {
   }
 }
 
-export interface MemoryLogEntry {
-  level: LogLevel;
-  event: string;
-  msg?: string;
-  meta: Record<string, unknown>;
-}
-
-export interface MemoryLogger {
-  logger: MeshLogger;
-  /** Every entry that passed the level filter, in order. */
-  entries: MemoryLogEntry[];
-}
-
-/** In-memory sink for tests; shares the pino level filtering with the real one. */
-export function createMemoryLogger(
-  options: { level?: LogLevel; bindings?: Record<string, unknown> } = {},
-): MemoryLogger {
-  const entries: MemoryLogEntry[] = [];
-  const logger = wrap(
-    createPino(options.level ?? "info", {
-      write(chunk: string): void {
-        for (const record of parseRecords(chunk)) entries.push(toEntry(record));
-      },
-    }),
-    options.bindings,
-  );
-  return { logger, entries };
-}
-
-function createPino(level: LogLevel, destination: { write(chunk: string): void }): PinoLogger {
-  return pino(
-    {
-      level,
-      base: null,
-      redact: { paths: REDACT_PATHS, censor: "[redacted]" },
-    },
-    destination,
-  );
-}
-
-function wrap(
-  logger: PinoLogger,
-  bindings?: Record<string, unknown>,
-  flush: () => Promise<void> = async () => {},
-): MeshLogger {
-  const bound = bindings === undefined ? logger : logger.child(safeFields(bindings));
-  return {
-    child: (childBindings) => wrap(bound, childBindings, flush),
-    flush,
-    debug: (obj, msg) => emit(bound, "debug", obj, msg),
-    info: (obj, msg) => emit(bound, "info", obj, msg),
-    warn: (obj, msg) => emit(bound, "warn", obj, msg),
-    error: (obj, msg) => emit(bound, "error", obj, msg),
-  };
-}
-
-function emit(logger: PinoLogger, level: LogLevel, obj: object, msg: string | undefined): void {
-  const fields = safeFields(obj);
-  if (msg === undefined) logger[level](fields);
-  else logger[level](fields, msg);
-}
-
 function toMarkdown(chunk: string): string {
   return parseRecords(chunk).map(formatMarkdownEntry).join("");
-}
-
-function parseRecords(chunk: string): Array<Record<string, unknown>> {
-  const records: Array<Record<string, unknown>> = [];
-  for (const line of chunk.split("\n")) {
-    if (line.trim().length === 0) continue;
-    records.push(JSON.parse(line) as Record<string, unknown>);
-  }
-  return records;
-}
-
-const LEVEL_BY_NUMBER: Record<number, LogLevel> = {
-  20: "debug",
-  30: "info",
-  40: "warn",
-  50: "error",
-};
-
-function toEntry(record: Record<string, unknown>): MemoryLogEntry {
-  const { level, time, event, msg, ...meta } = record;
-  return {
-    level: LEVEL_BY_NUMBER[level as number] ?? "info",
-    event: typeof event === "string" ? event : "",
-    ...(typeof msg === "string" ? { msg } : {}),
-    meta,
-  };
 }
