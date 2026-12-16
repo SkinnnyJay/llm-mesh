@@ -4,6 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { defined } from "../../../tests/support/defined.js";
 import {
   createLogger,
   createMemoryLogger,
@@ -15,7 +16,7 @@ const tempDirs: string[] = [];
 
 afterEach(async () => {
   while (tempDirs.length > 0) {
-    await rm(tempDirs.pop()!, { recursive: true, force: true });
+    await rm(defined(tempDirs.pop()), { recursive: true, force: true });
   }
 });
 

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MAX_EXECUTOR_NAME_CHARS } from "./limits.js";
 import { MAX_TEXT_CHARS } from "./schemas.js";
 
 export const DataPolicySchema = z
@@ -20,7 +21,7 @@ export const ChatRequestPayloadSchema = z
      * Absent means the node's default, which is never a tool-executing
      * executor: reaching one is always something a request asked for.
      */
-    executor: z.string().min(1).max(64).optional(),
+    executor: z.string().min(1).max(MAX_EXECUTOR_NAME_CHARS).optional(),
   })
   .strict();
 

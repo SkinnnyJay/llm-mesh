@@ -6,6 +6,7 @@ import path from "node:path";
 import { type ReleaseManifest, signManifest } from "@mesh/attest";
 import { createWebCryptoIdentity } from "@mesh/identity";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { defined } from "../../../tests/support/defined.js";
 import { runDoctor } from "../src/doctor.js";
 import { type RunningNode, startNode } from "../src/start.js";
 
@@ -46,10 +47,10 @@ async function unusedPortUrl(): Promise<string> {
 afterEach(async () => {
   vi.unstubAllGlobals();
   while (running.length > 0) {
-    await running.pop()!.stop();
+    await defined(running.pop()).stop();
   }
   while (dataDirs.length > 0) {
-    await rm(dataDirs.pop()!, { recursive: true, force: true });
+    await rm(defined(dataDirs.pop()), { recursive: true, force: true });
   }
 });
 

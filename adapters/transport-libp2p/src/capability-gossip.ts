@@ -1,10 +1,14 @@
 import type { Libp2p } from "@libp2p/interface";
+import { MS_PER_MINUTE } from "@mesh/domain";
 import {
   encodeCapabilityRecord,
   GOSSIP_CAPABILITIES_TOPIC,
   signCapabilityRecord,
 } from "./gossip.js";
 import type { Libp2pPeerTransportOptions } from "./types.js";
+
+const CAPABILITY_TTL_MINUTES = 5;
+const CAPABILITY_TTL_MS = CAPABILITY_TTL_MINUTES * MS_PER_MINUTE;
 
 interface PubSubHandle {
   publish(topic: string, data: Uint8Array): Promise<unknown>;
@@ -50,7 +54,7 @@ export async function publishLocalCapabilities(
       executors: caps.executors,
       trustProfile: caps.trustProfile,
       issuedAtMs: now,
-      expiresAtMs: now + 300_000,
+      expiresAtMs: now + CAPABILITY_TTL_MS,
       publicKeyHex: Buffer.from(await options.identity.getPublicKey()).toString("hex"),
     },
     options.identity,

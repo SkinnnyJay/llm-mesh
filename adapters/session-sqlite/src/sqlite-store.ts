@@ -3,6 +3,7 @@ import os from "node:os";
 import {
   err,
   MeshErrorCode,
+  OWNER_ONLY_FILE_MODE,
   ok,
   type PublicMeshError,
   publicError,
@@ -49,7 +50,7 @@ export interface SqliteMeshStore {
 function openPrivateDatabase(dbPath: string): BetterSqlite3.Database {
   const sqlite = new BetterSqlite3(dbPath);
   if (os.platform() !== "win32") {
-    chmodSync(dbPath, 0o600);
+    chmodSync(dbPath, OWNER_ONLY_FILE_MODE);
   }
   return sqlite;
 }

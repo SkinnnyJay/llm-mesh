@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
+import { defined } from "./support/defined.js";
 
 const repoRoot = new URL("../", import.meta.url);
 
@@ -10,7 +11,7 @@ async function mergedConfigKeys(): Promise<string[]> {
   const start = source.indexOf("export interface MergedNodeConfig");
   expect(start, "MergedNodeConfig interface").toBeGreaterThan(-1);
   const body = source.slice(start, source.indexOf("}", start));
-  return [...body.matchAll(/^ {2}(\w+)\??:/gm)].map((match) => match[1]!);
+  return [...body.matchAll(/^ {2}(\w+)\??:/gm)].map((match) => defined(match[1]));
 }
 
 async function startCallSource(): Promise<string> {
@@ -27,16 +28,16 @@ describe("transport hooks forward every argument", () => {
 
     const signature = /rehydrateCheckpoint\(\s*([^)]*)\)/.exec(types);
     expect(signature, "rehydrateCheckpoint in InProcessNode").not.toBeNull();
-    const params = signature![1]!
+    const params = defined(defined(signature)[1])
       .split(",")
-      .map((part) => part.trim().split(/[?:]/)[0]!.trim())
+      .map((part) => defined(part.trim().split(/[?:]/)[0]).trim())
       .filter(Boolean);
     expect(params.length).toBeGreaterThan(1);
 
     const call = /node\.rehydrateCheckpoint\(([^)]*)\)/.exec(startSource);
     expect(call, "node.rehydrateCheckpoint call in start.ts").not.toBeNull();
     for (const param of params) {
-      expect(call![1], `rehydrate hook drops "${param}"`).toContain(param);
+      expect(defined(call)[1], `rehydrate hook drops "${param}"`).toContain(param);
     }
   });
 
@@ -45,7 +46,7 @@ describe("transport hooks forward every argument", () => {
     const call = /pushPeerCheckpoint:\s*\(([^)]*)\)/.exec(startSource);
     expect(call, "pushPeerCheckpoint hook in start.ts").not.toBeNull();
     for (const param of ["checkpoint", "proof"]) {
-      expect(call![1], `push hook drops "${param}"`).toContain(param);
+      expect(defined(call)[1], `push hook drops "${param}"`).toContain(param);
     }
   });
 });

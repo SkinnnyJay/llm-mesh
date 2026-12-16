@@ -159,7 +159,7 @@ async function readGrantFile(grantPath: string): Promise<SignedGrant> {
   } catch {
     throw new Error(`mesh-client: cannot read grant file at ${grantPath}`);
   }
-  let parsed;
+  let parsed: ReturnType<typeof SignedGrantSchema.safeParse>;
   try {
     parsed = SignedGrantSchema.safeParse(JSON.parse(raw));
   } catch {

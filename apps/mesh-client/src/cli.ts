@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { randomUUID } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
+import { MS_PER_MINUTE } from "@mesh/domain";
 import { createLogger, type MeshLogger, resolveLoggerOptions } from "@mesh/logging";
 import { Command } from "commander";
 import { fetchAndVerifyAttestation, formatAttestation } from "./attest.js";
@@ -264,7 +265,7 @@ withConfigOption(
   const merged = resolveMerged(command, options);
   const url = requireUrl(merged);
   const maxAgeRaw = options.maxAgeMs;
-  const maxAgeMs = typeof maxAgeRaw === "string" ? Number(maxAgeRaw) : 60_000;
+  const maxAgeMs = typeof maxAgeRaw === "string" ? Number(maxAgeRaw) : MS_PER_MINUTE;
   if (!Number.isFinite(maxAgeMs) || maxAgeMs <= 0) {
     throw new Error("option '--max-age-ms <n>' must be a positive number");
   }

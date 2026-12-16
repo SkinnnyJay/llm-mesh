@@ -1,5 +1,11 @@
 import { fastifySSE, type SSEMessage } from "@fastify/sse";
-import { MeshErrorCode, type PublicMeshError, type Result } from "@mesh/domain";
+import {
+  HttpStatus,
+  MeshErrorCode,
+  MS_PER_SECOND,
+  type PublicMeshError,
+  type Result,
+} from "@mesh/domain";
 import {
   type AttestationEvidence,
   type CheckpointExportPolicy,
@@ -9,6 +15,7 @@ import {
   EnvelopeSchema,
   type ExecutionEvent,
   type IncomingExecuteHandler,
+  MAX_CHALLENGE_CHARS,
   type NodeCapabilities,
   parseBearerToken,
   type SessionCheckpoint,
@@ -25,12 +32,17 @@ import {
   trackConnections,
 } from "./connection-limits.js";
 
+const MIN_CONNECTION_CHECK_MS = 50;
+const CHECKS_PER_TIMEOUT = 4;
+
 const BODY_LIMIT_BYTES = 1_048_576;
 const DEFAULT_MAX_CONCURRENT_EXECUTIONS = 32;
 const DEFAULT_EXECUTION_TIMEOUT_MS = 120_000;
 const DEFAULT_REQUEST_TIMEOUT_MS = 10_000;
 
-const AttestationChallengeBodySchema = z.object({ challenge: z.string().min(1).max(256) }).strict();
+const AttestationChallengeBodySchema = z
+  .object({ challenge: z.string().min(1).max(MAX_CHALLENGE_CHARS) })
+  .strict();
 
 /**
  * Optional node callbacks that back the checkpoint routes. Omitting one leaves
@@ -92,7 +104,10 @@ export async function startHttpServer(
   }
   const slowClientLimits = {
     headersTimeout: requestTimeoutMs,
-    connectionsCheckingInterval: Math.max(50, Math.min(1_000, Math.floor(requestTimeoutMs / 4))),
+    connectionsCheckingInterval: Math.max(
+      MIN_CONNECTION_CHECK_MS,
+      Math.min(MS_PER_SECOND, Math.floor(requestTimeoutMs / CHECKS_PER_TIMEOUT)),
+    ),
   };
   const app = Fastify({
     bodyLimit: BODY_LIMIT_BYTES,
@@ -137,7 +152,7 @@ export async function startHttpServer(
     app.post("/v1/attestation", async (request, reply) => {
       const parsed = AttestationChallengeBodySchema.safeParse(request.body);
       if (!parsed.success) {
-        await reply.code(400).send({
+        await reply.code(HttpStatus.BadRequest).send({
           error: {
             code: MeshErrorCode.SchemaInvalid,
             message: "body must be { challenge: string (1–256 chars) }",
@@ -146,7 +161,7 @@ export async function startHttpServer(
         return;
       }
       const evidence = await issueAttestation(parsed.data.challenge);
-      await reply.code(200).send(evidence);
+      await reply.code(HttpStatus.Ok).send(evidence);
     });
   }
 
@@ -165,21 +180,23 @@ export async function startHttpServer(
           parseBearerToken(request.headers.authorization),
         );
         if (decision !== "allow") {
-          await reply.code(decision === "closed" ? 403 : 401).send({
-            error: {
-              code: MeshErrorCode.PolicyDeny,
-              message:
-                decision === "closed"
-                  ? "checkpoint export is disabled on this node"
-                  : "checkpoint export requires a bearer token",
-            },
-          });
+          await reply
+            .code(decision === "closed" ? HttpStatus.Forbidden : HttpStatus.Unauthorized)
+            .send({
+              error: {
+                code: MeshErrorCode.PolicyDeny,
+                message:
+                  decision === "closed"
+                    ? "checkpoint export is disabled on this node"
+                    : "checkpoint export requires a bearer token",
+              },
+            });
           return;
         }
 
         const checkpoint = await exportCheckpoint(request.params.sessionId);
         if (checkpoint === null) {
-          await reply.code(404).send({
+          await reply.code(HttpStatus.NotFound).send({
             error: {
               code: MeshErrorCode.NotFound,
               message: "no checkpoint for session",
@@ -187,7 +204,7 @@ export async function startHttpServer(
           });
           return;
         }
-        await reply.code(200).send(checkpoint);
+        await reply.code(HttpStatus.Ok).send(checkpoint);
       },
     );
   }
@@ -212,7 +229,7 @@ export async function startHttpServer(
     app.post("/v1/sessions/rehydrate", async (request, reply) => {
       const parsed = RehydrateRequestSchema.safeParse(request.body);
       if (!parsed.success) {
-        await reply.code(400).send({
+        await reply.code(HttpStatus.BadRequest).send({
           error: {
             code: MeshErrorCode.SchemaInvalid,
             message: "checkpoint failed schema validation",
@@ -224,17 +241,17 @@ export async function startHttpServer(
       const { checkpoint, proof, grant } = parsed.data;
       const result = await rehydrateCheckpoint(checkpoint, proof, grant);
       if (!result.ok) {
-        await reply.code(400).send({ error: result.error });
+        await reply.code(HttpStatus.BadRequest).send({ error: result.error });
         return;
       }
-      await reply.code(200).send({ ok: true });
+      await reply.code(HttpStatus.Ok).send({ ok: true });
     });
   }
 
   app.post("/v1/execute", { sse: { kind: "manual", heartbeat: false } }, async (request, reply) => {
     const envelope = EnvelopeSchema.safeParse(request.body);
     if (!envelope.success) {
-      await reply.code(400).send({
+      await reply.code(HttpStatus.BadRequest).send({
         error: {
           code: MeshErrorCode.SchemaInvalid,
           message: "envelope failed schema validation",
@@ -244,7 +261,7 @@ export async function startHttpServer(
     }
 
     if (activeExecutions >= maxConcurrentExecutions) {
-      await reply.code(503).send({
+      await reply.code(HttpStatus.ServiceUnavailable).send({
         error: {
           code: MeshErrorCode.ResourceExceeded,
           message: "node execution capacity is exhausted",

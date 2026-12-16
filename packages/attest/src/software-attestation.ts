@@ -1,3 +1,4 @@
+import { MS_PER_MINUTE } from "@mesh/domain";
 import { deriveNodeIdFromPublicKey, type IdentityProvider, verifyEd25519 } from "@mesh/identity";
 import {
   AttestationClaimsSchema,
@@ -10,6 +11,10 @@ import {
 } from "@mesh/protocol";
 import { z } from "zod";
 
+const DEFAULT_MAX_REPLAY_ENTRIES = 4_096;
+const DEFAULT_REPLAY_WINDOW_MINUTES = 5;
+const DEFAULT_REPLAY_WINDOW_MS = DEFAULT_REPLAY_WINDOW_MINUTES * MS_PER_MINUTE;
+
 const SoftwareAttestationOptionsSchema = z
   .object({
     identity: z
@@ -19,7 +24,7 @@ const SoftwareAttestationOptionsSchema = z
       )
       .optional(),
     claims: AttestationClaimsSchema.default({}),
-    maxReplayEntries: z.number().int().positive().default(4_096),
+    maxReplayEntries: z.number().int().positive().default(DEFAULT_MAX_REPLAY_ENTRIES),
   })
   .strict();
 
@@ -119,7 +124,7 @@ export function createSoftwareAttestationProvider(
 
       if (replay !== undefined) {
         if (seen.size >= maxReplayEntries) return false;
-        seen.set(replay, nowMs + (verifyOptions?.maxAgeMs ?? 300_000));
+        seen.set(replay, nowMs + (verifyOptions?.maxAgeMs ?? DEFAULT_REPLAY_WINDOW_MS));
       }
 
       return true;

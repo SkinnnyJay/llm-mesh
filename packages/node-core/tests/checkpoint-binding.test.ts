@@ -6,6 +6,7 @@ import {
   type SessionCheckpoint,
 } from "@mesh/protocol";
 import { describe, expect, it } from "vitest";
+import { defined } from "../../../tests/support/defined.js";
 import { cachePeerCheckpoint, type ForwardContext, handOverCheckpoint } from "../src/forwarding.js";
 import { verifyCheckpoint } from "../src/index.js";
 
@@ -58,7 +59,7 @@ describe("cachePeerCheckpoint", () => {
     await expect(verifyCheckpoint(checkpoint)).resolves.toBe(true);
     const context = contextFor("session_wanted", checkpoint);
 
-    await cachePeerCheckpoint(context.peers[0]!, context);
+    await cachePeerCheckpoint(defined(context.peers[0]), context);
 
     expect(context.session.checkpoint).toEqual(checkpoint);
   });
@@ -68,7 +69,7 @@ describe("cachePeerCheckpoint", () => {
     await expect(verifyCheckpoint(checkpoint)).resolves.toBe(true);
     const context = contextFor("session_wanted", checkpoint);
 
-    await cachePeerCheckpoint(context.peers[0]!, context);
+    await cachePeerCheckpoint(defined(context.peers[0]), context);
 
     expect(context.session.checkpoint).toBeNull();
   });
@@ -79,7 +80,7 @@ describe("public-origin checkpoints", () => {
     const checkpoint = await signedCheckpoint("session_wanted", "peer reply");
     const context = contextFor("session_wanted", checkpoint, "public");
 
-    await cachePeerCheckpoint(context.peers[0]!, context);
+    await cachePeerCheckpoint(defined(context.peers[0]), context);
 
     expect(context.session.publicOriginCheckpoint).toBe(true);
   });
@@ -88,7 +89,7 @@ describe("public-origin checkpoints", () => {
     const checkpoint = await signedCheckpoint("session_wanted", "peer reply");
     const context = contextFor("session_wanted", checkpoint, "owned");
 
-    await cachePeerCheckpoint(context.peers[0]!, context);
+    await cachePeerCheckpoint(defined(context.peers[0]), context);
 
     expect(context.session.publicOriginCheckpoint).toBe(false);
   });
@@ -96,7 +97,7 @@ describe("public-origin checkpoints", () => {
   it("refuses to hand a public-authored transcript to an owned peer", async () => {
     const checkpoint = await signedCheckpoint("session_wanted", "forged turn");
     const context = contextFor("session_wanted", checkpoint, "public");
-    await cachePeerCheckpoint(context.peers[0]!, context);
+    await cachePeerCheckpoint(defined(context.peers[0]), context);
 
     const pushed: SessionCheckpoint[] = [];
     context.node.pushPeerCheckpoint = async (_url: string, cp: SessionCheckpoint) => {
@@ -112,7 +113,7 @@ describe("public-origin checkpoints", () => {
   it("still hands it to another public peer, so continuity there survives", async () => {
     const checkpoint = await signedCheckpoint("session_wanted", "peer reply");
     const context = contextFor("session_wanted", checkpoint, "public");
-    await cachePeerCheckpoint(context.peers[0]!, context);
+    await cachePeerCheckpoint(defined(context.peers[0]), context);
 
     const pushed: SessionCheckpoint[] = [];
     context.node.pushPeerCheckpoint = async (_url: string, cp: SessionCheckpoint) => {

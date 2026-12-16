@@ -8,16 +8,17 @@ import { SignedNodeProfileSchema } from "@mesh/protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { fetchNodeProfile } from "../../apps/mesh-client/src/profile.js";
 import { type RunningNode, startNode } from "../../apps/mesh-node/src/start.js";
+import { defined } from "../support/defined.js";
 
 const running: RunningNode[] = [];
 const dataDirs: string[] = [];
 
 afterEach(async () => {
   while (running.length > 0) {
-    await running.pop()!.stop();
+    await defined(running.pop()).stop();
   }
   while (dataDirs.length > 0) {
-    await rm(dataDirs.pop()!, { recursive: true, force: true });
+    await rm(defined(dataDirs.pop()), { recursive: true, force: true });
   }
 });
 
@@ -83,6 +84,6 @@ describe("signed public node profiles", () => {
     expect(Object.keys(raw)).not.toContain("peerId");
     expect(JSON.stringify(raw)).not.toContain(node.baseUrl);
     expect(node.libp2pUrl).toBeDefined();
-    expect(JSON.stringify(raw)).not.toContain(node.libp2pUrl!);
+    expect(JSON.stringify(raw)).not.toContain(defined(node.libp2pUrl));
   });
 });

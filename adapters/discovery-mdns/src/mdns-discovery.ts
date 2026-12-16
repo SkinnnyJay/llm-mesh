@@ -96,7 +96,7 @@ export function createMdnsDiscovery(options: MdnsDiscoveryOptions): MdnsDiscover
           function enqueue(svc: { host: string; port: number; txt: unknown }): void {
             if (done) return;
             const txt = svc.txt as Record<string, string> | null | undefined;
-            const rawId: string | undefined = txt?.["nodeId"];
+            const rawId: string | undefined = txt?.nodeId;
             const peer: DiscoveredPeer = {
               host: svc.host,
               port: svc.port,

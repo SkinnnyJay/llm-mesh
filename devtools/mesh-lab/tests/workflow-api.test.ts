@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { defined } from "../../../tests/support/defined.js";
 import { startLabServer } from "../src/server/index.js";
 
 const labs: Array<Awaited<ReturnType<typeof startLabServer>>> = [];
 
 afterEach(async () => {
   while (labs.length > 0) {
-    await labs.pop()!.stop();
+    await defined(labs.pop()).stop();
   }
 });
 

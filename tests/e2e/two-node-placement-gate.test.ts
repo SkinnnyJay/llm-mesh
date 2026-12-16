@@ -15,20 +15,21 @@ import { createSqliteSessionStore } from "@mesh/session-sqlite";
 import { createHttpPeerTransport } from "@mesh/transport-http";
 import { afterEach, describe, expect, it } from "vitest";
 import { type RunningNode, startNode } from "../../apps/mesh-node/src/start.js";
+import { defined } from "../support/defined.js";
 
 const running: RunningNode[] = [];
 const dataDirs: string[] = [];
 
 async function stopNodes(): Promise<void> {
   while (running.length > 0) {
-    await running.pop()!.stop();
+    await defined(running.pop()).stop();
   }
 }
 
 afterEach(async () => {
   await stopNodes();
   while (dataDirs.length > 0) {
-    await rm(dataDirs.pop()!, { recursive: true, force: true });
+    await rm(defined(dataDirs.pop()), { recursive: true, force: true });
   }
 });
 

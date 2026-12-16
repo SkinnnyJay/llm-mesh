@@ -11,6 +11,7 @@ import {
 } from "@mesh/protocol";
 import { createMemorySessionStore } from "@mesh/sessions";
 import { describe, expect, it } from "vitest";
+import { defined } from "../../../tests/support/defined.js";
 import { createInProcessNode, createMemoryReplayMemory, type Executor } from "../src/index.js";
 
 const SECRET_PROMPT = "the launch code is hunter2";
@@ -210,7 +211,7 @@ describe("createInProcessNode logging", () => {
       logger,
     });
 
-    await expect(target.rehydrateCheckpoint(checkpoint!)).resolves.toMatchObject({
+    await expect(target.rehydrateCheckpoint(defined(checkpoint))).resolves.toMatchObject({
       ok: true,
     });
 

@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { type RunningNode, startNode } from "mesh-node";
 import { afterEach, describe, expect, it } from "vitest";
+import { defined } from "../../../tests/support/defined.js";
 import { chat } from "../src/chat.js";
 import { fetchCheckpoint, rehydrate } from "../src/failover.js";
 
@@ -12,10 +13,10 @@ const dataDirs: string[] = [];
 
 afterEach(async () => {
   while (running.length > 0) {
-    await running.pop()!.stop();
+    await defined(running.pop()).stop();
   }
   while (dataDirs.length > 0) {
-    await rm(dataDirs.pop()!, { recursive: true, force: true });
+    await rm(defined(dataDirs.pop()), { recursive: true, force: true });
   }
 });
 
@@ -79,7 +80,7 @@ describe("rehydrate", () => {
     const source = await startFakeNode();
     const sessionId = `session_${randomUUID()}`;
     await chat({ url: source.baseUrl, message: "hello world", sessionId });
-    const checkpoint = (await fetchCheckpoint(source.baseUrl, sessionId))!;
+    const checkpoint = defined(await fetchCheckpoint(source.baseUrl, sessionId));
 
     const target = await startFakeNode();
     await rehydrate(target.baseUrl, checkpoint);
@@ -91,7 +92,7 @@ describe("rehydrate", () => {
     const source = await startFakeNode();
     const sessionId = `session_${randomUUID()}`;
     await chat({ url: source.baseUrl, message: "hello world", sessionId });
-    const checkpoint = (await fetchCheckpoint(source.baseUrl, sessionId))!;
+    const checkpoint = defined(await fetchCheckpoint(source.baseUrl, sessionId));
     const target = await startFakeNode();
 
     await expect(

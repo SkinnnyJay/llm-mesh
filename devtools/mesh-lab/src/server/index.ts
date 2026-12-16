@@ -1,11 +1,14 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { HttpStatus } from "@mesh/domain";
 import Fastify from "fastify";
 import { z } from "zod";
 import { createWorkflowScenario } from "../shared/lab-types.js";
 import { LAB_EXECUTORS, LabEventBus, TRUST_PROFILES } from "./events.js";
 import { LabSupervisor } from "./supervisor.js";
+
+const RELATED_EVENT_LIMIT = 40;
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const WEB_DIST = path.join(ROOT, "dist/web");
@@ -26,7 +29,7 @@ function actorIdOf(
 ): string | null {
   const parsed = ActorParams.safeParse(request.params);
   if (parsed.success) return parsed.data.id;
-  reply.code(400).send({ error: "invalid actor id" });
+  reply.code(HttpStatus.BadRequest).send({ error: "invalid actor id" });
   return null;
 }
 
@@ -84,11 +87,11 @@ export async function startLabServer(options: LabServerOptions) {
       reply.raw.write(`data: ${JSON.stringify(event)}\n\n`);
     });
     if (unsubscribe === null) {
-      reply.code(503);
+      reply.code(HttpStatus.ServiceUnavailable);
       return { error: "event_subscriber_capacity_reached" };
     }
     reply.hijack();
-    reply.raw.writeHead(200, {
+    reply.raw.writeHead(HttpStatus.Ok, {
       "content-type": "text/event-stream",
       "cache-control": "no-cache",
       connection: "keep-alive",
@@ -109,7 +112,7 @@ export async function startLabServer(options: LabServerOptions) {
     if (id === null) return reply;
     const actor = await supervisor.refreshActor(id);
     if (!actor) {
-      reply.code(404);
+      reply.code(HttpStatus.NotFound);
       return { error: "not_found" };
     }
     const recent = bus
@@ -123,14 +126,14 @@ export async function startLabServer(options: LabServerOptions) {
         }
         return false;
       })
-      .slice(-40);
+      .slice(-RELATED_EVENT_LIMIT);
     return { actor, recent, topology: supervisor.topology() };
   });
 
   app.post("/api/nodes", async (request, reply) => {
     const parsed = CreateNodeBody.safeParse(request.body ?? {});
     if (!parsed.success) {
-      reply.code(400);
+      reply.code(HttpStatus.BadRequest);
       return { error: "invalid_node_request" };
     }
     const body = parsed.data;
@@ -140,7 +143,7 @@ export async function startLabServer(options: LabServerOptions) {
       ...(body.executor !== undefined ? { executor: body.executor } : {}),
       ...(body.peerIds !== undefined ? { peerIds: body.peerIds } : {}),
     });
-    reply.code(201);
+    reply.code(HttpStatus.Created);
     return { actor, topology: supervisor.topology() };
   });
 
@@ -150,7 +153,7 @@ export async function startLabServer(options: LabServerOptions) {
     try {
       await supervisor.stopNode(id);
     } catch (error) {
-      reply.code(404);
+      reply.code(HttpStatus.NotFound);
       return { error: error instanceof Error ? error.message : String(error) };
     }
     return { ok: true, topology: supervisor.topology() };
@@ -159,11 +162,11 @@ export async function startLabServer(options: LabServerOptions) {
   app.post<{ Params: { id: string } }>("/api/nodes/:id/restart", async (request, reply) => {
     const id = actorIdOf(request, reply);
     if (id === null) return reply;
-    let actor;
+    let actor: Awaited<ReturnType<typeof supervisor.restartNode>>;
     try {
       actor = await supervisor.restartNode(id);
     } catch (error) {
-      reply.code(404);
+      reply.code(HttpStatus.NotFound);
       return { error: error instanceof Error ? error.message : String(error) };
     }
     return { actor, topology: supervisor.topology() };
@@ -172,21 +175,21 @@ export async function startLabServer(options: LabServerOptions) {
   app.post("/api/clients", async (request, reply) => {
     const parsed = CreateClientBody.safeParse(request.body ?? {});
     if (!parsed.success) {
-      reply.code(400);
+      reply.code(HttpStatus.BadRequest);
       return { error: "invalid_client_request" };
     }
     const body = parsed.data;
-    let actor;
+    let actor: ReturnType<typeof supervisor.createClient>;
     try {
       actor = supervisor.createClient({
         ...(body.gatewayId !== undefined ? { gatewayId: body.gatewayId } : {}),
         ...(body.label !== undefined ? { label: body.label } : {}),
       });
     } catch (error) {
-      reply.code(404);
+      reply.code(HttpStatus.NotFound);
       return { error: error instanceof Error ? error.message : String(error) };
     }
-    reply.code(201);
+    reply.code(HttpStatus.Created);
     return { actor, topology: supervisor.topology() };
   });
 
@@ -196,7 +199,7 @@ export async function startLabServer(options: LabServerOptions) {
     try {
       supervisor.stopClient(id);
     } catch (error) {
-      reply.code(404);
+      reply.code(HttpStatus.NotFound);
       return { error: error instanceof Error ? error.message : String(error) };
     }
     return { ok: true, topology: supervisor.topology() };
@@ -207,14 +210,18 @@ export async function startLabServer(options: LabServerOptions) {
     if (id === null) return reply;
     const parsed = ChatBody.safeParse(request.body ?? {});
     if (!parsed.success) {
-      reply.code(400);
+      reply.code(HttpStatus.BadRequest);
       return { error: "invalid_chat_request" };
     }
     try {
       const result = await supervisor.chat(id, parsed.data.message);
       return { ...result, topology: supervisor.topology() };
     } catch (error) {
-      reply.code(error instanceof Error && error.message.startsWith("unknown client:") ? 404 : 400);
+      reply.code(
+        error instanceof Error && error.message.startsWith("unknown client:")
+          ? HttpStatus.NotFound
+          : HttpStatus.BadRequest,
+      );
       return {
         error: error instanceof Error ? error.message : String(error),
       };
@@ -224,27 +231,27 @@ export async function startLabServer(options: LabServerOptions) {
   app.post("/api/workflows/run", async (request, reply) => {
     const parsed = WorkflowBody.safeParse(request.body ?? {});
     if (!parsed.success) {
-      reply.code(400);
+      reply.code(HttpStatus.BadRequest);
       return { error: "invalid_workflow_request" };
     }
     try {
       const result = await supervisor.runWorkflow(createWorkflowScenario(parsed.data));
       return { ...result, topology: supervisor.topology() };
     } catch (error) {
-      reply.code(400);
+      reply.code(HttpStatus.BadRequest);
       return { error: error instanceof Error ? error.message : String(error) };
     }
   });
 
   app.setNotFoundHandler(async (request, reply) => {
     if (request.url.startsWith("/api/")) {
-      reply.code(404);
+      reply.code(HttpStatus.NotFound);
       return { error: "not_found" };
     }
     const urlPath = request.url.split("?")[0] ?? "/";
     const relative = urlPath === "/" || urlPath === "" ? "index.html" : urlPath.replace(/^\//, "");
     if (relative.includes("..")) {
-      reply.code(400);
+      reply.code(HttpStatus.BadRequest);
       return "bad path";
     }
     try {
@@ -267,7 +274,7 @@ export async function startLabServer(options: LabServerOptions) {
         reply.type("text/html");
         return fallback;
       } catch {
-        reply.code(503);
+        reply.code(HttpStatus.ServiceUnavailable);
         return "mesh-lab web UI not built — run: npm run lab:build";
       }
     }
@@ -293,21 +300,21 @@ export async function startLabServer(options: LabServerOptions) {
 }
 
 export function assertLabEnv(): void {
-  if (process.env["MESH_LAB"] !== "1") {
+  if (process.env.MESH_LAB !== "1") {
     throw new Error("mesh-lab refuses to start without MESH_LAB=1 (local insecure debug only)");
   }
 }
 
 export function resolveLabBind(): { host: string; port: number } {
-  const host = process.env["MESH_LAB_HOST"] ?? "127.0.0.1";
-  const port = Number(process.env["MESH_LAB_PORT"] ?? "8800");
-  const allowRemote = process.env["MESH_LAB_ALLOW_REMOTE"] === "1";
+  const host = process.env.MESH_LAB_HOST ?? "127.0.0.1";
+  const port = Number(process.env.MESH_LAB_PORT ?? "8800");
+  const allowRemote = process.env.MESH_LAB_ALLOW_REMOTE === "1";
   const loopback = host === "127.0.0.1" || host === "localhost" || host === "::1";
   if (!loopback && !allowRemote) {
     throw new Error(`refusing non-loopback bind ${host} without MESH_LAB_ALLOW_REMOTE=1`);
   }
   if (!Number.isInteger(port) || port < 1 || port > MAX_LAB_PORT) {
-    throw new Error(`invalid MESH_LAB_PORT: ${process.env["MESH_LAB_PORT"]}`);
+    throw new Error(`invalid MESH_LAB_PORT: ${process.env.MESH_LAB_PORT}`);
   }
   return { host, port };
 }

@@ -17,6 +17,7 @@ import {
 } from "@mesh/protocol";
 import { createHttpPeerTransport } from "@mesh/transport-http";
 import { afterEach, describe, expect, it } from "vitest";
+import { defined } from "../../../tests/support/defined.js";
 import type { StartNodeOptions } from "../src/options.js";
 import { type RunningNode, startNode } from "../src/start.js";
 
@@ -25,14 +26,14 @@ const dataDirs: string[] = [];
 
 async function stopNodes(): Promise<void> {
   while (running.length > 0) {
-    await running.pop()!.stop();
+    await defined(running.pop()).stop();
   }
 }
 
 afterEach(async () => {
   await stopNodes();
   while (dataDirs.length > 0) {
-    await rm(dataDirs.pop()!, { recursive: true, force: true });
+    await rm(defined(dataDirs.pop()), { recursive: true, force: true });
   }
 });
 
@@ -127,6 +128,7 @@ describe("startNode bind hardening", () => {
         dataDir: await tempDataDir(),
         mdnsPeers: true,
         browsePeers: async function* () {
+          yield* [];
           throw new Error("simulated discovery failure");
         },
       }),
@@ -1142,7 +1144,7 @@ describe("startNode — cli-agent startup gate", () => {
     const res = await fetch(`${node.baseUrl}/v1/capabilities`);
     expect(res.ok).toBe(true);
     const caps = (await res.json()) as Record<string, unknown>;
-    expect(caps["toolExecuting"]).toBe(true);
-    expect(caps["executors"]).toContain("cli-agent");
+    expect(caps.toolExecuting).toBe(true);
+    expect(caps.executors).toContain("cli-agent");
   });
 });

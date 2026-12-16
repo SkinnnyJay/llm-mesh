@@ -4,6 +4,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
+import { defined } from "../../../tests/support/defined.js";
 
 vi.mock("@mesh/discovery-mdns", () => ({
   createMdnsDiscovery: () => ({
@@ -21,7 +22,7 @@ const dataDirs: string[] = [];
 
 afterEach(async () => {
   while (dataDirs.length > 0) {
-    await rm(dataDirs.pop()!, { recursive: true, force: true });
+    await rm(defined(dataDirs.pop()), { recursive: true, force: true });
   }
 });
 

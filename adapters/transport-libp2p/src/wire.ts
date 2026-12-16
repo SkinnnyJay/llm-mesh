@@ -9,6 +9,9 @@ import {
 } from "@mesh/protocol";
 import { z } from "zod";
 
+const MAX_AUTH_CHARS = 512;
+const NEWLINE_BYTE = 0x0a;
+
 /** libp2p protocol id for the mesh execute stream. */
 export const EXECUTE_PROTOCOL = "/mesh/1/execute";
 /** Single request line, single JSON response line. */
@@ -28,7 +31,7 @@ export const CapabilitiesResponseSchema = z.union([
 export const CheckpointGetRequestSchema = z.object({
   sessionId: z.string().min(1),
   /** Shared secret, when the serving node guards its export. */
-  auth: z.string().min(1).max(512).optional(),
+  auth: z.string().min(1).max(MAX_AUTH_CHARS).optional(),
 });
 
 export const CheckpointGetResponseSchema = z.union([
@@ -116,7 +119,7 @@ export async function* readLines(
   for await (const chunk of chunks) {
     const bytes = chunk.subarray();
     let start = 0;
-    let boundary = bytes.indexOf(0x0a, start);
+    let boundary = bytes.indexOf(NEWLINE_BYTE, start);
     while (boundary !== -1) {
       const segment = bytes.subarray(start, boundary);
       append(segment);
@@ -126,7 +129,7 @@ export async function* readLines(
         yield line;
       }
       start = boundary + 1;
-      boundary = bytes.indexOf(0x0a, start);
+      boundary = bytes.indexOf(NEWLINE_BYTE, start);
     }
 
     const remainder = bytes.subarray(start);

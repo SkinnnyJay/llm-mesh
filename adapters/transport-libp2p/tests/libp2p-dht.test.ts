@@ -15,6 +15,7 @@ import { createFakeExecutor } from "@mesh/testing";
 import { multiaddr } from "@multiformats/multiaddr";
 import { createLibp2p } from "libp2p";
 import { afterEach, describe, expect, it } from "vitest";
+import { defined } from "../../../tests/support/defined.js";
 import {
   createLibp2pPeerTransport,
   KAD_DHT_PROTOCOL,
@@ -29,8 +30,7 @@ const open: Array<{ close(): Promise<void> }> = [];
 
 afterEach(async () => {
   while (open.length > 0) {
-    await open
-      .pop()!
+    await defined(open.pop())
       .close()
       .catch(() => {});
   }
@@ -75,7 +75,7 @@ async function findPeerEventually(
   peerId: string,
 ): Promise<string | null> {
   for (let attempt = 0; attempt < FIND_ATTEMPTS; attempt++) {
-    const found = await transport.findPeer!(peerId, {
+    const found = await defined(transport.findPeer)(peerId, {
       signal: AbortSignal.timeout(QUERY_TIMEOUT_MS),
     });
     if (found !== null) return found;
@@ -128,7 +128,7 @@ describe("Kad-DHT peer routing", () => {
     await transport.listen(async function* () {});
 
     await expect(
-      transport.findPeer!("12D3KooWEyoppNCUx8Yx66oV9fJnriXwCcXwDDUA2kj6vnc6iDEg"),
+      defined(transport.findPeer)("12D3KooWEyoppNCUx8Yx66oV9fJnriXwCcXwDDUA2kj6vnc6iDEg"),
     ).rejects.toThrow("dht not enabled");
   });
 
@@ -147,7 +147,7 @@ describe("Kad-DHT peer routing", () => {
 
     expect(found).not.toBeNull();
     expect(found).toContain(targetPeerId);
-    const connection = await seeker.dial(found!);
+    const connection = await seeker.dial(defined(found));
     await connection.close().catch(() => {});
   });
 
@@ -161,7 +161,7 @@ describe("Kad-DHT peer routing", () => {
     await seeker.listen(async function* () {});
 
     await expect(
-      seeker.findPeer!(peerIdOf(targetUrl), {
+      defined(seeker.findPeer)(peerIdOf(targetUrl), {
         signal: AbortSignal.timeout(QUERY_TIMEOUT_MS),
       }),
     ).resolves.toBeNull();
@@ -175,7 +175,7 @@ describe("Kad-DHT peer routing", () => {
 
     const stranger = "12D3KooWEyoppNCUx8Yx66oV9fJnriXwCcXwDDUA2kj6vnc6iDEg";
     await expect(
-      seeker.findPeer!(stranger, { signal: AbortSignal.timeout(QUERY_TIMEOUT_MS) }),
+      defined(seeker.findPeer)(stranger, { signal: AbortSignal.timeout(QUERY_TIMEOUT_MS) }),
     ).resolves.toBeNull();
   });
 
@@ -240,6 +240,6 @@ describe("Kad-DHT peer routing", () => {
     const found = await findPeerEventually(seeker, peerIdOf(targetUrl));
 
     expect(found).not.toBeNull();
-    await expect(seeker.dial(found!)).rejects.toThrow();
+    await expect(seeker.dial(defined(found))).rejects.toThrow();
   });
 });

@@ -1,5 +1,7 @@
+import { MS_PER_DAY } from "@mesh/domain";
 import { z } from "zod";
 import { canonicalBytes } from "./canonical.js";
+import { MAX_ADVERTISED_EXECUTORS, MAX_EXECUTOR_NAME_CHARS } from "./limits.js";
 import {
   ProtocolSchema,
   PublicKeyHexSchema,
@@ -14,7 +16,8 @@ import {
  * compromise. Checked at admission, not just where grants are made: the issuing
  * CLI is not the security boundary.
  */
-export const MAX_GRANT_TTL_MS = 30 * 24 * 60 * 60 * 1_000;
+const MAX_GRANT_TTL_DAYS = 30;
+export const MAX_GRANT_TTL_MS = MAX_GRANT_TTL_DAYS * MS_PER_DAY;
 
 /** How far ahead of this node's clock a grant may claim to have been issued. */
 export const GRANT_CLOCK_SKEW_MS = 60_000;
@@ -54,7 +57,10 @@ export const GrantScopesSchema = z
      * the set a principal is allowed *across* the mesh, and any given node
      * matches at most one element of it.
      */
-    executors: z.array(z.string().min(1).max(64)).min(1).max(16),
+    executors: z
+      .array(z.string().min(1).max(MAX_EXECUTOR_NAME_CHARS))
+      .min(1)
+      .max(MAX_ADVERTISED_EXECUTORS),
     /**
      * Whether this principal may hand a node session state, as distinct from
      * running work on it. Read where an operator has demanded a push proof

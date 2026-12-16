@@ -18,6 +18,7 @@ import {
 } from "../../adapters/discovery-nostr/tests/fake-relay-pool.js";
 import { MAX_DISCOVERED_PEERS_PER_SOURCE } from "../../apps/mesh-node/src/discovery.js";
 import { type RunningNode, startNode } from "../../apps/mesh-node/src/start.js";
+import { defined } from "../support/defined.js";
 
 const RELAY = "wss://relay.invalid";
 
@@ -25,9 +26,9 @@ const running: RunningNode[] = [];
 const dataDirs: string[] = [];
 
 afterEach(async () => {
-  while (running.length > 0) await running.pop()!.stop();
+  while (running.length > 0) await defined(running.pop()).stop();
   while (dataDirs.length > 0) {
-    await rm(dataDirs.pop()!, { recursive: true, force: true });
+    await rm(defined(dataDirs.pop()), { recursive: true, force: true });
   }
 });
 

@@ -77,6 +77,7 @@ export {
   SignedGrantSchema,
   scopesAdmitExecutor,
 } from "./grant.js";
+export * from "./limits.js";
 export { computePolicyDigest } from "./policy-digest.js";
 export type { SignableNodeProfile, SignedNodeProfile } from "./profile.js";
 export {

@@ -3,6 +3,7 @@ import {
   asRequestId,
   asSessionId,
   type MessageId,
+  MS_PER_MINUTE,
   type RequestId,
   type SessionId,
 } from "@mesh/domain";
@@ -128,7 +129,7 @@ async function createSignedEnvelope(
     senderPublicKey: bytesToHex(senderPublicKey),
     payloadType: "chat",
     issuedAtMs: options.clock?.() ?? Date.now(),
-    expiresAtMs: (options.clock?.() ?? Date.now()) + (options.expiresInMs ?? 60_000),
+    expiresAtMs: (options.clock?.() ?? Date.now()) + (options.expiresInMs ?? MS_PER_MINUTE),
     nonce: ids.nonce,
     sessionId,
     requestId: ids.requestId,

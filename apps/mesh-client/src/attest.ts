@@ -3,6 +3,8 @@ import { createSoftwareAttestationProvider } from "@mesh/attest";
 import { type AttestationEvidence, AttestationEvidenceSchema } from "@mesh/protocol";
 import { fetchWithTimeout, readJsonWithLimit } from "@mesh/transport-http";
 
+const CHALLENGE_BYTES = 16;
+
 const DEFAULT_MAX_AGE_MS = 60_000;
 
 export type FetchAndVerifyAttestationOptions = {
@@ -34,7 +36,7 @@ export async function fetchAndVerifyAttestation(
   const base = url.replace(/\/+$/, "");
   const maxAgeMs = options.maxAgeMs ?? DEFAULT_MAX_AGE_MS;
   const advisory = options.advisory === true;
-  const challenge = options.challenge ?? randomBytes(16).toString("hex");
+  const challenge = options.challenge ?? randomBytes(CHALLENGE_BYTES).toString("hex");
 
   let response: Response;
   if (advisory) {

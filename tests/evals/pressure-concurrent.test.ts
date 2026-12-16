@@ -10,6 +10,7 @@ import {
   type TurnOutcome,
 } from "@mesh/testing/chaos-harness";
 import { describe, expect, it } from "vitest";
+import { defined } from "../support/defined.js";
 
 const NODE_SEED = Uint8Array.from({ length: 32 }, (_, i) => i + 1);
 
@@ -91,7 +92,9 @@ describe("pressure — concurrent clients", () => {
     const acknowledged = turns.filter((turn) => turn.acknowledged);
     const record = await store.get("session_shared" as never);
     expect(record).not.toBeNull();
-    const stored = record!.recentMessages.filter((m) => m.role === "user").map((m) => m.text);
+    const stored = defined(record)
+      .recentMessages.filter((m) => m.role === "user")
+      .map((m) => m.text);
     for (const turn of acknowledged) {
       expect(stored).toContain(turn.prompt);
     }
@@ -109,7 +112,9 @@ describe("pressure — concurrent clients", () => {
     expect(turns.some((turn) => turn.acknowledged)).toBe(true);
 
     const record = await store.get("session_shared" as never);
-    const stored = record!.recentMessages.filter((m) => m.role === "user").map((m) => m.text);
+    const stored = defined(record)
+      .recentMessages.filter((m) => m.role === "user")
+      .map((m) => m.text);
     expect(new Set(stored).size).toBe(stored.length);
   }, 30_000);
 

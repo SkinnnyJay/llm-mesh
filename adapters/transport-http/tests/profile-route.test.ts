@@ -2,6 +2,7 @@ import { issueNodeProfile, verifyNodeProfile } from "@mesh/attest";
 import { createIdentityFromSeed } from "@mesh/identity";
 import { SignedNodeProfileSchema } from "@mesh/protocol";
 import { afterEach, describe, expect, it } from "vitest";
+import { defined } from "../../../tests/support/defined.js";
 import { createHttpPeerTransport, type HttpPeerTransportOptions } from "../src/index.js";
 
 const NODE_SEED = Uint8Array.from({ length: 32 }, (_, i) => i + 7);
@@ -10,7 +11,7 @@ const openTransports: Array<{ close(): Promise<void> }> = [];
 
 afterEach(async () => {
   while (openTransports.length > 0) {
-    await openTransports.pop()!.close();
+    await defined(openTransports.pop()).close();
   }
 });
 

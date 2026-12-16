@@ -24,13 +24,17 @@ export { createSoftwareAttestationProvider } from "./software-attestation.js";
 
 import { SignatureHexSchema } from "@mesh/protocol";
 
+const MAX_PACKAGE_NAME_CHARS = 256;
+const MAX_VERSION_CHARS = 128;
+const MAX_SIGNER_ID_CHARS = 256;
+
 export type { IssueNodeProfileOptions } from "./node-profile.js";
 
 const ReleaseManifestSchema = z
   .object({
     version: z.literal(1),
-    packageName: z.string().min(1).max(256),
-    packageVersion: z.string().min(1).max(128),
+    packageName: z.string().min(1).max(MAX_PACKAGE_NAME_CHARS),
+    packageVersion: z.string().min(1).max(MAX_VERSION_CHARS),
     distSha256: z.string().regex(/^[0-9a-f]{64}$/, "distSha256 must be 64 lowercase hex chars"),
   })
   .strict();
@@ -38,7 +42,7 @@ const ReleaseManifestSchema = z
 const SignedManifestSchema = z
   .object({
     manifest: ReleaseManifestSchema,
-    signerNodeId: z.string().min(1).max(256),
+    signerNodeId: z.string().min(1).max(MAX_SIGNER_ID_CHARS),
     signerPublicKeyHex: z
       .string()
       .regex(/^[0-9a-f]{64}$/, "signerPublicKeyHex must be 64 lowercase hex chars"),

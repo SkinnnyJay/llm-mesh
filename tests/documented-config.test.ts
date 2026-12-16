@@ -11,6 +11,7 @@ import {
   parseMeshNodeYaml,
   presentNodeEnvOverrides,
 } from "../apps/mesh-node/src/file-config.js";
+import { defined } from "./support/defined.js";
 
 const repoRoot = fileURLToPath(new URL("../", import.meta.url));
 
@@ -34,7 +35,9 @@ function recordingEnv(seen: Set<string>): NodeJS.ProcessEnv {
 
 async function documentedVars(): Promise<Set<string>> {
   const text = await readFile(new URL("../.env.example", import.meta.url), "utf8");
-  return new Set(Array.from(text.matchAll(/^#?\s*(MESH_[A-Z0-9_]+)=/gm), (match) => match[1]!));
+  return new Set(
+    Array.from(text.matchAll(/^#?\s*(MESH_[A-Z0-9_]+)=/gm), (match) => defined(match[1])),
+  );
 }
 
 describe(".env.example", () => {
@@ -82,7 +85,7 @@ describe("YAML config spec §4.1", () => {
   it("lists every key the node file schema accepts", async () => {
     const text = await readFile(SPEC_PATH, "utf8");
     const documented = new Set(
-      Array.from(text.matchAll(/^\|\s*`([A-Za-z0-9]+)`\s*\|/gm), (match) => match[1]!),
+      Array.from(text.matchAll(/^\|\s*`([A-Za-z0-9]+)`\s*\|/gm), (match) => defined(match[1])),
     );
     const accepted = Object.keys(MeshNodeFileConfigSchema.shape);
 
@@ -98,7 +101,7 @@ describe("YAML config spec §4.1", () => {
   it("lists every key the client file schema accepts", async () => {
     const text = await readFile(SPEC_PATH, "utf8");
     const documented = new Set(
-      Array.from(text.matchAll(/^\|\s*`([A-Za-z0-9]+)`\s*\|/gm), (match) => match[1]!),
+      Array.from(text.matchAll(/^\|\s*`([A-Za-z0-9]+)`\s*\|/gm), (match) => defined(match[1])),
     );
     const accepted = Object.keys(MeshClientFileConfigSchema.shape);
 

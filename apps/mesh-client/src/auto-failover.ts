@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { chmod, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { MeshErrorCode } from "@mesh/domain";
+import { MeshErrorCode, OWNER_ONLY_DIR_MODE, OWNER_ONLY_FILE_MODE } from "@mesh/domain";
 import { createSilentLogger, type MeshLogger } from "@mesh/logging";
 import { type SessionCheckpoint, SessionCheckpointSchema } from "@mesh/protocol";
 import { chat, NodeRejectedError } from "./chat.js";
@@ -184,8 +184,8 @@ async function saveCheckpoint(
     await rm(temporary, { force: true });
   }
   if (os.platform() !== "win32") {
-    await chmod(dir, 0o700);
-    await chmod(file, 0o600);
+    await chmod(dir, OWNER_ONLY_DIR_MODE);
+    await chmod(file, OWNER_ONLY_FILE_MODE);
   }
 }
 

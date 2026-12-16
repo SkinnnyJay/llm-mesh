@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/sheet";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { api } from "@/lib/api";
+import { eventKey } from "@/lib/event-key";
 import { useLabStore } from "@/lib/store";
 import type { LabActor, LabEvent, Topology } from "@/lib/types";
 import { ClientMetadata, InferenceMetadata, NodeMetadata } from "./ActorMetadata.js";
@@ -238,9 +239,9 @@ export function ActorPanel() {
             <TabsContent value="events" className="min-h-0 flex-1">
               <ScrollArea className="h-[60vh] rounded-md border border-slate-800 p-2">
                 <ul className="space-y-2 text-xs">
-                  {[...related].reverse().map((e, i) => (
+                  {[...related].reverse().map((e) => (
                     <li
-                      key={`${e.kind}-${e.at}-${i}`}
+                      key={eventKey(e)}
                       className="rounded border border-slate-800 bg-slate-900/70 p-2"
                     >
                       <div className="font-medium text-slate-200">{e.kind}</div>

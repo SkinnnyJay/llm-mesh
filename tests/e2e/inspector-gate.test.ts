@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { chat } from "../../apps/mesh-client/src/index.js";
 import { type RunningNode, startNode } from "../../apps/mesh-node/src/start.js";
+import { defined } from "../support/defined.js";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const INSPECTOR_CLI = path.join(REPO, "apps/mesh-inspector/dist/cli.js");
@@ -16,12 +17,12 @@ const children: Array<ReturnType<typeof spawn>> = [];
 
 afterEach(async () => {
   while (children.length > 0) {
-    const child = children.pop()!;
+    const child = defined(children.pop());
     child.kill("SIGTERM");
   }
-  while (running.length > 0) await running.pop()!.stop();
+  while (running.length > 0) await defined(running.pop()).stop();
   while (dataDirs.length > 0) {
-    await rm(dataDirs.pop()!, { recursive: true, force: true });
+    await rm(defined(dataDirs.pop()), { recursive: true, force: true });
   }
 });
 
@@ -60,7 +61,7 @@ describe("mesh-inspector", () => {
     const page = await (await fetch(`http://127.0.0.1:${inspectorPort}/`)).text();
     expect(page).toContain("mesh-inspector");
 
-    const paths = Array.from(page.matchAll(/"(\/proxy\/[^"]+)"/g), (m) => m[1]!);
+    const paths = Array.from(page.matchAll(/"(\/proxy\/[^"]+)"/g), (m) => defined(m[1]));
     expect(paths.length).toBeGreaterThan(0);
     for (const proxyPath of paths) {
       const proxied = await fetch(`http://127.0.0.1:${inspectorPort}${proxyPath}`);

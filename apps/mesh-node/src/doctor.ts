@@ -8,6 +8,7 @@ import {
   verifyNodeProfile,
   verifySignedManifest,
 } from "@mesh/attest";
+import { MS_PER_DAY } from "@mesh/domain";
 import { type IdentityProvider, loadOrCreateIdentity, verifyEd25519 } from "@mesh/identity";
 import {
   buildSignableGrant,
@@ -18,6 +19,9 @@ import {
 import { createSqliteMeshStore } from "@mesh/session-sqlite";
 import { DEFAULT_MAX_CONNECTIONS, fetchWithTimeout, readJsonWithLimit } from "@mesh/transport-http";
 import { z } from "zod";
+
+const STATUS_COLUMN_CHARS = 4;
+const MAX_PROBE_STDERR_CHARS = 120;
 
 export const DoctorOptionsSchema = z
   .object({
@@ -61,7 +65,7 @@ export interface DoctorResult {
 type CheckStatus = "ok" | "warn" | "fail";
 
 function row(status: CheckStatus, check: string, detail?: string): string {
-  const tag = status.padEnd(4);
+  const tag = status.padEnd(STATUS_COLUMN_CHARS);
   return detail ? `${tag} ${check.padEnd(10)} ${detail}` : `${tag} ${check}`;
 }
 
@@ -244,7 +248,7 @@ export async function runDoctor(
         } else if (trustedGrantRoots.length > 0 && !trusted) {
           add("fail", "grant", "signed by a root this node does not trust");
         } else if (grantIsExpiring(grant, now)) {
-          const days = Math.max(0, Math.round((grant.expiresAtMs - now) / 86_400_000));
+          const days = Math.max(0, Math.round((grant.expiresAtMs - now) / MS_PER_DAY));
           add("warn", "grant", `valid, but expires in ~${days}d; reissue soon`);
         } else {
           add("ok", "grant", `valid for ${grant.scopes.executors.join(", ")}`);
@@ -348,7 +352,7 @@ export async function runDoctor(
     if (probe.error || probe.status !== 0) {
       const detail =
         probe.error?.message ??
-        `exit ${probe.status}${probe.stderr ? `: ${String(probe.stderr).trim().slice(0, 120)}` : ""}`;
+        `exit ${probe.status}${probe.stderr ? `: ${String(probe.stderr).trim().slice(0, MAX_PROBE_STDERR_CHARS)}` : ""}`;
       add("fail", "acpx", `${binary} not usable (${detail})`);
     } else {
       const version =

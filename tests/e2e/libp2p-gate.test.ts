@@ -24,6 +24,7 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { chat } from "../../apps/mesh-client/src/index.js";
 import { type RunningNode, startNode } from "../../apps/mesh-node/src/start.js";
+import { defined } from "../support/defined.js";
 
 const running: RunningNode[] = [];
 const dataDirs: string[] = [];
@@ -31,13 +32,13 @@ const dialers: Libp2pPeerTransport[] = [];
 
 afterEach(async () => {
   while (running.length > 0) {
-    await running.pop()!.stop();
+    await defined(running.pop()).stop();
   }
   while (dialers.length > 0) {
-    await dialers.pop()!.close();
+    await defined(dialers.pop()).close();
   }
   while (dataDirs.length > 0) {
-    await rm(dataDirs.pop()!, { recursive: true, force: true });
+    await rm(defined(dataDirs.pop()), { recursive: true, force: true });
   }
 });
 
@@ -83,7 +84,7 @@ describe("libp2p end to end", () => {
       port: 0,
       dataDir: await tempDir("gateway"),
       transport: "both",
-      peers: [{ baseUrl: worker.libp2pUrl! }],
+      peers: [{ baseUrl: defined(worker.libp2pUrl) }],
     });
 
     expect(worker.baseUrl).toMatch(/^\/ip4\/127\.0\.0\.1\/tcp\/\d+\/p2p\//);
@@ -94,7 +95,7 @@ describe("libp2p end to end", () => {
       chat({ url: gateway.baseUrl, message: "hello over libp2p", sessionId }),
     ).resolves.toBe("hello over libp2p");
 
-    const checkpoint = await fetchCheckpointLibp2p(dialer(), worker.libp2pUrl!, sessionId);
+    const checkpoint = await fetchCheckpointLibp2p(dialer(), defined(worker.libp2pUrl), sessionId);
     expect(checkpoint).toMatchObject({
       sessionId,
       version: 1,
@@ -115,14 +116,16 @@ describe("libp2p end to end", () => {
       port: 0,
       dataDir: await tempDir("gateway"),
       transport: "both",
-      peers: [{ baseUrl: w1.libp2pUrl! }, { baseUrl: w2.libp2pUrl! }],
+      peers: [{ baseUrl: defined(w1.libp2pUrl) }, { baseUrl: defined(w2.libp2pUrl) }],
     });
 
     const sessionId = "e2e-failover";
     await expect(chat({ url: gateway.baseUrl, message: "turn one", sessionId })).resolves.toBe(
       "turn one",
     );
-    await expect(fetchCheckpointLibp2p(dialer(), w1.libp2pUrl!, sessionId)).resolves.toMatchObject({
+    await expect(
+      fetchCheckpointLibp2p(dialer(), defined(w1.libp2pUrl), sessionId),
+    ).resolves.toMatchObject({
       issuerNodeId: w1.nodeId,
       version: 1,
     });
@@ -133,23 +136,23 @@ describe("libp2p end to end", () => {
       "turn two",
     );
 
-    const continued = await fetchCheckpointLibp2p(dialer(), w2.libp2pUrl!, sessionId);
+    const continued = await fetchCheckpointLibp2p(dialer(), defined(w2.libp2pUrl), sessionId);
     expect(continued).toMatchObject({ issuerNodeId: w2.nodeId, version: 2 });
-    expect(userMessages(continued!.recentMessages)).toEqual(["turn one", "turn two"]);
+    expect(userMessages(defined(continued).recentMessages)).toEqual(["turn one", "turn two"]);
   });
 
   it("P3: the peer allowlist decides which workers the gateway may dial", {
     timeout: 20_000,
   }, async () => {
     const worker = await startWorker("worker");
-    const workerPeerId = worker.libp2pUrl!.split("/p2p/")[1]!;
+    const workerPeerId = defined(defined(worker.libp2pUrl).split("/p2p/")[1]);
     const stranger = await peerIdFromSeed(Uint8Array.from({ length: 32 }, (_, i) => i + 7));
 
     const gated = await start({
       port: 0,
       dataDir: await tempDir("gated"),
       transport: "both",
-      peers: [{ baseUrl: worker.libp2pUrl! }],
+      peers: [{ baseUrl: defined(worker.libp2pUrl) }],
       allowedPeers: [stranger],
     });
     await expect(
@@ -160,7 +163,7 @@ describe("libp2p end to end", () => {
       port: 0,
       dataDir: await tempDir("allowed"),
       transport: "both",
-      peers: [{ baseUrl: worker.libp2pUrl! }],
+      peers: [{ baseUrl: defined(worker.libp2pUrl) }],
       allowedPeers: [stranger, workerPeerId],
     });
     await expect(
@@ -187,11 +190,11 @@ describe("libp2p end to end", () => {
       dataDir: workerDir,
       transport: "libp2p",
       relay: true,
-      relayPeers: [relay.libp2pUrl!],
+      relayPeers: [defined(relay.libp2pUrl)],
       allowOpenRehydrate: true,
       checkpointToken: RELAY_CHECKPOINT_TOKEN,
     });
-    const relayed = worker.libp2pUrls!.find((address) => address.includes("/p2p-circuit"));
+    const relayed = defined(worker.libp2pUrls).find((address) => address.includes("/p2p-circuit"));
     expect(relayed).toBeDefined();
 
     const gateway = await start({
@@ -199,7 +202,7 @@ describe("libp2p end to end", () => {
       dataDir: await tempDir("relay-gateway"),
       transport: "both",
       relay: true,
-      peers: [{ baseUrl: relayed! }],
+      peers: [{ baseUrl: defined(relayed) }],
       checkpointToken: RELAY_CHECKPOINT_TOKEN,
     });
 
@@ -208,12 +211,12 @@ describe("libp2p end to end", () => {
       chat({ url: gateway.baseUrl, message: "hello through a relay", sessionId }),
     ).resolves.toBe("hello through a relay");
 
-    await expect(fetchCheckpointLibp2p(dialer(), worker.libp2pUrl!, sessionId)).rejects.toThrow(
-      /POLICY_DENY/,
-    );
+    await expect(
+      fetchCheckpointLibp2p(dialer(), defined(worker.libp2pUrl), sessionId),
+    ).rejects.toThrow(/POLICY_DENY/);
 
     await expect(
-      fetchCheckpointLibp2p(dialer(), worker.libp2pUrl!, sessionId, {
+      fetchCheckpointLibp2p(dialer(), defined(worker.libp2pUrl), sessionId, {
         token: RELAY_CHECKPOINT_TOKEN,
       }),
     ).resolves.toMatchObject({
@@ -224,7 +227,9 @@ describe("libp2p end to end", () => {
         { role: "assistant", text: "hello through a relay" },
       ],
     });
-    await expect(fetchCheckpointLibp2p(dialer(), relay.libp2pUrl!, sessionId)).resolves.toBeNull();
+    await expect(
+      fetchCheckpointLibp2p(dialer(), defined(relay.libp2pUrl), sessionId),
+    ).resolves.toBeNull();
   });
 
   it("P4: a --gossip node publishes a verifiable capability record", {
@@ -240,18 +245,18 @@ describe("libp2p end to end", () => {
     const observer = dialer({ gossip: true });
     await observer.listen(async function* () {});
     const fromNode = new Promise<CapabilityRecord>((resolve) => {
-      observer.subscribeCapabilities!((record) => {
+      defined(observer.subscribeCapabilities)((record) => {
         if (record.nodeId === node.nodeId) resolve(record);
       });
     });
 
-    await observer.dial(node.libp2pUrl!);
+    await observer.dial(defined(node.libp2pUrl));
 
     const record = await fromNode;
     expect(record).toMatchObject({
       protocol: "mesh/1",
       nodeId: node.nodeId,
-      peerId: node.libp2pUrl!.split("/p2p/")[1],
+      peerId: defined(node.libp2pUrl).split("/p2p/")[1],
       executors: ["fake"],
       trustProfile: "owned",
     });
@@ -334,7 +339,7 @@ describe("libp2p end to end", () => {
     await observer.listen(async function* () {});
     const workerPeerId = workerUrl.split("/p2p/")[1];
     const republished = new Promise<void>((resolve) => {
-      observer.subscribeCapabilities!((record) => {
+      defined(observer.subscribeCapabilities)((record) => {
         if (record.peerId === workerPeerId) resolve();
       });
     });

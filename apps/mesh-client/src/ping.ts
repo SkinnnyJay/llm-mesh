@@ -11,6 +11,12 @@ export interface PingDetailedResult {
   nodeId?: string;
 }
 
+async function readHealth(response: Response): Promise<{ nodeId?: string } | null> {
+  if (response.ok) return (await readJsonWithLimit(response)) as { nodeId?: string };
+  await response.body?.cancel();
+  return null;
+}
+
 /** Sends a signed `PING!` to a node and returns the joined token text. */
 export async function ping(url: string): Promise<string> {
   return chat({ url, message: PING_PROMPT });
@@ -24,9 +30,7 @@ export async function ping(url: string): Promise<string> {
 export async function pingDetailed(url: string): Promise<PingDetailedResult> {
   const t0 = Date.now();
   const healthRes = await fetchWithTimeout(`${url}/health`);
-  const health = healthRes.ok
-    ? ((await readJsonWithLimit(healthRes)) as { nodeId?: string })
-    : (await healthRes.body?.cancel(), null);
+  const health = await readHealth(healthRes);
   const text = await chat({ url, message: PING_PROMPT });
   const rttMs = Date.now() - t0;
   return {

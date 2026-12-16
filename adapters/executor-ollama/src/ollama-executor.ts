@@ -1,4 +1,4 @@
-import { MeshErrorCode, publicError } from "@mesh/domain";
+import { BYTES_PER_KIB, MeshErrorCode, publicError } from "@mesh/domain";
 import type { ExecutionEvent, Executor, ExecutorRequest } from "@mesh/node-core";
 import { type CheckpointRole, MAX_MODEL_NAME_CHARS } from "@mesh/protocol";
 
@@ -6,7 +6,8 @@ const DEFAULT_BASE_URL = "http://127.0.0.1:11434";
 const DEFAULT_MODEL = "llama3.2";
 const MAX_REASON_LENGTH = 200;
 /** Reject a malformed NDJSON line before it can grow process memory without bound. */
-export const MAX_OLLAMA_STREAM_BUFFER_BYTES = 256 * 1024;
+const MAX_STREAM_BUFFER_KIB = 256;
+export const MAX_OLLAMA_STREAM_BUFFER_BYTES = MAX_STREAM_BUFFER_KIB * BYTES_PER_KIB;
 
 export interface OllamaExecutorOptions {
   baseUrl?: string;
@@ -228,18 +229,18 @@ const millis = (nanos: unknown): number | undefined =>
     : undefined;
 
 function parseUsage(record: Record<string, unknown>): OllamaUsage | null {
-  const inputTokens = count(record["prompt_eval_count"]);
-  const outputTokens = count(record["eval_count"]);
+  const inputTokens = count(record.prompt_eval_count);
+  const outputTokens = count(record.eval_count);
   if (inputTokens === undefined && outputTokens === undefined) return null;
   const model =
-    typeof record["model"] === "string" &&
-    record["model"].length > 0 &&
-    record["model"].length <= MAX_MODEL_NAME_CHARS
-      ? record["model"]
+    typeof record.model === "string" &&
+    record.model.length > 0 &&
+    record.model.length <= MAX_MODEL_NAME_CHARS
+      ? record.model
       : undefined;
-  const loadMs = millis(record["load_duration"]);
-  const promptMs = millis(record["prompt_eval_duration"]);
-  const generateMs = millis(record["eval_duration"]);
+  const loadMs = millis(record.load_duration);
+  const promptMs = millis(record.prompt_eval_duration);
+  const generateMs = millis(record.eval_duration);
   return {
     inputTokens: inputTokens ?? 0,
     outputTokens: outputTokens ?? 0,

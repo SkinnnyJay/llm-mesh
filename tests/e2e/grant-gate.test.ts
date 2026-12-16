@@ -17,13 +17,14 @@ import { createHttpPeerTransport, rehydrateCheckpointHttp } from "@mesh/transpor
 import { afterEach, describe, expect, it } from "vitest";
 import { grantRoot, issueGrant } from "../../apps/mesh-node/src/grant.js";
 import { type RunningNode, startNode } from "../../apps/mesh-node/src/start.js";
+import { defined } from "../support/defined.js";
 
 const running: RunningNode[] = [];
 const dirs: string[] = [];
 
 afterEach(async () => {
-  while (running.length > 0) await running.pop()!.stop();
-  while (dirs.length > 0) await rm(dirs.pop()!, { recursive: true, force: true });
+  while (running.length > 0) await defined(running.pop()).stop();
+  while (dirs.length > 0) await rm(defined(dirs.pop()), { recursive: true, force: true });
 });
 
 async function tempDir(): Promise<string> {

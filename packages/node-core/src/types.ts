@@ -1,4 +1,5 @@
 import type { PublicMeshError, Result, SessionId } from "@mesh/domain";
+import { BYTES_PER_KIB } from "@mesh/domain";
 import type { IdentityProvider } from "@mesh/identity";
 import type { MeshLogger } from "@mesh/logging";
 import type {
@@ -164,9 +165,11 @@ export interface NodeExecutor {
 
 export const DEFAULT_MAX_CACHED_SESSIONS = 1024;
 export const MAX_SESSION_HISTORY_MESSAGES = 64;
-export const MAX_SESSION_HISTORY_BYTES = 256 * 1024;
+const MAX_SESSION_HISTORY_KIB = 256;
+export const MAX_SESSION_HISTORY_BYTES = MAX_SESSION_HISTORY_KIB * BYTES_PER_KIB;
 export const MAX_CONSUMED_MESSAGES_PER_SESSION = 64;
-export const MAX_EXECUTION_OUTPUT_BYTES = 128 * 1024;
+const MAX_EXECUTION_OUTPUT_KIB = 128;
+export const MAX_EXECUTION_OUTPUT_BYTES = MAX_EXECUTION_OUTPUT_KIB * BYTES_PER_KIB;
 export const MAX_EXECUTION_EVENTS = 8_192;
 
 export interface HandleOptions {

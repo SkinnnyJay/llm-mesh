@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 // @ts-expect-error -- plain .mjs build script, no declarations
 import { buildOrder } from "../scripts/build-topo.mjs";
+import { defined } from "./support/defined.js";
 
 const repoRoot = fileURLToPath(new URL("../", import.meta.url));
 
@@ -21,7 +22,7 @@ function workspaceDependencies(): Map<string, string[]> {
         scripts?: Record<string, string>;
         dependencies?: Record<string, string>;
       };
-      if (pkg.scripts?.["build"] === undefined) continue;
+      if (pkg.scripts?.build === undefined) continue;
       deps.set(pkg.name, Object.keys(pkg.dependencies ?? {}));
     }
   }
@@ -38,7 +39,7 @@ describe("build order", () => {
       if (!position.has(name)) continue;
       for (const dependency of dependencies) {
         if (!position.has(dependency)) continue;
-        if (position.get(dependency)! >= position.get(name)!) {
+        if (defined(position.get(dependency)) >= defined(position.get(name))) {
           violations.push(`${name} is built before its dependency ${dependency}`);
         }
       }

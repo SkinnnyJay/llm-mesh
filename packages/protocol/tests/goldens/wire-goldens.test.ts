@@ -3,6 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { deriveNodeIdFromPublicKey, verifyEd25519 } from "@mesh/identity";
 import { describe, expect, it } from "vitest";
+import { defined } from "../../../../tests/support/defined.js";
 import {
   AttestationEvidenceSchema,
   buildSignableAttestationEvidence,
@@ -63,7 +64,7 @@ describe("wire goldens v1", () => {
       await verifyEd25519(
         Buffer.from(envelope.senderPublicKey, "hex"),
         new TextEncoder().encode(fixture.envelopeCanonical),
-        Buffer.from(envelope.signature!, "hex"),
+        Buffer.from(defined(envelope.signature), "hex"),
       ),
     ).toBe(true);
 

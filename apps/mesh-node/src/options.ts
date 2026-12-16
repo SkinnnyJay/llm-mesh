@@ -10,6 +10,11 @@ import { z } from "zod";
 import { isDialableAddress, isLoopback } from "./addresses.js";
 import type { BrowsePeers } from "./discovery.js";
 
+const DEFAULT_PORT = 8787;
+const DEFAULT_MDNS_PEERS_TIMEOUT_MS = 1500;
+const DEFAULT_NOSTR_PEERS_TIMEOUT_MS = 3000;
+const DEFAULT_CLI_AGENT_TIMEOUT_SECONDS = 120;
+
 /** Executors a node can be started with. */
 export const EXECUTOR_KINDS = ["fake", "ollama", "cli-agent"] as const;
 export const ExecutorKindSchema = z.enum(EXECUTOR_KINDS);
@@ -30,7 +35,7 @@ export const PeerOptionSchema = z
 export const StartNodeOptionsSchema = z
   .object({
     host: z.string().min(1).default("127.0.0.1"),
-    port: z.number().int().min(0).max(MAX_PORT).default(8787),
+    port: z.number().int().min(0).max(MAX_PORT).default(DEFAULT_PORT),
     insecure: z.boolean().default(false),
     dataDir: z.string().min(1),
     /**
@@ -109,7 +114,7 @@ export const StartNodeOptionsSchema = z
      */
     mdnsPeers: z.boolean().default(false),
     /** How long the post-bind mDNS browse listens before giving up. */
-    mdnsPeersTimeoutMs: z.number().int().positive().default(1500),
+    mdnsPeersTimeoutMs: z.number().int().positive().default(DEFAULT_MDNS_PEERS_TIMEOUT_MS),
     /**
      * Nostr relays to announce on and read from. There is no default set:
      * a relay this project chose for you would be a central service the mesh
@@ -124,7 +129,7 @@ export const StartNodeOptionsSchema = z
      */
     nostrPeers: z.boolean().default(false),
     /** How long the post-bind relay read waits before giving up. */
-    nostrPeersTimeoutMs: z.number().int().positive().default(3000),
+    nostrPeersTimeoutMs: z.number().int().positive().default(DEFAULT_NOSTR_PEERS_TIMEOUT_MS),
     /**
      * Node ids whose relay announcements `nostrPeers` accepts. Empty accepts
      * anyone, up to the discovery budget (ADR 0022).
@@ -229,7 +234,7 @@ export const StartNodeOptionsSchema = z
      * ACPX `--timeout` seconds for the cli-agent subprocess (0 = omit flag).
      * Default 120 — Cursor cold starts often exceed 60s.
      */
-    cliAgentTimeoutSeconds: z.number().int().min(0).default(120),
+    cliAgentTimeoutSeconds: z.number().int().min(0).default(DEFAULT_CLI_AGENT_TIMEOUT_SECONDS),
     /**
      * Shared secret a caller must present to pull a session checkpoint off
      * this node, and the one this node presents to its peers.

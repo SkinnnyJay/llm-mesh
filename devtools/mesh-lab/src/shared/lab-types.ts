@@ -1,3 +1,5 @@
+const HASH_MULTIPLIER = 31;
+const HUE_DEGREES = 360;
 export type ActorRole = "client" | "node" | "inference";
 
 /**
@@ -195,9 +197,9 @@ export function createWorkflowScenario(input: {
 export function colorForId(id: string): string {
   let hash = 0;
   for (let i = 0; i < id.length; i++) {
-    hash = (hash * 31 + id.charCodeAt(i)) >>> 0;
+    hash = (hash * HASH_MULTIPLIER + id.charCodeAt(i)) >>> 0;
   }
-  const hue = hash % 360;
+  const hue = hash % HUE_DEGREES;
   return `hsl(${hue} 72% 58%)`;
 }
 

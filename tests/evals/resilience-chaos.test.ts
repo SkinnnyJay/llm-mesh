@@ -6,9 +6,10 @@ import type { SessionCheckpoint } from "@mesh/protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { chat, chatWithFailover, fetchCheckpoint } from "../../apps/mesh-client/src/index.js";
 import { type RunningNode, startNode } from "../../apps/mesh-node/src/start.js";
+import { defined } from "../support/defined.js";
 
-const LIVE = process.env["MESH_CLI_AGENT_LIVE"] === "1";
-const AGENT = (process.env["MESH_CLI_AGENT_NAME"] ?? "claude") as "claude" | "codex" | "cursor";
+const LIVE = process.env.MESH_CLI_AGENT_LIVE === "1";
+const AGENT = (process.env.MESH_CLI_AGENT_NAME ?? "claude") as "claude" | "codex" | "cursor";
 
 const FAILOVER_BUDGET_MS = 5_000;
 const NODE_BOOT_BUDGET_MS = 5_000;
@@ -19,14 +20,14 @@ const dataDirs: string[] = [];
 
 async function stopNodes(): Promise<void> {
   while (running.length > 0) {
-    await running.pop()!.stop();
+    await defined(running.pop()).stop();
   }
 }
 
 afterEach(async () => {
   await stopNodes();
   while (dataDirs.length > 0) {
-    await rm(dataDirs.pop()!, { recursive: true, force: true });
+    await rm(defined(dataDirs.pop()), { recursive: true, force: true });
   }
 });
 
@@ -123,7 +124,7 @@ describe("evals — resilience timing + revive (C2–C5)", () => {
 
     const onN2 = await fetchCheckpoint(n2.baseUrl, sessionId);
     expect(onN2).not.toBeNull();
-    expect(userMessages(onN2!.recentMessages)).toEqual(["turn one", "turn two"]);
+    expect(userMessages(defined(onN2).recentMessages)).toEqual(["turn one", "turn two"]);
   });
 
   it("revive N3 (same dataDir); transcript continues on N2", {
@@ -154,7 +155,11 @@ describe("evals — resilience timing + revive (C2–C5)", () => {
     await expectAnswer(chat({ url: n1.baseUrl, message: "turn three", sessionId }), "turn three");
     const onN2 = await fetchCheckpoint(n2.baseUrl, sessionId);
     expect(onN2).not.toBeNull();
-    expect(userMessages(onN2!.recentMessages)).toEqual(["turn one", "turn two", "turn three"]);
+    expect(userMessages(defined(onN2).recentMessages)).toEqual([
+      "turn one",
+      "turn two",
+      "turn three",
+    ]);
   });
 
   it("both workers dead → EXECUTOR_UNAVAILABLE under budget", {

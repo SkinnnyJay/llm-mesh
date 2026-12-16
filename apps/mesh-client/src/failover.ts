@@ -1,3 +1,4 @@
+import { HttpStatus } from "@mesh/domain";
 import {
   PublicMeshErrorSchema,
   type SessionCheckpoint,
@@ -22,7 +23,7 @@ export async function fetchCheckpoint(
     `${trimUrl(url)}/v1/sessions/${encodeURIComponent(sessionId)}/checkpoint`,
     options?.token === undefined ? {} : { headers: { authorization: `Bearer ${options.token}` } },
   );
-  if (response.status === 404) {
+  if (response.status === HttpStatus.NotFound) {
     await response.body?.cancel();
     return null;
   }

@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { defined } from "../../../tests/support/defined.js";
 
 const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
 const nodeCli = path.join(repoRoot, "apps/mesh-node/dist/cli.js");
@@ -120,7 +121,7 @@ describe("mesh-node --config", () => {
         "--config",
         configPath,
         "--data-dir",
-        path.join(tmpDir!, "data"),
+        path.join(defined(tmpDir), "data"),
       ]);
       let stderr = "";
       child.stderr.on("data", (chunk: Buffer) => {

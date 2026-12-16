@@ -4,6 +4,10 @@ import path from "node:path";
 import pino, { type Logger as PinoLogger } from "pino";
 import { formatMarkdownEntry } from "./markdown.js";
 
+const OWNER_ONLY_DIR_MODE = 0o700;
+const OWNER_ONLY_FILE_MODE = 0o600;
+const MAX_LOG_NAME_CHARS = 128;
+
 export type LogLevel = "error" | "warn" | "info" | "debug";
 
 export interface MeshLogger {
@@ -171,8 +175,8 @@ export function createLogger(options: CreateLoggerOptions = {}): MeshLogger {
   assertLogName(name);
   const filePath = path.join(options.logDir, `${name}.md`);
   mkdirSync(options.logDir, { recursive: true, mode: 0o700 });
-  chmodSync(options.logDir, 0o700);
-  if (existsSync(filePath)) chmodSync(filePath, 0o600);
+  chmodSync(options.logDir, OWNER_ONLY_DIR_MODE);
+  if (existsSync(filePath)) chmodSync(filePath, OWNER_ONLY_FILE_MODE);
 
   const sink = createFileLogSink(filePath);
   return wrap(
@@ -213,7 +217,7 @@ function createFileLogSink(filePath: string): {
 function assertLogName(name: string): void {
   if (
     name.length === 0 ||
-    name.length > 128 ||
+    name.length > MAX_LOG_NAME_CHARS ||
     name === "." ||
     name === ".." ||
     name.includes("/") ||

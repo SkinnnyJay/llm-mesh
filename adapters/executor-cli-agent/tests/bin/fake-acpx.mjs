@@ -16,7 +16,7 @@ if (execIdx < 0) {
   process.exit(2);
 }
 
-const line = (value) => process.stdout.write(JSON.stringify(value) + "\n");
+const line = (value) => process.stdout.write(`${JSON.stringify(value)}\n`);
 
 const acpChunk = (text) =>
   line({
@@ -77,14 +77,14 @@ rl.once("close", async () => {
   }
 
   if (prompt === "__simplified__") {
-    process.stdout.write(JSON.stringify({ type: "text", text: "bridge " }) + "\n");
-    process.stdout.write(JSON.stringify({ type: "done" }) + "\n");
+    process.stdout.write(`${JSON.stringify({ type: "text", text: "bridge " })}\n`);
+    process.stdout.write(`${JSON.stringify({ type: "done" })}\n`);
     return;
   }
 
   for (const word of words) {
     await sleep(5);
-    acpChunk(word + " ");
+    acpChunk(`${word} `);
   }
   acpDone();
 });

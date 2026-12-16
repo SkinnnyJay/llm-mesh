@@ -3,9 +3,18 @@ import { randomBytes } from "node:crypto";
 import { chmod, link, mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { asNodeId, type NodeId } from "@mesh/domain";
+import {
+  asNodeId,
+  ED25519_KEY_BYTES,
+  type NodeId,
+  OWNER_ONLY_DIR_MODE,
+  OWNER_ONLY_FILE_MODE,
+} from "@mesh/domain";
 import { ed25519 } from "@noble/curves/ed25519.js";
 import { z } from "zod";
+
+const NODE_ID_HEX_CHARS = 32;
+const TMP_SUFFIX_BYTES = 4;
 
 export interface IdentityProvider {
   getNodeId(): Promise<NodeId>;
@@ -15,9 +24,9 @@ export interface IdentityProvider {
 
 type WebCryptoKey = webcrypto.CryptoKey;
 type WebCryptoKeyPair = webcrypto.CryptoKeyPair;
-const ED25519_PKCS8_PREFIX = Uint8Array.from([
-  0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x04, 0x22, 0x04, 0x20,
-]);
+const ED25519_PKCS8_PREFIX = Uint8Array.from(
+  Buffer.from("302e020100300506032b657004220420", "hex"),
+);
 
 function bytesToHex(bytes: Uint8Array): string {
   return Buffer.from(bytes).toString("hex");
@@ -39,7 +48,7 @@ export async function verifyEd25519(
   message: Uint8Array,
   signature: Uint8Array,
 ): Promise<boolean> {
-  if (publicKey.length !== 32) return false;
+  if (publicKey.length !== ED25519_KEY_BYTES) return false;
   try {
     const verifyKey = await crypto.subtle.importKey("raw", publicKey, "Ed25519", false, ["verify"]);
     return await crypto.subtle.verify("Ed25519", verifyKey, signature, message);
@@ -50,7 +59,7 @@ export async function verifyEd25519(
 
 export async function deriveNodeIdFromPublicKey(publicKey: Uint8Array): Promise<NodeId> {
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", publicKey));
-  return asNodeId(`node_${bytesToHex(digest).slice(0, 32)}`);
+  return asNodeId(`node_${bytesToHex(digest).slice(0, NODE_ID_HEX_CHARS)}`);
 }
 
 function isCryptoKeyPair(key: WebCryptoKeyPair | WebCryptoKey): key is WebCryptoKeyPair {
@@ -88,7 +97,7 @@ export async function createWebCryptoIdentity(): Promise<IdentityProvider> {
 }
 
 export async function createIdentityFromSeed(seed: Uint8Array): Promise<IdentityProvider> {
-  if (seed.length !== 32) {
+  if (seed.length !== ED25519_KEY_BYTES) {
     throw new Error("Ed25519 seeds must be 32 bytes");
   }
 
@@ -123,19 +132,19 @@ export async function loadOrCreateIdentitySeed(identityPath: string): Promise<Ui
   const existing = await readSeedFile(identityPath);
   if (existing !== null) return existing;
 
-  await mkdir(path.dirname(identityPath), { recursive: true, mode: 0o700 });
+  await mkdir(path.dirname(identityPath), { recursive: true, mode: OWNER_ONLY_DIR_MODE });
 
-  const seed = randomBytes(32);
+  const seed = randomBytes(ED25519_KEY_BYTES);
   const seedHex = seed.toString("hex");
   const contents = JSON.stringify({ version: 1, algorithm: "ed25519", seedHex }, null, 2);
 
   const tmpPath = path.join(
     path.dirname(identityPath),
-    `.${path.basename(identityPath)}.${randomBytes(4).toString("hex")}.tmp`,
+    `.${path.basename(identityPath)}.${randomBytes(TMP_SUFFIX_BYTES).toString("hex")}.tmp`,
   );
-  await writeFile(tmpPath, contents, { encoding: "utf8", mode: 0o600 });
+  await writeFile(tmpPath, contents, { encoding: "utf8", mode: OWNER_ONLY_FILE_MODE });
   if (os.platform() !== "win32") {
-    await chmod(tmpPath, 0o600);
+    await chmod(tmpPath, OWNER_ONLY_FILE_MODE);
   }
 
   try {

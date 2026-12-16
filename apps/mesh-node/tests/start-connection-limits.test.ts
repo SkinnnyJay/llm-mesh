@@ -3,6 +3,7 @@ import { connect, type Socket } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { defined } from "../../../tests/support/defined.js";
 import { type RunningNode, startNode } from "../src/start.js";
 
 const running: RunningNode[] = [];
@@ -10,9 +11,9 @@ const dataDirs: string[] = [];
 const sockets: Socket[] = [];
 
 afterEach(async () => {
-  while (sockets.length > 0) sockets.pop()!.destroy();
-  while (running.length > 0) await running.pop()!.stop();
-  while (dataDirs.length > 0) await rm(dataDirs.pop()!, { recursive: true, force: true });
+  while (sockets.length > 0) defined(sockets.pop()).destroy();
+  while (running.length > 0) await defined(running.pop()).stop();
+  while (dataDirs.length > 0) await rm(defined(dataDirs.pop()), { recursive: true, force: true });
 });
 
 async function kept(baseUrl: string): Promise<boolean> {

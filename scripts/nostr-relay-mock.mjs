@@ -6,10 +6,24 @@ import { createServer } from "node:http";
 import { matchFilter } from "nostr-tools/filter";
 import { verifyEvent } from "nostr-tools/pure";
 
+const ADDRESSABLE_KIND_MIN = 30_000;
+const ADDRESSABLE_KIND_END = 40_000;
+const FINAL_TEXT_FRAME = 0x81;
+const FINAL_PONG_FRAME = 0x8a;
+const Opcode = { text: 0x1, close: 0x8, ping: 0x9 };
+const BASE_HEADER_BYTES = 2;
+const LENGTH_IS_16_BIT = 126;
+const LENGTH_IS_64_BIT = 127;
+const MAX_16_BIT_LENGTH = 0xffff;
+const LENGTH_16_BYTES = 2;
+const LENGTH_64_BYTES = 8;
+const MASK_BYTES = 4;
+const HTTP_OK = 200;
+
 const WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 
 function isAddressable(kind) {
-  return kind >= 30000 && kind < 40000;
+  return kind >= ADDRESSABLE_KIND_MIN && kind < ADDRESSABLE_KIND_END;
 }
 
 function addressOf(event) {
@@ -22,17 +36,17 @@ function encodeTextFrame(text) {
   const payload = Buffer.from(text, "utf8");
   const length = payload.length;
   let header;
-  if (length < 126) {
-    header = Buffer.from([0x81, length]);
-  } else if (length < 65536) {
-    header = Buffer.alloc(4);
-    header[0] = 0x81;
-    header[1] = 126;
+  if (length < LENGTH_IS_16_BIT) {
+    header = Buffer.from([FINAL_TEXT_FRAME, length]);
+  } else if (length <= MAX_16_BIT_LENGTH) {
+    header = Buffer.alloc(BASE_HEADER_BYTES + LENGTH_16_BYTES);
+    header[0] = FINAL_TEXT_FRAME;
+    header[1] = LENGTH_IS_16_BIT;
     header.writeUInt16BE(length, 2);
   } else {
-    header = Buffer.alloc(10);
-    header[0] = 0x81;
-    header[1] = 127;
+    header = Buffer.alloc(BASE_HEADER_BYTES + LENGTH_64_BYTES);
+    header[0] = FINAL_TEXT_FRAME;
+    header[1] = LENGTH_IS_64_BIT;
     header.writeBigUInt64BE(BigInt(length), 2);
   }
   return Buffer.concat([header, payload]);
@@ -46,28 +60,28 @@ function decodeFrame(buffer) {
   let length = buffer[1] & 0x7f;
   let offset = 2;
 
-  if (length === 126) {
+  if (length === LENGTH_IS_16_BIT) {
     if (buffer.length < offset + 2) return null;
     length = buffer.readUInt16BE(offset);
     offset += 2;
-  } else if (length === 127) {
-    if (buffer.length < offset + 8) return null;
+  } else if (length === LENGTH_IS_64_BIT) {
+    if (buffer.length < offset + LENGTH_64_BYTES) return null;
     length = Number(buffer.readBigUInt64BE(offset));
-    offset += 8;
+    offset += LENGTH_64_BYTES;
   }
 
   let mask;
   if (masked) {
-    if (buffer.length < offset + 4) return null;
-    mask = buffer.subarray(offset, offset + 4);
-    offset += 4;
+    if (buffer.length < offset + MASK_BYTES) return null;
+    mask = buffer.subarray(offset, offset + MASK_BYTES);
+    offset += MASK_BYTES;
   }
   if (buffer.length < offset + length) return null;
 
   const payload = Buffer.from(buffer.subarray(offset, offset + length));
   if (mask !== undefined) {
     for (let i = 0; i < payload.length; i++) {
-      payload[i] ^= mask[i % 4];
+      payload[i] ^= mask[i % MASK_BYTES];
     }
   }
   return { fin, opcode, payload, rest: buffer.subarray(offset + length) };
@@ -88,7 +102,7 @@ export function startNostrRelayMock({
   let acceptedCount = 0;
 
   const server = createServer((_request, response) => {
-    response.writeHead(200, { "content-type": "application/nostr+json" });
+    response.writeHead(HTTP_OK, { "content-type": "application/nostr+json" });
     response.end(JSON.stringify({ name: "nostr-relay-mock", supported_nips: [1] }));
   });
 
@@ -124,15 +138,15 @@ export function startNostrRelayMock({
         const frame = decodeFrame(buffer);
         if (frame === null) break;
         buffer = Buffer.from(frame.rest);
-        if (frame.opcode === 0x8) {
+        if (frame.opcode === Opcode.close) {
           socket.end();
           return;
         }
-        if (frame.opcode === 0x9) {
-          socket.write(Buffer.from([0x8a, 0x00]));
+        if (frame.opcode === Opcode.ping) {
+          socket.write(Buffer.from([FINAL_PONG_FRAME, 0]));
           continue;
         }
-        if (frame.opcode !== 0x1) continue;
+        if (frame.opcode !== Opcode.text) continue;
         try {
           handleMessage(client, JSON.parse(frame.payload.toString("utf8")));
         } catch {
@@ -225,7 +239,7 @@ export function startNostrRelayMock({
 if (import.meta.url === `file://${process.argv[1]}`) {
   const argOf = (name, fallback) => {
     const joined = process.argv.find((arg) => arg.startsWith(`--${name}=`));
-    if (joined !== undefined) return joined.slice(name.length + 3);
+    if (joined !== undefined) return joined.slice(`--${name}=`.length);
     const index = process.argv.indexOf(`--${name}`);
     return index === -1 ? fallback : process.argv[index + 1];
   };

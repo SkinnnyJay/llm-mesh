@@ -12,6 +12,7 @@ import {
 } from "@mesh/protocol";
 import { createMemorySessionStore } from "@mesh/sessions";
 import { describe, expect, it, vi } from "vitest";
+import { defined } from "../../../tests/support/defined.js";
 import type { PeerRef } from "../src/index.js";
 import {
   createInProcessNode,
@@ -334,11 +335,13 @@ describe("createInProcessNode", () => {
       await collect(node.handle(envelope));
     }
 
-    await expect(collect(node.handle(envelopes[2]!, { resumeFromSequence: 3 }))).resolves.toEqual([
-      { requestId: "request_3", sequence: 4, type: "completed" },
-    ]);
+    await expect(
+      collect(node.handle(defined(envelopes[2]), { resumeFromSequence: 3 })),
+    ).resolves.toEqual([{ requestId: "request_3", sequence: 4, type: "completed" }]);
 
-    await expect(collect(node.handle(envelopes[0]!, { resumeFromSequence: 3 }))).resolves.toEqual([
+    await expect(
+      collect(node.handle(defined(envelopes[0]), { resumeFromSequence: 3 })),
+    ).resolves.toEqual([
       {
         requestId: "request_1",
         sequence: 0,
@@ -640,6 +643,7 @@ describe("createInProcessNode with static peers", () => {
         if (baseUrl === "http://127.0.0.1:8788") {
           return {
             async *execute() {
+              yield* [];
               throw new PeerRefusedError(
                 publicError(MeshErrorCode.SchemaInvalid, "invalid envelope"),
               );

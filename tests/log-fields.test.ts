@@ -3,6 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { MESH_LOG_FIELD_NAMES } from "@mesh/logging";
 import { describe, expect, it } from "vitest";
+import { defined } from "./support/defined.js";
 
 const repoRoot = fileURLToPath(new URL("../", import.meta.url));
 const ROOTS = ["packages", "adapters", "apps", "devtools"];
@@ -39,12 +40,12 @@ function keysOf(body: string): string[] {
     if (text === "" || text.startsWith("//")) continue;
     if (text.startsWith("...")) {
       for (const match of text.matchAll(/\{\s*([A-Za-z_$][\w$]*)\s*\}/g)) {
-        keys.push(match[1]!);
+        keys.push(defined(match[1]));
       }
       continue;
     }
     const named = /^([A-Za-z_$][\w$]*)\s*(:|$)/.exec(text);
-    if (named) keys.push(named[1]!);
+    if (named) keys.push(defined(named[1]));
   }
   return keys;
 }
@@ -67,12 +68,12 @@ async function loggedFields(): Promise<Set<string>> {
     for (const file of await sourceFiles(path.join(repoRoot, root))) {
       const source = await readFile(file, "utf8");
       for (const match of source.matchAll(/\.(?:debug|info|warn|error)\(\s*\{/g)) {
-        for (const key of keysOf(literalAt(source, match.index! + match[0].length - 1))) {
+        for (const key of keysOf(literalAt(source, defined(match.index) + match[0].length - 1))) {
           fields.add(key);
         }
       }
       for (const match of source.matchAll(/(?:\.child\(|bindings:)\s*\{([^}]*)\}/g)) {
-        for (const key of keysOf(match[1]!)) fields.add(key);
+        for (const key of keysOf(defined(match[1]))) fields.add(key);
       }
     }
   }

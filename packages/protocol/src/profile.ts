@@ -1,6 +1,12 @@
 import { z } from "zod";
 import { canonicalBytes } from "./canonical.js";
 import {
+  MAX_ADVERTISED_EXECUTORS,
+  MAX_ADVERTISED_MODELS,
+  MAX_EXECUTOR_NAME_CHARS,
+  MAX_MODEL_NAME_CHARS,
+} from "./limits.js";
+import {
   NonEmptyStringSchema,
   ProtocolSchema,
   SignatureHexSchema,
@@ -13,8 +19,14 @@ const NodeProfileFields = {
   nodeId: NonEmptyStringSchema,
   publicKey: z.string().regex(/^[0-9a-f]{64}$/, "publicKey must be 64 lowercase hex chars"),
   trustProfile: TrustProfileSchema,
-  executors: z.array(z.string().min(1).max(64)).min(1).max(16),
-  models: z.array(z.string().min(1).max(128)).max(32).optional(),
+  executors: z
+    .array(z.string().min(1).max(MAX_EXECUTOR_NAME_CHARS))
+    .min(1)
+    .max(MAX_ADVERTISED_EXECUTORS),
+  models: z
+    .array(z.string().min(1).max(MAX_MODEL_NAME_CHARS))
+    .max(MAX_ADVERTISED_MODELS)
+    .optional(),
   issuedAtMs: TimestampMsSchema,
   expiresAtMs: TimestampMsSchema,
 };

@@ -9,6 +9,7 @@ import {
 } from "@mesh/protocol";
 import { createMemorySessionStore } from "@mesh/sessions";
 import { describe, expect, it } from "vitest";
+import { defined } from "../../../tests/support/defined.js";
 import {
   createInProcessNode,
   createMemoryReplayMemory,
@@ -127,7 +128,7 @@ describe("createInProcessNode chat history", () => {
       sessionStore: createMemorySessionStore(),
       clock: () => 1_000,
     });
-    await expect(successor.rehydrateCheckpoint(checkpoint!)).resolves.toMatchObject({
+    await expect(successor.rehydrateCheckpoint(defined(checkpoint))).resolves.toMatchObject({
       ok: true,
     });
 

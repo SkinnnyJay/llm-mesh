@@ -1,5 +1,8 @@
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { eventKey } from "@/lib/event-key";
 import { useLabStore } from "@/lib/store";
+
+const VISIBLE_EVENTS = 40;
 
 export function EventFeed() {
   const events = useLabStore((s) => s.events);
@@ -10,9 +13,9 @@ export function EventFeed() {
         <ul className="space-y-1 font-mono text-[11px] text-slate-300">
           {[...events]
             .reverse()
-            .slice(0, 40)
-            .map((e, i) => (
-              <li key={`${e.kind}-${"at" in e ? e.at : 0}-${i}`}>
+            .slice(0, VISIBLE_EVENTS)
+            .map((e) => (
+              <li key={eventKey(e)}>
                 {e.kind === "wire"
                   ? `${e.stage} ${e.from} → ${e.to}${e.preview ? ` · ${e.preview}` : ""}`
                   : e.kind === "hello"

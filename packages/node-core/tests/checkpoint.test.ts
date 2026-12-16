@@ -12,6 +12,7 @@ import {
 } from "@mesh/protocol";
 import { createMemorySessionStore, type SessionStore } from "@mesh/sessions";
 import { describe, expect, it } from "vitest";
+import { defined } from "../../../tests/support/defined.js";
 import {
   admitEnvelope,
   createInProcessNode,
@@ -139,7 +140,7 @@ describe("checkpoint export", () => {
     const node = createNode(await createNodeIdentity(101), createMemorySessionStore());
 
     const events = await collect(node.handle(await createSignedEnvelope("PING")));
-    const checkpoint = node.exportCheckpoint(asSessionId("session_1"))!;
+    const checkpoint = defined(node.exportCheckpoint(asSessionId("session_1")));
 
     expect(events.at(-1)).toEqual({
       requestId: "request_1",
@@ -196,7 +197,7 @@ describe("session policy digest", () => {
     const node = createNode(await createNodeIdentity(101), createMemorySessionStore());
 
     await privateTurn(node);
-    const privateCheckpoint = node.exportCheckpoint(asSessionId("session_1"))!;
+    const privateCheckpoint = defined(node.exportCheckpoint(asSessionId("session_1")));
     await normalTurn(node);
 
     await expect(node.rehydrateCheckpoint(privateCheckpoint)).resolves.toEqual({
@@ -209,7 +210,7 @@ describe("session policy digest", () => {
     const source = createNode(await createNodeIdentity(101), createMemorySessionStore());
     await privateTurn(source);
     await normalTurn(source);
-    const checkpoint = source.exportCheckpoint(asSessionId("session_1"))!;
+    const checkpoint = defined(source.exportCheckpoint(asSessionId("session_1")));
 
     const targetStore = createMemorySessionStore();
     const target = createNode(await createNodeIdentity(202), targetStore);
@@ -346,7 +347,7 @@ describe("checkpoint rehydrate", () => {
     const envelope = await createSignedEnvelope("PING");
     const source = createNode(await createNodeIdentity(101), createMemorySessionStore());
     await collect(source.handle(envelope));
-    const checkpoint = source.exportCheckpoint(asSessionId("session_1"))!;
+    const checkpoint = defined(source.exportCheckpoint(asSessionId("session_1")));
 
     const targetStore = createMemorySessionStore();
     const target = createNode(await createNodeIdentity(202), targetStore);

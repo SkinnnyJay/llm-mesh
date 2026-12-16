@@ -1,4 +1,4 @@
-import { asRequestId, asSessionId } from "@mesh/domain";
+import { asRequestId, asSessionId, ED25519_KEY_BYTES, MS_PER_MINUTE } from "@mesh/domain";
 import { createIdentityFromSeed } from "@mesh/identity";
 import { createFakeExecutor, createInProcessNode, createMemoryReplayMemory } from "@mesh/node-core";
 import {
@@ -16,10 +16,17 @@ import {
 import { createMemorySessionStore } from "@mesh/sessions";
 import { afterEach, describe, expect, it } from "vitest";
 
+const GRANT_ROOT_SEED_START = 201;
+const NODE_SEED_START = 101;
+const GRANT_TTL_MS = 60 * MS_PER_MINUTE;
+
 const CLOCK = 1_000;
-const GRANT_ROOT_SEED = Uint8Array.from({ length: 32 }, (_, i) => i + 201);
+const GRANT_ROOT_SEED = Uint8Array.from(
+  { length: ED25519_KEY_BYTES },
+  (_, i) => i + GRANT_ROOT_SEED_START,
+);
 const CLIENT_SEED = Uint8Array.from({ length: 32 }, (_, i) => i + 1);
-const NODE_SEED = Uint8Array.from({ length: 32 }, (_, i) => i + 101);
+const NODE_SEED = Uint8Array.from({ length: ED25519_KEY_BYTES }, (_, i) => i + NODE_SEED_START);
 
 /**
  * A listener and a dialer for the transport under test. They may be the same
@@ -45,7 +52,7 @@ async function buildGrant(): Promise<SignedGrant> {
     scopes: { executors: ["fake"], checkpointPush: false },
     issuerPublicKey: hex(await root.getPublicKey()),
     issuedAtMs: CLOCK,
-    expiresAtMs: CLOCK + 3_600_000,
+    expiresAtMs: CLOCK + GRANT_TTL_MS,
   };
   return { ...signable, signature: hex(await root.sign(canonicalGrantBytes(signable))) };
 }
@@ -64,7 +71,7 @@ async function buildEnvelope(
     senderPublicKey: hex(await senderIdentity.getPublicKey()),
     payloadType: "chat",
     issuedAtMs: CLOCK,
-    expiresAtMs: CLOCK + 60_000,
+    expiresAtMs: CLOCK + MS_PER_MINUTE,
     nonce: `nonce_${suffix}`,
     sessionId: asSessionId("session_contract"),
     requestId: asRequestId(`req_${suffix}`),

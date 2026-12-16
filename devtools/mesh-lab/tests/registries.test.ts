@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { defined } from "../../../tests/support/defined.js";
 import { ClientRegistry } from "../src/server/client-registry.js";
 import { LabEventBus } from "../src/server/events.js";
 import { NodeRegistry } from "../src/server/node-registry.js";
@@ -6,7 +7,7 @@ import { NodeRegistry } from "../src/server/node-registry.js";
 const registries: NodeRegistry[] = [];
 
 afterEach(async () => {
-  while (registries.length > 0) await registries.pop()!.stopAll();
+  while (registries.length > 0) await defined(registries.pop()).stopAll();
 });
 
 function nodes(): NodeRegistry {

@@ -1,3 +1,5 @@
+import { defined } from "../../../tests/support/defined.js";
+
 // Test-only: lets fetch accept the self-signed certificate these tests generate.
 process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
 
@@ -37,10 +39,10 @@ beforeAll(async () => {
 
 afterAll(async () => {
   while (running.length > 0) {
-    await running.pop()!.stop();
+    await defined(running.pop()).stop();
   }
   while (dataDirs.length > 0) {
-    await rm(dataDirs.pop()!, { recursive: true, force: true });
+    await rm(defined(dataDirs.pop()), { recursive: true, force: true });
   }
   await rm(tlsTmpDir, { recursive: true, force: true });
 });

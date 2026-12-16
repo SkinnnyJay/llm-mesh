@@ -6,6 +6,10 @@ import { fileURLToPath } from "node:url";
 import { fetchWithTimeout, readResponseBytesWithLimit } from "@mesh/transport-http";
 import { Command } from "commander";
 
+const HTTP_OK = 200;
+const HTTP_BAD_REQUEST = 400;
+const HTTP_NOT_FOUND = 404;
+
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const STATIC = path.join(ROOT, "static");
 
@@ -48,7 +52,7 @@ program
             ? "index.html"
             : url.pathname.replace(/^\//, "");
         if (file.includes("..")) {
-          res.writeHead(400);
+          res.writeHead(HTTP_BAD_REQUEST);
           res.end("bad path");
           return;
         }
@@ -58,10 +62,10 @@ program
           : file.endsWith(".css")
             ? "text/css"
             : "text/html";
-        res.writeHead(200, { "content-type": type });
+        res.writeHead(HTTP_OK, { "content-type": type });
         res.end(content);
       } catch (error) {
-        res.writeHead(404);
+        res.writeHead(HTTP_NOT_FOUND);
         res.end(error instanceof Error ? error.message : "not found");
       }
     });

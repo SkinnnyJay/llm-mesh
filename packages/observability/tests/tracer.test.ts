@@ -5,6 +5,7 @@ import {
   SimpleSpanProcessor,
 } from "@opentelemetry/sdk-trace-base";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { defined } from "../../../tests/support/defined.js";
 import { getMeshTracer, noopTracer } from "../src/index.js";
 
 let provider: BasicTracerProvider | null = null;
@@ -81,7 +82,7 @@ describe("privacy gate", () => {
     const spans = exporter.getFinishedSpans();
     expect(spans).toHaveLength(1);
     expect(spansToSafeJson(spans)).not.toContain(DISTINCTIVE_PROMPT);
-    expect(spans[0]!.status.code).toBe(SpanStatusCode.ERROR);
+    expect(defined(spans[0]).status.code).toBe(SpanStatusCode.ERROR);
   });
 
   it("keeps a well-formed error code", () => {
@@ -90,7 +91,7 @@ describe("privacy gate", () => {
     span.setError("POLICY_DENY");
     span.end();
 
-    expect(exporter.getFinishedSpans()[0]!.status.message).toBe("POLICY_DENY");
+    expect(defined(exporter.getFinishedSpans()[0]).status.message).toBe("POLICY_DENY");
   });
 
   it("strips unknown attribute keys (including prompt-shaped fields) at runtime", () => {
@@ -111,7 +112,7 @@ describe("privacy gate", () => {
     expect(spans).toHaveLength(1);
     const json = spansToSafeJson(spans);
     expect(json).not.toContain(DISTINCTIVE_PROMPT);
-    expect(Object.keys(spans[0]!.attributes).sort()).toEqual([
+    expect(Object.keys(defined(spans[0]).attributes).sort()).toEqual([
       "mesh.peer",
       "mesh.request_id",
       "mesh.session_id",
@@ -137,7 +138,7 @@ describe("attribute allowlist", () => {
 
     const [span] = exporter.getFinishedSpans();
     expect(span).toBeDefined();
-    const attrKeys = Object.keys(span!.attributes);
+    const attrKeys = Object.keys(defined(span).attributes);
     expect(attrKeys).toEqual(
       expect.arrayContaining(["mesh.request_id", "mesh.session_id", "mesh.peer"]),
     );
@@ -151,7 +152,7 @@ describe("attribute allowlist", () => {
 
     const [span] = exporter.getFinishedSpans();
     expect(span).toBeDefined();
-    const attrKeys = Object.keys(span!.attributes);
+    const attrKeys = Object.keys(defined(span).attributes);
     expect(attrKeys).toContain("mesh.request_id");
     expect(attrKeys).not.toContain("mesh.session_id");
     expect(attrKeys).not.toContain("mesh.peer");

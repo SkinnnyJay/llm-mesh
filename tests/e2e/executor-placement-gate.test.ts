@@ -15,19 +15,20 @@ import {
 import { createHttpPeerTransport } from "@mesh/transport-http";
 import { afterEach, describe, expect, it } from "vitest";
 import { type RunningNode, startNode } from "../../apps/mesh-node/src/start.js";
+import { defined } from "../support/defined.js";
 
 const running: RunningNode[] = [];
 const dataDirs: string[] = [];
 const servers: Server[] = [];
 
 afterEach(async () => {
-  while (running.length > 0) await running.pop()!.stop();
+  while (running.length > 0) await defined(running.pop()).stop();
   while (servers.length > 0) {
-    const server = servers.pop()!;
+    const server = defined(servers.pop());
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
   while (dataDirs.length > 0) {
-    await rm(dataDirs.pop()!, { recursive: true, force: true });
+    await rm(defined(dataDirs.pop()), { recursive: true, force: true });
   }
 });
 

@@ -3,6 +3,7 @@ import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { defined } from "./support/defined.js";
 
 const root = path.resolve(import.meta.dirname, "..");
 const BIOME = path.join(root, "node_modules", ".bin", "biome");
@@ -10,7 +11,7 @@ const projects: string[] = [];
 
 afterEach(async () => {
   while (projects.length > 0) {
-    await rm(projects.pop()!, { recursive: true, force: true });
+    await rm(defined(projects.pop()), { recursive: true, force: true });
   }
 });
 

@@ -2,13 +2,14 @@ import { createSoftwareAttestationProvider } from "@mesh/attest";
 import { createWebCryptoIdentity } from "@mesh/identity";
 import { AttestationEvidenceSchema } from "@mesh/protocol";
 import { afterEach, describe, expect, it } from "vitest";
+import { defined } from "../../../tests/support/defined.js";
 import { createHttpPeerTransport } from "../src/index.js";
 
 const openTransports: Array<{ close(): Promise<void> }> = [];
 
 afterEach(async () => {
   while (openTransports.length > 0) {
-    await openTransports.pop()!.close();
+    await defined(openTransports.pop()).close();
   }
 });
 

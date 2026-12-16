@@ -7,6 +7,7 @@ import { multiaddr } from "@multiformats/multiaddr";
 import { afterEach, describe, expect, it } from "vitest";
 import { chat } from "../../apps/mesh-client/src/index.js";
 import { type RunningNode, startNode } from "../../apps/mesh-node/src/start.js";
+import { defined } from "../support/defined.js";
 
 const running: RunningNode[] = [];
 const dataDirs: string[] = [];
@@ -14,13 +15,13 @@ const dialers: Libp2pPeerTransport[] = [];
 
 afterEach(async () => {
   while (running.length > 0) {
-    await running.pop()!.stop();
+    await defined(running.pop()).stop();
   }
   while (dialers.length > 0) {
-    await dialers.pop()!.close();
+    await defined(dialers.pop()).close();
   }
   while (dataDirs.length > 0) {
-    await rm(dataDirs.pop()!, { recursive: true, force: true });
+    await rm(defined(dataDirs.pop()), { recursive: true, force: true });
   }
 });
 
@@ -72,7 +73,7 @@ async function findPeerEventually(
   peerId: string,
 ): Promise<string | null> {
   for (let attempt = 0; attempt < FIND_ATTEMPTS; attempt++) {
-    const found = await transport.findPeer!(peerId, {
+    const found = await defined(transport.findPeer)(peerId, {
       signal: AbortSignal.timeout(QUERY_TIMEOUT_MS),
     });
     if (found !== null) return found;
@@ -86,11 +87,11 @@ describe("Kad-DHT peer routing", () => {
     timeout: 30_000,
   }, async () => {
     const seed = await startDhtNode("seed");
-    const worker = await startDhtNode("worker", [seed.libp2pUrl!]);
+    const worker = await startDhtNode("worker", [defined(seed.libp2pUrl)]);
 
     const found = await findPeerEventually(
-      await seeker([seed.libp2pUrl!]),
-      peerIdOf(worker.libp2pUrl!),
+      await seeker([defined(seed.libp2pUrl)]),
+      peerIdOf(defined(worker.libp2pUrl)),
     );
     expect(found).not.toBeNull();
 
@@ -98,7 +99,7 @@ describe("Kad-DHT peer routing", () => {
       port: 0,
       dataDir: await tempDir("gateway"),
       transport: "both",
-      peers: [{ baseUrl: found! }],
+      peers: [{ baseUrl: defined(found) }],
     });
 
     await expect(
@@ -112,15 +113,15 @@ describe("Kad-DHT peer routing", () => {
 
   it("routes work to a peer configured by id alone", { timeout: 30_000 }, async () => {
     const seed = await startDhtNode("id-seed");
-    const worker = await startDhtNode("id-worker", [seed.libp2pUrl!]);
-    const workerPeerId = peerIdOf(worker.libp2pUrl!);
+    const worker = await startDhtNode("id-worker", [defined(seed.libp2pUrl)]);
+    const workerPeerId = peerIdOf(defined(worker.libp2pUrl));
 
     const gateway = await start({
       port: 0,
       dataDir: await tempDir("id-gateway"),
       transport: "both",
       dht: true,
-      bootstrapPeers: [seed.libp2pUrl!],
+      bootstrapPeers: [defined(seed.libp2pUrl)],
       peers: [{ baseUrl: `/p2p/${workerPeerId}` }],
       allowOpenRehydrate: true,
     });
@@ -141,7 +142,7 @@ describe("Kad-DHT peer routing", () => {
     const alone = await seeker([]);
 
     await expect(
-      alone.findPeer!(peerIdOf(worker.libp2pUrl!), {
+      defined(alone.findPeer)(peerIdOf(defined(worker.libp2pUrl)), {
         signal: AbortSignal.timeout(QUERY_TIMEOUT_MS),
       }),
     ).resolves.toBeNull();

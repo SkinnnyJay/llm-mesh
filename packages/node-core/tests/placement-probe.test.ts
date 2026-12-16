@@ -10,6 +10,7 @@ import {
 } from "@mesh/protocol";
 import { createMemorySessionStore } from "@mesh/sessions";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { defined } from "../../../tests/support/defined.js";
 import {
   FAILED_PEER_PROBE_TTL_MS,
   MAX_CACHED_PEER_PROBES,
@@ -402,7 +403,7 @@ describe("a node routing by what its peers run", () => {
     probed.length = 0;
     await send(2);
 
-    expect(probed[0]).toBe(peers[0]!.baseUrl);
+    expect(probed[0]).toBe(defined(peers[0]).baseUrl);
   });
 
   it("stops asking once a peer runs the requested kind", async () => {

@@ -1,5 +1,7 @@
 import {
+  BYTES_PER_KIB,
   err,
+  HttpStatus,
   MeshErrorCode,
   ok,
   type PublicMeshError,
@@ -25,9 +27,10 @@ const DEFAULT_EXECUTION_TIMEOUT_MS = 120_000;
 /** Default wall-clock budget for small, non-streaming peer requests. */
 export const DEFAULT_CONTROL_PLANE_TIMEOUT_MS = 10_000;
 /** Maximum response size accepted from a non-streaming control-plane route. */
-export const MAX_CONTROL_PLANE_RESPONSE_BYTES = 1_024 * 1_024;
-const MAX_SSE_BUFFER_BYTES = 256 * 1024;
-const MAX_SSE_RESPONSE_BYTES = 1_024 * 1024;
+export const MAX_CONTROL_PLANE_RESPONSE_BYTES = BYTES_PER_KIB * BYTES_PER_KIB;
+const MAX_SSE_BUFFER_KIB = 256;
+const MAX_SSE_BUFFER_BYTES = MAX_SSE_BUFFER_KIB * BYTES_PER_KIB;
+const MAX_SSE_RESPONSE_BYTES = BYTES_PER_KIB * BYTES_PER_KIB;
 
 /**
  * Bounds a non-streaming HTTP request and preserves a caller's cancellation.
@@ -137,7 +140,7 @@ export async function fetchCheckpointHttp(
   );
   if (!response.ok) {
     await response.body?.cancel();
-    if (response.status === 404) return null;
+    if (response.status === HttpStatus.NotFound) return null;
     throw new Error(`mesh http transport: checkpoint fetch failed with status ${response.status}`);
   }
   return SessionCheckpointSchema.parse(await readJsonWithLimit(response));

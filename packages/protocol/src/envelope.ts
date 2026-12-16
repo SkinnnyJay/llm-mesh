@@ -1,3 +1,4 @@
+import { MS_PER_MINUTE } from "@mesh/domain";
 import { z } from "zod";
 import { SignedGrantSchema } from "./grant.js";
 import {
@@ -12,7 +13,7 @@ import {
  * Replay memory must hold a message id until its envelope expires, so this is
  * what bounds it. Clients in this repository use 60 seconds.
  */
-export const MAX_ENVELOPE_LIFETIME_MS = 10 * 60 * 1_000;
+export const MAX_ENVELOPE_LIFETIME_MS = 10 * MS_PER_MINUTE;
 
 /**
  * How far in the future `issuedAtMs` may be before an envelope is refused as

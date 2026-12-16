@@ -161,6 +161,7 @@ describe("the slot is returned however the request ends", () => {
   it("releases when the executor throws", async () => {
     const exploding: Executor = {
       async *execute() {
+        yield* [];
         throw new Error("executor exploded");
       },
     };

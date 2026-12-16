@@ -2,6 +2,10 @@ import { asSessionId, MeshErrorCode } from "@mesh/domain";
 import type { SessionRecord, SessionStore } from "@mesh/sessions";
 import { describe, expect, it } from "vitest";
 
+const DIGEST_HEX_CHARS = 64;
+const BASE_UPDATED_AT_MS = 1_000;
+const STALE_VERSION = 7;
+
 /**
  * Behavioural contract every {@link SessionStore} adapter must satisfy.
  *
@@ -25,9 +29,9 @@ export function describeSessionStoreContract(
     return {
       sessionId: SESSION,
       version,
-      policyDigest: "d".repeat(64),
+      policyDigest: "d".repeat(DIGEST_HEX_CHARS),
       recentMessages: [{ role: "assistant", text }],
-      updatedAtMs: 1_000 + version,
+      updatedAtMs: BASE_UPDATED_AT_MS + version,
     };
   }
 
@@ -56,7 +60,7 @@ export function describeSessionStoreContract(
 
     it("refuses a first write that claims a version already exists", async () => {
       await withStore(async (store) => {
-        const result = await store.put(recordAt(1), 7);
+        const result = await store.put(recordAt(1), STALE_VERSION);
 
         expect(result.ok).toBe(false);
         if (!result.ok) expect(result.error.code).toBe(MeshErrorCode.Conflict);

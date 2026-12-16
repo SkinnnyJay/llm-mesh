@@ -133,6 +133,7 @@ describe("rehydrate properties", () => {
       identity: await createIdentityFromSeed(NODE_SEED),
       executor: {
         async *execute() {
+          yield* [];
           throw new Error("not used");
         },
       },

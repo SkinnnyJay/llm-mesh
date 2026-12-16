@@ -10,6 +10,10 @@ import { deriveNodeIdFromPublicKey, type IdentityProvider, verifyEd25519 } from 
 import {
   buildSignableNodeProfile,
   canonicalNodeProfileBytes,
+  MAX_ADVERTISED_EXECUTORS,
+  MAX_ADVERTISED_MODELS,
+  MAX_EXECUTOR_NAME_CHARS,
+  MAX_MODEL_NAME_CHARS,
   MESH_PROTOCOL,
   SignableNodeProfileSchema,
   type SignedNodeProfile,
@@ -28,8 +32,14 @@ const IssueNodeProfileOptionsSchema = z
       "identity must be an IdentityProvider",
     ),
     trustProfile: TrustProfileSchema,
-    executors: z.array(z.string().min(1).max(64)).min(1).max(16),
-    models: z.array(z.string().min(1).max(128)).max(32).optional(),
+    executors: z
+      .array(z.string().min(1).max(MAX_EXECUTOR_NAME_CHARS))
+      .min(1)
+      .max(MAX_ADVERTISED_EXECUTORS),
+    models: z
+      .array(z.string().min(1).max(MAX_MODEL_NAME_CHARS))
+      .max(MAX_ADVERTISED_MODELS)
+      .optional(),
     ttlMs: z.number().int().positive().default(DEFAULT_PROFILE_TTL_MS),
     nowMs: z.number().int().nonnegative().optional(),
   })

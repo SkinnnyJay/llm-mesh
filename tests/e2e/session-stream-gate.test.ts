@@ -15,6 +15,7 @@ import { createSqliteSessionStore } from "@mesh/session-sqlite";
 import { createFakeExecutor } from "@mesh/testing";
 import { createHttpPeerTransport } from "@mesh/transport-http";
 import { afterEach, describe, expect, it } from "vitest";
+import { defined } from "../support/defined.js";
 
 const CLIENT_SEED = Uint8Array.from({ length: 32 }, (_, i) => i + 1);
 const NODE_SEED = Uint8Array.from({ length: 32 }, (_, i) => i + 101);
@@ -66,7 +67,7 @@ const openTransports: PeerTransport[] = [];
 
 afterEach(async () => {
   while (openTransports.length > 0) {
-    await openTransports.pop()!.close();
+    await defined(openTransports.pop()).close();
   }
 });
 
@@ -145,8 +146,8 @@ describe("SQLite session persisted after ping", () => {
     sessionStore.close();
 
     expect(record).not.toBeNull();
-    expect(record!.sessionId).toBe(sessionId);
-    expect(record!.recentMessages).toContainEqual({ role: "user", text: "PING!" });
+    expect(defined(record).sessionId).toBe(sessionId);
+    expect(defined(record).recentMessages).toContainEqual({ role: "user", text: "PING!" });
   });
 });
 

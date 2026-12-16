@@ -256,8 +256,8 @@ describeExecutorContract(
   { prompt: "one two three" },
 );
 
-const LIVE = process.env["MESH_CLI_AGENT_LIVE"] === "1";
-const LIVE_FILTER = process.env["MESH_CLI_AGENT_NAME"];
+const LIVE = process.env.MESH_CLI_AGENT_LIVE === "1";
+const LIVE_FILTER = process.env.MESH_CLI_AGENT_NAME;
 const LIVE_AGENTS = (
   LIVE_FILTER ? [LIVE_FILTER] : (["claude", "codex", "cursor"] as const)
 ) as readonly ("claude" | "codex" | "cursor")[];

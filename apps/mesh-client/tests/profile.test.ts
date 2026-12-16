@@ -8,6 +8,7 @@ import { createWebCryptoIdentity } from "@mesh/identity";
 import type { SignedNodeProfile } from "@mesh/protocol";
 import { type RunningNode, startNode } from "mesh-node";
 import { afterEach, describe, expect, it } from "vitest";
+import { defined } from "../../../tests/support/defined.js";
 import { fetchNodeProfile, formatNodeProfile } from "../src/profile.js";
 
 let running: RunningNode | null = null;
@@ -22,7 +23,7 @@ afterEach(async () => {
     dataDir = null;
   }
   if (stub !== null) {
-    await new Promise<void>((resolve) => stub!.close(() => resolve()));
+    await new Promise<void>((resolve) => defined(stub).close(() => resolve()));
     stub = null;
   }
 });
@@ -41,8 +42,8 @@ async function startStub(body: unknown): Promise<string> {
     response.end(JSON.stringify(body));
   });
   const port = await new Promise<number>((resolve) => {
-    stub!.listen(0, "127.0.0.1", () => {
-      const address = stub!.address();
+    defined(stub).listen(0, "127.0.0.1", () => {
+      const address = defined(stub).address();
       resolve(typeof address === "object" && address !== null ? address.port : 0);
     });
   });

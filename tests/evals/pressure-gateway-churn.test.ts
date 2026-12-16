@@ -12,6 +12,7 @@ import {
   type TurnOutcome,
 } from "@mesh/testing/chaos-harness";
 import { describe, expect, it } from "vitest";
+import { defined } from "../support/defined.js";
 
 const GATEWAY_SEED = Uint8Array.from({ length: 32 }, (_, i) => i + 1);
 
@@ -75,7 +76,7 @@ async function churn(seed: number, turns: number) {
           ),
           executor: localExecutor,
           replayMemory: createMemoryReplayMemory(),
-          sessionStore: workerStores.get(url)!,
+          sessionStore: defined(workerStores.get(url)),
           clock: () => 1_000_000,
           maxConcurrentPerSender: 0,
         });
@@ -97,7 +98,11 @@ async function churn(seed: number, turns: number) {
       if (state.get(baseUrl) === "undialable") {
         throw new Error(`${baseUrl} unreachable`);
       }
-      return peerConnection(() => state.get(baseUrl)!, workers.get(baseUrl)!, baseUrl);
+      return peerConnection(
+        () => defined(state.get(baseUrl)),
+        defined(workers.get(baseUrl)),
+        baseUrl,
+      );
     },
   });
 
@@ -105,7 +110,7 @@ async function churn(seed: number, turns: number) {
   const outcomes: TurnOutcome[] = [];
   for (let t = 0; t < turns; t += 1) {
     for (const url of state.keys()) {
-      state.set(url, STATES[Math.floor(random() * STATES.length)]!);
+      state.set(url, defined(STATES[Math.floor(random() * STATES.length)]));
     }
     const id = `t${t}`;
     const envelope = await signEnvelope(client, {

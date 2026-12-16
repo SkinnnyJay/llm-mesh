@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { defined } from "../../../tests/support/defined.js";
 import type { DiscoveredPeer } from "../src/mdns-discovery.js";
 import { createMdnsDiscovery } from "../src/mdns-discovery.js";
 
@@ -52,11 +53,11 @@ describe("advertise()", () => {
     await discovery.advertise();
 
     expect(mock.publish).toHaveBeenCalledOnce();
-    const opts = mock.publish.mock.calls[0]![0] as Record<string, unknown>;
-    expect(opts["type"]).toBe("mesh-node");
-    expect(opts["port"]).toBe(4321);
-    expect(opts["host"]).toBe("192.168.1.5");
-    expect(opts["txt"]).toEqual({ nodeId: "node-abc", protocol: "mesh/1" });
+    const opts = defined(mock.publish.mock.calls[0])[0] as Record<string, unknown>;
+    expect(opts.type).toBe("mesh-node");
+    expect(opts.port).toBe(4321);
+    expect(opts.host).toBe("192.168.1.5");
+    expect(opts.txt).toEqual({ nodeId: "node-abc", protocol: "mesh/1" });
   });
 
   it("uses nodeId as service name when no name is provided", async () => {
@@ -69,8 +70,8 @@ describe("advertise()", () => {
 
     await discovery.advertise();
 
-    const opts = mock.publish.mock.calls[0]![0] as Record<string, unknown>;
-    expect(opts["name"]).toBe("node-xyz");
+    const opts = defined(mock.publish.mock.calls[0])[0] as Record<string, unknown>;
+    expect(opts.name).toBe("node-xyz");
   });
 
   it("uses the provided name when given", async () => {
@@ -84,8 +85,8 @@ describe("advertise()", () => {
 
     await discovery.advertise();
 
-    const opts = mock.publish.mock.calls[0]![0] as Record<string, unknown>;
-    expect(opts["name"]).toBe("my-mesh-node");
+    const opts = defined(mock.publish.mock.calls[0])[0] as Record<string, unknown>;
+    expect(opts.name).toBe("my-mesh-node");
   });
 
   it("defaults host to 127.0.0.1", async () => {
@@ -98,8 +99,8 @@ describe("advertise()", () => {
 
     await discovery.advertise();
 
-    const opts = mock.publish.mock.calls[0]![0] as Record<string, unknown>;
-    expect(opts["host"]).toBe("127.0.0.1");
+    const opts = defined(mock.publish.mock.calls[0])[0] as Record<string, unknown>;
+    expect(opts.host).toBe("127.0.0.1");
   });
 
   it("is idempotent — second call does not publish again", async () => {
@@ -262,7 +263,7 @@ describe("browse()", () => {
     }
 
     const peers = await Promise.all(Array.from({ length: 256 }, () => iter.next()));
-    expect((peers.at(-1)?.value as DiscoveredPeer).nodeId).toBe("node-255");
+    expect((defined(peers.at(-1)).value as DiscoveredPeer).nodeId).toBe("node-255");
     await expect(
       Promise.race([
         iter.next(),
@@ -318,7 +319,7 @@ describe("close()", () => {
   });
 });
 
-describe.skipIf(process.env["MESH_MDNS_LIVE"] !== "1")("live mDNS (MESH_MDNS_LIVE=1)", () => {
+describe.skipIf(process.env.MESH_MDNS_LIVE !== "1")("live mDNS (MESH_MDNS_LIVE=1)", () => {
   it("discovers an advertised mesh node on localhost within 3 s", async () => {
     const advertiser = createMdnsDiscovery({
       nodeId: "live-test-node",

@@ -18,7 +18,7 @@ import {
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { api } from "@/lib/api";
 import { useLabStore } from "@/lib/store";
-import type { LabActor, LabExecutor, Topology } from "@/lib/types";
+import type { LabExecutor, Topology } from "@/lib/types";
 
 export function Toolbar() {
   const setTopology = useLabStore((s) => s.setTopology);

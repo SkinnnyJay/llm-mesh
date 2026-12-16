@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { type RunningNode, startNode } from "mesh-node";
 import { afterEach, describe, expect, it } from "vitest";
+import { defined } from "../../../tests/support/defined.js";
 import { chat } from "../src/chat.js";
 
 const running: RunningNode[] = [];
@@ -12,13 +13,12 @@ const dataDirs: string[] = [];
 
 afterEach(async () => {
   while (running.length > 0) {
-    await running
-      .pop()!
+    await defined(running.pop())
       .stop()
       .catch(() => {});
   }
   while (dataDirs.length > 0) {
-    await rm(dataDirs.pop()!, { recursive: true, force: true });
+    await rm(defined(dataDirs.pop()), { recursive: true, force: true });
   }
 });
 

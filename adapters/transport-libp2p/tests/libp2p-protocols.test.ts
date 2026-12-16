@@ -15,6 +15,7 @@ import {
 import { createMemorySessionStore } from "@mesh/sessions";
 import { createFakeExecutor } from "@mesh/testing";
 import { afterEach, describe, expect, it } from "vitest";
+import { defined } from "../../../tests/support/defined.js";
 import {
   createLibp2pPeerTransport,
   fetchCapabilitiesLibp2p,
@@ -35,7 +36,7 @@ const open: Array<{ close(): Promise<void> }> = [];
 
 afterEach(async () => {
   while (open.length > 0) {
-    await open.pop()!.close();
+    await defined(open.pop()).close();
   }
 });
 
@@ -174,10 +175,12 @@ describe("checkpoint protocols", () => {
       ],
     });
 
-    await expect(rehydrateCheckpointLibp2p(dialer, addressB, checkpoint!)).resolves.toEqual({
-      ok: true,
-      value: undefined,
-    });
+    await expect(rehydrateCheckpointLibp2p(dialer, addressB, defined(checkpoint))).resolves.toEqual(
+      {
+        ok: true,
+        value: undefined,
+      },
+    );
     expect(nodeB.exportCheckpoint(asSessionId(SESSION_ID))).toEqual(checkpoint);
   });
 
@@ -196,7 +199,7 @@ describe("checkpoint protocols", () => {
 
     for await (const _event of nodeA.handle(await buildEnvelope("PING!"))) {
     }
-    const checkpoint = nodeA.exportCheckpoint(asSessionId(SESSION_ID))!;
+    const checkpoint = defined(nodeA.exportCheckpoint(asSessionId(SESSION_ID)));
     expect(checkpoint).not.toBeNull();
 
     await expect(rehydrateCheckpointLibp2p(dialer, addressB, checkpoint)).resolves.toMatchObject({
@@ -300,7 +303,7 @@ describe("checkpoint protocols", () => {
     }
     await connection.close();
 
-    const checkpoint = (await fetchCheckpointLibp2p(dialer, addressA, SESSION_ID))!;
+    const checkpoint = defined(await fetchCheckpointLibp2p(dialer, addressA, SESSION_ID));
     const tampered = {
       ...checkpoint,
       recentMessages: [{ role: "assistant" as const, text: "forged" }],

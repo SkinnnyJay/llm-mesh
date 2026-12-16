@@ -16,6 +16,7 @@ import {
 import { createMemorySessionStore } from "@mesh/sessions";
 import { createFakeExecutor } from "@mesh/testing";
 import { afterEach, describe, expect, it } from "vitest";
+import { defined } from "../../../tests/support/defined.js";
 import { createHttpPeerTransport } from "../src/index.js";
 
 const CLOCK = 1_000;
@@ -26,7 +27,7 @@ const openTransports: PeerTransport[] = [];
 
 afterEach(async () => {
   while (openTransports.length > 0) {
-    await openTransports.pop()!.close();
+    await defined(openTransports.pop()).close();
   }
 });
 
@@ -161,6 +162,7 @@ describe("createHttpPeerTransport", () => {
     let called = false;
     const transport = track(createHttpPeerTransport());
     const { baseUrl } = await transport.listen(async function* () {
+      yield* [];
       called = true;
     });
 

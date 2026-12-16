@@ -10,6 +10,7 @@ import { chat, NodeRejectedError } from "../../apps/mesh-client/src/index.js";
 import { type RunningNode, startNode } from "../../apps/mesh-node/src/start.js";
 // @ts-expect-error — the relay mock is plain JS so it can run as a container command
 import { startNostrRelayMock } from "../../scripts/nostr-relay-mock.mjs";
+import { defined } from "../support/defined.js";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -18,10 +19,10 @@ const dataDirs: string[] = [];
 const relays: Array<{ close(): Promise<void> }> = [];
 
 afterEach(async () => {
-  while (running.length > 0) await running.pop()!.stop();
-  while (relays.length > 0) await relays.pop()!.close();
+  while (running.length > 0) await defined(running.pop()).stop();
+  while (relays.length > 0) await defined(relays.pop()).close();
   while (dataDirs.length > 0) {
-    await rm(dataDirs.pop()!, { recursive: true, force: true });
+    await rm(defined(dataDirs.pop()), { recursive: true, force: true });
   }
 });
 
@@ -121,7 +122,7 @@ interface ScenarioReport {
   };
 }
 
-const live = process.env["MESH_MULTIHOST_LIVE"] === "1";
+const live = process.env.MESH_MULTIHOST_LIVE === "1";
 
 function dockerReachable(): boolean {
   try {
@@ -139,8 +140,8 @@ describe.skipIf(!live || !dockerReachable())(
 
     beforeAll(() => {
       const reportPath =
-        process.env["MESH_MULTIHOST_REPORT"] ?? path.join(REPO_ROOT, "tmp/multihost-report.json");
-      if (process.env["MESH_MULTIHOST_REPORT"] === undefined || !existsSync(reportPath)) {
+        process.env.MESH_MULTIHOST_REPORT ?? path.join(REPO_ROOT, "tmp/multihost-report.json");
+      if (process.env.MESH_MULTIHOST_REPORT === undefined || !existsSync(reportPath)) {
         execFileSync("bash", [path.join(REPO_ROOT, "scripts/prove-multihost.sh")], {
           cwd: REPO_ROOT,
           stdio: "inherit",

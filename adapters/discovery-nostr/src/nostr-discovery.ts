@@ -1,3 +1,4 @@
+import { BYTES_PER_KIB, MS_PER_MINUTE, MS_PER_SECOND } from "@mesh/domain";
 import type { IdentityProvider } from "@mesh/identity";
 import { DEFAULT_TRUST_PROFILE, TrustProfileSchema } from "@mesh/protocol";
 import type { EventTemplate, Event as NostrEvent } from "nostr-tools/core";
@@ -13,6 +14,10 @@ import {
   signNodeAnnouncement,
 } from "./announcement.js";
 
+const DEFAULT_ANNOUNCEMENT_TTL_MS = 10 * MS_PER_MINUTE;
+const DEFAULT_RELAY_TIMEOUT_SECONDS = 5;
+const DEFAULT_RELAY_TIMEOUT_MS = DEFAULT_RELAY_TIMEOUT_SECONDS * MS_PER_SECOND;
+
 /**
  * NIP-78 application-specific data, addressable by `d` tag. Addressable (not
  * ephemeral) because a node that browses once after binding has to find peers
@@ -20,8 +25,6 @@ import {
  * (pubkey, kind, `d`), so re-announcing replaces rather than accumulates.
  */
 export const MESH_NOSTR_KIND = 30078;
-
-const MS_PER_SECOND = 1_000;
 
 /** Scopes the address to this protocol so mesh events do not collide with other apps. */
 export const MESH_NOSTR_D_TAG = "mesh/1/node";
@@ -31,7 +34,8 @@ const MAX_BUFFERED_DISCOVERED_PEERS = 256;
 const MAX_SEEN_EVENT_IDS = 4_096;
 const MAX_IN_FLIGHT_VERIFICATIONS = 16;
 const MAX_QUEUED_VERIFICATIONS = 256;
-const MAX_ANNOUNCEMENT_CONTENT_CHARS = 8 * 1024;
+const MAX_ANNOUNCEMENT_CONTENT_KIB = 8;
+const MAX_ANNOUNCEMENT_CONTENT_CHARS = MAX_ANNOUNCEMENT_CONTENT_KIB * BYTES_PER_KIB;
 
 const RelayUrlSchema = z
   .string()
@@ -49,9 +53,9 @@ const NostrDiscoveryOptionsSchema = z
       .custom<IdentityProvider>((value) => typeof value === "object" && value !== null)
       .optional(),
     trustProfile: TrustProfileSchema.default(DEFAULT_TRUST_PROFILE),
-    ttlMs: z.number().int().positive().default(600_000),
+    ttlMs: z.number().int().positive().default(DEFAULT_ANNOUNCEMENT_TTL_MS),
     requireSigned: z.boolean().default(true),
-    timeoutMs: z.number().int().positive().default(5_000),
+    timeoutMs: z.number().int().positive().default(DEFAULT_RELAY_TIMEOUT_MS),
     announcers: z.array(z.string().min(1)).optional(),
     _pool: z
       .custom<NostrRelayPool>((value) => typeof value === "object" && value !== null)

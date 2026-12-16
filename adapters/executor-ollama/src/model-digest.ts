@@ -1,5 +1,7 @@
 import { fetchWithTimeout, readJsonWithLimit } from "@mesh/transport-http";
 
+const DEFAULT_DIGEST_TIMEOUT_MS = 1_500;
+
 /**
  * Best-effort model digest from Ollama `POST /api/show`.
  * Returns undefined when Ollama is down or the response has no digest —
@@ -14,7 +16,7 @@ export async function probeOllamaModelDigest(options: {
 }): Promise<string | undefined> {
   const baseUrl = options.baseUrl.replace(/\/+$/, "");
   const fetchImpl = options.fetch ?? globalThis.fetch;
-  const timeoutMs = options.timeoutMs ?? 1_500;
+  const timeoutMs = options.timeoutMs ?? DEFAULT_DIGEST_TIMEOUT_MS;
   try {
     const response = await fetchWithTimeout(
       `${baseUrl}/api/show`,

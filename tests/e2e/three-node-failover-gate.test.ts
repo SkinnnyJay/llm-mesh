@@ -9,20 +9,21 @@ import { afterEach, describe, expect, it } from "vitest";
 import { chat, chatWithFailover, fetchCheckpoint } from "../../apps/mesh-client/src/index.js";
 import { pingDetailed } from "../../apps/mesh-client/src/ping.js";
 import { type RunningNode, startNode } from "../../apps/mesh-node/src/start.js";
+import { defined } from "../support/defined.js";
 
 const running: RunningNode[] = [];
 const dataDirs: string[] = [];
 
 async function stopNodes(): Promise<void> {
   while (running.length > 0) {
-    await running.pop()!.stop();
+    await defined(running.pop()).stop();
   }
 }
 
 afterEach(async () => {
   await stopNodes();
   while (dataDirs.length > 0) {
-    await rm(dataDirs.pop()!, { recursive: true, force: true });
+    await rm(defined(dataDirs.pop()), { recursive: true, force: true });
   }
 });
 
@@ -114,9 +115,9 @@ describe("three-node failover: N1 + N2 + N3, kill N3, continue on N2", () => {
 
     await stopNodes();
     const onN2 = await readSession(dirN2, sessionId);
-    expect(userMessages(onN2!.recentMessages)).toEqual(["turn one", "turn two"]);
+    expect(userMessages(defined(onN2).recentMessages)).toEqual(["turn one", "turn two"]);
     const onN3 = await readSession(dirN3, sessionId);
-    expect(userMessages(onN3!.recentMessages)).toEqual(["turn one"]);
+    expect(userMessages(defined(onN3).recentMessages)).toEqual(["turn one"]);
   });
 
   it("client failover carries N3's transcript onto N2 after N3 dies", {
@@ -156,7 +157,7 @@ describe("three-node failover: N1 + N2 + N3, kill N3, continue on N2", () => {
 
     await stopNodes();
     const onN2 = await readSession(dirN2, sessionId);
-    expect(userMessages(onN2!.recentMessages)).toEqual(["turn one", "turn two"]);
+    expect(userMessages(defined(onN2).recentMessages)).toEqual(["turn one", "turn two"]);
   });
 
   it("G10c: N1 fails fast when its only worker is dead", { timeout: 20_000 }, async () => {
@@ -210,7 +211,7 @@ describe("three-node failover: N1 + N2 + N3, kill N3, continue on N2", () => {
 
     await stopNodes();
     await expect(readSession(dirN2, sessionId)).resolves.toBeNull();
-    expect(userMessages((await readSession(dirN3, sessionId))!.recentMessages)).toEqual([
+    expect(userMessages(defined(await readSession(dirN3, sessionId)).recentMessages)).toEqual([
       "turn one",
     ]);
   });
@@ -268,7 +269,9 @@ describe("three-node failover: N1 + N2 + N3, kill N3, continue on N2", () => {
 
     await stopNodes();
     await expect(readSession(dirN2, sessionId)).resolves.toBeNull();
-    expect(userMessages((await readSession(dirN3, sessionId))!.recentMessages)).toEqual([secret]);
+    expect(userMessages(defined(await readSession(dirN3, sessionId)).recentMessages)).toEqual([
+      secret,
+    ]);
   });
 
   it("G10g: later normal turn may use a public peer without the secret transcript", {
@@ -298,11 +301,11 @@ describe("three-node failover: N1 + N2 + N3, kill N3, continue on N2", () => {
 
     const onN2 = await fetchCheckpoint(n2.baseUrl, sessionId);
     expect(onN2).not.toBeNull();
-    expect(userMessages(onN2!.recentMessages)).toEqual(["hello after secret"]);
-    expect(onN2!.recentMessages.some((m) => m.text.includes("sk-"))).toBe(false);
+    expect(userMessages(defined(onN2).recentMessages)).toEqual(["hello after secret"]);
+    expect(defined(onN2).recentMessages.some((m) => m.text.includes("sk-"))).toBe(false);
 
     await stopNodes();
-    expect(userMessages((await readSession(dirN2, sessionId))!.recentMessages)).toEqual([
+    expect(userMessages(defined(await readSession(dirN2, sessionId)).recentMessages)).toEqual([
       "hello after secret",
     ]);
   });

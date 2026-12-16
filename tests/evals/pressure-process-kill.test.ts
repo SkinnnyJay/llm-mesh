@@ -16,6 +16,7 @@ import {
 import { createSqliteSessionStore } from "@mesh/session-sqlite";
 import { createHttpPeerTransport } from "@mesh/transport-http";
 import { afterEach, describe, expect, it } from "vitest";
+import { defined } from "../support/defined.js";
 
 const LIVE = process.env.MESH_PRESSURE_LIVE === "1";
 const repoRoot = path.dirname(path.dirname(path.dirname(fileURLToPath(import.meta.url))));
@@ -32,11 +33,11 @@ const dirs: string[] = [];
 
 afterEach(async () => {
   while (spawned.length > 0) {
-    const node = spawned.pop()!;
+    const node = defined(spawned.pop());
     if (node.child.exitCode === null) node.child.kill("SIGKILL");
   }
   while (dirs.length > 0) {
-    await rm(dirs.pop()!, { recursive: true, force: true });
+    await rm(defined(dirs.pop()), { recursive: true, force: true });
   }
 });
 
@@ -183,8 +184,8 @@ describe.skipIf(!LIVE)("pressure — real processes killed mid-answer", () => {
     try {
       const record = await store.get(asSessionId(sessionId));
       expect(record).not.toBeNull();
-      expect(record!.recentMessages.map((m) => m.text)).toContain("durable turn");
-      const users = record!.recentMessages.filter((m) => m.role === "user");
+      expect(defined(record).recentMessages.map((m) => m.text)).toContain("durable turn");
+      const users = defined(record).recentMessages.filter((m) => m.role === "user");
       expect(users.filter((m) => m.text === "durable turn")).toHaveLength(1);
     } finally {
       store.close();
@@ -210,7 +211,9 @@ describe.skipIf(!LIVE)("pressure — real processes killed mid-answer", () => {
     const store = createSqliteSessionStore(path.join(node.dataDir, "sessions.sqlite"));
     try {
       const record = await store.get(asSessionId(sessionId));
-      const users = record!.recentMessages.filter((m) => m.role === "user").map((m) => m.text);
+      const users = defined(record)
+        .recentMessages.filter((m) => m.role === "user")
+        .map((m) => m.text);
       expect(users).toEqual(["before the kill", "after the kill"]);
     } finally {
       store.close();

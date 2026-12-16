@@ -1,5 +1,6 @@
 import { connect, type Socket } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
+import { defined } from "../../../tests/support/defined.js";
 import { connectionKey } from "../src/connection-limits.js";
 import { createHttpPeerTransport, type HttpPeerTransportOptions } from "../src/index.js";
 
@@ -7,8 +8,8 @@ const openTransports: Array<{ close(): Promise<void> }> = [];
 const sockets: Socket[] = [];
 
 afterEach(async () => {
-  while (sockets.length > 0) sockets.pop()!.destroy();
-  while (openTransports.length > 0) await openTransports.pop()!.close();
+  while (sockets.length > 0) defined(sockets.pop()).destroy();
+  while (openTransports.length > 0) await defined(openTransports.pop()).close();
 });
 
 async function listen(options: HttpPeerTransportOptions = {}): Promise<string> {

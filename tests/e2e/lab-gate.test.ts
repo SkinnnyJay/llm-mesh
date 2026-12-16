@@ -7,6 +7,7 @@ import {
   resolveLabBind,
   startLabServer,
 } from "../../devtools/mesh-lab/src/server/index.js";
+import { defined } from "../support/defined.js";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const LAB_CLI = path.join(REPO, "devtools/mesh-lab/dist/cli.js");
@@ -16,32 +17,32 @@ const children: Array<ReturnType<typeof spawn>> = [];
 
 afterEach(async () => {
   while (children.length > 0) {
-    const child = children.pop()!;
+    const child = defined(children.pop());
     child.kill("SIGTERM");
   }
   while (servers.length > 0) {
-    await servers.pop()!.stop();
+    await defined(servers.pop()).stop();
   }
 });
 
 describe("mesh-lab env gate", () => {
   it("assertLabEnv throws without MESH_LAB=1", () => {
-    const prev = process.env["MESH_LAB"];
-    delete process.env["MESH_LAB"];
+    const prev = process.env.MESH_LAB;
+    delete process.env.MESH_LAB;
     expect(() => assertLabEnv()).toThrow(/MESH_LAB=1/);
-    if (prev !== undefined) process.env["MESH_LAB"] = prev;
+    if (prev !== undefined) process.env.MESH_LAB = prev;
   });
 
   it("resolveLabBind rejects non-loopback without ALLOW_REMOTE", () => {
-    const prevHost = process.env["MESH_LAB_HOST"];
-    const prevAllow = process.env["MESH_LAB_ALLOW_REMOTE"];
-    process.env["MESH_LAB_HOST"] = "0.0.0.0";
-    delete process.env["MESH_LAB_ALLOW_REMOTE"];
+    const prevHost = process.env.MESH_LAB_HOST;
+    const prevAllow = process.env.MESH_LAB_ALLOW_REMOTE;
+    process.env.MESH_LAB_HOST = "0.0.0.0";
+    delete process.env.MESH_LAB_ALLOW_REMOTE;
     expect(() => resolveLabBind()).toThrow(/non-loopback/);
-    if (prevHost === undefined) delete process.env["MESH_LAB_HOST"];
-    else process.env["MESH_LAB_HOST"] = prevHost;
-    if (prevAllow === undefined) delete process.env["MESH_LAB_ALLOW_REMOTE"];
-    else process.env["MESH_LAB_ALLOW_REMOTE"] = prevAllow;
+    if (prevHost === undefined) delete process.env.MESH_LAB_HOST;
+    else process.env.MESH_LAB_HOST = prevHost;
+    if (prevAllow === undefined) delete process.env.MESH_LAB_ALLOW_REMOTE;
+    else process.env.MESH_LAB_ALLOW_REMOTE = prevAllow;
   });
 
   it("CLI exits non-zero without MESH_LAB=1", async () => {
@@ -59,7 +60,7 @@ describe("mesh-lab env gate", () => {
 
 describe("mesh-lab supervisor", () => {
   it("seeds a ring, chats, and emits admit/forward wire events", { timeout: 60_000 }, async () => {
-    process.env["MESH_LAB"] = "1";
+    process.env.MESH_LAB = "1";
     const port = 19_000 + Math.floor(Math.random() * 1000);
     const server = await startLabServer({
       host: "127.0.0.1",
@@ -76,7 +77,7 @@ describe("mesh-lab supervisor", () => {
     expect(clients.length).toBeGreaterThanOrEqual(1);
     expect(nodes.length).toBeGreaterThanOrEqual(2);
 
-    const clientId = clients[0]!.id;
+    const clientId = defined(clients[0]).id;
     const chatRes = await fetch(`http://127.0.0.1:${port}/api/clients/${clientId}/chat`, {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -94,7 +95,7 @@ describe("mesh-lab supervisor", () => {
     expect(stages).toContain("admit");
     expect(stages.some((s) => s === "forward" || s === "stream")).toBe(true);
 
-    const nodeId = nodes[0]!.id;
+    const nodeId = defined(nodes[0]).id;
     const nodeDetail = (await (
       await fetch(`http://127.0.0.1:${port}/api/actors/${nodeId}`)
     ).json()) as {

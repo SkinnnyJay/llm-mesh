@@ -2,6 +2,8 @@ import { create } from "zustand";
 import { api } from "./api";
 import type { LabActor, LabEvent, LabLink, Topology } from "./types";
 
+const MAX_STORED_EVENTS = 200;
+
 const MAX_VISIBLE_PACKETS = 200;
 const PACKET_TTL_MS = 4_000;
 
@@ -53,7 +55,7 @@ export const useLabStore = create<LabStore>((set, get) => ({
     if (data.topology) get().setTopology(data.topology);
   },
   pushEvent: (event) => {
-    const events = [...get().events, event].slice(-200);
+    const events = [...get().events, event].slice(-MAX_STORED_EVENTS);
     if (event.kind === "wire") {
       const fromActor = get().topology.actors.find((a) => a.id === event.from);
       const color = fromActor?.color ?? "#7dd3fc";

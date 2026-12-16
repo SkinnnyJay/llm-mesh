@@ -4,7 +4,7 @@ import path from "node:path";
 import { createSoftwareAttestationProvider, issueNodeProfile } from "@mesh/attest";
 import { createMdnsDiscovery } from "@mesh/discovery-mdns";
 import { createNostrDiscovery } from "@mesh/discovery-nostr";
-import { asSessionId } from "@mesh/domain";
+import { asSessionId, OWNER_ONLY_DIR_MODE } from "@mesh/domain";
 import { loadOrCreateIdentity } from "@mesh/identity";
 import { createSilentLogger } from "@mesh/logging";
 import { createInProcessNode, type InProcessNode } from "@mesh/node-core";
@@ -238,7 +238,7 @@ export async function startNode(options: StartNodeOptions): Promise<RunningNode>
 
   await mkdir(dataDir, { recursive: true, mode: 0o700 });
   if (os.platform() !== "win32") {
-    await chmod(dataDir, 0o700);
+    await chmod(dataDir, OWNER_ONLY_DIR_MODE);
   }
   const disposers: Array<() => Promise<void> | void> = [];
 
@@ -562,7 +562,7 @@ async function readNodeGrant(grantPath: string): Promise<SignedGrant> {
   } catch {
     throw new Error(`--grant: cannot read ${grantPath}`);
   }
-  let parsed;
+  let parsed: ReturnType<typeof SignedGrantSchema.safeParse>;
   try {
     parsed = SignedGrantSchema.safeParse(JSON.parse(raw));
   } catch {

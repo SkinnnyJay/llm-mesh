@@ -1,6 +1,7 @@
 import { access } from "node:fs/promises";
 import { startNode } from "mesh-node";
 import { afterEach, describe, expect, it } from "vitest";
+import { defined } from "../../../tests/support/defined.js";
 import { LabEventBus } from "../src/server/events.js";
 import { LabSupervisor } from "../src/server/supervisor.js";
 import type { LabNodeActor } from "../src/shared/lab-types.js";
@@ -10,7 +11,7 @@ const supervisors: LabSupervisor[] = [];
 
 afterEach(async () => {
   while (supervisors.length > 0) {
-    await supervisors.pop()!.shutdown();
+    await defined(supervisors.pop()).shutdown();
   }
 });
 
@@ -24,7 +25,7 @@ describe("LabSupervisor.runWorkflow", () => {
     await supervisor.stopNode(node.id);
 
     expect(dataDir).toBeDefined();
-    await expect(access(dataDir!)).rejects.toThrow();
+    await expect(access(defined(dataDir))).rejects.toThrow();
   });
 
   it("rejects a private Jira workflow when its only worker is public", async () => {

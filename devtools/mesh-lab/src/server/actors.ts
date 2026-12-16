@@ -58,12 +58,11 @@ export async function probeNodeActor(
   }
 
   const startedAtMs =
-    typeof stats?.["startedAtMs"] === "number"
-      ? (stats["startedAtMs"] as number)
+    typeof stats?.startedAtMs === "number"
+      ? (stats.startedAtMs as number)
       : (managed.actor.startedAtMs ?? managed.createdAtMs);
 
-  const status: ActorStatus =
-    health?.["ok"] === true || health?.["nodeId"] !== undefined ? "up" : "down";
+  const status: ActorStatus = health?.ok === true || health?.nodeId !== undefined ? "up" : "down";
 
   const next: LabNodeActor = {
     id: managed.actor.id,
@@ -84,33 +83,27 @@ export async function probeNodeActor(
     startedAtMs,
     uptimeMs: now - startedAtMs,
     sessionCount:
-      typeof stats?.["sessionCount"] === "number"
-        ? (stats["sessionCount"] as number)
+      typeof stats?.sessionCount === "number"
+        ? (stats.sessionCount as number)
         : (managed.actor.sessionCount ?? 0),
     peerCount:
-      typeof stats?.["peerCount"] === "number"
-        ? (stats["peerCount"] as number)
-        : managed.peers.length,
+      typeof stats?.peerCount === "number" ? (stats.peerCount as number) : managed.peers.length,
     transport:
-      stats?.["transport"] === "http" ||
-      stats?.["transport"] === "libp2p" ||
-      stats?.["transport"] === "both"
-        ? (stats["transport"] as LabTransport)
+      stats?.transport === "http" || stats?.transport === "libp2p" || stats?.transport === "both"
+        ? (stats.transport as LabTransport)
         : "http",
-    executors: Array.isArray(capabilities?.["executors"])
-      ? (capabilities["executors"] as string[])
+    executors: Array.isArray(capabilities?.executors)
+      ? (capabilities.executors as string[])
       : (profileExecutors ?? [managed.executor]),
     profileVerified,
     attestationPresent: attestation !== null,
   };
 
   const protocolValue =
-    typeof capabilities?.["protocol"] === "string"
-      ? (capabilities["protocol"] as string)
-      : protocol;
+    typeof capabilities?.protocol === "string" ? (capabilities.protocol as string) : protocol;
   if (protocolValue !== undefined) next.protocol = protocolValue;
-  if (typeof capabilities?.["toolExecuting"] === "boolean") {
-    next.toolExecuting = capabilities["toolExecuting"] as boolean;
+  if (typeof capabilities?.toolExecuting === "boolean") {
+    next.toolExecuting = capabilities.toolExecuting as boolean;
   }
   if (publicKey !== undefined) next.publicKey = publicKey;
   if (models !== undefined) next.models = models;
@@ -122,9 +115,9 @@ export async function probeNodeActor(
   if (managed.running.libp2pUrls !== undefined) {
     next.libp2pUrls = [...managed.running.libp2pUrls];
   }
-  const claims = attestation?.["claims"];
+  const claims = attestation?.claims;
   if (claims && typeof claims === "object" && !Array.isArray(claims)) {
-    const platform = (claims as Record<string, unknown>)["platform"];
+    const platform = (claims as Record<string, unknown>).platform;
     if (typeof platform === "string") next.attestationPlatform = platform;
   }
 

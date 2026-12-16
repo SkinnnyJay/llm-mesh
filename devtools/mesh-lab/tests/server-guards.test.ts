@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { defined } from "../../../tests/support/defined.js";
 import { assertLabEnv, resolveLabBind, startLabServer } from "../src/server/index.js";
 
 const labs: Array<Awaited<ReturnType<typeof startLabServer>>> = [];
 
 afterEach(async () => {
   vi.unstubAllEnvs();
-  while (labs.length > 0) await labs.pop()!.stop();
+  while (labs.length > 0) await defined(labs.pop()).stop();
 });
 
 describe("assertLabEnv", () => {

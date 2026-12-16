@@ -19,6 +19,7 @@ import {
 } from "../../adapters/discovery-nostr/tests/fake-relay-pool.js";
 import { chat, NodeRejectedError } from "../../apps/mesh-client/src/index.js";
 import { type RunningNode, startNode } from "../../apps/mesh-node/src/start.js";
+import { defined } from "../support/defined.js";
 
 const RELAY = "wss://relay.invalid";
 
@@ -27,14 +28,14 @@ const dataDirs: string[] = [];
 
 async function stopNodes(): Promise<void> {
   while (running.length > 0) {
-    await running.pop()!.stop();
+    await defined(running.pop()).stop();
   }
 }
 
 afterEach(async () => {
   await stopNodes();
   while (dataDirs.length > 0) {
-    await rm(dataDirs.pop()!, { recursive: true, force: true });
+    await rm(defined(dataDirs.pop()), { recursive: true, force: true });
   }
 });
 
@@ -300,9 +301,9 @@ describe("hostile / degraded relays (controlled mock)", () => {
   });
 });
 
-describe.skipIf(process.env["MESH_NOSTR_LIVE"] !== "1")("live relays (MESH_NOSTR_LIVE=1)", () => {
+describe.skipIf(process.env.MESH_NOSTR_LIVE !== "1")("live relays (MESH_NOSTR_LIVE=1)", () => {
   it("N4: a node announces on real relays and a second node routes work to it", async () => {
-    const relays = (process.env["MESH_NOSTR_RELAYS"] ?? "wss://relay.damus.io,wss://nos.lol")
+    const relays = (process.env.MESH_NOSTR_RELAYS ?? "wss://relay.damus.io,wss://nos.lol")
       .split(",")
       .map((relay) => relay.trim())
       .filter((relay) => relay.length > 0);

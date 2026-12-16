@@ -26,6 +26,7 @@ const NOW = 1_000_000;
 
 const noopExecutor: Executor = {
   async *execute() {
+    yield* [];
     throw new Error("not used");
   },
 };

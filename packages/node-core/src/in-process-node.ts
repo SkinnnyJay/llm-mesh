@@ -1,5 +1,6 @@
 import {
   MeshErrorCode,
+  MS_PER_MINUTE,
   type PublicMeshError,
   publicError,
   type RequestId,
@@ -128,7 +129,8 @@ const MAX_CONCURRENT_PEER_PROBES = 8;
  */
 export const PEER_PROBE_TIMEOUT_MS = 1_000;
 /** How long an answer is reused. A peer that restarts with new executors is re-learned after this. */
-export const PEER_PROBE_TTL_MS = 5 * 60_000;
+const PEER_PROBE_TTL_MINUTES = 5;
+export const PEER_PROBE_TTL_MS = PEER_PROBE_TTL_MINUTES * MS_PER_MINUTE;
 /** How long a failed or timed-out probe is reused, so a dead peer is not asked on every request. */
 export const FAILED_PEER_PROBE_TTL_MS = 30_000;
 /** Most peers remembered. Discovery lets anyone announce an address, so the cache is bounded. */

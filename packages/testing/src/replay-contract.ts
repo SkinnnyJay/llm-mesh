@@ -1,6 +1,14 @@
 import type { ReplayMemory } from "@mesh/node-core";
 import { describe, expect, it } from "vitest";
 
+const SHORT_TTL_MS = 1_000;
+const JUST_AFTER_SHORT_TTL_MS = SHORT_TTL_MS + 1;
+const MIDDLE_TTL_MS = 2_000;
+const RENEWED_TTL_MS = 3_000;
+const BEFORE_LONG_TTL_MS = 4_000;
+const LONG_TTL_MS = 5_000;
+const RACING_CALLERS = 20;
+
 /**
  * Behavioural contract every {@link ReplayMemory} adapter must satisfy.
  *
@@ -38,7 +46,7 @@ export function describeReplayMemoryContract(
 
     it("recognises a remembered id before it expires", async () => {
       await withMemory(async (memory) => {
-        await memory.remember("node_a", "msg_1", NOW + 1_000, NOW);
+        await memory.remember("node_a", "msg_1", NOW + SHORT_TTL_MS, NOW);
 
         expect(await memory.has("node_a", "msg_1", NOW)).toBe(true);
       });
@@ -46,23 +54,23 @@ export function describeReplayMemoryContract(
 
     it("still recognises it at the exact expiry instant", async () => {
       await withMemory(async (memory) => {
-        await memory.remember("node_a", "msg_edge", NOW + 1_000, NOW);
+        await memory.remember("node_a", "msg_edge", NOW + SHORT_TTL_MS, NOW);
 
-        expect(await memory.has("node_a", "msg_edge", NOW + 1_000)).toBe(true);
+        expect(await memory.has("node_a", "msg_edge", NOW + SHORT_TTL_MS)).toBe(true);
       });
     });
 
     it("forgets it one millisecond later", async () => {
       await withMemory(async (memory) => {
-        await memory.remember("node_a", "msg_edge", NOW + 1_000, NOW);
+        await memory.remember("node_a", "msg_edge", NOW + SHORT_TTL_MS, NOW);
 
-        expect(await memory.has("node_a", "msg_edge", NOW + 1_001)).toBe(false);
+        expect(await memory.has("node_a", "msg_edge", NOW + JUST_AFTER_SHORT_TTL_MS)).toBe(false);
       });
     });
 
     it("keeps sender and message id distinct", async () => {
       await withMemory(async (memory) => {
-        await memory.remember("node_a", "msg_shared", NOW + 1_000, NOW);
+        await memory.remember("node_a", "msg_shared", NOW + SHORT_TTL_MS, NOW);
 
         expect(await memory.has("node_b", "msg_shared", NOW)).toBe(false);
         expect(await memory.has("node_a", "msg_other", NOW)).toBe(false);
@@ -71,23 +79,27 @@ export function describeReplayMemoryContract(
 
     it("reports a new id as claimed and a live one as not", async () => {
       await withMemory(async (memory) => {
-        expect(await memory.remember("node_a", "msg_1", NOW + 1_000, NOW)).toBe(true);
-        expect(await memory.remember("node_a", "msg_1", NOW + 1_000, NOW)).toBe(false);
+        expect(await memory.remember("node_a", "msg_1", NOW + SHORT_TTL_MS, NOW)).toBe(true);
+        expect(await memory.remember("node_a", "msg_1", NOW + SHORT_TTL_MS, NOW)).toBe(false);
       });
     });
 
     it("claims an id again once its entry has expired", async () => {
       await withMemory(async (memory) => {
-        await memory.remember("node_a", "msg_1", NOW + 1_000, NOW);
+        await memory.remember("node_a", "msg_1", NOW + SHORT_TTL_MS, NOW);
 
-        expect(await memory.remember("node_a", "msg_1", NOW + 3_000, NOW + 2_000)).toBe(true);
+        expect(
+          await memory.remember("node_a", "msg_1", NOW + RENEWED_TTL_MS, NOW + MIDDLE_TTL_MS),
+        ).toBe(true);
       });
     });
 
     it("lets exactly one of many concurrent claims win", async () => {
       await withMemory(async (memory) => {
         const results = await Promise.all(
-          Array.from({ length: 20 }, () => memory.remember("node_a", "msg_race", NOW + 1_000, NOW)),
+          Array.from({ length: RACING_CALLERS }, () =>
+            memory.remember("node_a", "msg_race", NOW + SHORT_TTL_MS, NOW),
+          ),
         );
 
         expect(results.filter((claimed) => claimed === true)).toHaveLength(1);
@@ -96,19 +108,19 @@ export function describeReplayMemoryContract(
 
     it("never shortens a live entry", async () => {
       await withMemory(async (memory) => {
-        await memory.remember("node_a", "msg_1", NOW + 5_000, NOW);
-        await memory.remember("node_a", "msg_1", NOW + 1_000, NOW);
+        await memory.remember("node_a", "msg_1", NOW + LONG_TTL_MS, NOW);
+        await memory.remember("node_a", "msg_1", NOW + SHORT_TTL_MS, NOW);
 
-        expect(await memory.has("node_a", "msg_1", NOW + 4_000)).toBe(true);
+        expect(await memory.has("node_a", "msg_1", NOW + BEFORE_LONG_TTL_MS)).toBe(true);
       });
     });
 
     it("lets a re-remember extend an existing id", async () => {
       await withMemory(async (memory) => {
-        await memory.remember("node_a", "msg_1", NOW + 1_000, NOW);
-        await memory.remember("node_a", "msg_1", NOW + 5_000, NOW);
+        await memory.remember("node_a", "msg_1", NOW + SHORT_TTL_MS, NOW);
+        await memory.remember("node_a", "msg_1", NOW + LONG_TTL_MS, NOW);
 
-        expect(await memory.has("node_a", "msg_1", NOW + 4_000)).toBe(true);
+        expect(await memory.has("node_a", "msg_1", NOW + BEFORE_LONG_TTL_MS)).toBe(true);
       });
     });
   });

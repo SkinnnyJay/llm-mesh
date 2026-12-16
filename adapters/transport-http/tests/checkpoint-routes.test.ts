@@ -3,6 +3,7 @@ import { createIdentityFromSeed } from "@mesh/identity";
 import { signCheckpoint } from "@mesh/node-core";
 import { MESH_PROTOCOL, type SessionCheckpoint } from "@mesh/protocol";
 import { afterEach, describe, expect, it } from "vitest";
+import { defined } from "../../../tests/support/defined.js";
 import {
   createHttpPeerTransport,
   fetchCheckpointHttp,
@@ -15,7 +16,7 @@ const openTransports: Array<{ close(): Promise<void> }> = [];
 
 afterEach(async () => {
   while (openTransports.length > 0) {
-    await openTransports.pop()!.close();
+    await defined(openTransports.pop()).close();
   }
 });
 

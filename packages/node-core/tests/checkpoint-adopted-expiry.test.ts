@@ -19,6 +19,7 @@ const hex = (bytes: Uint8Array): string => Buffer.from(bytes).toString("hex");
 
 const noopExecutor: Executor = {
   async *execute() {
+    yield* [];
     throw new Error("not used");
   },
 };

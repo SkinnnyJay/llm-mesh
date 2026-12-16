@@ -1,6 +1,8 @@
 import { MeshErrorCode } from "@mesh/domain";
 import { z } from "zod";
 
+const MAX_STRING_CHARS = 4096;
+
 export const MESH_PROTOCOL = "mesh/1" as const;
 
 export const ProtocolSchema = z.literal(MESH_PROTOCOL);
@@ -15,7 +17,7 @@ export const MAX_TEXT_CHARS = 65_536;
 /** Highest bindable TCP port. */
 export const MAX_PORT = 65_535;
 
-export const NonEmptyStringSchema = z.string().min(1).max(4096);
+export const NonEmptyStringSchema = z.string().min(1).max(MAX_STRING_CHARS);
 
 export const TimestampMsSchema = z.number().int().nonnegative();
 
@@ -77,6 +79,6 @@ export const MeshErrorCodeSchema = z.enum(
 export const PublicMeshErrorSchema = z
   .object({
     code: MeshErrorCodeSchema,
-    message: z.string().min(1).max(4096),
+    message: z.string().min(1).max(MAX_STRING_CHARS),
   })
   .strict();

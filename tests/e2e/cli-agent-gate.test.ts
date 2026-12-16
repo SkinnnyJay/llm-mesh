@@ -4,9 +4,10 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { chat } from "../../apps/mesh-client/src/chat.js";
 import { type RunningNode, startNode } from "../../apps/mesh-node/src/start.js";
+import { defined } from "../support/defined.js";
 
-const LIVE = process.env["MESH_CLI_AGENT_LIVE"] === "1";
-const FILTER = process.env["MESH_CLI_AGENT_NAME"];
+const LIVE = process.env.MESH_CLI_AGENT_LIVE === "1";
+const FILTER = process.env.MESH_CLI_AGENT_NAME;
 const AGENTS = (FILTER ? [FILTER] : (["claude", "codex", "cursor"] as const)) as readonly (
   | "claude"
   | "codex"
@@ -18,10 +19,10 @@ const dirs: string[] = [];
 
 afterEach(async () => {
   while (running.length > 0) {
-    await running.pop()!.stop();
+    await defined(running.pop()).stop();
   }
   while (dirs.length > 0) {
-    await rm(dirs.pop()!, { recursive: true, force: true });
+    await rm(defined(dirs.pop()), { recursive: true, force: true });
   }
 });
 

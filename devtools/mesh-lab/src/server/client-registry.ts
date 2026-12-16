@@ -4,6 +4,10 @@ import { colorForId, type LabClientActor, type LabEventBus, type LabLink } from 
 import type { NodeRegistry } from "./node-registry.js";
 import type { ManagedClient } from "./state.js";
 
+const ACTOR_ID_CHARS = 8;
+const LABEL_SUFFIX_CHARS = 4;
+const SESSION_ID_CHARS = 12;
+
 export interface CreateClientOptions {
   gatewayId?: string;
   label?: string;
@@ -65,9 +69,9 @@ export class ClientRegistry {
       throw new Error(`unknown gateway node: ${gatewayId}`);
     }
 
-    const actorId = `client_${randomUUID().slice(0, 8)}`;
-    const label = options.label ?? `Client ${actorId.slice(-4)}`;
-    const sessionId = `lab_${randomUUID().slice(0, 12)}`;
+    const actorId = `client_${randomUUID().slice(0, ACTOR_ID_CHARS)}`;
+    const label = options.label ?? `Client ${actorId.slice(-LABEL_SUFFIX_CHARS)}`;
+    const sessionId = `lab_${randomUUID().slice(0, SESSION_ID_CHARS)}`;
     const createdAtMs = Date.now();
 
     const actor: LabClientActor = {

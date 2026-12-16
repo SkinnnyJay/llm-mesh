@@ -2,12 +2,14 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
+const MAX_LIST_OUTPUT_BYTES = 0x400_0000;
+
 const DOCS = ["docs/SETUP.md"];
 const CLAIM = /([\d,]+) tests/g;
 
 const listed = execFileSync("npx", ["vitest", "list"], {
   encoding: "utf8",
-  maxBuffer: 64 * 1024 * 1024,
+  maxBuffer: MAX_LIST_OUTPUT_BYTES,
   stdio: ["ignore", "pipe", "ignore"],
 })
   .split("\n")

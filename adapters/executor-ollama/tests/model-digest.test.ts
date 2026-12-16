@@ -1,12 +1,13 @@
 import { createServer } from "node:http";
 import { afterEach, describe, expect, it } from "vitest";
+import { defined } from "../../../tests/support/defined.js";
 import { probeOllamaModelDigest } from "../src/model-digest.js";
 
 let stub: ReturnType<typeof createServer> | null = null;
 
 afterEach(async () => {
   if (stub !== null) {
-    await new Promise<void>((resolve) => stub!.close(() => resolve()));
+    await new Promise<void>((resolve) => defined(stub).close(() => resolve()));
     stub = null;
   }
 });
@@ -28,8 +29,8 @@ async function listen(
     });
   });
   const port = await new Promise<number>((resolve) => {
-    stub!.listen(0, "127.0.0.1", () => {
-      const addr = stub!.address();
+    defined(stub).listen(0, "127.0.0.1", () => {
+      const addr = defined(stub).address();
       resolve(typeof addr === "object" && addr !== null ? addr.port : 0);
     });
   });

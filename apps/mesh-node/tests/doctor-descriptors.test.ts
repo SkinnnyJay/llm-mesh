@@ -2,12 +2,13 @@ import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { defined } from "../../../tests/support/defined.js";
 import { runDoctor } from "../src/doctor.js";
 
 const dirs: string[] = [];
 
 afterEach(async () => {
-  while (dirs.length > 0) await rm(dirs.pop()!, { recursive: true, force: true });
+  while (dirs.length > 0) await rm(defined(dirs.pop()), { recursive: true, force: true });
 });
 
 async function fdsLine(

@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { type RunningNode, startNode } from "mesh-node";
 import { afterEach, describe, expect, it } from "vitest";
+import { defined } from "../../../tests/support/defined.js";
 import { chatWithFailover } from "../src/auto-failover.js";
 import { fetchCheckpoint } from "../src/failover.js";
 
@@ -12,13 +13,12 @@ const tmpDirs: string[] = [];
 
 afterEach(async () => {
   while (running.length > 0) {
-    await running
-      .pop()!
+    await defined(running.pop())
       .stop()
       .catch(() => {});
   }
   while (tmpDirs.length > 0) {
-    await rm(tmpDirs.pop()!, { recursive: true, force: true });
+    await rm(defined(tmpDirs.pop()), { recursive: true, force: true });
   }
 });
 

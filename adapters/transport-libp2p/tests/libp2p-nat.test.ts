@@ -16,6 +16,7 @@ import { createFakeExecutor } from "@mesh/testing";
 import { multiaddr } from "@multiformats/multiaddr";
 import { createLibp2p } from "libp2p";
 import { afterEach, describe, expect, it } from "vitest";
+import { defined } from "../../../tests/support/defined.js";
 import { createLibp2pPeerTransport, type Libp2pPeerTransport } from "../src/index.js";
 
 const AUTONAT_CODEC = "/libp2p/autonat/1.0.0";
@@ -28,7 +29,7 @@ const open: Array<{ close(): Promise<void> }> = [];
 
 afterEach(async () => {
   while (open.length > 0) {
-    await open.pop()!.close();
+    await defined(open.pop()).close();
   }
 });
 

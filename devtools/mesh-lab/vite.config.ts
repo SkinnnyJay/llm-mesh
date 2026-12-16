@@ -21,7 +21,7 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      "/api": `http://127.0.0.1:${process.env["MESH_LAB_PORT"] ?? "8800"}`,
+      "/api": `http://127.0.0.1:${process.env.MESH_LAB_PORT ?? "8800"}`,
     },
   },
 });

@@ -1,6 +1,12 @@
 import { z } from "zod";
 import { canonicalBytes } from "./canonical.js";
 import {
+  MAX_CHALLENGE_CHARS,
+  MAX_CLAIM_KEY_CHARS,
+  MAX_CLAIM_VALUE_CHARS,
+  MAX_CLAIMS,
+} from "./limits.js";
+import {
   NonEmptyStringSchema,
   ProtocolSchema,
   SignatureHexSchema,
@@ -16,8 +22,8 @@ import {
 export const AttestationKindSchema = z.enum(["software", "tpm", "sgx"]);
 
 export const AttestationClaimsSchema = z
-  .record(z.string().min(1).max(64), z.string().min(1).max(512))
-  .refine((claims) => Object.keys(claims).length <= 32, "at most 32 claims");
+  .record(z.string().min(1).max(MAX_CLAIM_KEY_CHARS), z.string().min(1).max(MAX_CLAIM_VALUE_CHARS))
+  .refine((claims) => Object.keys(claims).length <= MAX_CLAIMS, `at most ${MAX_CLAIMS} claims`);
 
 export const SignableAttestationEvidenceSchema = z
   .object({
@@ -32,7 +38,7 @@ export const SignableAttestationEvidenceSchema = z
      * Caller-supplied nonce bound into the signature for challenge–response.
      * Absent on advisory evidence issued without a challenge (GET /v1/attestation).
      */
-    challenge: z.string().min(1).max(256).optional(),
+    challenge: z.string().min(1).max(MAX_CHALLENGE_CHARS).optional(),
   })
   .strict();
 

@@ -5,6 +5,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { chat, fetchCheckpoint, rehydrate } from "../../apps/mesh-client/src/index.js";
 import { type RunningNode, startNode } from "../../apps/mesh-node/src/start.js";
+import { defined } from "../support/defined.js";
 
 const ollamaUrl = process.env.MESH_OLLAMA_URL ?? "http://127.0.0.1:11434";
 
@@ -30,10 +31,10 @@ const dataDirs: string[] = [];
 
 afterEach(async () => {
   while (running.length > 0) {
-    await running.pop()!.stop();
+    await defined(running.pop()).stop();
   }
   while (dataDirs.length > 0) {
-    await rm(dataDirs.pop()!, { recursive: true, force: true });
+    await rm(defined(dataDirs.pop()), { recursive: true, force: true });
   }
 });
 
@@ -51,7 +52,7 @@ async function start(): Promise<RunningNode> {
     dataDir: await tempDataDir(),
     executor: "ollama",
     ollamaUrl,
-    model: model!,
+    model: defined(model),
   });
   running.push(node);
   return node;
@@ -84,7 +85,7 @@ describe.skipIf(probedModel === null)("real-model continuation across a kill", (
     await kill(nodeA);
 
     const nodeB = await start();
-    await rehydrate(nodeB.baseUrl, checkpoint!);
+    await rehydrate(nodeB.baseUrl, defined(checkpoint));
 
     const answer = await chat({
       url: nodeB.baseUrl,

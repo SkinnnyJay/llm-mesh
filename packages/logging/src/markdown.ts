@@ -1,3 +1,4 @@
+const PINO_INFO_LEVEL = 30;
 const LEVEL_LABELS: Record<number, string> = {
   10: "TRACE",
   20: "DEBUG",
@@ -22,7 +23,8 @@ export function formatMarkdownEntry(record: Record<string, unknown>): string {
   const timestamp = new Date(
     typeof record.time === "number" ? record.time : Date.now(),
   ).toISOString();
-  const level = LEVEL_LABELS[typeof record.level === "number" ? record.level : 30] ?? "INFO";
+  const level =
+    LEVEL_LABELS[typeof record.level === "number" ? record.level : PINO_INFO_LEVEL] ?? "INFO";
   const event = headingText(record);
 
   const lines = [`## ${timestamp}  ${level}  ${event}`];

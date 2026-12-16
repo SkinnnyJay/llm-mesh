@@ -1,4 +1,5 @@
 import {
+  BYTES_PER_KIB,
   err,
   MeshErrorCode,
   ok,
@@ -9,6 +10,8 @@ import {
 import { deriveNodeIdFromPublicKey, type IdentityProvider, verifyEd25519 } from "@mesh/identity";
 import {
   canonicalBytes,
+  MAX_ADVERTISED_EXECUTORS,
+  MAX_EXECUTOR_NAME_CHARS,
   NonEmptyStringSchema,
   ProtocolSchema,
   SignatureHexSchema,
@@ -18,11 +21,14 @@ import {
 import { z } from "zod";
 import { peerIdFromPublicKeyBytes } from "./peer-ids.js";
 
+const MAX_PEER_ID_CHARS = 128;
+
 /** GossipSub topic for mesh capability advertisements. Not for prompts. */
 export const GOSSIP_CAPABILITIES_TOPIC = "mesh/1/capabilities";
 
 /** Capability records are small control-plane claims, never bulk data. */
-export const MAX_CAPABILITY_GOSSIP_BYTES = 8 * 1024;
+const MAX_CAPABILITY_GOSSIP_KIB = 8;
+export const MAX_CAPABILITY_GOSSIP_BYTES = MAX_CAPABILITY_GOSSIP_KIB * BYTES_PER_KIB;
 const MAX_IN_FLIGHT_CAPABILITY_VERIFICATIONS = 16;
 
 /** Minimal GossipSub surface used to subscribe to signed capability records. */
@@ -36,8 +42,11 @@ export interface CapabilityGossipPubSub {
 const capabilityRecordFields = {
   protocol: ProtocolSchema,
   nodeId: NonEmptyStringSchema,
-  peerId: z.string().min(1).max(128),
-  executors: z.array(z.string().min(1).max(64)).min(1).max(16),
+  peerId: z.string().min(1).max(MAX_PEER_ID_CHARS),
+  executors: z
+    .array(z.string().min(1).max(MAX_EXECUTOR_NAME_CHARS))
+    .min(1)
+    .max(MAX_ADVERTISED_EXECUTORS),
   trustProfile: TrustProfileSchema,
   issuedAtMs: TimestampMsSchema,
   expiresAtMs: TimestampMsSchema,

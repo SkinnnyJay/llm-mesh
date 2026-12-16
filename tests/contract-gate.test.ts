@@ -2,6 +2,7 @@ import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { defined } from "./support/defined.js";
 
 const repoRoot = fileURLToPath(new URL("../", import.meta.url));
 const CONTRACT_MARKERS = /describeExecutorContract|describePeerTransportContract/;
@@ -28,7 +29,7 @@ async function contractIncludePatterns(): Promise<string[]> {
   const config = await readFile(path.join(repoRoot, "vitest.config.ts"), "utf8");
   const block = /name:\s*"contract"[\s\S]*?include:\s*\[([\s\S]*?)\]/.exec(config);
   expect(block, "contract project must declare an include list").not.toBeNull();
-  return Array.from(block![1]!.matchAll(/"([^"]+)"/g), (m) => m[1]!);
+  return Array.from(defined(defined(block)[1]).matchAll(/"([^"]+)"/g), (m) => defined(m[1]));
 }
 
 describe("contract test gate", () => {

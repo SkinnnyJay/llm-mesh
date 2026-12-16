@@ -1,6 +1,7 @@
 import { createIdentityFromSeed } from "@mesh/identity";
 import type { NodeCapabilities } from "@mesh/protocol";
 import { afterEach, describe, expect, it } from "vitest";
+import { defined } from "../../../tests/support/defined.js";
 import {
   type CapabilityRecord,
   createLibp2pPeerTransport,
@@ -14,7 +15,7 @@ const open: Libp2pPeerTransport[] = [];
 
 afterEach(async () => {
   while (open.length > 0) {
-    await open.pop()!.close();
+    await defined(open.pop()).close();
   }
 });
 
@@ -47,7 +48,7 @@ describe("live two-node gossip over a real gossipsub mesh", () => {
     const b = await startGossipNode(SEED_B, ["ollama"]);
 
     const fromA = new Promise<CapabilityRecord>((resolve) => {
-      b.transport.subscribeCapabilities!((record) => {
+      defined(b.transport.subscribeCapabilities)((record) => {
         if (record.nodeId === a.nodeId) resolve(record);
       });
     });

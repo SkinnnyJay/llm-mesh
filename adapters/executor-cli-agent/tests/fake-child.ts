@@ -10,11 +10,11 @@ export function fakeChild(stdout: Readable, exitCode = 0): Record<string, unknow
     }),
     stdout,
   };
-  self["once"] = (event: string, listener: (code: number) => void) => {
+  self.once = (event: string, listener: (code: number) => void) => {
     if (event === "exit") queueMicrotask(() => listener(exitCode));
     return self;
   };
-  self["on"] = () => self;
+  self.on = () => self;
   return self;
 }
 

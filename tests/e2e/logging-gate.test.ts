@@ -8,6 +8,7 @@ import { createLogger } from "@mesh/logging";
 import { afterEach, describe, expect, it } from "vitest";
 import { chat, chatWithFailover } from "../../apps/mesh-client/src/index.js";
 import { type RunningNode, startNode } from "../../apps/mesh-node/src/start.js";
+import { defined } from "../support/defined.js";
 
 const repoRoot = fileURLToPath(new URL("../../", import.meta.url));
 const nodeCli = path.join(repoRoot, "apps/mesh-node/dist/cli.js");
@@ -20,13 +21,13 @@ const running: RunningNode[] = [];
 const tempDirs: string[] = [];
 
 async function stopNodes(): Promise<void> {
-  while (running.length > 0) await running.pop()!.stop();
+  while (running.length > 0) await defined(running.pop()).stop();
 }
 
 afterEach(async () => {
   await stopNodes();
   while (tempDirs.length > 0) {
-    await rm(tempDirs.pop()!, { recursive: true, force: true });
+    await rm(defined(tempDirs.pop()), { recursive: true, force: true });
   }
 });
 
@@ -67,7 +68,7 @@ async function waitForCachedCheckpoint(stateDir: string, sessionId: string): Pro
 }
 
 function events(markdown: string): string[] {
-  return [...markdown.matchAll(/^## \S+ {2}[A-Z]+ {2}(\S+)$/gm)].map((match) => match[1]!);
+  return [...markdown.matchAll(/^## \S+ {2}[A-Z]+ {2}(\S+)$/gm)].map((match) => defined(match[1]));
 }
 
 describe("logging gate — markdown audit files without prompt text", () => {

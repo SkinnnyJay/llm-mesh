@@ -1,4 +1,10 @@
-import { asRequestId, asSessionId, type SessionId } from "@mesh/domain";
+import {
+  asRequestId,
+  asSessionId,
+  ED25519_KEY_BYTES,
+  MS_PER_MINUTE,
+  type SessionId,
+} from "@mesh/domain";
 import { createIdentityFromSeed, type IdentityProvider } from "@mesh/identity";
 import {
   canonicalBytes,
@@ -9,14 +15,19 @@ import {
 } from "@mesh/protocol";
 import type { SessionStore } from "@mesh/sessions";
 
+const MULBERRY32_INCREMENT = 0x6d2b79f5;
+const UINT32_RANGE = 0x1_0000_0000;
+const SEED_STRIDE = 7;
+const SEED_BYTE_MODULUS = 251;
+
 /** Deterministic RNG (mulberry32). A seed reproduces an entire run exactly. */
 export function seededRandom(seed: number): () => number {
   let state = seed >>> 0;
   return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
+    state = (state + MULBERRY32_INCREMENT) >>> 0;
     let t = Math.imul(state ^ (state >>> 15), 1 | state);
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    return ((t ^ (t >>> 14)) >>> 0) / UINT32_RANGE;
   };
 }
 
@@ -54,7 +65,7 @@ export async function signEnvelope(
     senderPublicKey: hex(await sender.getPublicKey()),
     payloadType: "chat",
     issuedAtMs: options.now,
-    expiresAtMs: options.now + 60_000,
+    expiresAtMs: options.now + MS_PER_MINUTE,
     nonce: `nonce_${options.messageId}`,
     sessionId: asSessionId(options.sessionId),
     requestId: asRequestId(options.requestId),
@@ -66,7 +77,10 @@ export async function signEnvelope(
 
 export function makeClient(index: number): Promise<IdentityProvider> {
   return createIdentityFromSeed(
-    Uint8Array.from({ length: 32 }, (_, i) => (i + index * 7 + 1) % 251),
+    Uint8Array.from(
+      { length: ED25519_KEY_BYTES },
+      (_, i) => (i + index * SEED_STRIDE + 1) % SEED_BYTE_MODULUS,
+    ),
   );
 }
 

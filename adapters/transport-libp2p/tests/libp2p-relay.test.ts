@@ -6,6 +6,7 @@ import type { Envelope } from "@mesh/protocol";
 import { multiaddr } from "@multiformats/multiaddr";
 import { createLibp2p } from "libp2p";
 import { afterEach, describe, expect, it } from "vitest";
+import { defined } from "../../../tests/support/defined.js";
 import { createLibp2pPeerTransport, type Libp2pPeerTransport } from "../src/index.js";
 
 const ENVELOPE = {
@@ -28,8 +29,7 @@ const open: Array<{ close(): Promise<void> }> = [];
 
 afterEach(async () => {
   while (open.length > 0) {
-    await open
-      .pop()!
+    await defined(open.pop())
       .close()
       .catch(() => {});
   }
@@ -110,7 +110,9 @@ describe("circuit relay v2", () => {
       yield { requestId: "req_relay", sequence: 0, type: "token", text: "through the relay" };
       yield { requestId: "req_relay", sequence: 1, type: "completed" };
     });
-    const relayed = worker.multiaddrs().find((address) => address.includes("/p2p-circuit"))!;
+    const relayed = defined(
+      worker.multiaddrs().find((address) => address.includes("/p2p-circuit")),
+    );
 
     const dialer = track(createLibp2pPeerTransport({ relay: true }));
     const connection = await dialer.dial(relayed);
@@ -145,7 +147,9 @@ describe("circuit relay v2", () => {
       }
       yield { requestId: "req_relay", sequence: 8, type: "completed" };
     });
-    const relayed = worker.multiaddrs().find((address) => address.includes("/p2p-circuit"))!;
+    const relayed = defined(
+      worker.multiaddrs().find((address) => address.includes("/p2p-circuit")),
+    );
 
     const dialer = track(createLibp2pPeerTransport({ relay: true }));
     const connection = await dialer.dial(relayed);
@@ -183,7 +187,9 @@ describe("circuit relay v2", () => {
       yield { requestId: "req_relay", sequence: 0, type: "token", text };
       yield { requestId: "req_relay", sequence: 1, type: "completed" };
     });
-    const relayed = worker.multiaddrs().find((address) => address.includes("/p2p-circuit"))!;
+    const relayed = defined(
+      worker.multiaddrs().find((address) => address.includes("/p2p-circuit")),
+    );
 
     const dialer = track(createLibp2pPeerTransport({ relay: true }));
     const connection = await dialer.dial(relayed);

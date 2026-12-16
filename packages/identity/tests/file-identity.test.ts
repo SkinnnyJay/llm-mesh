@@ -3,13 +3,14 @@ import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { defined } from "../../../tests/support/defined.js";
 import { loadOrCreateIdentity, loadOrCreateIdentitySeed } from "../src/index.js";
 
 const tmpDirs: string[] = [];
 
 afterEach(async () => {
   while (tmpDirs.length > 0) {
-    await rm(tmpDirs.pop()!, { recursive: true, force: true });
+    await rm(defined(tmpDirs.pop()), { recursive: true, force: true });
   }
 });
 

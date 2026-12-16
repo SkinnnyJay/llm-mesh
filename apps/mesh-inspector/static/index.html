@@ -84,11 +84,14 @@
         attestation: "/proxy/v1/attestation",
       };
 
+      const FETCH_TIMEOUT_MS = 4000;
+      const REFRESH_DELAY_MS = 5000;
+
       async function load(id, path) {
         const el = document.getElementById(id);
         let ok = false;
         try {
-          const res = await fetch(path, { signal: AbortSignal.timeout(4000) });
+          const res = await fetch(path, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
           const text = await res.text();
           ok = res.ok;
           el.textContent = ok ? text : `HTTP ${res.status}: ${text}`;
@@ -104,7 +107,7 @@
       // newer one.
       async function refreshAll() {
         await Promise.all(Object.entries(PATHS).map(([id, path]) => load(id, path)));
-        setTimeout(refreshAll, 5000);
+        setTimeout(refreshAll, REFRESH_DELAY_MS);
       }
       void refreshAll();
     </script>

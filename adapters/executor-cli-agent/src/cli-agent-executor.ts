@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { MeshErrorCode, publicError } from "@mesh/domain";
+import { BYTES_PER_KIB, MeshErrorCode, publicError } from "@mesh/domain";
 import type { ExecutionEvent, Executor, ExecutorRequest } from "@mesh/node-core";
 import { MAX_MODEL_NAME_CHARS, type UsageEvent } from "@mesh/protocol";
 
@@ -20,7 +20,8 @@ export const CLI_AGENT_DEFAULT_ENV: Record<CliAgentName, readonly string[]> = {
 };
 
 const MAX_REASON_LENGTH = 200;
-const MAX_STDOUT_BUFFER_BYTES = 256 * 1024;
+const MAX_STDOUT_BUFFER_KIB = 256;
+const MAX_STDOUT_BUFFER_BYTES = MAX_STDOUT_BUFFER_KIB * BYTES_PER_KIB;
 
 /** Default ACPX `--timeout` (seconds). Cursor cold-starts can exceed 60s. */
 export const DEFAULT_CLI_AGENT_TIMEOUT_SECONDS = 120;
@@ -293,10 +294,10 @@ export function parseCliAgentLine(
 
   if (parsed.method === "session/update") {
     const params = asRecord(parsed.params);
-    const update = asRecord(params?.["update"]);
-    if (update?.["sessionUpdate"] === "agent_message_chunk") {
-      const content = asRecord(update["content"]);
-      const text = content?.["text"];
+    const update = asRecord(params?.update);
+    if (update?.sessionUpdate === "agent_message_chunk") {
+      const content = asRecord(update.content);
+      const text = content?.text;
       if (typeof text === "string" && text.length > 0) {
         return [{ requestId, sequence, type: "token", text }];
       }
@@ -306,8 +307,8 @@ export function parseCliAgentLine(
 
   if (parsed.result !== undefined) {
     const result = asRecord(parsed.result);
-    if (typeof result?.["stopReason"] === "string") {
-      const usage = usageFrom(asRecord(result["usage"]));
+    if (typeof result?.stopReason === "string") {
+      const usage = usageFrom(asRecord(result.usage));
       return usage === null
         ? [{ requestId, sequence, type: "completed" }]
         : [
@@ -320,8 +321,7 @@ export function parseCliAgentLine(
 
   if (parsed.error !== undefined) {
     const err = asRecord(parsed.error);
-    const raw =
-      typeof err?.["message"] === "string" ? err["message"] : "cli-agent reported an error";
+    const raw = typeof err?.message === "string" ? err.message : "cli-agent reported an error";
     return [
       {
         requestId,
@@ -366,7 +366,7 @@ function usageFrom(record: Record<string, unknown> | null): ReportedUsage | null
     tokenCount,
   );
   const costUsd = pick(record, ["costUsd", "cost_usd", "totalCostUsd", "total_cost_usd"], amount);
-  const rawModel = record["model"];
+  const rawModel = record.model;
   const model =
     typeof rawModel === "string" && rawModel.length > 0 && rawModel.length <= MAX_MODEL_NAME_CHARS
       ? rawModel

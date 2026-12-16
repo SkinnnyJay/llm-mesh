@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { MAX_GRANT_TTL_MS } from "@mesh/protocol";
 import { afterEach, describe, expect, it } from "vitest";
+import { defined } from "../../../tests/support/defined.js";
 import {
   DEFAULT_GRANT_TTL_SECONDS,
   grantRoot,
@@ -14,7 +15,7 @@ import {
 const dirs: string[] = [];
 
 afterEach(async () => {
-  while (dirs.length > 0) await rm(dirs.pop()!, { recursive: true, force: true });
+  while (dirs.length > 0) await rm(defined(dirs.pop()), { recursive: true, force: true });
 });
 
 async function rootKeyPath(): Promise<string> {

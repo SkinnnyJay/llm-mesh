@@ -1,3 +1,4 @@
+import { MS_PER_DAY, MS_PER_SECOND } from "@mesh/domain";
 import { loadOrCreateIdentity } from "@mesh/identity";
 import {
   canonicalGrantBytes,
@@ -11,7 +12,8 @@ import {
  * nothing automates, which is what makes expiry-only revocation survivable —
  * and why a local `--deny-sender` is the immediate cutoff instead.
  */
-export const DEFAULT_GRANT_TTL_SECONDS = 7 * 24 * 60 * 60;
+const DEFAULT_GRANT_TTL_DAYS = 7;
+export const DEFAULT_GRANT_TTL_SECONDS = (DEFAULT_GRANT_TTL_DAYS * MS_PER_DAY) / MS_PER_SECOND;
 
 /**
  * `--ttl-seconds` beats `MESH_GRANT_TTL_SECONDS` beats the default. Seconds
@@ -63,9 +65,9 @@ export async function issueGrant(options: IssueGrantOptions): Promise<SignedGran
   if (!Number.isInteger(options.ttlSeconds) || options.ttlSeconds < 1) {
     throw new Error("--ttl-seconds must be a positive integer");
   }
-  if (options.ttlSeconds * 1_000 > MAX_GRANT_TTL_MS) {
+  if (options.ttlSeconds * MS_PER_SECOND > MAX_GRANT_TTL_MS) {
     throw new Error(
-      `--ttl-seconds must not exceed ${MAX_GRANT_TTL_MS / 1_000} (${MAX_GRANT_TTL_MS / 86_400_000} days)`,
+      `--ttl-seconds must not exceed ${MAX_GRANT_TTL_MS / MS_PER_SECOND} (${MAX_GRANT_TTL_MS / MS_PER_DAY} days)`,
     );
   }
 
@@ -81,7 +83,7 @@ export async function issueGrant(options: IssueGrantOptions): Promise<SignedGran
     },
     issuerPublicKey: hex(await root.getPublicKey()),
     issuedAtMs,
-    expiresAtMs: issuedAtMs + options.ttlSeconds * 1_000,
+    expiresAtMs: issuedAtMs + options.ttlSeconds * MS_PER_SECOND,
   };
 
   return {

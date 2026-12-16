@@ -3,6 +3,7 @@ import { canonicalBytes } from "@mesh/protocol";
 import type { Event as NostrEvent } from "nostr-tools/core";
 import { finalizeEvent, generateSecretKey, verifyEvent } from "nostr-tools/pure";
 import { describe, expect, it, vi } from "vitest";
+import { defined } from "../../../tests/support/defined.js";
 import type { DiscoveredPeer } from "../src/announcement.js";
 import { createNostrDiscovery, MESH_NOSTR_D_TAG, MESH_NOSTR_KIND } from "../src/nostr-discovery.js";
 import { createFakeRelayPool, type FakeRelayPool } from "./fake-relay-pool.js";
@@ -88,7 +89,7 @@ describe("advertise()", () => {
     await discovery.advertise();
 
     expect(pool.accepted).toHaveLength(1);
-    const event = pool.accepted[0]!;
+    const event = defined(pool.accepted[0]);
     expect(event.kind).toBe(MESH_NOSTR_KIND);
     expect(tagValue(event, "d")).toBe(MESH_NOSTR_D_TAG);
     expect(Number(tagValue(event, "expiration"))).toBeGreaterThan(event.created_at);
@@ -568,8 +569,8 @@ describe("close()", () => {
   });
 });
 
-describe.skipIf(process.env["MESH_NOSTR_LIVE"] !== "1")("live relays (MESH_NOSTR_LIVE=1)", () => {
-  const relays = (process.env["MESH_NOSTR_RELAYS"] ?? "wss://relay.damus.io,wss://nos.lol")
+describe.skipIf(process.env.MESH_NOSTR_LIVE !== "1")("live relays (MESH_NOSTR_LIVE=1)", () => {
+  const relays = (process.env.MESH_NOSTR_RELAYS ?? "wss://relay.damus.io,wss://nos.lol")
     .split(",")
     .map((relay) => relay.trim())
     .filter((relay) => relay.length > 0);
@@ -630,7 +631,7 @@ describe("nodeId precedence", () => {
 
     await discovery.advertise();
 
-    const published = pool.accepted.at(-1)!;
+    const published = defined(pool.accepted.at(-1));
     expect(JSON.parse(published.content).nodeId).toBe(await identity.getNodeId());
     await discovery.close();
   });

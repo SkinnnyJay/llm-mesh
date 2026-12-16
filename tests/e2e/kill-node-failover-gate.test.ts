@@ -17,6 +17,7 @@ import { createHttpPeerTransport } from "@mesh/transport-http";
 import { afterEach, describe, expect, it } from "vitest";
 import { chat, fetchCheckpoint, rehydrate } from "../../apps/mesh-client/src/index.js";
 import { type RunningNode, startNode } from "../../apps/mesh-node/src/start.js";
+import { defined } from "../support/defined.js";
 
 const running: RunningNode[] = [];
 const dataDirs: string[] = [];
@@ -24,13 +25,13 @@ const transports: PeerTransport[] = [];
 
 afterEach(async () => {
   while (running.length > 0) {
-    await running.pop()!.stop();
+    await defined(running.pop()).stop();
   }
   while (transports.length > 0) {
-    await transports.pop()!.close();
+    await defined(transports.pop()).close();
   }
   while (dataDirs.length > 0) {
-    await rm(dataDirs.pop()!, { recursive: true, force: true });
+    await rm(defined(dataDirs.pop()), { recursive: true, force: true });
   }
 });
 
@@ -146,7 +147,7 @@ describe("kill-node checkpoint failover", () => {
 
     const dataDirA = await tempDataDir();
     const nodeA = await start(dataDirA);
-    await rehydrate(nodeA.baseUrl, checkpoint!);
+    await rehydrate(nodeA.baseUrl, defined(checkpoint));
 
     const secondAnswer = await chat({
       url: nodeA.baseUrl,
@@ -159,7 +160,7 @@ describe("kill-node checkpoint failover", () => {
     expect(continued).toMatchObject({
       sessionId,
       version: 2,
-      policyDigest: checkpoint!.policyDigest,
+      policyDigest: defined(checkpoint).policyDigest,
       issuerNodeId: ((await (await fetch(`${nodeA.baseUrl}/health`)).json()) as { nodeId: string })
         .nodeId,
       recentMessages: [
@@ -174,8 +175,8 @@ describe("kill-node checkpoint failover", () => {
     const storeA = createSqliteSessionStore(path.join(dataDirA, "sessions.sqlite"));
     try {
       const record = await storeA.get(asSessionId(sessionId));
-      expect(record?.recentMessages).toEqual(continued!.recentMessages);
-      expect(record?.policyDigest).toBe(checkpoint!.policyDigest);
+      expect(record?.recentMessages).toEqual(defined(continued).recentMessages);
+      expect(record?.policyDigest).toBe(defined(checkpoint).policyDigest);
     } finally {
       storeA.close();
     }
@@ -185,7 +186,7 @@ describe("kill-node checkpoint failover", () => {
     const sessionId = `session_${randomUUID()}`;
     const nodeB = await start(await tempDataDir());
     await chat({ url: nodeB.baseUrl, message: "hello world", sessionId });
-    const checkpoint = (await fetchCheckpoint(nodeB.baseUrl, sessionId))!;
+    const checkpoint = defined(await fetchCheckpoint(nodeB.baseUrl, sessionId));
 
     const dataDirA = await tempDataDir();
     await seedSession(dataDirA, sessionId, await computePolicyDigest({ localOnly: true }));
@@ -212,7 +213,7 @@ describe("kill-node checkpoint failover", () => {
     const first = await execute(nodeB.baseUrl, envelope);
     expect(first.at(-1)).toMatchObject({ type: "checkpoint" });
 
-    const checkpoint = (await fetchCheckpoint(nodeB.baseUrl, sessionId))!;
+    const checkpoint = defined(await fetchCheckpoint(nodeB.baseUrl, sessionId));
     expect(checkpoint.consumedMessages).toEqual([
       {
         sender: envelope.sender,

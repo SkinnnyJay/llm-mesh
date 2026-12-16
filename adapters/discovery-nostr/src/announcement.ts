@@ -8,13 +8,19 @@ import {
 } from "@mesh/domain";
 import { deriveNodeIdFromPublicKey, type IdentityProvider, verifyEd25519 } from "@mesh/identity";
 import type { TrustProfile } from "@mesh/protocol";
-import { canonicalBytes, SignatureHexSchema, TrustProfileSchema } from "@mesh/protocol";
+import {
+  canonicalBytes,
+  MAX_NODE_ID_CHARS,
+  MAX_URL_CHARS,
+  SignatureHexSchema,
+  TrustProfileSchema,
+} from "@mesh/protocol";
 import { z } from "zod";
 
 const AnnouncementFields = {
   protocol: z.literal("mesh/1"),
-  nodeId: z.string().min(1).max(128),
-  baseUrl: z.string().min(1).max(512),
+  nodeId: z.string().min(1).max(MAX_NODE_ID_CHARS),
+  baseUrl: z.string().min(1).max(MAX_URL_CHARS),
   trustProfile: TrustProfileSchema,
   issuedAtMs: z.number().int().positive(),
   expiresAtMs: z.number().int().positive(),

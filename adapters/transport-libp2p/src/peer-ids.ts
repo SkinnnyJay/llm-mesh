@@ -1,11 +1,12 @@
 import { generateKeyPairFromSeed, publicKeyFromRaw } from "@libp2p/crypto/keys";
 import type { ConnectionGater, PeerId, PrivateKey } from "@libp2p/interface";
 import { peerIdFromPrivateKey, peerIdFromPublicKey, peerIdFromString } from "@libp2p/peer-id";
+import { ED25519_KEY_BYTES } from "@mesh/domain";
 import { multiaddr } from "@multiformats/multiaddr";
 
 /** The libp2p host key derived from a mesh identity seed (ADR 0002). */
 export async function createLibp2pPrivateKeyFromSeed(seed: Uint8Array): Promise<PrivateKey> {
-  if (seed.length !== 32) {
+  if (seed.length !== ED25519_KEY_BYTES) {
     throw new Error("Ed25519 seeds must be 32 bytes");
   }
   return generateKeyPairFromSeed("Ed25519", seed);

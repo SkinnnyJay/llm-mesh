@@ -15,15 +15,16 @@ import {
 import { createHttpPeerTransport } from "@mesh/transport-http";
 import { afterEach, describe, expect, it } from "vitest";
 import { type RunningNode, startNode } from "../../apps/mesh-node/src/start.js";
+import { defined } from "../support/defined.js";
 
 const running: RunningNode[] = [];
 const dataDirs: string[] = [];
 const sockets: Socket[] = [];
 
 afterEach(async () => {
-  while (sockets.length > 0) sockets.pop()!.destroy();
-  while (running.length > 0) await running.pop()!.stop();
-  while (dataDirs.length > 0) await rm(dataDirs.pop()!, { recursive: true, force: true });
+  while (sockets.length > 0) defined(sockets.pop()).destroy();
+  while (running.length > 0) await defined(running.pop()).stop();
+  while (dataDirs.length > 0) await rm(defined(dataDirs.pop()), { recursive: true, force: true });
 });
 
 const CAP = 32;
@@ -128,7 +129,7 @@ describe("pressure — hostile traffic", () => {
     const rssBefore = process.memoryUsage().rss;
     for (let wave = 0; wave < 20; wave += 1) {
       const refused = await Promise.all(
-        Array.from({ length: 50 }, (_, i) => kinds[i % kinds.length]!()),
+        Array.from({ length: 50 }, (_, i) => defined(kinds[i % kinds.length])()),
       );
       expect(refused.every(Boolean)).toBe(true);
     }
@@ -208,7 +209,7 @@ describe("pressure — hostile traffic", () => {
     expect(outcomes.filter(Boolean).length).toBeLessThanOrEqual(CAP);
     expect(outcomes.filter(Boolean).length).toBeGreaterThan(0);
 
-    while (sockets.length > 0) sockets.pop()!.destroy();
+    while (sockets.length > 0) defined(sockets.pop()).destroy();
     const honest = await createIdentityFromSeed(randomBytes(32));
     let servedAgain = false;
     for (let attempt = 0; attempt < 40 && !servedAgain; attempt += 1) {

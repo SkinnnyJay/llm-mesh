@@ -1,6 +1,7 @@
 import type { Envelope } from "@mesh/protocol";
 import { describePeerTransportContract } from "@mesh/testing/transport-contract";
 import { afterEach, expect, it } from "vitest";
+import { defined } from "../../../tests/support/defined.js";
 import { createLibp2pPeerTransport } from "../src/index.js";
 
 describePeerTransportContract("libp2p (tcp + noise + yamux)", async () => ({
@@ -12,7 +13,7 @@ const open: Array<{ close(): Promise<void> }> = [];
 
 afterEach(async () => {
   while (open.length > 0) {
-    await open.pop()!.close();
+    await defined(open.pop()).close();
   }
 });
 
@@ -32,6 +33,7 @@ it("rejects a malformed envelope without invoking the handler", async () => {
   open.push(listener, dialer);
 
   const { baseUrl } = await listener.listen(async function* () {
+    yield* [];
     called = true;
   });
   const connection = await dialer.dial(baseUrl);
@@ -48,6 +50,7 @@ it("does not transmit an execute request when its signal is already aborted", as
   open.push(listener, dialer);
 
   const { baseUrl } = await listener.listen(async function* () {
+    yield* [];
     called = true;
   });
   const connection = await dialer.dial(baseUrl);

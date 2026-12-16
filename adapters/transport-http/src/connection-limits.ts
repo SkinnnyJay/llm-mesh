@@ -2,6 +2,25 @@ import type { IncomingMessage, Server } from "node:http";
 import type { Socket } from "node:net";
 import { BlockList, isIP, isIPv4 } from "node:net";
 
+const HEX_RADIX = 16;
+const BITS_PER_BYTE = 8;
+const IPV4_FAMILY = 4;
+const IPV4_BITS = 32;
+const IPV6_BITS = 128;
+const IPV6_GROUPS = 8;
+/** A /64 is the first four 16-bit groups. */
+const ROUTING_PREFIX_GROUPS = 4;
+/** `::ffff:a.b.c.d` carries the marker in the sixth group. */
+const MAPPED_MARKER_INDEX = 5;
+const MAPPED_MARKER = 0xffff;
+const NAT64_PREFIX_HIGH = 0x64;
+const NAT64_PREFIX_LOW = 0xff9b;
+const EMBEDDED_IPV4_INDEX = 6;
+const LINK_LOCAL_MASK = 0xffc0;
+const LINK_LOCAL_PREFIX = 0xfe80;
+const UNIQUE_LOCAL_MASK = 0xfe00;
+const UNIQUE_LOCAL_PREFIX = 0xfc00;
+
 /** Sockets one client may hold open. Well above what a gateway drives at once. */
 export const DEFAULT_MAX_CONNECTIONS_PER_ADDRESS = 64;
 /** Sockets the whole server may hold open, so many addresses cannot exhaust it either. */
@@ -31,21 +50,22 @@ function ipv6Groups(address: string): number[] | null {
   if (dotted !== null) {
     if (!isIPv4(dotted[1]!)) return null;
     const [a, b, c, d] = dotted[1]!.split(".").map(Number) as [number, number, number, number];
-    text = `${text.slice(0, dotted.index)}${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`;
+    text = `${text.slice(0, dotted.index)}${((a << BITS_PER_BYTE) | b).toString(HEX_RADIX)}:${((c << BITS_PER_BYTE) | d).toString(HEX_RADIX)}`;
   }
   const halves = text.split("::");
   if (halves.length > 2) return null;
   const left = halves[0] === "" ? [] : halves[0]!.split(":");
   const right = halves.length === 2 && halves[1] !== "" ? halves[1]!.split(":") : [];
-  const fill = halves.length === 2 ? 8 - left.length - right.length : 0;
+  const fill = halves.length === 2 ? IPV6_GROUPS - left.length - right.length : 0;
   if (fill < 0) return null;
   const groups = [...left, ...Array<string>(fill).fill("0"), ...right];
-  if (groups.length !== 8 || groups.some((group) => !/^[0-9a-f]{1,4}$/.test(group))) return null;
-  return groups.map((group) => Number.parseInt(group, 16));
+  if (groups.length !== IPV6_GROUPS || groups.some((group) => !/^[0-9a-f]{1,4}$/.test(group)))
+    return null;
+  return groups.map((group) => Number.parseInt(group, HEX_RADIX));
 }
 
 const ipv4From = (low: number, high: number): string =>
-  [low >> 8, low & 0xff, high >> 8, high & 0xff].join(".");
+  [low >> BITS_PER_BYTE, low & 0xff, high >> BITS_PER_BYTE, high & 0xff].join(".");
 
 /**
  * What one client counts as.
@@ -63,15 +83,19 @@ export function connectionKey(address: string | undefined): string {
   if (isIPv4(address)) return address;
   const groups = ipv6Groups(address);
   if (groups === null) return address;
-  const hex = groups.map((group) => group.toString(16));
-  const mapped = groups.slice(0, 5).every((group) => group === 0) && groups[5] === 0xffff;
+  const hex = groups.map((group) => group.toString(HEX_RADIX));
+  const mapped =
+    groups.slice(0, MAPPED_MARKER_INDEX).every((group) => group === 0) &&
+    groups[MAPPED_MARKER_INDEX] === MAPPED_MARKER;
   const nat64 =
-    groups[0] === 0x64 && groups[1] === 0xff9b && groups.slice(2, 6).every((g) => g === 0);
+    groups[0] === NAT64_PREFIX_HIGH &&
+    groups[1] === NAT64_PREFIX_LOW &&
+    groups.slice(2, EMBEDDED_IPV4_INDEX).every((g) => g === 0);
   if (mapped || nat64) return ipv4From(groups[6]!, groups[7]!);
-  const linkLocal = (groups[0]! & 0xffc0) === 0xfe80;
-  const uniqueLocal = (groups[0]! & 0xfe00) === 0xfc00;
+  const linkLocal = (groups[0]! & LINK_LOCAL_MASK) === LINK_LOCAL_PREFIX;
+  const uniqueLocal = (groups[0]! & UNIQUE_LOCAL_MASK) === UNIQUE_LOCAL_PREFIX;
   if (linkLocal || uniqueLocal) return hex.join(":");
-  return `${hex.slice(0, 4).join(":")}::/64`;
+  return `${hex.slice(0, ROUTING_PREFIX_GROUPS).join(":")}::/64`;
 }
 
 function checked(name: string, value: number | undefined, fallback: number): number {
@@ -92,7 +116,7 @@ function uncappedList(entries: readonly string[]): BlockList {
     const address = mapped === null ? written : mapped[1]!;
     const family = isIP(address);
     const bits = prefix === undefined ? undefined : Number(prefix);
-    const max = family === 4 ? 32 : 128;
+    const max = family === IPV4_FAMILY ? IPV4_BITS : IPV6_BITS;
     if (
       family === 0 ||
       extra !== undefined ||
@@ -100,7 +124,7 @@ function uncappedList(entries: readonly string[]): BlockList {
     ) {
       throw new TypeError(`uncapped address is not an IP address or CIDR range: ${entry}`);
     }
-    const type = family === 4 ? "ipv4" : "ipv6";
+    const type = family === IPV4_FAMILY ? "ipv4" : "ipv6";
     if (bits === undefined) list.addAddress(address, type);
     else list.addSubnet(address, bits, type);
   }

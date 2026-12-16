@@ -15,6 +15,9 @@ import {
 } from "./events.js";
 import type { ManagedInference, ManagedNode } from "./state.js";
 
+const SHORT_ID_CHARS = 8;
+const LABEL_ID_CHARS = 4;
+
 const LAB_HOST = "127.0.0.1";
 const EPHEMERAL_PORT = 0;
 
@@ -131,9 +134,9 @@ export class NodeRegistry {
     }
     this.dataDirs.push(dataDir);
 
-    const short = running.nodeId.replace(/^node_/, "").slice(0, 8);
+    const short = running.nodeId.replace(/^node_/, "").slice(0, SHORT_ID_CHARS);
     const actorId = `node_${short}`;
-    const label = options.label ?? `Node ${short.slice(0, 4)}`;
+    const label = options.label ?? `Node ${short.slice(0, LABEL_ID_CHARS)}`;
     const createdAtMs = Date.now();
     const inferenceActorId = `inf_${actorId}`;
 

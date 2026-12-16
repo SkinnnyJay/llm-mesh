@@ -1,3 +1,4 @@
+import { BYTES_PER_KIB } from "@mesh/domain";
 import { z } from "zod";
 import { canonicalBytes } from "./canonical.js";
 import {
@@ -10,12 +11,17 @@ import {
   TimestampMsSchema,
 } from "./schemas.js";
 
+const MAX_CHECKPOINT_MESSAGES = 1024;
+const HEX_RADIX = 16;
+const HEX_CHARS_PER_BYTE = 2;
+
 /**
  * A checkpoint must fit comfortably inside the HTTP transport's 1 MiB body
  * limit while leaving room for future envelope metadata. The same limit is
  * enforced by every transport through the shared schema.
  */
-export const MAX_CHECKPOINT_BYTES = 512 * 1024;
+const MAX_CHECKPOINT_KIB = 512;
+export const MAX_CHECKPOINT_BYTES = MAX_CHECKPOINT_KIB * BYTES_PER_KIB;
 const SIGNATURE_JSON_OVERHEAD_BYTES = 32;
 const MAX_SIGNATURE_FIELD_BYTES = MAX_SIGNATURE_HEX_CHARS + SIGNATURE_JSON_OVERHEAD_BYTES;
 export const MAX_SIGNABLE_CHECKPOINT_BYTES = MAX_CHECKPOINT_BYTES - MAX_SIGNATURE_FIELD_BYTES;
@@ -49,8 +55,8 @@ const SignableCheckpointFieldsSchema = z
     sessionId: NonEmptyStringSchema,
     version: z.number().int().positive(),
     policyDigest: NonEmptyStringSchema,
-    recentMessages: z.array(CheckpointMessageSchema).max(1024),
-    consumedMessages: z.array(ConsumedMessageSchema).max(1024).default([]),
+    recentMessages: z.array(CheckpointMessageSchema).max(MAX_CHECKPOINT_MESSAGES),
+    consumedMessages: z.array(ConsumedMessageSchema).max(MAX_CHECKPOINT_MESSAGES).default([]),
     updatedAtMs: TimestampMsSchema,
     issuerNodeId: NonEmptyStringSchema,
     issuerPublicKey: NonEmptyStringSchema,
@@ -95,6 +101,6 @@ export async function computeCheckpointDigest(checkpoint: SignableCheckpoint): P
   const digestBuffer = await crypto.subtle.digest("SHA-256", canonicalCheckpointBytes(checkpoint));
 
   return Array.from(new Uint8Array(digestBuffer), (byte) =>
-    byte.toString(16).padStart(2, "0"),
+    byte.toString(HEX_RADIX).padStart(HEX_CHARS_PER_BYTE, "0"),
   ).join("");
 }

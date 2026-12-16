@@ -1,5 +1,6 @@
 import type { Envelope } from "@mesh/protocol";
 import { afterEach, describe, expect, it } from "vitest";
+import { defined } from "../../../tests/support/defined.js";
 import {
   createLibp2pPeerTransport,
   type Libp2pPeerTransport,
@@ -26,8 +27,7 @@ const open: Array<{ close(): Promise<void> }> = [];
 
 afterEach(async () => {
   while (open.length > 0) {
-    await open
-      .pop()!
+    await defined(open.pop())
       .close()
       .catch(() => {});
   }
