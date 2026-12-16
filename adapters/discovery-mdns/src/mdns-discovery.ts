@@ -1,3 +1,4 @@
+import { createBrowseQueue } from "@mesh/domain";
 import Bonjour from "bonjour-service";
 
 export interface DiscoveredPeer {
@@ -43,6 +44,44 @@ interface BrowserHandle {
 const SERVICE_TYPE = "mesh-node";
 const MAX_BUFFERED_DISCOVERED_PEERS = 256;
 
+function toPeer(svc: { host: string; port: number; txt: unknown }): DiscoveredPeer {
+  const txt = svc.txt as Record<string, string> | null | undefined;
+  const rawId: string | undefined = txt?.nodeId;
+  return {
+    host: svc.host,
+    port: svc.port,
+    baseUrl: `http://${svc.host}:${svc.port}`,
+    ...(rawId !== undefined ? { nodeId: rawId } : {}),
+  };
+}
+
+function startBrowse(
+  getInstance: () => InstanceType<typeof Bonjour>,
+  liveBrowses: Set<() => void>,
+  signal: AbortSignal | undefined,
+): AsyncIterator<DiscoveredPeer> {
+  let browser: BrowserHandle | null = null;
+  const queue = createBrowseQueue<DiscoveredPeer>(MAX_BUFFERED_DISCOVERED_PEERS, () => {
+    liveBrowses.delete(queue.finish);
+    browser?.stop();
+    browser = null;
+    signal?.removeEventListener("abort", queue.finish);
+  });
+
+  browser = getInstance().find({ type: SERVICE_TYPE }, ((svc: Parameters<typeof toPeer>[0]) => {
+    if (!queue.done) queue.push(toPeer(svc));
+  }) as Parameters<InstanceType<typeof Bonjour>["find"]>[1]) as BrowserHandle;
+
+  liveBrowses.add(queue.finish);
+
+  if (signal?.aborted === true) {
+    queue.finish();
+  } else {
+    signal?.addEventListener("abort", queue.finish, { once: true });
+  }
+  return queue.iterator();
+}
+
 /**
  * Creates an mDNS discovery handle for a mesh node.
  *
@@ -86,80 +125,7 @@ export function createMdnsDiscovery(options: MdnsDiscoveryOptions): MdnsDiscover
 
     browse(signal?: AbortSignal): AsyncIterable<DiscoveredPeer> {
       return {
-        [Symbol.asyncIterator]() {
-          const queue: DiscoveredPeer[] = [];
-          const waiters: Array<(r: IteratorResult<DiscoveredPeer>) => void> = [];
-          let done = false;
-          let browser: BrowserHandle | null = null;
-          let abortListener: (() => void) | null = null;
-
-          function enqueue(svc: { host: string; port: number; txt: unknown }): void {
-            if (done) return;
-            const txt = svc.txt as Record<string, string> | null | undefined;
-            const rawId: string | undefined = txt?.nodeId;
-            const peer: DiscoveredPeer = {
-              host: svc.host,
-              port: svc.port,
-              baseUrl: `http://${svc.host}:${svc.port}`,
-              ...(rawId !== undefined ? { nodeId: rawId } : {}),
-            };
-            if (waiters.length > 0) {
-              waiters.shift()!({ value: peer, done: false });
-            } else if (queue.length < MAX_BUFFERED_DISCOVERED_PEERS) {
-              // mDNS replies are untrusted LAN input. A stalled consumer must
-              // not let service announcements allocate unbounded process memory.
-              queue.push(peer);
-            }
-          }
-
-          function finish(): void {
-            if (done) return;
-            done = true;
-            liveBrowses.delete(finish);
-            browser?.stop();
-            browser = null;
-            if (abortListener !== null && signal !== undefined) {
-              signal.removeEventListener("abort", abortListener);
-              abortListener = null;
-            }
-            const pending = waiters.splice(0);
-            for (const resolve of pending) {
-              resolve({ value: undefined as unknown as DiscoveredPeer, done: true });
-            }
-          }
-
-          browser = getInstance().find(
-            { type: SERVICE_TYPE },
-            enqueue as Parameters<InstanceType<typeof Bonjour>["find"]>[1],
-          ) as BrowserHandle;
-
-          liveBrowses.add(finish);
-
-          if (signal?.aborted === true) {
-            finish();
-          } else if (signal !== undefined) {
-            abortListener = finish;
-            signal.addEventListener("abort", abortListener, { once: true });
-          }
-
-          return {
-            async next(): Promise<IteratorResult<DiscoveredPeer>> {
-              if (queue.length > 0) {
-                return { value: queue.shift()!, done: false };
-              }
-              if (done) {
-                return { value: undefined as unknown as DiscoveredPeer, done: true };
-              }
-              return new Promise<IteratorResult<DiscoveredPeer>>((resolve) => {
-                waiters.push(resolve);
-              });
-            },
-            async return(): Promise<IteratorResult<DiscoveredPeer>> {
-              finish();
-              return { value: undefined as unknown as DiscoveredPeer, done: true };
-            },
-          };
-        },
+        [Symbol.asyncIterator]: () => startBrowse(getInstance, liveBrowses, signal),
       };
     },
 

@@ -8,6 +8,7 @@ import {
   readResponseBytesWithLimit,
   rehydrateCheckpointHttp,
 } from "./client.js";
+import { defined } from "./defined.js";
 import { type HttpServer, type NodeRouteHooks, startHttpServer } from "./server.js";
 
 export {
@@ -63,7 +64,7 @@ export function createHttpPeerTransport(options: HttpPeerTransportOptions = {}):
 
     async close() {
       while (connections.length > 0) {
-        await connections.pop()!.close();
+        await defined(connections.pop()).close();
       }
       await server?.close();
       server = null;

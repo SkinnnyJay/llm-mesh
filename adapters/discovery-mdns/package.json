@@ -11,11 +11,13 @@
     }
   },
   "scripts": {
+    "prebuild": "test \"${MESH_TOPO_BUILD:-}\" = 1 || npm run build --workspace @mesh/domain",
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run"
   },
   "dependencies": {
+    "@mesh/domain": "0.0.0",
     "bonjour-service": "1.4.3"
   }
 }

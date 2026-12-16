@@ -1,6 +1,7 @@
 import type { IncomingMessage, Server } from "node:http";
 import type { Socket } from "node:net";
 import { BlockList, isIP, isIPv4 } from "node:net";
+import { defined } from "./defined.js";
 
 const HEX_RADIX = 16;
 const BITS_PER_BYTE = 8;
@@ -45,17 +46,22 @@ const REFUSAL =
   "HTTP/1.1 503 Service Unavailable\r\nRetry-After: 1\r\nConnection: close\r\nContent-Length: 0\r\n\r\n";
 
 function ipv6Groups(address: string): number[] | null {
-  let text = address.toLowerCase().split("%")[0]!;
+  let text = address.toLowerCase().split("%")[0] ?? "";
   const dotted = /(\d{1,3}(?:\.\d{1,3}){3})$/.exec(text);
   if (dotted !== null) {
-    if (!isIPv4(dotted[1]!)) return null;
-    const [a, b, c, d] = dotted[1]!.split(".").map(Number) as [number, number, number, number];
+    if (!isIPv4(defined(dotted[1]))) return null;
+    const [a, b, c, d] = defined(dotted[1]).split(".").map(Number) as [
+      number,
+      number,
+      number,
+      number,
+    ];
     text = `${text.slice(0, dotted.index)}${((a << BITS_PER_BYTE) | b).toString(HEX_RADIX)}:${((c << BITS_PER_BYTE) | d).toString(HEX_RADIX)}`;
   }
   const halves = text.split("::");
   if (halves.length > 2) return null;
-  const left = halves[0] === "" ? [] : halves[0]!.split(":");
-  const right = halves.length === 2 && halves[1] !== "" ? halves[1]!.split(":") : [];
+  const left = halves[0] === "" ? [] : defined(halves[0]).split(":");
+  const right = halves.length === 2 && halves[1] !== "" ? defined(halves[1]).split(":") : [];
   const fill = halves.length === 2 ? IPV6_GROUPS - left.length - right.length : 0;
   if (fill < 0) return null;
   const groups = [...left, ...Array<string>(fill).fill("0"), ...right];
@@ -91,9 +97,10 @@ export function connectionKey(address: string | undefined): string {
     groups[0] === NAT64_PREFIX_HIGH &&
     groups[1] === NAT64_PREFIX_LOW &&
     groups.slice(2, EMBEDDED_IPV4_INDEX).every((g) => g === 0);
-  if (mapped || nat64) return ipv4From(groups[6]!, groups[7]!);
-  const linkLocal = (groups[0]! & LINK_LOCAL_MASK) === LINK_LOCAL_PREFIX;
-  const uniqueLocal = (groups[0]! & UNIQUE_LOCAL_MASK) === UNIQUE_LOCAL_PREFIX;
+  if (mapped || nat64) return ipv4From(defined(groups[6]), defined(groups[7]));
+  const first = defined(groups[0]);
+  const linkLocal = (first & LINK_LOCAL_MASK) === LINK_LOCAL_PREFIX;
+  const uniqueLocal = (first & UNIQUE_LOCAL_MASK) === UNIQUE_LOCAL_PREFIX;
   if (linkLocal || uniqueLocal) return hex.join(":");
   return `${hex.slice(0, ROUTING_PREFIX_GROUPS).join(":")}::/64`;
 }
@@ -106,27 +113,37 @@ function checked(name: string, value: number | undefined, fallback: number): num
   return resolved;
 }
 
+interface UncappedRange {
+  address: string;
+  type: "ipv4" | "ipv6";
+  bits: number | undefined;
+}
+
+/** One `address` or `address/bits` entry, or null when it is neither. */
+function parseRange(entry: string): UncappedRange | null {
+  const [written = "", prefix, extra] = entry.split("/");
+  // An IPv4-mapped entry means its IPv4 range, and its prefix is IPv4 bits.
+  // Read as IPv6, ::ffff:10.0.0.0/8 would exempt ::/8, every mapped client.
+  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(written);
+  const address = mapped === null ? written : defined(mapped[1]);
+  const family = isIP(address);
+  if (family === 0 || extra !== undefined) return null;
+  const type = family === IPV4_FAMILY ? "ipv4" : "ipv6";
+  if (prefix === undefined) return { address, type, bits: undefined };
+  const max = family === IPV4_FAMILY ? IPV4_BITS : IPV6_BITS;
+  const bits = Number(prefix);
+  return /^\d{1,3}$/.test(prefix) && bits <= max ? { address, type, bits } : null;
+}
+
 function uncappedList(entries: readonly string[]): BlockList {
   const list = new BlockList();
   for (const entry of entries) {
-    const [written = "", prefix, extra] = entry.split("/");
-    // An IPv4-mapped entry means its IPv4 range, and its prefix is IPv4 bits.
-    // Read as IPv6, ::ffff:10.0.0.0/8 would exempt ::/8, every mapped client.
-    const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(written);
-    const address = mapped === null ? written : mapped[1]!;
-    const family = isIP(address);
-    const bits = prefix === undefined ? undefined : Number(prefix);
-    const max = family === IPV4_FAMILY ? IPV4_BITS : IPV6_BITS;
-    if (
-      family === 0 ||
-      extra !== undefined ||
-      (bits !== undefined && (!/^\d{1,3}$/.test(prefix!) || bits > max))
-    ) {
+    const range = parseRange(entry);
+    if (range === null) {
       throw new TypeError(`uncapped address is not an IP address or CIDR range: ${entry}`);
     }
-    const type = family === IPV4_FAMILY ? "ipv4" : "ipv6";
-    if (bits === undefined) list.addAddress(address, type);
-    else list.addSubnet(address, bits, type);
+    if (range.bits === undefined) list.addAddress(range.address, range.type);
+    else list.addSubnet(range.address, range.bits, range.type);
   }
   return list;
 }
@@ -160,6 +177,32 @@ export interface ConnectionTracker {
   destroyUnanswered(): void;
 }
 
+/** Counts this client's socket and releases it on close; refuses it when the client is full. */
+function admitSocket(socket: Socket, perClient: Map<string, number>, cap: number): boolean {
+  const key = connectionKey(socket.remoteAddress);
+  const count = perClient.get(key) ?? 0;
+  if (count >= cap) {
+    // Destroyed in the same tick: the HTTP parser is already attached, and
+    // lingering would let it read and run a request from this socket. A fresh
+    // socket's write reaches the kernel synchronously, so the refusal is
+    // normally still delivered.
+    socket.write(REFUSAL);
+    socket.destroy();
+    return false;
+  }
+  perClient.set(key, count + 1);
+  socket.once("close", () => {
+    const remaining = (perClient.get(key) ?? 1) - 1;
+    if (remaining === 0) perClient.delete(key);
+    else perClient.set(key, remaining);
+  });
+  return true;
+}
+
+function isUncapped(address: string, uncapped: BlockList): boolean {
+  return isIP(address) !== 0 && uncapped.check(address, isIPv4(address) ? "ipv4" : "ipv6");
+}
+
 /**
  * The one place that watches sockets arrive. It refuses a socket on arrival
  * when its client, or the server as a whole, is at its cap. It counts on
@@ -174,29 +217,9 @@ export function trackConnections(server: Server, limits: ResolvedLimits): Connec
   const unanswered = new Set<Socket>();
 
   server.on("connection", (socket: Socket) => {
-    const address = socket.remoteAddress ?? "";
     const capped =
-      maxConnectionsPerAddress > 0 &&
-      !(isIP(address) !== 0 && uncapped.check(address, isIPv4(address) ? "ipv4" : "ipv6"));
-    if (capped) {
-      const key = connectionKey(socket.remoteAddress);
-      const count = perClient.get(key) ?? 0;
-      if (count >= maxConnectionsPerAddress) {
-        // Destroyed in the same tick: the HTTP parser is already attached, and
-        // lingering would let it read and run a request from this socket. A
-        // fresh socket's write reaches the kernel synchronously, so the
-        // refusal is normally still delivered.
-        socket.write(REFUSAL);
-        socket.destroy();
-        return;
-      }
-      perClient.set(key, count + 1);
-      socket.once("close", () => {
-        const remaining = (perClient.get(key) ?? 1) - 1;
-        if (remaining === 0) perClient.delete(key);
-        else perClient.set(key, remaining);
-      });
-    }
+      maxConnectionsPerAddress > 0 && !isUncapped(socket.remoteAddress ?? "", uncapped);
+    if (capped && !admitSocket(socket, perClient, maxConnectionsPerAddress)) return;
     unanswered.add(socket);
     socket.once("close", () => unanswered.delete(socket));
   });
