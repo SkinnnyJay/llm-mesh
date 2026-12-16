@@ -29,21 +29,22 @@ function workspaceDependencies(): Map<string, string[]> {
   return deps;
 }
 
+/** Each dependency the order builds no earlier than the workspace that needs it. */
+function orderViolations(name: string, dependencies: string[], position: Map<string, number>) {
+  return dependencies
+    .filter((dependency) => position.has(dependency))
+    .filter((dependency) => defined(position.get(dependency)) >= defined(position.get(name)))
+    .map((dependency) => `${name} is built before its dependency ${dependency}`);
+}
+
 describe("build order", () => {
   const order: string[] = buildOrder();
   const position = new Map(order.map((name, index) => [name, index]));
 
   it("builds every workspace after all of its workspace dependencies", () => {
-    const violations: string[] = [];
-    for (const [name, dependencies] of workspaceDependencies()) {
-      if (!position.has(name)) continue;
-      for (const dependency of dependencies) {
-        if (!position.has(dependency)) continue;
-        if (defined(position.get(dependency)) >= defined(position.get(name))) {
-          violations.push(`${name} is built before its dependency ${dependency}`);
-        }
-      }
-    }
+    const violations = [...workspaceDependencies()]
+      .filter(([name]) => position.has(name))
+      .flatMap(([name, dependencies]) => orderViolations(name, dependencies, position));
 
     expect(violations).toEqual([]);
   });

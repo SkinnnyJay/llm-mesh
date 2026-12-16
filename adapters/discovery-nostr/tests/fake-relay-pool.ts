@@ -45,6 +45,31 @@ export function createFakeRelayPool(): FakeRelayPool {
     return `${event.pubkey}|${event.kind}|${dTag}`;
   }
 
+  /** The answer a faulty relay gives, or null when the relay takes the event. */
+  function faultAnswer(url: string, event: NostrEvent): string | null {
+    const fault = faults.get(url);
+    if (fault === "unreachable") return `connection failure: ${url} is unreachable`;
+    if (fault === "refuse") throw new Error(`relay ${url} refused: policy`);
+    if (!verifyEvent(event)) throw new Error(`relay ${url} refused: bad signature`);
+    if (fault === "rate-limited") {
+      throw new Error(`relay ${url} refused: rate-limited`);
+    }
+    return fault === "silent-drop" ? "ok" : null;
+  }
+
+  function publishTo(url: string, event: NostrEvent): string {
+    const answer = faultAnswer(url, event);
+    if (answer !== null) return answer;
+    stored.set(addressOf(event), event);
+    accepted.push(event);
+    for (const subscriber of subscribers) {
+      if (subscriber.relays.includes(url) && delivers(subscriber, event, url)) {
+        subscriber.onevent?.(event);
+      }
+    }
+    return "ok";
+  }
+
   return {
     faults,
     accepted,
@@ -59,24 +84,7 @@ export function createFakeRelayPool(): FakeRelayPool {
     },
 
     publish(relays: string[], event: NostrEvent): Promise<string>[] {
-      return relays.map(async (url) => {
-        const fault = faults.get(url);
-        if (fault === "unreachable") return `connection failure: ${url} is unreachable`;
-        if (fault === "refuse") throw new Error(`relay ${url} refused: policy`);
-        if (!verifyEvent(event)) throw new Error(`relay ${url} refused: bad signature`);
-        if (fault === "rate-limited") {
-          throw new Error(`relay ${url} refused: rate-limited`);
-        }
-        if (fault === "silent-drop") return "ok";
-        stored.set(addressOf(event), event);
-        accepted.push(event);
-        for (const subscriber of subscribers) {
-          if (subscriber.relays.includes(url) && delivers(subscriber, event, url)) {
-            subscriber.onevent?.(event);
-          }
-        }
-        return "ok";
-      });
+      return relays.map(async (url) => publishTo(url, event));
     },
 
     subscribe(relays, filter, params) {

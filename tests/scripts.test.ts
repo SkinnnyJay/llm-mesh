@@ -107,6 +107,25 @@ describe("scripts/typecheck.sh", () => {
   });
 });
 
+type Manifest = { scripts?: Record<string, string>; dependencies?: Record<string, string> };
+
+async function readManifest(file: string): Promise<Manifest | null> {
+  try {
+    return JSON.parse(await readFile(file, "utf8")) as Manifest;
+  } catch {
+    return null;
+  }
+}
+
+/** Workspace dependencies this manifest does not build before itself. */
+function prebuildGaps(label: string, pkg: Manifest): string[] {
+  const prebuild = pkg.scripts?.prebuild ?? "";
+  return Object.keys(pkg.dependencies ?? {})
+    .filter((dep) => dep.startsWith("@mesh/") || dep === "mesh-node" || dep === "mesh-client")
+    .filter((dep) => !prebuild.includes(dep))
+    .map((dep) => `${label} → ${dep}`);
+}
+
 describe("workspace build graph", () => {
   it("declares every workspace dependency in prebuild", async () => {
     const { readdir } = await import("node:fs/promises");
@@ -115,21 +134,8 @@ describe("workspace build graph", () => {
 
     for (const rootDir of roots) {
       for (const name of await readdir(resolve(root, rootDir))) {
-        const manifest = resolve(root, rootDir, name, "package.json");
-        let pkg: { scripts?: Record<string, string>; dependencies?: Record<string, string> };
-        try {
-          pkg = JSON.parse(await readFile(manifest, "utf8")) as typeof pkg;
-        } catch {
-          continue;
-        }
-        const workspaceDeps = Object.keys(pkg.dependencies ?? {}).filter(
-          (dep) => dep.startsWith("@mesh/") || dep === "mesh-node" || dep === "mesh-client",
-        );
-        if (workspaceDeps.length === 0) continue;
-        const prebuild = pkg.scripts?.prebuild ?? "";
-        for (const dep of workspaceDeps) {
-          if (!prebuild.includes(dep)) gaps.push(`${rootDir}/${name} → ${dep}`);
-        }
+        const pkg = await readManifest(resolve(root, rootDir, name, "package.json"));
+        if (pkg !== null) gaps.push(...prebuildGaps(`${rootDir}/${name}`, pkg));
       }
     }
 

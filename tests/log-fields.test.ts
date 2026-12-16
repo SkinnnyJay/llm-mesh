@@ -20,7 +20,8 @@ async function sourceFiles(dir: string): Promise<string[]> {
   return found;
 }
 
-function keysOf(body: string): string[] {
+/** Splits an object literal's body on its top-level commas. */
+function topLevelParts(body: string): string[] {
   const parts: string[] = [];
   let depth = 0;
   let current = "";
@@ -33,21 +34,20 @@ function keysOf(body: string): string[] {
     } else current += char;
   }
   parts.push(current);
+  return parts;
+}
 
-  const keys: string[] = [];
-  for (const part of parts) {
-    const text = part.trim();
-    if (text === "" || text.startsWith("//")) continue;
-    if (text.startsWith("...")) {
-      for (const match of text.matchAll(/\{\s*([A-Za-z_$][\w$]*)\s*\}/g)) {
-        keys.push(defined(match[1]));
-      }
-      continue;
-    }
-    const named = /^([A-Za-z_$][\w$]*)\s*(:|$)/.exec(text);
-    if (named) keys.push(defined(named[1]));
+function keysIn(text: string): string[] {
+  if (text === "" || text.startsWith("//")) return [];
+  if (text.startsWith("...")) {
+    return Array.from(text.matchAll(/\{\s*([A-Za-z_$][\w$]*)\s*\}/g), (match) => defined(match[1]));
   }
-  return keys;
+  const named = /^([A-Za-z_$][\w$]*)\s*(:|$)/.exec(text);
+  return named ? [defined(named[1])] : [];
+}
+
+function keysOf(body: string): string[] {
+  return topLevelParts(body).flatMap((part) => keysIn(part.trim()));
 }
 
 function literalAt(source: string, open: number): string {
@@ -62,19 +62,21 @@ function literalAt(source: string, open: number): string {
   return "";
 }
 
+function fieldsIn(source: string): string[] {
+  const calls = Array.from(source.matchAll(/\.(?:debug|info|warn|error)\(\s*\{/g), (match) =>
+    keysOf(literalAt(source, defined(match.index) + match[0].length - 1)),
+  );
+  const bindings = Array.from(source.matchAll(/(?:\.child\(|bindings:)\s*\{([^}]*)\}/g), (match) =>
+    keysOf(defined(match[1])),
+  );
+  return [...calls, ...bindings].flat();
+}
+
 async function loggedFields(): Promise<Set<string>> {
   const fields = new Set<string>();
   for (const root of ROOTS) {
     for (const file of await sourceFiles(path.join(repoRoot, root))) {
-      const source = await readFile(file, "utf8");
-      for (const match of source.matchAll(/\.(?:debug|info|warn|error)\(\s*\{/g)) {
-        for (const key of keysOf(literalAt(source, defined(match.index) + match[0].length - 1))) {
-          fields.add(key);
-        }
-      }
-      for (const match of source.matchAll(/(?:\.child\(|bindings:)\s*\{([^}]*)\}/g)) {
-        for (const key of keysOf(defined(match[1]))) fields.add(key);
-      }
+      for (const field of fieldsIn(await readFile(file, "utf8"))) fields.add(field);
     }
   }
   return fields;
