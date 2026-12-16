@@ -19,7 +19,7 @@
 
 ### On both hosts
 
-- Node.js 20.19.3 or later with this repo built (`npm run build`)
+- Node.js 22.12.0 or later with this repo built (`npm run build`)
 - Outbound TCP unrestricted (most home routers allow this)
 - A mutually reachable relay node (see step 3 below)
 

@@ -4,7 +4,7 @@ What the mesh depends on, and why. Exact versions live in each workspace's
 `package.json` and in `package-lock.json`. Do not add a dependency that is not
 listed here without an ADR under [`adr/`](adr/).
 
-Package manager: npm workspaces. Node.js 20.19.3 or later.
+Package manager: npm workspaces. Node.js 22.12.0 or later.
 
 ## Runtime
 

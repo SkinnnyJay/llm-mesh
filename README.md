@@ -14,7 +14,7 @@ A proof of concept, not a product ([what that means](docs/LIMITATIONS.md#what-th
 
 ## Setup
 
-Needs Node.js 20.19.3 or later, npm, and git. Ollama is optional.
+Needs Node.js 22.12.0 or later, npm, and git. Ollama is optional.
 
 ```bash
 git clone https://github.com/SkinnnyJay/llm-mesh.git

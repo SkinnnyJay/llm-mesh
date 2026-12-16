@@ -6,7 +6,7 @@ Prerequisites, repository layout, and workspace conventions. `npm test` runs 1,4
 
 | Tool | Purpose |
 |---|---|
-| Node.js ≥ 20.19.3 | Runtime (Web Crypto Ed25519 stable) |
+| Node.js ≥ 22.12.0 | Runtime (Web Crypto Ed25519 stable) |
 | npm | Workspace package manager (`package.json` `workspaces`) |
 | Ollama | Initial local executor (optional for fake-executor tests) |
 | Git | Source control |

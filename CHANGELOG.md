@@ -4,6 +4,20 @@ Notable changes to this project. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### Changed
+
+- The minimum Node.js version is now 22.12.0. The previously declared 20.19.3
+  could not run the libp2p transport.
+
+### Security
+
+- Upgraded the libp2p set, including GossipSub 16 to 17, which bounds the
+  topic subscriptions tracked per peer (GHSA-x2vm-cf3p-m2w8), and
+  `@libp2p/crypto` 5.2.1 (GHSA-rvfr-cqwq-rc4j). Updated `semver`
+  (GHSA-rfgr-cjwv-66j6). The GossipSub wire protocol is unchanged.
+
 ## 1.9.0 — 2026-11-05
 
 First public release.
