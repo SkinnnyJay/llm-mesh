@@ -24,6 +24,24 @@ function isUnspecified(host: string): boolean {
   return bare === "0.0.0.0" || bare === "::";
 }
 
+function isRefusedHost(host: string): boolean {
+  return isLinkLocal(host) || isUnspecified(host);
+}
+
+function discoverableMultiaddr(address: string): string | undefined {
+  const multiaddr = toMultiaddr(address);
+  if (!multiaddr.startsWith("/")) return undefined;
+  const host = /^\/(?:ip4|ip6|dns4|dns6|dns)\/([^/]+)/.exec(multiaddr)?.[1];
+  if (host !== undefined && isRefusedHost(host)) return undefined;
+  return address;
+}
+
+function isBareHttpOrigin(url: URL): boolean {
+  if (url.protocol !== "http:" && url.protocol !== "https:") return false;
+  if (url.username !== "" || url.password !== "") return false;
+  return url.pathname === "/" && url.search === "" && url.hash === "";
+}
+
 /**
  * The address a discovered peer may join under, or undefined if it may not
  * join at all (ADR 0022).
@@ -37,23 +55,14 @@ function isUnspecified(host: string): boolean {
  * demo are made of them.
  */
 export function discoverableAddress(address: string): string | undefined {
-  if (isLibp2pAddress(address)) {
-    const multiaddr = toMultiaddr(address);
-    if (!multiaddr.startsWith("/")) return undefined;
-    const host = /^\/(?:ip4|ip6|dns4|dns6|dns)\/([^/]+)/.exec(multiaddr)?.[1];
-    if (host !== undefined && (isLinkLocal(host) || isUnspecified(host))) return undefined;
-    return address;
-  }
+  if (isLibp2pAddress(address)) return discoverableMultiaddr(address);
   let url: URL;
   try {
     url = new URL(address);
   } catch {
     return undefined;
   }
-  if (url.protocol !== "http:" && url.protocol !== "https:") return undefined;
-  if (url.username !== "" || url.password !== "") return undefined;
-  if (url.pathname !== "/" || url.search !== "" || url.hash !== "") return undefined;
-  if (isLinkLocal(url.hostname) || isUnspecified(url.hostname)) return undefined;
+  if (!isBareHttpOrigin(url) || isRefusedHost(url.hostname)) return undefined;
   return url.origin;
 }
 

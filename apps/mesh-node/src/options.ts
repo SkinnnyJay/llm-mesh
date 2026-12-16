@@ -281,3 +281,5 @@ export function assertBindAllowed(host: string, insecure: boolean, hasTls: boole
 }
 
 export type StartNodeOptions = z.input<typeof StartNodeOptionsSchema>;
+
+export type ParsedStartNodeOptions = z.output<typeof StartNodeOptionsSchema>;

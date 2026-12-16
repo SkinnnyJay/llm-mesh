@@ -1,117 +1,127 @@
 import type { MergedNodeConfig, NodeConfigOverlay } from "./config-shape.js";
 
+type Mapping = readonly [cliName: string, key: keyof MergedNodeConfig];
+
+/** Copied as Commander parsed them. */
+const PASSED_THROUGH: readonly Mapping[] = [
+  ["host", "host"],
+  ["port", "port"],
+  ["dataDir", "dataDir"],
+  ["executor", "executor"],
+  ["ollamaUrl", "ollamaUrl"],
+  ["model", "model"],
+  ["cliAgentBinary", "cliAgentBinary"],
+  ["cliAgentAgent", "cliAgentAgent"],
+  ["cliAgentWorkspaceRoot", "cliAgentWorkspaceRoot"],
+  ["cliAgentAllowedEnv", "cliAgentAllowedEnv"],
+  ["allowCliAgentPublic", "allowCliAgentPublic"],
+  ["transport", "transport"],
+  ["relay", "relay"],
+  ["relayServer", "relayServer"],
+  ["announce", "announceAddresses"],
+  ["relayPeer", "relayPeers"],
+  ["autonat", "autoNat"],
+  ["dcutr", "dcutr"],
+  ["gossip", "gossip"],
+  ["dht", "dht"],
+  ["bootstrap", "bootstrapPeers"],
+  ["allowedPeer", "allowedPeers"],
+  ["allowedIssuer", "allowedIssuers"],
+  ["grantRoot", "trustedGrantRoots"],
+  ["denySender", "deniedSenders"],
+  ["trustedProxy", "trustedProxies"],
+  ["maxConcurrentPerSender", "maxConcurrentPerSender"],
+  ["maxRequestsPerMinutePerSender", "maxRequestsPerMinutePerSender"],
+  ["maxConnectionsPerAddress", "maxConnectionsPerAddress"],
+  ["maxConnections", "maxConnections"],
+  ["requireCheckpointProof", "requireCheckpointProof"],
+  ["grant", "grant"],
+  ["requireAllowedIssuers", "requireAllowedIssuers"],
+  ["allowOpenRehydrate", "allowOpenRehydrate"],
+  ["checkpointToken", "checkpointToken"],
+  ["allowOpenCheckpoints", "allowOpenCheckpoints"],
+  ["insecure", "insecure"],
+  ["tlsCert", "tlsCert"],
+  ["tlsKey", "tlsKey"],
+  ["mdns", "mdns"],
+  ["mdnsHost", "mdnsHost"],
+  ["mdnsPeers", "mdnsPeers"],
+  ["nostr", "nostr"],
+  ["nostrPeers", "nostrPeers"],
+  ["logDir", "logDir"],
+  ["logName", "logName"],
+  ["logLevel", "logLevel"],
+];
+
+const AS_STRING: readonly Mapping[] = [
+  ["cliAgentTimeoutSeconds", "cliAgentTimeoutSeconds"],
+  ["relayDataLimitBytes", "relayDataLimitBytes"],
+  ["relayDurationLimitMs", "relayDurationLimitMs"],
+  ["relayMaxReservations", "relayMaxReservations"],
+  ["libp2pPort", "libp2pPort"],
+];
+
+const AS_NUMBER: readonly Mapping[] = [
+  ["mdnsPeersTimeout", "mdnsPeersTimeoutMs"],
+  ["nostrPeersTimeout", "nostrPeersTimeoutMs"],
+];
+
+const AS_LIST: readonly Mapping[] = [
+  ["nostrRelay", "nostrRelays"],
+  ["nostrAnnouncer", "nostrAnnouncers"],
+];
+
+const EXECUTOR_NAMES = new Set(["fake", "ollama", "cli-agent"]);
+
+type FromCli = (cliName: string) => unknown;
+
+function copy(
+  out: Record<string, unknown>,
+  mappings: readonly Mapping[],
+  fromCli: FromCli,
+  convert: (value: unknown) => unknown,
+): void {
+  for (const [cliName, key] of mappings) {
+    const value = fromCli(cliName);
+    if (value === undefined) continue;
+    const converted = convert(value);
+    if (converted !== undefined) out[key] = converted;
+  }
+}
+
+function peerList(fromCli: FromCli): NodeConfigOverlay["peers"] {
+  const owned = fromCli("peer");
+  const open = fromCli("publicPeer");
+  const listed = (value: unknown): string[] => (Array.isArray(value) ? (value as string[]) : []);
+  return [
+    ...listed(owned).map((baseUrl) => ({ baseUrl, trustProfile: "owned" as const })),
+    ...listed(open).map((baseUrl) => ({ baseUrl, trustProfile: "public" as const })),
+  ];
+}
+
+/** An unknown executor name is dropped so a lower-precedence source supplies one. */
+function isKnownExecutorList(executor: unknown): boolean {
+  const named = Array.isArray(executor) ? executor : [executor];
+  return named.length > 0 && named.every((kind) => EXECUTOR_NAMES.has(kind as string));
+}
+
 /** Map Commander camelCase option names → merge keys when source === "cli". */
 export function pickNodeCliOverrides(
   getSource: (name: string) => string | undefined,
   options: Record<string, unknown>,
 ): NodeConfigOverlay {
-  const out: NodeConfigOverlay = {};
-  const assign = (cliName: string, key: keyof MergedNodeConfig): void => {
-    if (getSource(cliName) !== "cli") return;
-    const value = options[cliName];
-    if (value === undefined) return;
-    (out as Record<string, unknown>)[key] = value;
-  };
+  const fromCli: FromCli = (cliName) =>
+    getSource(cliName) === "cli" ? options[cliName] : undefined;
+  const out: Record<string, unknown> = {};
 
-  assign("host", "host");
-  assign("port", "port");
-  assign("dataDir", "dataDir");
-  assign("executor", "executor");
-  assign("ollamaUrl", "ollamaUrl");
-  assign("model", "model");
-  assign("cliAgentBinary", "cliAgentBinary");
-  assign("cliAgentAgent", "cliAgentAgent");
-  assign("cliAgentWorkspaceRoot", "cliAgentWorkspaceRoot");
-  assign("cliAgentAllowedEnv", "cliAgentAllowedEnv");
-  if (
-    getSource("cliAgentTimeoutSeconds") === "cli" &&
-    options.cliAgentTimeoutSeconds !== undefined
-  ) {
-    out.cliAgentTimeoutSeconds = String(options.cliAgentTimeoutSeconds);
+  copy(out, PASSED_THROUGH, fromCli, (value) => value);
+  copy(out, AS_STRING, fromCli, String);
+  copy(out, AS_NUMBER, fromCli, Number);
+  copy(out, AS_LIST, fromCli, (value) => (Array.isArray(value) ? value : undefined));
+  if (getSource("peer") === "cli" || getSource("publicPeer") === "cli") {
+    out.peers = peerList(fromCli);
   }
-  assign("allowCliAgentPublic", "allowCliAgentPublic");
-  assign("transport", "transport");
-  assign("relay", "relay");
-  assign("relayServer", "relayServer");
-  assign("announce", "announceAddresses");
-  assign("relayPeer", "relayPeers");
-  if (getSource("relayDataLimitBytes") === "cli" && options.relayDataLimitBytes !== undefined) {
-    out.relayDataLimitBytes = String(options.relayDataLimitBytes);
-  }
-  if (getSource("relayDurationLimitMs") === "cli" && options.relayDurationLimitMs !== undefined) {
-    out.relayDurationLimitMs = String(options.relayDurationLimitMs);
-  }
-  if (getSource("relayMaxReservations") === "cli" && options.relayMaxReservations !== undefined) {
-    out.relayMaxReservations = String(options.relayMaxReservations);
-  }
-  assign("autonat", "autoNat");
-  if (getSource("libp2pPort") === "cli" && options.libp2pPort !== undefined) {
-    out.libp2pPort = String(options.libp2pPort);
-  }
-  assign("dcutr", "dcutr");
-  assign("gossip", "gossip");
-  assign("dht", "dht");
-  assign("bootstrap", "bootstrapPeers");
-  assign("allowedPeer", "allowedPeers");
-  assign("allowedIssuer", "allowedIssuers");
-  assign("grantRoot", "trustedGrantRoots");
-  assign("denySender", "deniedSenders");
-  assign("trustedProxy", "trustedProxies");
-  assign("maxConcurrentPerSender", "maxConcurrentPerSender");
-  assign("maxRequestsPerMinutePerSender", "maxRequestsPerMinutePerSender");
-  assign("maxConnectionsPerAddress", "maxConnectionsPerAddress");
-  assign("maxConnections", "maxConnections");
-  assign("requireCheckpointProof", "requireCheckpointProof");
-  assign("grant", "grant");
-  assign("requireAllowedIssuers", "requireAllowedIssuers");
-  assign("allowOpenRehydrate", "allowOpenRehydrate");
-  assign("checkpointToken", "checkpointToken");
-  assign("allowOpenCheckpoints", "allowOpenCheckpoints");
-  assign("insecure", "insecure");
-  assign("tlsCert", "tlsCert");
-  assign("tlsKey", "tlsKey");
-  assign("mdns", "mdns");
-  assign("mdnsHost", "mdnsHost");
-  assign("mdnsPeers", "mdnsPeers");
-  assign("nostr", "nostr");
-  assign("nostrPeers", "nostrPeers");
-  assign("logDir", "logDir");
-  assign("logName", "logName");
-  assign("logLevel", "logLevel");
-
-  if (getSource("mdnsPeersTimeout") === "cli" && options.mdnsPeersTimeout !== undefined) {
-    out.mdnsPeersTimeoutMs = Number(options.mdnsPeersTimeout);
-  }
-  if (getSource("nostrPeersTimeout") === "cli" && options.nostrPeersTimeout !== undefined) {
-    out.nostrPeersTimeoutMs = Number(options.nostrPeersTimeout);
-  }
-  if (getSource("nostrRelay") === "cli" && Array.isArray(options.nostrRelay)) {
-    out.nostrRelays = options.nostrRelay as string[];
-  }
-  if (getSource("nostrAnnouncer") === "cli" && Array.isArray(options.nostrAnnouncer)) {
-    out.nostrAnnouncers = options.nostrAnnouncer as string[];
-  }
-
-  const peerCli = getSource("peer") === "cli";
-  const publicPeerCli = getSource("publicPeer") === "cli";
-  if (peerCli || publicPeerCli) {
-    const owned = peerCli && Array.isArray(options.peer) ? (options.peer as string[]) : [];
-    const pub =
-      publicPeerCli && Array.isArray(options.publicPeer) ? (options.publicPeer as string[]) : [];
-    out.peers = [
-      ...owned.map((baseUrl) => ({ baseUrl, trustProfile: "owned" as const })),
-      ...pub.map((baseUrl) => ({ baseUrl, trustProfile: "public" as const })),
-    ];
-  }
-
   if (out.port !== undefined) out.port = String(out.port);
-
-  if (out.executor !== undefined) {
-    const named = Array.isArray(out.executor) ? out.executor : [out.executor];
-    const known = new Set(["fake", "ollama", "cli-agent"]);
-    if (named.length === 0 || named.some((kind) => !known.has(kind))) {
-      delete out.executor;
-    }
-  }
-  return out;
+  if (out.executor !== undefined && !isKnownExecutorList(out.executor)) delete out.executor;
+  return out as NodeConfigOverlay;
 }

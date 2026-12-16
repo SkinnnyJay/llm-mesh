@@ -5,11 +5,8 @@ export function collectPeer(value: string, previous: string[]): string[] {
   return [...previous, value];
 }
 
-/** Declares every `start` flag on `program`, returning the command to chain. */
-export function defineStartCommand(program: Command): Command {
-  return program
-    .command("start")
-    .description("Start an HTTP mesh node with SQLite sessions")
+function addBasicFlags(command: Command): void {
+  command
     .option("--config <path>", "YAML config file (default: ./mesh-node.yaml or .yml if present)")
     .option("--host <host>", "bind address", "127.0.0.1")
     .option("--port <port>", "bind port (0 picks a free port)", "8787")
@@ -21,7 +18,11 @@ export function defineStartCommand(program: Command): Command {
       [],
     )
     .option("--ollama-url <url>", "base url of the Ollama daemon", "http://127.0.0.1:11434")
-    .option("--model <name>", "model name for the ollama executor", "llama3.2")
+    .option("--model <name>", "model name for the ollama executor", "llama3.2");
+}
+
+function addCliAgentFlags(command: Command): void {
+  command
     .option(
       "--allow-cli-agent-public",
       "allow requests whose sender is not this node's identity to use cli-agent (required for mesh-client; also required for non-loopback binds)",
@@ -48,7 +49,11 @@ export function defineStartCommand(program: Command): Command {
     .option(
       "--cli-agent-timeout-seconds <n>",
       "ACPX --timeout seconds (default: 120; 0 omits the flag)",
-    )
+    );
+}
+
+function addPeerFlags(command: Command): void {
+  command
     .option("--peer <url>", "owned peer node to forward work to (repeatable)", collectPeer, [])
     .option(
       "--public-peer <url>",
@@ -63,7 +68,11 @@ export function defineStartCommand(program: Command): Command {
       "address peers should dial instead of the bound one, e.g. behind a port mapping (repeatable; needs --libp2p-port)",
       collectPeer,
       [],
-    )
+    );
+}
+
+function addRelayFlags(command: Command): void {
+  command
     .option("--relay", "dial peers through circuit-relay v2 relays (libp2p only)", false)
     .option("--relay-server", "relay other nodes' traffic through this one (libp2p only)", false)
     .option(
@@ -83,7 +92,11 @@ export function defineStartCommand(program: Command): Command {
     .option(
       "--relay-max-reservations <n>",
       "max concurrent relay reservations when --relay-server is on (default: libp2p 15)",
-    )
+    );
+}
+
+function addDiscoveryRoutingFlags(command: Command): void {
+  command
     .option(
       "--autonat",
       "learn whether this node is publicly reachable by having peers dial it back (libp2p only)",
@@ -115,7 +128,11 @@ export function defineStartCommand(program: Command): Command {
       "only dial/accept these libp2p peers (repeatable; libp2p only)",
       collectPeer,
       [],
-    )
+    );
+}
+
+function addTrustFlags(command: Command): void {
+  command
     .option(
       "--allowed-issuer <nodeId>",
       "only accept checkpoints from these node ids (repeatable)",
@@ -133,7 +150,11 @@ export function defineStartCommand(program: Command): Command {
       "refuse this sender outright, ahead of any grant (repeatable)",
       collectPeer,
       [],
-    )
+    );
+}
+
+function addLimitFlags(command: Command): void {
+  command
     .option(
       "--max-concurrent-per-sender <count>",
       "requests one sender may have in flight here (0 disables)",
@@ -155,7 +176,11 @@ export function defineStartCommand(program: Command): Command {
       "an address or CIDR range exempt from the per-client cap, such as a reverse proxy (repeatable)",
       collectPeer,
       [],
-    )
+    );
+}
+
+function addBindFlags(command: Command): void {
+  command
     .option(
       "--grant <path>",
       "this node's own grant, presented when it pushes a checkpoint to a peer",
@@ -185,7 +210,11 @@ export function defineStartCommand(program: Command): Command {
     .option(
       "--tls-key <path>",
       "path to TLS private key file (PEM); must be paired with --tls-cert",
-    )
+    );
+}
+
+function addMdnsFlags(command: Command): void {
+  command
     .option(
       "--mdns",
       "advertise this node via mDNS after binding (supplemental; --peer still works without mDNS)",
@@ -200,7 +229,11 @@ export function defineStartCommand(program: Command): Command {
       "browse mDNS once after binding and add what it finds as public peers (never receive private work)",
       false,
     )
-    .option("--mdns-peers-timeout <ms>", "how long the post-bind mDNS browse listens", "1500")
+    .option("--mdns-peers-timeout <ms>", "how long the post-bind mDNS browse listens", "1500");
+}
+
+function addNostrAndLogFlags(command: Command): void {
+  command
     .option(
       "--nostr-relay <url>",
       "nostr relay to announce on and read from (repeatable; no default set)",
@@ -227,4 +260,22 @@ export function defineStartCommand(program: Command): Command {
     .option("--log-dir <path>", "append markdown logs to <path>/<log-name>.md (off unless set)")
     .option("--log-name <name>", "log file stem; one file per process")
     .option("--log-level <level>", "error, warn, info, or debug");
+}
+
+/** Declares every `start` flag on `program`, returning the command to chain. */
+export function defineStartCommand(program: Command): Command {
+  const command = program
+    .command("start")
+    .description("Start an HTTP mesh node with SQLite sessions");
+  addBasicFlags(command);
+  addCliAgentFlags(command);
+  addPeerFlags(command);
+  addRelayFlags(command);
+  addDiscoveryRoutingFlags(command);
+  addTrustFlags(command);
+  addLimitFlags(command);
+  addBindFlags(command);
+  addMdnsFlags(command);
+  addNostrAndLogFlags(command);
+  return command;
 }

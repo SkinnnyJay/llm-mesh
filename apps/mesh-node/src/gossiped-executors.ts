@@ -1,4 +1,5 @@
 import { toMultiaddr } from "./addresses.js";
+import { defined } from "./defined.js";
 
 /** Most peers remembered. Gossip is open to the whole mesh, so this is bounded. */
 export const MAX_GOSSIPED_PEERS = 1_024;
@@ -30,7 +31,7 @@ export function createGossipedExecutors(clock: () => number = Date.now): Gossipe
     remember(record) {
       byPeerId.delete(record.peerId);
       if (byPeerId.size >= MAX_GOSSIPED_PEERS) {
-        byPeerId.delete(byPeerId.keys().next().value!);
+        byPeerId.delete(defined(byPeerId.keys().next().value));
       }
       byPeerId.set(record.peerId, record);
     },

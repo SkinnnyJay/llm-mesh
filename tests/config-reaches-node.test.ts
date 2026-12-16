@@ -15,15 +15,20 @@ async function mergedConfigKeys(): Promise<string[]> {
 }
 
 async function startCallSource(): Promise<string> {
-  const source = await readFile(new URL("apps/mesh-node/src/cli.ts", repoRoot), "utf8");
-  const start = source.indexOf("await startNode({");
-  expect(start, "startNode call in cli.ts").toBeGreaterThan(-1);
-  return source.slice(start, start + 6_000);
+  const source = await readFile(new URL("apps/mesh-node/src/start-options.ts", repoRoot), "utf8");
+  const cli = await readFile(new URL("apps/mesh-node/src/cli-start.ts", repoRoot), "utf8");
+  expect(cli, "cli builds startNode's options from the merged config").toContain(
+    "await startNode(toStartOptions(merged, logger))",
+  );
+  return source;
 }
 
 describe("transport hooks forward every argument", () => {
   it("passes each parameter of the node's rehydrate signature straight through", async () => {
-    const startSource = await readFile(new URL("apps/mesh-node/src/start.ts", repoRoot), "utf8");
+    const startSource = await readFile(
+      new URL("apps/mesh-node/src/checkpoint-hooks.ts", repoRoot),
+      "utf8",
+    );
     const types = await readFile(new URL("packages/node-core/src/types.ts", repoRoot), "utf8");
 
     const signature = /rehydrateCheckpoint\(\s*([^)]*)\)/.exec(types);
@@ -34,17 +39,20 @@ describe("transport hooks forward every argument", () => {
       .filter(Boolean);
     expect(params.length).toBeGreaterThan(1);
 
-    const call = /node\.rehydrateCheckpoint\(([^)]*)\)/.exec(startSource);
-    expect(call, "node.rehydrateCheckpoint call in start.ts").not.toBeNull();
+    const call = /getNode\(\)\.rehydrateCheckpoint\(([^)]*)\)/.exec(startSource);
+    expect(call, "node rehydrateCheckpoint call in checkpoint-hooks.ts").not.toBeNull();
     for (const param of params) {
       expect(defined(call)[1], `rehydrate hook drops "${param}"`).toContain(param);
     }
   });
 
   it("passes each parameter of pushPeerCheckpoint straight through", async () => {
-    const startSource = await readFile(new URL("apps/mesh-node/src/start.ts", repoRoot), "utf8");
+    const startSource = await readFile(
+      new URL("apps/mesh-node/src/peer-hooks.ts", repoRoot),
+      "utf8",
+    );
     const call = /pushPeerCheckpoint:\s*\(([^)]*)\)/.exec(startSource);
-    expect(call, "pushPeerCheckpoint hook in start.ts").not.toBeNull();
+    expect(call, "pushPeerCheckpoint hook in peer-hooks.ts").not.toBeNull();
     for (const param of ["checkpoint", "proof"]) {
       expect(defined(call)[1], `push hook drops "${param}"`).toContain(param);
     }
