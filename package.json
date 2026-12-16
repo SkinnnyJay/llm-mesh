@@ -48,7 +48,7 @@
     "format": "biome check --write",
     "format:check": "biome format",
     "lint": "npm run typecheck && npm run lint:rules",
-    "lint:rules": "biome ci --error-on-warnings && node scripts/check-magic-strings.mjs",
+    "lint:rules": "biome ci --error-on-warnings && node scripts/check-magic-strings.mjs && node scripts/check-shell-size.mjs",
     "verify": "bash scripts/verify-fresh.sh",
     "mesh-node": "npm run build --workspace mesh-node --if-present && node apps/mesh-node/dist/cli.js",
     "mesh-client": "npm run build --workspace mesh-client --if-present && node apps/mesh-client/dist/cli.js",
