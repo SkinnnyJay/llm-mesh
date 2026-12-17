@@ -1,5 +1,8 @@
 # LLM Mesh
 
+[![Test](https://github.com/SkinnnyJay/llm-mesh/actions/workflows/test.yml/badge.svg)](https://github.com/SkinnnyJay/llm-mesh/actions/workflows/test.yml)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+
 Run AI inference across machines you own, and keep the conversation going when one of them dies.
 
 A proof of concept, not a product ([what that means](docs/LIMITATIONS.md#what-this-is-not-yet)).
