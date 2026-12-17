@@ -1,0 +1,31 @@
+name: Feature request
+description: Propose a capability, or argue with something deliberately refused
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What cannot be done today. Not the solution yet.
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why the mesh should solve it
+      description: >-
+        Some things are refused on purpose; see docs/LIMITATIONS.md and the
+        ADRs. If you are arguing with a refusal, say which one and what changed.
+    validations:
+      required: true
+  - type: textarea
+    id: constraints
+    attributes:
+      label: Constraints it has to respect
+      description: >-
+        The load-bearing ones: no required central service, trust stays local,
+        claims are never treated as facts, policy before plaintext.
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered

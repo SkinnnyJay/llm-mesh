@@ -1,0 +1,57 @@
+name: Bug report
+description: Something behaves differently from what the docs or ADRs describe
+labels: [bug]
+body:
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+      description: >-
+        If a document or ADR says otherwise, link it. A docs/behaviour mismatch
+        is a bug in one of the two, and knowing which saves a round trip.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Reproduce
+      description: The smallest sequence of commands that shows it.
+      render: bash
+    validations:
+      required: true
+  - type: input
+    id: node-version
+    attributes:
+      label: OS and Node version
+      description: Output of `node --version`, plus your OS.
+    validations:
+      required: true
+  - type: dropdown
+    id: executor
+    attributes:
+      label: Executor
+      options: [fake, ollama, cli-agent, not applicable]
+  - type: dropdown
+    id: transport
+    attributes:
+      label: Transport
+      options: [http, libp2p, both, not applicable]
+  - type: textarea
+    id: config
+    attributes:
+      label: Relevant flags or config
+      render: yaml
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: >-
+        Logs are content-free by design, so they are safe to paste. If you had
+        to redact something to share them, that is itself worth reporting.
+      render: text
