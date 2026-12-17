@@ -111,12 +111,28 @@ exclude them rather than raising their timeouts.
 
 ## Commits and PRs
 
-One concern per commit, with a message that says *why* rather than restating
-the diff. The code should explain what it does; the commit explains what forced
-it. Don't leave changelog narration in comments — git already has it.
+Commit subjects follow [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/):
+`type(scope): imperative summary`, under 72 characters. Use `feat`, `fix`,
+`docs`, `test`, `refactor`, `perf`, `build`, `ci` or `chore`, and a scope that
+names the package or area, such as `fix(node-core): reject expired envelopes`.
+Mark a breaking change with `!` after the scope.
+
+One concern per commit, with a body that says *why* rather than restating the
+diff. The code should explain what it does; the commit explains what forced it.
+Don't leave changelog narration in comments, since git already has it.
 
 A PR should say what invariant or defect it addresses, how you verified it, and
-what you deliberately did not do.
+what you deliberately did not do. User-visible changes also get a line under
+`Unreleased` in [`CHANGELOG.md`](CHANGELOG.md).
+
+Before you push:
+
+```bash
+npm run lint      # typecheck, Biome, magic-string and shell-size checks
+npm run format    # apply Biome formatting and safe fixes
+npm test          # the whole suite
+npm run verify    # the full gate CI approximates
+```
 
 ## Style
 
