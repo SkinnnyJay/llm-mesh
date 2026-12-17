@@ -2,7 +2,7 @@
 
 **Status:** Accepted  
 **Date:** 2026-11-04  
-**Deciders:** repository owner
+**Deciders:** project design
 
 Biome has since become the formatter and the full linter (see `biome.json`), so
 point 2 below describes the original, narrower setup.
@@ -21,12 +21,11 @@ Each one was work that belonged somewhere else. The first two subscribe to
 things outside React. The third responds to a user selecting an actor, which
 is an event with a handler. Effects that synchronise state after the fact are
 the usual source of double fetches under StrictMode, stale closures, and
-state that briefly disagrees with itself. The owner decided the project does
-not use them at all.
+state that briefly disagrees with itself. The project does not use them at
+all.
 
-A rule only an agent remembers is a rule the next agent breaks, so it needs a
-gate. Nothing in the repository linted TypeScript: `npm run lint` was the
-typecheck.
+A convention that nothing enforces gets broken eventually, so it needs a gate.
+Nothing in the repository linted TypeScript: `npm run lint` was the typecheck.
 
 ## Decision
 
@@ -60,8 +59,7 @@ Biome is a new devDependency, pinned exactly. It is a single native binary
 with no runtime role, and nothing ships with it.
 
 Adopting Biome for one rule is a lot of tool for one check. A grep in a
-script would have done most of it. Biome was chosen because the owner asked
-for it, because it understands imports and aliases where a grep does not, and
+script would have done most of it. Biome was chosen because it understands imports and aliases where a grep does not, and
 because more rules can be turned on later without a second tool.
 
 `useLayoutEffect` and `useInsertionEffect` are not banned. They exist for the

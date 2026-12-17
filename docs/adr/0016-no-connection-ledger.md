@@ -2,7 +2,7 @@
 
 **Status:** Accepted  
 **Date:** 2026-08-22  
-**Deciders:** project design  
+**Deciders:** project design
 
 ## Context
 

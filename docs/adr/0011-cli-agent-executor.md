@@ -2,6 +2,7 @@
 
 **Status:** Accepted  
 **Date:** 2026-07-28  
+**Deciders:** project design  
 **Related:** [ADR 0006](0006-executor-cancellation-abortsignal.md) (AbortSignal cancellation), [Dependencies](../LIBRARIES.md)
 
 ## Context

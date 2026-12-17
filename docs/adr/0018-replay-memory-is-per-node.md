@@ -1,8 +1,8 @@
 # ADR 0018 — Replay memory stays per node, and what that leaves open
 
-**Status:** Accepted
-**Date:** 2026-08-23
-**Deciders:** follow-up from the capability-grants threat model
+**Status:** Accepted  
+**Date:** 2026-08-23  
+**Deciders:** project design
 
 ## Context
 

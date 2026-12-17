@@ -2,15 +2,15 @@
 
 **Status:** Accepted  
 **Date:** 2026-07-25  
-**Deciders:** project design  
+**Deciders:** project design
 
 ## Context
 
-HTTP/SSE is one transport on the way to multi-node LAN and later libp2p/P2P. If stream resume, acknowledgements, checkpoints, replay, and policy binding are invented ad hoc during Fastify/SQLite work, HTTP becomes the accidental architecture and the kill-node demo fails.
+HTTP/SSE is the first transport, and libp2p is meant to follow. If stream resume, acknowledgements, checkpoints, replay, and policy binding were invented ad hoc inside the Fastify and SQLite code, HTTP would become the accidental architecture and the kill-node demo would fail.
 
 ## Decision
 
-Before the HTTP and SQLite APIs harden, the following invariants are normative. Implementations may start in-process but must not contradict them.
+The following invariants hold for every transport and every store. An implementation may run in-process, but it must not contradict them.
 
 ### 1. Authenticated work unit
 
@@ -90,10 +90,10 @@ Successful failover = continue conversation facts under the same `policyDigest`,
 
 ## Consequences
 
-- Schemas + harness APIs reflect these invariants (even if persistence is memory).  
-- SQLite stores replay keys, sessions, checkpoints; HTTP maps resume headers ↔ domain cursor.  
-- Expand goldens/compatibility matrix on this frozen base (not invent the base).  
-- Dropped-node tests assert policy digest continuity + ack cursor dedupe.  
+- Schemas and the in-process harness follow these invariants, even when persistence is in memory.
+- SQLite stores replay keys, sessions and checkpoints. HTTP maps resume headers to the domain cursor.
+- Goldens and the compatibility matrix extend this base rather than redefine it.
+- Dropped-node tests assert policy digest continuity and acknowledgement-cursor dedupe.  
 
 ## Rejected alternatives
 

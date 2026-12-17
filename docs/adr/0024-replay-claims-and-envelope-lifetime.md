@@ -1,8 +1,9 @@
 # ADR 0024 — Replay memory is a claim, and an envelope's lifetime is bounded
 
-**Status:** Accepted
-**Date:** 2026-11-04
-**Deciders:** follows [ADR 0018](0018-replay-memory-is-per-node.md), which scoped replay memory to one node
+**Status:** Accepted  
+**Date:** 2026-11-04  
+**Deciders:** project design  
+**Related:** [ADR 0018](0018-replay-memory-is-per-node.md), which scoped replay memory to one node
 
 ## Context
 

@@ -1,8 +1,8 @@
 # ADR 0014 — Fleet capability grants, and what a credential may bind to
 
-**Status:** Accepted
-**Date:** 2026-08-22
-**Deciders:** project design + adversarial product/security review
+**Status:** Accepted  
+**Date:** 2026-08-22  
+**Deciders:** project design
 
 ## Context
 
@@ -23,8 +23,7 @@ The obvious wrong answer is a hosted issuer or a membership registry every node 
 That is invariant 1 wearing a different hat, plus a single point at which a whole mesh can be
 locked out or enumerated.
 
-There is a second, subtler wrong answer worth naming because the first draft of the design fell
-into it: treating a credential as interchangeable with an allowlist entry. A static list is
+There is a second, subtler wrong answer worth naming because it is easy to fall into: treating a credential as interchangeable with an allowlist entry. A static list is
 per-node configuration an attacker cannot obtain or move. A credential travels, and anything it
 authorizes it authorizes *wherever it is presented*.
 

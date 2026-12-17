@@ -1,8 +1,9 @@
 # ADR 0020 — Placement prefers a peer that runs the requested executor
 
-**Status:** Accepted
-**Date:** 2026-08-23
-**Deciders:** follows [ADR 0019](0019-multiple-executors-per-node.md), whose decision 5 deferred this
+**Status:** Accepted  
+**Date:** 2026-08-23  
+**Deciders:** project design  
+**Related:** [ADR 0019](0019-multiple-executors-per-node.md), whose decision 5 deferred this
 
 ## Context
 

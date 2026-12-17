@@ -6,11 +6,11 @@
 
 ## Context
 
-OpenTelemetry was deferred pending:
-
-1. A design review — **met**.
-2. Day-one "prompt never in spans" tests — **met in this ADR's implementation**.
-3. A sustained multi-hop debugging need: **met**. The multi-host proof now produces multi-hop `requestId` paths across HTTP ↔ libp2p ↔ relay that grep alone handles poorly.
+Structured logs were the only observability. They answer most questions, but
+the multi-host proof produces `requestId` paths that cross HTTP, libp2p and a
+relay, and following one by grep is slow. Traces fit that problem. They also
+carry a risk the logs do not: the OpenTelemetry GenAI conventions attach prompt
+text to spans, which would break the content-free rule.
 
 Non-negotiable invariants in scope:
 
@@ -63,9 +63,9 @@ Apps add:
 
 These packages are forbidden in any `packages/` workspace.
 
-### 4. Day-one tests (normative)
+### 4. Tests
 
-`packages/observability/tests/tracer.test.ts` must verify:
+`packages/observability/tests/tracer.test.ts` verifies:
 
 1. `noopTracer()` never throws, even under repeated calls.
 2. An OTel-backed tracer creates spans whose serialized form does **not** contain a
@@ -74,7 +74,7 @@ These packages are forbidden in any `packages/` workspace.
 3. `span.end()` catching exporter errors does not propagate them.
 4. `getMeshTracer()` returns a noop tracer when no SDK is registered (default state).
 
-The logging gate (`packages/logging/tests/logger.test.ts`) must remain green.
+The logging gate (`packages/logging/tests/logger.test.ts`) stays in force.
 
 ---
 

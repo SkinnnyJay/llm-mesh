@@ -1,8 +1,9 @@
 # ADR 0021 — A gossip-enabled gateway places peers from their capability records
 
-**Status:** Accepted
-**Date:** 2026-11-04
-**Deciders:** follows [ADR 0020](0020-executor-aware-placement.md), which named this as the way to take probing out of the request path
+**Status:** Accepted  
+**Date:** 2026-11-04  
+**Deciders:** project design  
+**Related:** [ADR 0020](0020-executor-aware-placement.md), which named this as the way to take probing out of the request path
 
 ## Context
 

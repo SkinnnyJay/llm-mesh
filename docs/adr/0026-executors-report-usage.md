@@ -1,7 +1,7 @@
 # ADR 0026 — Executors report the usage their models track
 
-**Status:** Accepted
-**Date:** 2026-11-04
+**Status:** Accepted  
+**Date:** 2026-11-04  
 **Deciders:** project design
 
 ## Context

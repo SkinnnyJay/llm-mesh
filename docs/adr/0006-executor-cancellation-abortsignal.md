@@ -1,7 +1,7 @@
 # ADR 0006 — Executor cancellation is AbortSignal-only (no separate `cancel(executionId)`)
 
-**Status:** Accepted
-**Date:** 2026-07-27
+**Status:** Accepted  
+**Date:** 2026-07-27  
 **Deciders:** project design
 
 ## Context

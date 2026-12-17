@@ -1,8 +1,9 @@
 # ADR 0019 — A node may run several executors, and a request names the one it wants
 
-**Status:** Accepted
-**Date:** 2026-08-23
-**Deciders:** roadmap item following [ADR 0014](0014-fleet-capability-grants.md)
+**Status:** Accepted  
+**Date:** 2026-08-23  
+**Deciders:** project design  
+**Related:** [ADR 0014](0014-fleet-capability-grants.md)
 
 ## Context
 

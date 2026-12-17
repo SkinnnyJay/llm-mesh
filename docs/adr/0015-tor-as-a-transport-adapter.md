@@ -2,7 +2,7 @@
 
 **Status:** Deferred  
 **Date:** 2026-08-22  
-**Deciders:** project design + security review round 2  
+**Deciders:** project design
 
 ## Context
 

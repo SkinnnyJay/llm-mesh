@@ -1,8 +1,9 @@
 # ADR 0017 — Proving who pushed a checkpoint
 
-**Status:** Accepted
-**Date:** 2026-08-22
-**Deciders:** follow-up to [ADR 0014](0014-fleet-capability-grants.md)
+**Status:** Accepted  
+**Date:** 2026-08-22  
+**Deciders:** project design  
+**Related:** [ADR 0014](0014-fleet-capability-grants.md)
 
 ## Context
 

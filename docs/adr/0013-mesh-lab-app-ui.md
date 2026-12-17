@@ -2,7 +2,7 @@
 
 **Status:** Accepted  
 **Date:** 2026-07-29  
-**Deciders:** project design (App-UI / local debug only)
+**Deciders:** project design
 
 ## Context
 

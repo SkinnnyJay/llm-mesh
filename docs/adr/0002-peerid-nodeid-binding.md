@@ -1,7 +1,7 @@
 # ADR 0002 — PeerId ↔ NodeId binding via a shared Ed25519 seed
 
-**Status:** Accepted
-**Date:** 2026-07-26
+**Status:** Accepted  
+**Date:** 2026-07-26  
 **Deciders:** project design
 
 ## Context
