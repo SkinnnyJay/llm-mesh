@@ -1,0 +1,11 @@
+title = "llm-mesh gitleaks config"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Intentionally fake credentials used as fixtures by the secret-pattern tests"
+paths = [
+  '''packages/node-core/tests/secret-pattern\.test\.ts''',
+  '''packages/protocol/tests/secret-pattern\.test\.ts''',
+]
