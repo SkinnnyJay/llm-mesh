@@ -2,7 +2,20 @@
   "name": "@mesh/identity",
   "version": "0.0.0",
   "private": true,
+  "description": "Ed25519 node identity and signing for the mesh",
   "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SkinnnyJay/llm-mesh.git",
+    "directory": "packages/identity"
+  },
+  "homepage": "https://github.com/SkinnnyJay/llm-mesh#readme",
+  "bugs": {
+    "url": "https://github.com/SkinnnyJay/llm-mesh/issues"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  },
   "type": "module",
   "exports": {
     ".": {

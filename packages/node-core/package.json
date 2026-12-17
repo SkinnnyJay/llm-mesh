@@ -2,7 +2,20 @@
   "name": "@mesh/node-core",
   "version": "0.0.0",
   "private": true,
+  "description": "Node runtime: admission, policy, replay protection and execution",
   "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SkinnnyJay/llm-mesh.git",
+    "directory": "packages/node-core"
+  },
+  "homepage": "https://github.com/SkinnnyJay/llm-mesh#readme",
+  "bugs": {
+    "url": "https://github.com/SkinnnyJay/llm-mesh/issues"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  },
   "type": "module",
   "exports": {
     ".": {

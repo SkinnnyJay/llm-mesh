@@ -2,7 +2,20 @@
   "name": "mesh-client",
   "version": "0.0.0",
   "private": true,
+  "description": "Command-line client for the mesh",
   "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SkinnnyJay/llm-mesh.git",
+    "directory": "apps/mesh-client"
+  },
+  "homepage": "https://github.com/SkinnnyJay/llm-mesh#readme",
+  "bugs": {
+    "url": "https://github.com/SkinnnyJay/llm-mesh/issues"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  },
   "type": "module",
   "bin": {
     "mesh-client": "./dist/cli.js"

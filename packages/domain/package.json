@@ -2,7 +2,20 @@
   "name": "@mesh/domain",
   "version": "0.0.0",
   "private": true,
+  "description": "Branded identifiers and shared domain types for the mesh",
   "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SkinnnyJay/llm-mesh.git",
+    "directory": "packages/domain"
+  },
+  "homepage": "https://github.com/SkinnnyJay/llm-mesh#readme",
+  "bugs": {
+    "url": "https://github.com/SkinnnyJay/llm-mesh/issues"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  },
   "type": "module",
   "exports": {
     ".": {

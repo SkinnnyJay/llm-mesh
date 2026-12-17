@@ -2,7 +2,20 @@
   "name": "@mesh/protocol",
   "version": "0.0.0",
   "private": true,
+  "description": "Wire schemas and canonical signing for the mesh/1 protocol",
   "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SkinnnyJay/llm-mesh.git",
+    "directory": "packages/protocol"
+  },
+  "homepage": "https://github.com/SkinnnyJay/llm-mesh#readme",
+  "bugs": {
+    "url": "https://github.com/SkinnnyJay/llm-mesh/issues"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  },
   "type": "module",
   "exports": {
     ".": {
