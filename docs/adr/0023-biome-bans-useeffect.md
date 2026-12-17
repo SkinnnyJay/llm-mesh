@@ -1,9 +1,11 @@
 # ADR 0023 — Biome bans `useEffect`
 
-**Status:** Accepted. Biome has since become the formatter and the full linter
-(see `biome.json`), so point 2 below describes the original, narrower setup.
-**Date:** 2026-11-04
+**Status:** Accepted  
+**Date:** 2026-11-04  
 **Deciders:** repository owner
+
+Biome has since become the formatter and the full linter (see `biome.json`), so
+point 2 below describes the original, narrower setup.
 
 ## Context
 

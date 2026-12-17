@@ -3,7 +3,7 @@
 #
 # This proof requires two physical hosts behind separate NAT devices.
 # Docker multi-host isolation is NOT sufficient to prove home-router NAT
-# traversal or DCUtR hole punching. See docs/prove-nat.md for the full
+# traversal or DCUtR hole punching. See docs/PROVE-NAT.md for the full
 # operator runbook and ADR 0007 for the reasoning.
 #
 # Usage:
@@ -21,13 +21,13 @@ err()  { printf '\033[1;31m  ✗ %s\033[0m\n' "$*" >&2; }
 
 if [ "${MESH_NAT_LIVE:-0}" != "1" ]; then
   warn "MESH_NAT_LIVE is not set — skipping NAT proof (requires two hosts behind separate routers)."
-  warn "See docs/prove-nat.md for the operator runbook."
+  warn "See docs/PROVE-NAT.md for the operator runbook."
   exit 0
 fi
 
 log "=== NAT proof — live mode ==="
 warn "This proof is MANUAL. Docker multi-host isolation does not simulate home-router NAT."
-warn "See docs/prove-nat.md and docs/adr/0007-nat-traversal-autonat-dcutr.md."
+warn "See docs/PROVE-NAT.md and docs/adr/0007-nat-traversal-autonat-dcutr.md."
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 NODE_CLI="$REPO_ROOT/apps/mesh-node/dist/cli.js"
@@ -76,7 +76,7 @@ printf '
   [ ] 9. AutoNAT verdict logged by both nodes.
   [ ] 10. Policy still enforced (private-work refusal still holds).
 
-  See docs/prove-nat.md for the full runbook with commands.
+  See docs/PROVE-NAT.md for the full runbook with commands.
 
 '
 
@@ -92,5 +92,5 @@ fi
 
 ok "MESH_NAT_OPERATOR_CONFIRMED=1 — operator has confirmed manual verification."
 ok "AutoNAT / DCUtR two-host proof recorded."
-printf '\n\033[1;33mProven (operator-confirmed): AutoNAT and DCUtR are wired up and were\nverified on real two-host NAT hardware by the operator.\nNot auto-proven: symmetric-NAT fallback, CGN behaviour, public bootstrap pool.\nSee docs/prove-nat.md and docs/adr/0007-nat-traversal-autonat-dcutr.md.\033[0m\n'
+printf '\n\033[1;33mProven (operator-confirmed): AutoNAT and DCUtR are wired up and were\nverified on real two-host NAT hardware by the operator.\nNot auto-proven: symmetric-NAT fallback, CGN behaviour, public bootstrap pool.\nSee docs/PROVE-NAT.md and docs/adr/0007-nat-traversal-autonat-dcutr.md.\033[0m\n'
 exit 0

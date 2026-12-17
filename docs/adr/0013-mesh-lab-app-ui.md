@@ -4,8 +4,6 @@
 **Date:** 2026-07-29  
 **Deciders:** project design (App-UI / local debug only)
 
----
-
 ## Context
 
 Operators need an interactive view of a local mesh (ring of clients/nodes/inference,

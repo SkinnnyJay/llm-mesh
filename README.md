@@ -63,7 +63,7 @@ For a real model, start the node with `--executor ollama --model llama3.2:3b`.
 | [Extending](docs/EXTENDING.md) | Adding an executor or other adapter |
 | [Setup details](docs/SETUP.md) | Repository layout and workspace conventions |
 | [Limitations](docs/LIMITATIONS.md) | What this is not, what is unproven, and what is refused |
-| [Decisions](docs/adr/) | Why each choice was made |
+| [Decisions](docs/adr/README.md) | Why each choice was made |
 | [Dependencies](docs/LIBRARIES.md) | What is allowed in, and why |
 | [Contributing](CONTRIBUTING.md) | How to make a change |
 | [Security](SECURITY.md) | Reporting and known limitations |

@@ -1,11 +1,8 @@
 # ADR 0011 — CLI-agent executor subprocess interface
 
-**Date:** 2026-07-28  
 **Status:** Accepted  
-**Supersedes:** Nothing (new decision)  
+**Date:** 2026-07-28  
 **Related:** [ADR 0006](0006-executor-cancellation-abortsignal.md) (AbortSignal cancellation), [Dependencies](../LIBRARIES.md)
-
----
 
 ## Context
 

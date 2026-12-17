@@ -30,7 +30,7 @@ Docker, and `prove-nat.sh` needs two hosts behind separate routers.
 | `demo-libp2p-mesh.sh` | The same path over libp2p instead of HTTP |
 | `chaos-local-mesh.sh` | Timed kill and revive, seven scenarios, writes a report |
 | `prove-multihost.sh` | Routing across Docker networks that cannot see each other |
-| `prove-nat.sh` | NAT traversal, manual — see `../docs/prove-nat.md` |
+| `prove-nat.sh` | NAT traversal, manual — see `../docs/PROVE-NAT.md` |
 
 Two suites carry their own opt-in flags rather than a script:
 `MESH_OLLAMA_LIVE=1` runs continuity against a real model, and

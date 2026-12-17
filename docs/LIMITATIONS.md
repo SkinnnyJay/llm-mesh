@@ -14,7 +14,7 @@ This is a proof of concept. Known security limitations are in [`../SECURITY.md`]
 
 ## Not proven
 
-- **NAT traversal on real hardware.** AutoNAT and DCUtR are wired up and tested on loopback only. There is a [manual two-host runbook](prove-nat.md).
+- **NAT traversal on real hardware.** AutoNAT and DCUtR are wired up and tested on loopback only. There is a [manual two-host runbook](PROVE-NAT.md).
 - **The public internet and scale.** Tests run on loopback or one host's Docker networks ([ADR 0010](adr/0010-multihost-proof.md)). The DHT has not been tested with many nodes or an adversary.
 - **A many-address attack** against the connection caps ([ADR 0025](adr/0025-connection-limits.md)).
 - **Real Nostr relays.** The hostile-relay gate runs the adapter against a hostile in-memory relay ([ADR 0022](adr/0022-discovered-peer-budget.md)). It has never faced a real relay's rate limits, NIP-42 auth, or partial propagation between relays.

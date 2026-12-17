@@ -4,8 +4,6 @@
 **Date:** 2026-07-28  
 **Deciders:** project design
 
----
-
 ## Context
 
 OpenTelemetry was deferred pending:
