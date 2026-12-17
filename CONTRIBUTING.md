@@ -1,13 +1,13 @@
 # Contributing
 
-Thanks for looking. This is a research project with a narrow scope and
-a set of invariants it will not trade away — reading those first will save you
-a rewrite.
+This is a research project with a narrow scope and a set of invariants it will
+not trade away. Reading them first will save you a rewrite.
 
 ## Read first
 
-1. [`AGENTS.md`](AGENTS.md) — the operating manual. Non-negotiable invariants,
-   architecture, forbidden shortcuts. It applies to humans and agents alike.
+1. [`AGENTS.md`](AGENTS.md) — invariants, architecture and forbidden shortcuts.
+   It applies to every contributor and to any automated tool you point at the
+   repository.
 2. [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md) — what this is not, what is unproven, and what is refused.
 3. [`docs/LIBRARIES.md`](docs/LIBRARIES.md) — what the project depends on. A new
    dependency needs an ADR.
@@ -28,9 +28,6 @@ npm test
 
 `npm run verify` is the full gate — clean, install from the lockfile, build,
 typecheck, test, and an attestation smoke test. Run it before opening a PR.
-
-Working with an AI assistant? Point it at [`AGENTS.md`](AGENTS.md). `CLAUDE.md`
-and `.cursor/rules/` already do.
 
 The `test` workflow runs on every pull request and on pushes to `main`. Say in
 the PR whether you also ran `npm run verify`.

@@ -1,8 +1,8 @@
 # Agent guide
 
-Conventions for this repository, written for AI coding assistants and binding on
-human contributors too. [`CONTRIBUTING.md`](CONTRIBUTING.md) covers setup and
-the pull request process.
+Invariants and conventions for this repository. They bind human contributors and
+automated tools alike. [`CONTRIBUTING.md`](CONTRIBUTING.md) covers setup and the
+pull request process.
 
 This repository builds a **decentralized AI compute mesh**: protocol + TypeScript runtime for discovering AI nodes, admitting work under local policy, routing inference, streaming results, and recovering sessions — with **no required central service**.
 
@@ -62,7 +62,7 @@ Write tests that:
 - Protect security / protocol invariants  
 - Prove adapter interchangeability  
 - Exercise failure handling  
-- Make safe refactors for humans and agents  
+- Make refactors safe  
 
 Avoid tests that only mirror TypeScript types, assert private call order, or chase coverage.
 
@@ -91,7 +91,7 @@ libp2p + GossipSub, Nostr discovery, the cli-agent executor, OTel, and the read-
 
 - Pyramid: unit → contract → integration → e2e → property/fuzz → resilience.  
 - Required E2E: one-node, two-node, dropped-node, policy denial, invalid signature, attestation gate.  
-- Merge gates: architecture (no central requirement, no adapter imports in core), security (authn, replay, bounded schemas), reliability (failover), agent-friendly (fast unit tests, actionable failures, `mesh-node doctor`).
+- Merge gates: architecture (no central requirement, no adapter imports in core), security (authn, replay, bounded schemas), reliability (failover), maintainability (fast unit tests, actionable failures, `mesh-node doctor`).
 
 Prefer deterministic tests: fake clock, seeded RNG, no fixed ports, cleanup on failure, dump traces without prompt text.
 
@@ -117,7 +117,7 @@ Threat classes that matter early: Sybil, eclipse, capability fraud, prompt theft
 - Inventing crypto handshakes  
 - Shipping marketplace / token / global reputation
 - Weakening default config for convenience without an explicit dev flag  
-- **`useEffect`, in any form.** Not `import { useEffect }`, not an alias, not `React.useEffect`. Derive the value during render; do the work in the event handler that caused it; or subscribe to the outside system from a module outside React (see `devtools/mesh-lab/src/web/lib/feed.ts`). Biome enforces this in `npm run lint`, the pre-commit hook and `npm run verify` ([ADR 0023](docs/adr/0023-biome-bans-useeffect.md)). Do not disable the rule, add an ignore comment, or reach for `useLayoutEffect` as a substitute. The reason: effects that synchronise state after the fact cause double fetches, stale closures and state that disagrees with itself.
+- **`useEffect`, in any form.** Not `import { useEffect }`, not an alias, not `React.useEffect`. Derive the value during render; do the work in the event handler that caused it; or subscribe to the outside system from a module outside React (see `devtools/mesh-lab/src/web/lib/feed.ts`). Biome enforces this in `npm run lint`, the pre-commit hook and `npm run verify` ([ADR 0023](docs/adr/0023-biome-bans-useeffect.md)). Do not disable the rule, add an ignore comment, or reach for `useLayoutEffect` as a substitute. Effects that synchronise state after the fact cause double fetches, stale closures and state that disagrees with itself.
 
 ---
 
