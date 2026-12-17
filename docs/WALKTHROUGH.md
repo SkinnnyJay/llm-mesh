@@ -1,8 +1,8 @@
 # Walkthrough
 
-Every capability, driven from a terminal. Read [`../README.md`](../README.md)
-first for what the project is; this is the reference you keep open while trying
-it. Each section is self-contained — run the pieces you care about.
+Every capability, driven from a terminal. The [README](../README.md) says what
+the project is. Each section here is self-contained, so run the ones you care
+about.
 
 Paths assume the repository root and a completed `npm ci && npm run build`. Where
 a command starts with plain `mesh-node` or `mesh-client`, run it as
@@ -249,7 +249,7 @@ Two knobs decide where a prompt may run, and both are evaluated **before any pro
 | `trustProfile` | per peer, on the node — `--peer` (owned) or `--public-peer` | `owned` (default) · `public` |
 | `sensitivity` | per prompt, in the signed `DataPolicy` — `mesh-client chat --private` | `normal` (default) · `private` |
 
-Placement ([`packages/node-core/src/placement.ts`](../packages/node-core/src/placement.ts)) resolves them in one pass: `localOnly` work always executes on the admitting node; private work only considers owned peers; normal work considers every peer. When peers are configured but none are eligible, the node answers `POLICY_DENY` and never dials — **it does not fall back to local execution**, because silently ignoring the operator's routing intent is the wrong kind of surprise. With no peers at all, private work simply runs locally.
+Placement ([`packages/node-core/src/placement.ts`](../packages/node-core/src/placement.ts)) resolves them in one pass: `localOnly` work always executes on the admitting node; private work only considers owned peers; normal work considers every peer. When peers are configured but none are eligible, the node answers `POLICY_DENY` and never dials — **it does not fall back to local execution**, because that would quietly ignore the operator's routing intent. With no peers at all, private work simply runs locally.
 
 **Executor preference (ADR 0020).** When the request names an executor, placement narrows again *after* the trust filter: the node asks each candidate `/v1/capabilities` — eight peers at a time, reusing an answer for five minutes — and puts the ones that say they run that kind first, keeping peers it could not reach behind them and dropping peers that answered without naming it. Trust always outranks capability, so a public peer running exactly the right executor is still refused private work. What a peer advertises is a claim, so this is only a preference and a cheap skip: the peer still enforces its own scopes, and a refusal is routed around as usual. If the filter empties the list, the denial says which kind was unavailable rather than blaming trust.
 
@@ -320,7 +320,7 @@ and a stolen principal key is usable until its grant expires or the operator den
 
 ### Before you bind beyond loopback
 
-Everything below is a startup refusal or a locked door now — none of it is advice you can forget:
+Each of these is a startup refusal or a closed route by default:
 
 | Exposure | What the node does | How to open it deliberately |
 |---|---|---|
@@ -329,11 +329,11 @@ Everything below is a startup refusal or a locked door now — none of it is adv
 | Checkpoint export | Refuses to export (`403`) | `--checkpoint-token` / `MESH_CHECKPOINT_TOKEN` (shared by peers and clients), or `--allow-open-checkpoints` |
 | libp2p connection layer | Open unless pinned | `--allowed-peer <peerId>` / `MESH_ALLOWED_PEERS` (ADR 0005) |
 
-Loopback is unchanged: no token, no allowlist, no ceremony — the quickstart and both demo scripts still run as written.
+Loopback needs none of this: the quickstart and both demo scripts run as written.
 
-A denial is a decision, not an outage, so the client will not shop it around: `chat --fallback-url` and `failover` both stop on `POLICY_DENY` rather than retrying the same prompt on a node the first one refused to use. Only `EXECUTOR_UNAVAILABLE` and a dead connection move on to the next URL. Trust is also never inferred from discovery — peers found over mDNS join as `public`, because anyone on the LAN can publish a record.
+A denial is a decision, not an outage, so the client does not retry it elsewhere: `chat --fallback-url` and `failover` both stop on `POLICY_DENY` rather than retrying the same prompt on a node the first one refused to use. Only `EXECUTOR_UNAVAILABLE` and a dead connection move on to the next URL. Trust is also never inferred from discovery — peers found over mDNS join as `public`, because anyone on the LAN can publish a record.
 
-A prompt that *looks* like a secret (`sk-…` keys, `api_key=…`, `Bearer …`, a PEM private key block) is treated as private even when the client forgot `--private`: `mesh-client` signs it with `sensitivity: "private"` so `policyDigest` matches placement, and every node upgrades placement the same way for non-client callers. Sessions that ever carried private or secret-like content never hand their transcript to a public peer on failover — treat the heuristic as a seatbelt, not a DLP product.
+A prompt that *looks* like a secret (`sk-…` keys, `api_key=…`, `Bearer …`, a PEM private key block) is treated as private even when the client forgot `--private`: `mesh-client` signs it with `sensitivity: "private"` so `policyDigest` matches placement, and every node upgrades placement the same way for non-client callers. Sessions that ever carried private or secret-like content never hand their transcript to a public peer on failover — the heuristic is a safety net, not data-loss prevention.
 
 Evidence, end to end ([`tests/e2e/private-placement-gate.test.ts`](../tests/e2e/private-placement-gate.test.ts)): a gateway whose only peer is public denies a private chat and neither node persists the session; the same gateway with an owned peer forwards it; and a public peer still receives normal work.
 
@@ -341,7 +341,7 @@ Not yet: a full policy engine, trust bundles, and org allowlists beyond the chec
 
 ## Public node profiles
 
-Before you trust a node with work, you need to know what it says it is — and you need that answer to survive the network between you. Every node serves a **signed profile** at `GET /v1/profile`, stamped fresh on each fetch:
+Every node serves a **signed profile** at `GET /v1/profile`, stamped fresh on each fetch:
 
 ```bash
 mesh-client profile --url http://127.0.0.1:8787
@@ -416,7 +416,7 @@ mesh-node start --transport libp2p --autonat --dcutr --relay --data-dir ./.mesh-
 
 `--autonat` (or `MESH_AUTONAT=1`) runs AutoNAT: peers dial this node's observed addresses back, so it learns whether it is publicly reachable instead of assuming it. `--dcutr` (or `MESH_DCUTR=1`) runs DCUtR: over an existing relayed connection the two peers exchange observed addresses and dial simultaneously, upgrading the link to direct so prompt bytes stop flowing through a third party. DCUtR only has something to upgrade when a relay is in play, so pair it with `--relay`. Either flag turns on `identify` (both services read the addresses it observes), and either without `--transport libp2p|both` refuses to start rather than doing nothing quietly. Both are **off by default** — AutoNAT means dialling other peers' addresses on their request, which is not something a loopback dev node should start doing on upgrade.
 
-**Be clear about the evidence.** The gates in [`adapters/transport-libp2p/tests/libp2p-nat.test.ts`](../adapters/transport-libp2p/tests/libp2p-nat.test.ts) prove the services are registered (the node answers `/libp2p/autonat/1.0.0` and `/libp2p/dcutr`, and answers neither by default) and that turning them on does not break a signed execute stream. They run on loopback, where every node is already directly dialable — **there is no NAT there to traverse**. A real hole punch needs two hosts behind separate routers and a reachable relay, which the automated tests cannot do ([manual runbook](PROVE-NAT.md)); symmetric NATs defeat DCUtR regardless, and AutoNAT's verdict is only as good as the peers willing to dial you back. See [ADR 0007](adr/0007-nat-traversal-autonat-dcutr.md) for what is proven and what is not. The peer allowlist still gates every connection these services create.
+**What the tests show.** The gates in [`adapters/transport-libp2p/tests/libp2p-nat.test.ts`](../adapters/transport-libp2p/tests/libp2p-nat.test.ts) prove the services are registered (the node answers `/libp2p/autonat/1.0.0` and `/libp2p/dcutr`, and answers neither by default) and that turning them on does not break a signed execute stream. They run on loopback, where every node is already directly dialable — **there is no NAT there to traverse**. A real hole punch needs two hosts behind separate routers and a reachable relay, which the automated tests cannot do ([manual runbook](PROVE-NAT.md)); symmetric NATs defeat DCUtR regardless, and AutoNAT's verdict is only as good as the peers willing to dial you back. See [ADR 0007](adr/0007-nat-traversal-autonat-dcutr.md) for what is proven and what is not. The peer allowlist still gates every connection these services create.
 
 ### Peer routing: Kad-DHT (bring your own bootstrap)
 
@@ -445,7 +445,7 @@ mesh-node start --port 8787 --data-dir ./.mesh-gw \
 
 `--nostr` publishes a signed announcement — protocol, node id, one dial address, self-declared trust profile, issued-at, expiry — as a NIP-78 addressable event (kind `30078`, `d` tag `mesh/1/node`) with a NIP-40 expiration, republished before it goes stale. `--nostr-peers` reads the same relays once after binding and merges what it finds as **public** peers. `--nostr-relay <wss://…>` is repeatable (or `MESH_NOSTR_RELAYS`), both features are off by default, and either flag **without a relay refuses to start** — there is no default relay set, because a relay list this project picked for you would be a required central service (invariant 1) and a chokepoint for whoever runs it. This is the one discovery path that works for a libp2p-only node: it announces whatever address the node actually bound, http url or multiaddr.
 
-**A relay is a pipe, not an authority.** The Nostr event's own secp256k1 signature only proves some key wrote it, so the claim inside carries an Ed25519 signature from the node's mesh identity, and a reader believes `nodeId` only after re-deriving it from the key that signed (ADR 0002). An announcement that fails that check is dropped, so **nobody can advertise a fresh address under a node id you already trust** — gated in [`tests/e2e/nostr-discovery-gate.test.ts`](../tests/e2e/nostr-discovery-gate.test.ts), which also proves work runs on a peer learned only from a relay and that such a peer is still refused private work. No relay is a required dependency: every relay being down costs an announcement and a log line, not a node.
+**A relay is not an authority.** The Nostr event's own secp256k1 signature only proves some key wrote it, so the claim inside carries an Ed25519 signature from the node's mesh identity, and a reader believes `nodeId` only after re-deriving it from the key that signed (ADR 0002). An announcement that fails that check is dropped, so **nobody can advertise a fresh address under a node id you already trust** — gated in [`tests/e2e/nostr-discovery-gate.test.ts`](../tests/e2e/nostr-discovery-gate.test.ts), which also proves work runs on a peer learned only from a relay and that such a peer is still refused private work. No relay is a required dependency: every relay being down costs an announcement and a log line, not a node.
 
 **Announcing is publishing.** A node id and a reachable address land on a stranger's disk, publicly, for as long as they choose, and the derived relay pubkey links every announcement a node makes. Nothing else goes to a relay — no prompts, outputs, models, or capacity — and the default is off for exactly this reason. Sybil and spam are unaddressed: anyone can publish a well-signed announcement for a node they control, and admission is what keeps that cheap. See [ADR 0009](adr/0009-nostr-discovery.md).
 
