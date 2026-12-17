@@ -4,7 +4,7 @@ Notable changes to this project. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## [Unreleased]
 
 ### Changed
 
@@ -18,7 +18,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `@libp2p/crypto` 5.2.1 (GHSA-rvfr-cqwq-rc4j). Updated `semver`
   (GHSA-rfgr-cjwv-66j6). The GossipSub wire protocol is unchanged.
 
-## 1.9.0 — 2026-11-05
+## [1.9.0] - 2026-11-05
 
 First public release.
 
@@ -46,3 +46,6 @@ First public release.
 
 Known limitations are listed in [SECURITY.md](SECURITY.md) and the
 [limitations](docs/LIMITATIONS.md#not-proven).
+
+[Unreleased]: https://github.com/SkinnnyJay/llm-mesh/compare/v1.9.0...HEAD
+[1.9.0]: https://github.com/SkinnnyJay/llm-mesh/releases/tag/v1.9.0
