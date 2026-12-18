@@ -6,6 +6,18 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- A gateway no longer hands a private transcript to a public peer after a
+  restart or cache eviction: a cached checkpoint whose policy digest is not the
+  current turn's is treated as owned-peer-only.
+- An ownerless checkpoint can no longer replace an owned session's transcript,
+  and a gateway refuses a sender that is not the owner named in the session's
+  cached checkpoint.
+- A session with 64 live envelopes refuses the next (`RESOURCE_EXCEEDED`)
+  instead of dropping the oldest replay id from its checkpoint, which let a
+  failed-over node execute that envelope again. No wire change.
+
 ## [1.9.1] - 2026-12-17
 
 ### Changed

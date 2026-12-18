@@ -27,6 +27,8 @@ export interface ForwardContext {
   node: InProcessNodeOptions;
   requestId: string;
   sessionId: string;
+  /** This turn's signed policy digest, to spot a stricter earlier turn. */
+  policyDigest: string;
   session: SessionCache;
   hadPublicLeftovers: boolean;
 }
@@ -256,6 +258,11 @@ export async function handOverCheckpoint(peer: PeerRef, context: ForwardContext)
 
 export function requiresOwnedHandOver(context: ForwardContext, cached: SessionCheckpoint): boolean {
   if (context.session.ownedHandOverOnly) return true;
+  // The marker above is in memory and is lost on restart or eviction. A
+  // session's digest only ever tightens, so a checkpoint whose digest is not
+  // this turn's carries an earlier, stricter turn this process may not have
+  // seen: fail closed rather than trust the marker alone.
+  if (cached.policyDigest !== context.policyDigest) return true;
   return transcriptContainsSecretLike(cached.recentMessages);
 }
 

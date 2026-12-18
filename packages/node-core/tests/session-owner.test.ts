@@ -1,6 +1,7 @@
 import { asRequestId, asSessionId, defined, MeshErrorCode } from "@mesh/domain";
 import { createIdentityFromSeed, type IdentityProvider } from "@mesh/identity";
 import {
+  buildSignableCheckpoint,
   canonicalBytes,
   computePolicyDigest,
   type Envelope,
@@ -14,6 +15,7 @@ import {
   createMemoryReplayMemory,
   type Executor,
   type InProcessNode,
+  signCheckpoint,
 } from "../src/index.js";
 
 const SESSION = asSessionId("session_shared");
@@ -169,5 +171,55 @@ describe("a session belongs to the sender that opened it", () => {
     expect(failureCode(refused)).toBe(MeshErrorCode.PolicyDeny);
     expect(seen).toEqual([]);
     expect((await sessionStore.get(SESSION))?.ownerNodeId).toBeUndefined();
+  });
+});
+
+describe("a foreign checkpoint cannot replace an owned session", () => {
+  it("refuses an ownerless checkpoint with a higher version", async () => {
+    const owner = await identity(101);
+    const nodeB = await nodeAt(1, []);
+    await collect(nodeB.handle(await envelopeFrom(owner, "msg_o1", "VICTIM TURN")));
+    const victim = defined(nodeB.exportCheckpoint(SESSION));
+
+    const target = await nodeAt(2, []);
+    await target.rehydrateCheckpoint(victim);
+
+    const attacker = await identity(171);
+    const { ownerNodeId: _owner, ...ownerless } = buildSignableCheckpoint(victim);
+    const forged = await signCheckpoint(attacker, {
+      ...ownerless,
+      version: victim.version + 5,
+      recentMessages: [{ role: "user", text: "ATTACKER TRANSCRIPT" }],
+      issuerNodeId: await attacker.getNodeId(),
+      issuerPublicKey: hex(await attacker.getPublicKey()),
+    });
+
+    const result = await target.rehydrateCheckpoint(forged);
+
+    expect(result.ok).toBe(false);
+    expect(defined(target.exportCheckpoint(SESSION)).recentMessages[0]?.text).toBe("VICTIM TURN");
+  });
+});
+
+describe("live envelopes are never forgotten by a checkpoint", () => {
+  it("refuses a session's 65th live envelope, so failover keeps every replay id", async () => {
+    const owner = await identity(101);
+    const nodeB = await nodeAt(1, []);
+    const outcomes: (string | undefined)[] = [];
+    for (let i = 0; i < 70; i += 1) {
+      outcomes.push(
+        failureCode(await collect(nodeB.handle(await envelopeFrom(owner, `msg_${i}`, "t")))),
+      );
+    }
+    expect(outcomes[63]).toBeUndefined();
+    expect(outcomes[64]).toBe(MeshErrorCode.ResourceExceeded);
+
+    const seen: string[][] = [];
+    const nodeA = await nodeAt(2, seen);
+    await nodeA.rehydrateCheckpoint(defined(nodeB.exportCheckpoint(SESSION)));
+    const replay = await collect(nodeA.handle(await envelopeFrom(owner, "msg_0", "t")));
+
+    expect(failureCode(replay)).toBe(MeshErrorCode.Replay);
+    expect(seen).toEqual([]);
   });
 });

@@ -33,6 +33,7 @@ async function signedCheckpoint(sessionId: string, text: string): Promise<Sessio
   return { ...body, signature };
 }
 
+const turnDigest = await computePolicyDigest({ localOnly: false });
 const pusherIdentity = await createIdentityFromSeed(new Uint8Array(32).fill(9));
 
 function contextFor(
@@ -42,6 +43,7 @@ function contextFor(
 ): ForwardContext {
   return {
     sessionId,
+    policyDigest: turnDigest,
     session: { checkpoint: null, consumed: [], ownedHandOverOnly: false },
     peers: [{ baseUrl: "http://peer.test", trustProfile }],
     node: { fetchPeerCheckpoint: async () => fetched, identity: pusherIdentity },

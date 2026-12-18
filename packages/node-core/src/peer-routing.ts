@@ -72,6 +72,7 @@ export async function* routeToPeers(
       node: runtime.options,
       requestId,
       sessionId,
+      policyDigest: admitted.policyDigest,
       session,
       hadPublicLeftovers,
     });

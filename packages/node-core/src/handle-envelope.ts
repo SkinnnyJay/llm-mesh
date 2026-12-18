@@ -1,14 +1,16 @@
+import { MeshErrorCode, publicError } from "@mesh/domain";
 import { getMeshTracer } from "@mesh/observability";
 import { type Envelope, type ExecutionEvent, grantIsExpiring } from "@mesh/protocol";
 import { type AdmittedEnvelope, admitEnvelope } from "./admission.js";
 import { executeLocally } from "./local-execution.js";
 import { type NodeRuntime, now } from "./node-runtime.js";
 import { routeToPeers } from "./peer-routing.js";
-import { denyRequest } from "./request-denial.js";
+import { DenialReason, denyRequest } from "./request-denial.js";
 import { isResumeWithCache, replayFromHistory } from "./resume-replay.js";
 import { passSenderGates, refuseIfRateLimited } from "./sender-gates.js";
 import { rememberConsumed, type SessionCache, touchSession } from "./session-cache.js";
-import type { HandleOptions } from "./types.js";
+import { sessionOwnerRefusal } from "./session-record.js";
+import { type HandleOptions, MAX_CONSUMED_MESSAGES_PER_SESSION } from "./types.js";
 
 function admit(runtime: NodeRuntime, envelope: Envelope, skipReplay: boolean) {
   const { options } = runtime;
@@ -76,6 +78,34 @@ async function* serve(
     admitted.sessionId as string,
     runtime.maxCachedSessions,
   );
+  // A gateway never reads the store for a session it forwards, so the owner
+  // recorded in the cached checkpoint is the only one it can check.
+  const cachedOwner = session.checkpoint?.ownerNodeId;
+  if (cachedOwner !== undefined && cachedOwner !== admitted.sender) {
+    yield* denyRequest(runtime.log, admitted.requestId as string, sessionOwnerRefusal(), {
+      sessionId: admitted.sessionId as string,
+      sender: admitted.sender,
+      reason: DenialReason.SessionOwner,
+    });
+    return;
+  }
+  // A checkpoint carries at most this many replay ids. Forgetting a live one
+  // would let a failed-over node execute that envelope again, so refuse the
+  // envelope instead of evicting an id.
+  const live = session.consumed.filter((entry) => entry.expiresAtMs >= now(runtime.options));
+  if (live.length >= MAX_CONSUMED_MESSAGES_PER_SESSION) {
+    yield* denyRequest(
+      runtime.log,
+      admitted.requestId as string,
+      publicError(MeshErrorCode.ResourceExceeded, "too many live requests in this session"),
+      {
+        sessionId: admitted.sessionId as string,
+        sender: admitted.sender,
+        reason: DenialReason.SessionLiveIds,
+      },
+    );
+    return;
+  }
   rememberConsumed(session, admitted, now(runtime.options));
 
   const senderId = admitted.sender;

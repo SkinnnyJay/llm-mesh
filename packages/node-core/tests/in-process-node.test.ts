@@ -1,6 +1,7 @@
 import { asRequestId, asSessionId, defined, MeshErrorCode, publicError } from "@mesh/domain";
 import { createIdentityFromSeed, verifyEd25519 } from "@mesh/identity";
 import {
+  buildSignableCheckpoint,
   canonicalBytes,
   computePolicyDigest,
   type Envelope,
@@ -1673,6 +1674,81 @@ describe("gateway checkpoint hand-over", () => {
     );
 
     expect(calls).not.toContain(`push ${peerB}`);
+  });
+
+  it("never hands a private transcript to a public peer after the gateway restarts", async () => {
+    const privatePolicy = { localOnly: false, sensitivity: "private" as const };
+    const envelope1 = await createSignedEnvelope("confidential brief", {
+      payload: { prompt: "confidential brief", policy: privatePolicy },
+      policyDigest: await computePolicyDigest(privatePolicy),
+    });
+    const normal = (id: string) =>
+      createSignedEnvelope("hello", {
+        messageId: `message_${id}`,
+        requestId: asRequestId(`request_${id}`),
+      });
+    const checkpoint = await workerCheckpoint(envelope1.policyDigest);
+    const calls: string[] = [];
+    let peerAAlive = true;
+    const options = {
+      peers: [
+        { baseUrl: peerA, trustProfile: "owned" as const },
+        { baseUrl: peerB, trustProfile: "public" as const },
+      ],
+      probe: async (url: string) => (url === peerA ? peerAAlive : true),
+      fetchPeerCheckpoint: async () => checkpoint,
+      pushPeerCheckpoint: async (url: string) => {
+        calls.push(`push ${url}`);
+        return { ok: true as const, value: undefined };
+      },
+    };
+
+    await collect((await createGateway(options, calls)).handle(envelope1));
+
+    // A fresh process: the in-memory private marker is gone.
+    const restarted = await createGateway(options, calls);
+    await collect(restarted.handle(await normal("2")));
+    peerAAlive = false;
+    calls.length = 0;
+    await collect(restarted.handle(await normal("3")));
+
+    expect(calls).not.toContain(`push ${peerB}`);
+  });
+
+  it("refuses a sender that does not own the session the gateway has cached", async () => {
+    const envelope = await createSignedEnvelope("turn 1");
+    const ownerIdentity = await createIdentityFromSeed(
+      Uint8Array.from({ length: 32 }, (_, index) => index + 151),
+    );
+    const workerIdentity = await createIdentityFromSeed(
+      Uint8Array.from({ length: 32 }, (_, index) => index + 201),
+    );
+    const checkpoint = await signCheckpoint(workerIdentity, {
+      ...buildSignableCheckpoint(await workerCheckpoint(envelope.policyDigest)),
+      ownerNodeId: await ownerIdentity.getNodeId(),
+    });
+    const calls: string[] = [];
+    const node = await createGateway(
+      {
+        peers: [{ baseUrl: peerA, trustProfile: "owned" }],
+        fetchPeerCheckpoint: async () => checkpoint,
+      },
+      calls,
+    );
+    await node.rehydrateCheckpoint(checkpoint);
+    calls.length = 0;
+
+    const events = await collect(
+      node.handle(
+        await createSignedEnvelope("steal", {
+          messageId: "message_2",
+          requestId: asRequestId("request_2"),
+        }),
+      ),
+    );
+
+    expect(events.map((event) => event.type)).toEqual(["failed"]);
+    expect(calls).toEqual([]);
   });
 
   it("never hands a secret-turn checkpoint to a public peer when digests match", async () => {

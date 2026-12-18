@@ -102,8 +102,10 @@ function refuseConflict(
   if (current.policyDigest !== checkpoint.policyDigest) {
     return publicError(MeshErrorCode.PolicyDeny, "checkpoint policy digest mismatch");
   }
-  const owner = checkpoint.ownerNodeId;
-  if (current.ownerNodeId !== undefined && owner !== undefined && current.ownerNodeId !== owner) {
+  // An ownerless checkpoint is as foreign as one naming another owner: it must
+  // not replace an owned session's transcript. The reverse (a checkpoint that
+  // names the owner of a legacy unowned session) is the adopt path, ADR 0028.
+  if (current.ownerNodeId !== undefined && current.ownerNodeId !== checkpoint.ownerNodeId) {
     return sessionOwnerRefusal();
   }
   return null;

@@ -12,6 +12,7 @@ export const DenialReason = {
   ConcurrentReplay: "replay.concurrent",
   ReplayFull: "replay.full",
   SessionOwner: "session.owner",
+  SessionLiveIds: "session.live",
 } as const;
 
 export interface DenialContext {
