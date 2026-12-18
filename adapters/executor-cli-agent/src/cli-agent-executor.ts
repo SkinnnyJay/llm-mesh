@@ -106,6 +106,13 @@ async function* runAgent(
     detached: true,
   });
 
+  // Listen for exit and errors before anything else touches the child: a missing
+  // binary emits "error" on the next tick, and an unhandled one kills the node.
+  const exited = waitForExit(child);
+  child.stdin?.on("error", () => {
+    // EPIPE when the child exits before reading the prompt; the exit code reports it.
+  });
+
   let abortHandler: (() => void) | undefined;
   if (signal !== undefined) {
     abortHandler = () => killTree(child.pid);
@@ -117,7 +124,7 @@ async function* runAgent(
 
   try {
     yield cursor.accepted();
-    yield* streamChild(cursor, defined(child.stdout), () => waitForExit(child));
+    yield* streamChild(cursor, defined(child.stdout), () => exited);
   } finally {
     if (abortHandler !== undefined && signal !== undefined) {
       signal.removeEventListener("abort", abortHandler);

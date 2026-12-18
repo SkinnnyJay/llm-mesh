@@ -24,6 +24,22 @@ function makeExecutor(agent: "claude" | "codex" | "cursor" = "claude") {
   });
 }
 
+describe("createCliAgentExecutor — missing binary", () => {
+  it("fails the request instead of crashing the process", async () => {
+    const executor = createCliAgentExecutor({
+      binary: "/nonexistent/acpx",
+      agent: "claude",
+      workspaceRoot: "/tmp",
+      omitDefaultAgentEnv: true,
+      timeoutSeconds: 0,
+    });
+    const events = await collect(
+      executor.execute({ requestId: asRequestId("req_missing"), prompt: "hi" }),
+    );
+    expect(events.at(-1)?.type).toBe("failed");
+  });
+});
+
 describe("createCliAgentExecutor — security floors", () => {
   it.each(["--agent", "--mcp-config", "--cwd", "--approve-all"] as const)(
     "rejects agent names that look like flags (%s)",

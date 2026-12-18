@@ -11,6 +11,11 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The minimum Node.js version is now 22.12.0. The previously declared 20.19.3
   could not run the libp2p transport.
 
+### Fixed
+
+- A missing or unlaunchable CLI agent binary now fails the request. It used to
+  raise an unhandled `error` event that terminated the node.
+
 ### Security
 
 - Upgraded the libp2p set, including GossipSub 16 to 17, which bounds the
