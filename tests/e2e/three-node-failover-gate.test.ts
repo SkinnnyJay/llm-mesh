@@ -169,15 +169,16 @@ describe("three-node failover: N1 + N2 + N3, kill N3, continue on N2", () => {
     });
 
     const sessionId = "e2e-n3-alone";
-    await expect(chat({ url: n1.baseUrl, message: "turn one", sessionId })).resolves.toBe(
+    const stateDir = await tempDir("client");
+    await expect(chat({ url: n1.baseUrl, message: "turn one", sessionId, stateDir })).resolves.toBe(
       "turn one",
     );
 
     await kill(n3);
 
-    await expect(chat({ url: n1.baseUrl, message: "turn two", sessionId })).rejects.toThrow(
-      /EXECUTOR_UNAVAILABLE/,
-    );
+    await expect(
+      chat({ url: n1.baseUrl, message: "turn two", sessionId, stateDir }),
+    ).rejects.toThrow(/EXECUTOR_UNAVAILABLE/);
   });
 
   it("G10d: private work never falls back to the surviving public peer", {
@@ -255,14 +256,17 @@ describe("three-node failover: N1 + N2 + N3, kill N3, continue on N2", () => {
     });
 
     const sessionId = "e2e-n3-secret";
+    const stateDir = await tempDir("client");
     const secret = "my api key is sk-abcdefghijklmnopqrstuvwxyz here";
-    await expect(chat({ url: n1.baseUrl, message: secret, sessionId })).resolves.toBe(secret);
+    await expect(chat({ url: n1.baseUrl, message: secret, sessionId, stateDir })).resolves.toBe(
+      secret,
+    );
     await expect(fetchCheckpoint(n3.baseUrl, sessionId)).resolves.not.toBeNull();
     await expect(fetchCheckpoint(n2.baseUrl, sessionId)).resolves.toBeNull();
 
     await kill(n3);
 
-    await expect(chat({ url: n1.baseUrl, message: secret, sessionId })).rejects.toThrow(
+    await expect(chat({ url: n1.baseUrl, message: secret, sessionId, stateDir })).rejects.toThrow(
       /POLICY_DENY/,
     );
     await expect(fetchCheckpoint(n2.baseUrl, sessionId)).resolves.toBeNull();
@@ -290,14 +294,17 @@ describe("three-node failover: N1 + N2 + N3, kill N3, continue on N2", () => {
     });
 
     const sessionId = "e2e-n3-secret-then-normal";
+    const stateDir = await tempDir("client");
     const secret = "my api key is sk-abcdefghijklmnopqrstuvwxyz here";
-    await expect(chat({ url: n1.baseUrl, message: secret, sessionId })).resolves.toBe(secret);
+    await expect(chat({ url: n1.baseUrl, message: secret, sessionId, stateDir })).resolves.toBe(
+      secret,
+    );
 
     await kill(n3);
 
-    await expect(chat({ url: n1.baseUrl, message: "hello after secret", sessionId })).resolves.toBe(
-      "hello after secret",
-    );
+    await expect(
+      chat({ url: n1.baseUrl, message: "hello after secret", sessionId, stateDir }),
+    ).resolves.toBe("hello after secret");
 
     const onN2 = await fetchCheckpoint(n2.baseUrl, sessionId);
     expect(onN2).not.toBeNull();
