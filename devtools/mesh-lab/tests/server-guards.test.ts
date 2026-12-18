@@ -112,3 +112,42 @@ describe("lab read-only routes", () => {
     expect(response.statusCode).toBe(404);
   });
 });
+
+describe("lab host and origin guard", () => {
+  async function lab() {
+    const started = await startLabServer({ host: "127.0.0.1", port: 0, seedDemo: false });
+    labs.push(started);
+    return started;
+  }
+  const health = (headers: Record<string, string>) => ({
+    method: "GET" as const,
+    url: "/api/health",
+    headers,
+  });
+
+  it("refuses a request whose Host is not this machine (DNS rebinding)", async () => {
+    const response = await (await lab()).app.inject(health({ host: "evil.example:8800" }));
+
+    expect(response.statusCode).toBe(403);
+  });
+
+  it("refuses a cross-site Origin", async () => {
+    const response = await (await lab()).app.inject(
+      health({ host: "127.0.0.1:8800", origin: "https://evil.example" }),
+    );
+
+    expect(response.statusCode).toBe(403);
+  });
+
+  it("serves the lab's own page, including the Vite dev origin", async () => {
+    const server = await lab();
+
+    const same = await server.app.inject(health({ host: "127.0.0.1:8800" }));
+    const dev = await server.app.inject(
+      health({ host: "localhost:5173", origin: "http://localhost:5173" }),
+    );
+
+    expect(same.statusCode).toBe(200);
+    expect(dev.statusCode).toBe(200);
+  });
+});

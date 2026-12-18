@@ -1,3 +1,4 @@
+import { HttpStatus } from "@mesh/domain";
 import Fastify from "fastify";
 import { registerActorRoutes } from "./actor-routes.js";
 import { registerClientRoutes } from "./client-routes.js";
@@ -11,6 +12,26 @@ import { registerWorkflowRoutes } from "./workflow-routes.js";
 
 const MAX_LAB_PORT = 65_535;
 
+function hostnameOf(value: string): string | null {
+  try {
+    return new URL(value.includes("://") ? value : `http://${value}`).hostname;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The lab can start processes and send chats, and it listens on a loopback
+ * port any web page in the user's browser can reach. A page on another site
+ * can rebind its own name to 127.0.0.1 or post a form here; both arrive with
+ * that site's name as Host or Origin, so refusing every name that is not this
+ * machine's closes the route. The port is not compared, so the Vite dev
+ * server's proxy still works.
+ */
+function allowedNames(bindHost: string): ReadonlySet<string> {
+  return new Set([bindHost, LOOPBACK_HOST, "localhost", "[::1]"].map((name) => name.toLowerCase()));
+}
+
 export type LabServerOptions = {
   host: string;
   port: number;
@@ -21,6 +42,19 @@ export async function startLabServer(options: LabServerOptions) {
   const bus = new LabEventBus();
   const supervisor = new LabSupervisor(bus);
   const app = Fastify({ logger: false });
+  const names = allowedNames(options.host);
+  app.addHook("onRequest", async (request, reply) => {
+    const host = hostnameOf(request.headers.host ?? "");
+    const origin = request.headers.origin;
+    const originHost = origin === undefined ? undefined : hostnameOf(origin);
+    if (
+      host === null ||
+      !names.has(host) ||
+      (originHost !== undefined && !names.has(originHost ?? ""))
+    ) {
+      await reply.code(HttpStatus.Forbidden).send({ error: "forbidden" });
+    }
+  });
 
   app.get("/api/health", async () => ({ ok: true, lab: true }));
   app.get("/api/topology", async () => supervisor.topology());
