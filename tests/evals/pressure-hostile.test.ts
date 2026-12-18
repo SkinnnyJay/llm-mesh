@@ -30,12 +30,18 @@ afterEach(async () => {
 
 const CAP = 32;
 
-/** Heap still reachable after a full collection, so allocator slack and garbage do not count. */
-function retainedHeap(): number {
+/**
+ * Memory still reachable after a full collection, so allocator slack and
+ * garbage do not count. `external` is included because request bodies are
+ * Buffers: they live outside the V8 heap, so `heapUsed` alone misses a leak of
+ * them (`external` already contains `arrayBuffers`).
+ */
+function retainedMemory(): number {
   setFlagsFromString("--expose-gc");
   const collect = runInNewContext("gc") as () => void;
   collect();
-  return process.memoryUsage().heapUsed;
+  const { heapUsed, external } = process.memoryUsage();
+  return heapUsed + external;
 }
 
 async function node(options: { maxConnections?: number } = {}): Promise<RunningNode> {
@@ -135,20 +141,27 @@ describe("pressure — hostile traffic", () => {
         ),
     ];
 
-    const heapBefore = retainedHeap();
-    for (let wave = 0; wave < 20; wave += 1) {
-      const refused = await Promise.all(
-        Array.from({ length: 50 }, (_, i) => defined(kinds[i % kinds.length])()),
-      );
-      expect(refused.every(Boolean)).toBe(true);
-    }
-    const grewBy = retainedHeap() - heapBefore;
+    const flood = async (waves: number): Promise<void> => {
+      for (let wave = 0; wave < waves; wave += 1) {
+        const refused = await Promise.all(
+          Array.from({ length: 50 }, (_, i) => defined(kinds[i % kinds.length])()),
+        );
+        expect(refused.every(Boolean)).toBe(true);
+      }
+    };
+
+    // One wave first, so connection pools and parser buffers are allocated
+    // before the baseline and only steady-state growth is measured.
+    await flood(1);
+    const memoryBefore = retainedMemory();
+    await flood(20);
+    const grewBy = retainedMemory() - memoryBefore;
 
     expect((await fetch(`${target.baseUrl}/health`)).ok).toBe(true);
     const honest = await createIdentityFromSeed(randomBytes(32));
     expect(served(await execute(target.baseUrl, await signed(honest)))).toBe(true);
-    // Measured about 4.6 MiB retained; 1000 leaked requests would hold gigabytes.
-    expect(grewBy).toBeLessThan(32 * 1024 * 1024);
+    // 1000 requests that each leaked a 1 MiB Buffer would retain about a gigabyte.
+    expect(grewBy).toBeLessThan(64 * 1024 * 1024);
   });
 
   it("runs one envelope once when fifty copies arrive together", { timeout: 60_000 }, async () => {

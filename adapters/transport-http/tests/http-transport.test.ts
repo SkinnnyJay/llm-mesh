@@ -254,11 +254,16 @@ describe("createHttpPeerTransport", () => {
   });
 
   it("aborts a stalled execution at its configured deadline", async () => {
+    const DEADLINE_MS = 20;
     let aborted = false;
+    let startedAt = 0;
+    let abortedAt = 0;
     const handler: IncomingExecuteHandler = async function* (envelope, options) {
+      startedAt = Date.now();
       const abortedPromise = new Promise<void>((resolve) => {
         if (options?.signal?.aborted === true) {
           aborted = true;
+          abortedAt = Date.now();
           resolve();
           return;
         }
@@ -266,6 +271,7 @@ describe("createHttpPeerTransport", () => {
           "abort",
           () => {
             aborted = true;
+            abortedAt = Date.now();
             resolve();
           },
           { once: true },
@@ -276,7 +282,7 @@ describe("createHttpPeerTransport", () => {
     };
     // Only the server gets the short deadline. Its timer starts once the handler runs, so the
     // abort cannot fire before the request arrives (a 20ms client deadline can, under load).
-    const server = track(createHttpPeerTransport({ executionTimeoutMs: 20 }));
+    const server = track(createHttpPeerTransport({ executionTimeoutMs: DEADLINE_MS }));
     const { baseUrl } = await server.listen(handler);
     const connection = await track(createHttpPeerTransport()).dial(baseUrl);
 
@@ -285,6 +291,8 @@ describe("createHttpPeerTransport", () => {
     );
     expect(events.map((event) => event.type)).toEqual(["accepted"]);
     await expect.poll(() => aborted, { timeout: 15_000 }).toBe(true);
+    // An abort at 0 ms would pass the checks above; the deadline is what must delay it.
+    expect(abortedAt - startedAt).toBeGreaterThanOrEqual(DEADLINE_MS * 0.75);
     await connection.close();
   });
 
