@@ -19,6 +19,8 @@ This is a proof of concept. Known security limitations are in [`../SECURITY.md`]
 - **A many-address attack** against the connection caps ([ADR 0025](adr/0025-connection-limits.md)).
 - **Real Nostr relays.** The hostile-relay gate runs the adapter against a hostile in-memory relay ([ADR 0022](adr/0022-discovered-peer-budget.md)). It has never faced a real relay's rate limits, NIP-42 auth, or partial propagation between relays.
 - **Hardware-rooted attestation** does not exist; evidence is a software self-report.
+- **A resume is not a fresh signature.** The signed envelope is a bearer credential for its cached output until it expires, at most ten minutes. Anyone who holds a copy, for example one captured on a plain-HTTP link, can pull that output again at the per-sender rate limit ([ADR 0027](adr/0027-resume-is-rate-limited.md)). Requiring a new signature per resume would break failover, because a failover node refuses the original message id as consumed. Use TLS, and treat an envelope as a secret while it is live.
+- **Failover across mixed versions.** Both nodes must run a release that knows `ownerNodeId` (1.9.1 or later). A node that predates it answers `SCHEMA_INVALID` to a checkpoint that carries it, so a session cannot fail over from an upgraded node to an older one. Upgrade every node that may receive a checkpoint before upgraded nodes issue them ([ADR 0028](adr/0028-sessions-have-an-owner.md)).
 
 ## Refused by design
 
