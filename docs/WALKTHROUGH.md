@@ -172,6 +172,12 @@ npm run mesh-client -- chat --url http://127.0.0.1:8787 --message "hello"
 is refused. The agent runs with `--deny-all` in the node's data directory unless
 `--cli-agent-workspace-root` says otherwise. See [ADR 0011](adr/0011-cli-agent-executor.md).
 
+`--cli-agent-agent codex` goes through acpx the same way `claude` does: the node runs
+`acpx ... codex exec -f -`, and `acpx codex exec --help` lists that subcommand and its
+`-f` flag. Codex gets `OPENAI_API_KEY` and `OPENAI_BASE_URL` from the environment by
+default. This was checked against acpx's help output only; a full Codex turn through the
+mesh is supported by acpx and not tested here.
+
 ### YAML config (optional)
 
 Durable operator settings can live in `./mesh-node.yaml` / `./mesh-client.yaml` (or `.yml`), or a path passed as `--config`. Examples: [`apps/mesh-node/examples/mesh-node.example.yaml`](../apps/mesh-node/examples/mesh-node.example.yaml), [`apps/mesh-client/examples/mesh-client.example.yaml`](../apps/mesh-client/examples/mesh-client.example.yaml).
