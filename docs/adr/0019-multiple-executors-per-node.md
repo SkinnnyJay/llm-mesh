@@ -1,8 +1,7 @@
 # ADR 0019 — A node may run several executors, and a request names the one it wants
 
-**Status:** Accepted  
+**Status:** Accepted (decision 5 superseded by ADR 0020)  
 **Date:** 2026-08-23  
-**Deciders:** project design  
 **Related:** [ADR 0014](0014-fleet-capability-grants.md)
 
 ## Context
@@ -13,7 +12,7 @@ single `executorKind`, `--executor` accepts one value, and
 
 Two things in the protocol have always disagreed with that. `NodeCapabilities`
 advertises `executors` as an array, and a capability grant scopes `executors` as
-an array — so a grant naming `["ollama", "cli-agent"]` reads as a choice, when
+an array: so a grant naming `["ollama", "cli-agent"]` reads as a choice, when
 in practice a node matches at most one element and the rest are inert. The wire
 format has been describing a node that could not exist.
 
@@ -30,7 +29,7 @@ name the kind it wants.
 1. **The requested kind travels inside the signed payload.** `ChatRequestPayload`
    gains an optional `executor` field, so `policyDigest` covers it and a peer in
    the path cannot rewrite which executor a prompt reaches. Absent means the
-   node's default. The alternative — inferring the executor from the prompt —
+   node's default. The alternative, inferring the executor from the prompt,
    would make reaching a shell-capable executor an accident rather than a
    request, and there is no model selector on the wire to infer from anyway.
 
@@ -76,7 +75,7 @@ name the kind it wants.
   which is what it always claimed to be.
 - **A request naming an executor is only meaningful to a node that understands
   the field.** A node predating this refuses the envelope outright, because
-  `ChatRequestPayloadSchema` is strict — the same upgrade ordering ADR 0014
+  `ChatRequestPayloadSchema` is strict: the same upgrade ordering ADR 0014
   documented for the grant field, and the same fix: upgrade nodes before clients
   start naming executors.
 - The single-executor case is untouched. One `--executor` behaves exactly as it
@@ -95,7 +94,7 @@ name the kind it wants.
   scopes for the related reason that no model selector exists on the wire.
 - **An unsigned executor hint outside the payload.** Cheaper, and it would let a
   peer in the path redirect a prompt to a different executor without breaking a
-  signature — the precise property that placement and admission exist to deny.
+  signature: the precise property that placement and admission exist to deny.
 - **Running one process per executor.** Works today, and costs a data directory,
   an identity, a port, and the ability for a session to move between them.
 - **Letting the node substitute a different executor.** Convenient, and it means

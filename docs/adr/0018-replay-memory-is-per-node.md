@@ -2,13 +2,12 @@
 
 **Status:** Accepted  
 **Date:** 2026-08-23  
-**Deciders:** project design
 
 ## Context
 
 Each node keeps its own replay memory: a bounded set of `(sender, messageId)`
 pairs, consulted before execution and populated after. Within one node it does
-what it should — the same envelope cannot be executed twice while it is fresh.
+what it should: the same envelope cannot be executed twice while it is fresh.
 
 Across nodes it does nothing. An envelope acknowledged on node A can be handed
 to node B inside its expiry window and executed again, because B has never seen
@@ -21,7 +20,7 @@ case was paying twice for the same inference.
 
 [ADR 0014](0014-fleet-capability-grants.md) changed the shape of the risk
 without changing the mechanism. A grant makes a principal legitimate at *every*
-node trusting its root — deliberately, because binding a grant to one node
+node trusting its root: deliberately, because binding a grant to one node
 would break failover. So the same envelope now replays across an entire fleet,
 and each node independently concludes it is legitimate. The cost is no longer
 one duplicated inference; it is one duplicated inference per node, from a
@@ -40,7 +39,7 @@ shape of shared state costs more than the problem.
    is exactly the one that gets through, so the mechanism fails at the case it
    exists for.
 3. **The expiry window is the bound.** An envelope is replayable for as long as
-   it is valid — 60 seconds by default in `mesh-client`. Shortening that window
+   it is valid: 60 seconds by default in `mesh-client`. Shortening that window
    narrows the exposure without any coordination, and operators handling
    expensive work should.
 4. **Say so plainly instead.** This is a documented property of the protocol,
@@ -58,8 +57,8 @@ shape of shared state costs more than the problem.
   carries the dead node's `consumedMessages`, so the replacement refuses the
   turns its predecessor already acknowledged. Duplication across nodes needs a
   *sender* replaying deliberately, not a mesh recovering.
-- A future protocol version could bind an envelope to an intended node — an
-  audience field — and refuse it elsewhere. That would also break the gateway
+- A future protocol version could bind an envelope to an intended node: an
+  audience field: and refuse it elsewhere. That would also break the gateway
   handover the failover demo depends on, which is why it is not being done now
   rather than being overlooked.
 
@@ -76,6 +75,6 @@ shape of shared state costs more than the problem.
   worker that actually runs the work. Same reasoning that kept an audience out
   of the capability grant.
 - **Shortening the default expiry unilaterally.** A shorter window is a real
-  mitigation and a real usability cost — a client on a slow link would see
+  mitigation and a real usability cost: a client on a slow link would see
   spurious `EXPIRED` refusals. It belongs to the operator, so it is documented
   as a knob rather than tightened by fiat.

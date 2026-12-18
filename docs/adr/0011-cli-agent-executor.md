@@ -2,16 +2,15 @@
 
 **Status:** Accepted  
 **Date:** 2026-07-28  
-**Deciders:** project design  
 **Related:** [ADR 0006](0006-executor-cancellation-abortsignal.md) (AbortSignal cancellation), [Dependencies](../LIBRARIES.md)
 
 ## Context
 
 The mesh `Executor` port is a pure streaming interface. Until now the only non-fake executor was Ollama (stateless HTTP chat). Running a local coding agent (Claude Code, Codex or Cursor via `acpx`) as an executor is riskier than calling a model, because the agent can touch files and run commands. It needed three things first; this ADR records what is satisfied and what is still not claimed:
 
-1. **Owned-caller / bind gate (shipped; not a general `PolicyEngine`)** — the node adds `toolExecuting: boolean` to `NodeCapabilities` and a per-request `PolicyDeny` when `toolExecutingExecutor: true` and `sender !== localNodeId` unless `--allow-cli-agent-public`. Startup refuses non-loopback binds without that flag. This is identity equality + an escape hatch, not trust-profile placement.
+1. **Owned-caller / bind gate (shipped; not a general `PolicyEngine`)**: the node adds `toolExecuting: boolean` to `NodeCapabilities` and a per-request `PolicyDeny` when `toolExecutingExecutor: true` and `sender !== localNodeId` unless `--allow-cli-agent-public`. Startup refuses non-loopback binds without that flag. This is identity equality + an escape hatch, not trust-profile placement.
 
-2. **Concrete operator use case** — a node-operator use case exists (personal owned LAN, single-node).
+2. **Concrete operator use case**: a node-operator use case exists (personal owned LAN, single-node).
 
 3. **Open spikes closed enough to ship:**
    - Live ACPX JSON-RPC mapping (`agent_message_chunk` / `stopReason`) plus mesh-simplified fake NDJSON for CI
@@ -68,12 +67,12 @@ Non-zero exit without a terminal event → `INTERNAL` error.
 
 ### Security floors (hardcoded, not configurable)
 
-1. **argv array only** — `spawn(binary, args)`, never `exec(shellString)`
-2. **env allowlist** — only `PATH`, `HOME`, `TMPDIR`, `TMP`, `TEMP` + per-agent auth defaults (`ANTHROPIC_*` / `OPENAI_*` / `CURSOR_API_KEY`) + operator-specified extras
-3. **cwd immovable** — set at construction time from `workspaceRoot`; request data never touches it
-4. **argv denylist** — construction throws if any argv element is `--agent`, `--mcp-config`, `--cwd`, or `--approve-all`
-5. **process-tree kill** — `process.kill(-child.pid, 'SIGKILL')` on `AbortSignal` abort (`detached: true` ensures child has its own pgid)
-6. **default permissions** — `--deny-all` (tools denied in non-interactive mesh runs; never `--approve-all`)
+1. **argv array only**: `spawn(binary, args)`, never `exec(shellString)`
+2. **env allowlist**: only `PATH`, `HOME`, `TMPDIR`, `TMP`, `TEMP` + per-agent auth defaults (`ANTHROPIC_*` / `OPENAI_*` / `CURSOR_API_KEY`) + operator-specified extras
+3. **cwd immovable**: set at construction time from `workspaceRoot`; request data never touches it
+4. **argv denylist**: construction throws if any argv element is `--agent`, `--mcp-config`, `--cwd`, or `--approve-all`
+5. **process-tree kill**: `process.kill(-child.pid, 'SIGKILL')` on `AbortSignal` abort (`detached: true` ensures child has its own pgid)
+6. **default permissions**: `--deny-all` (tools denied in non-interactive mesh runs; never `--approve-all`)
 
 ### Failover: explicitly not supported
 
@@ -98,7 +97,7 @@ At `startNode`, `executor: "cli-agent"` on a non-loopback bind without `allowCli
 - Process-tree kill prevents orphan agents that continue consuming resources after abort
 - Gate is stateless (identity check, no peer-list lookup), simple to reason about
 - Fake binary enables CI tests without acpx installed
-- Failover unsupported is explicit — better than silent partial support
+- Failover unsupported is explicit: better than silent partial support
 
 **Bad / constraints:**
 - `acpx` must be on PATH or the operator must pass `--cli-agent-binary`; binary-missing = `EXECUTOR_UNAVAILABLE` at first use (not startup)
@@ -116,4 +115,4 @@ At `startNode`, `executor: "cli-agent"` on a non-loopback bind without `allowCli
 | Client-supplied argv flags | Request data influencing argv is the primary attack surface; rejected categorically |
 | Shell string spawn | `exec(shellString)` is trivially injectable; rejected |
 | Failover via checkpoint | Tool-executing side effects are not checkpointable; rejected |
-| Always restrict to `localOnly` policy | Too coarse — blocks multi-node setups where the operator owns all nodes |
+| Always restrict to `localOnly` policy | Too coarse: blocks multi-node setups where the operator owns all nodes |

@@ -2,13 +2,12 @@
 
 **Status:** Accepted  
 **Date:** 2026-07-27  
-**Deciders:** project design
 
 ## Context
 
 ADR 0002 bound the libp2p `PeerId` to the mesh `NodeId` through one Ed25519 seed and left the actual gating open: "the check itself is deferred until a caller needs it." Production peer-to-peer use needs it. A node with a libp2p listener currently answers a Noise handshake from anyone who can route a TCP packet to it, and dials any multiaddr its operator (or a future discovery source) hands it.
 
-There is an obvious wrong version of this feature: an allowlist that operators read as "only these peers can get work done here." Admission — signature, replay, expiry, policy — is what actually decides that, and it does so per envelope, not per connection. A connection-level list also cannot say anything about who is *behind* a relay, and it is unenforceable the moment a peer id it trusts is compromised.
+An allowlist invites a wrong reading: that operators take it to mean "only these peers can get work done here." Admission (signature, replay, expiry, policy) is what actually decides that, and it does so per envelope, not per connection. A connection-level list also cannot say anything about who is *behind* a relay, and it is unenforceable the moment a peer id it trusts is compromised.
 
 ## Decision
 
@@ -24,14 +23,14 @@ Ship an **optional, local, empty-by-default** allowlist on the libp2p transport,
 ## Consequences
 
 - An operator running a fixed set of owned nodes can pin them: unknown peers get no stream, no protocol negotiation, and no prompt bytes.
-- **It is not an authorization boundary.** A gated connection still goes through full admission; an allowlisted connection gets no shortcut. Nothing in placement or trust reads the list — an allowlisted peer is not thereby `owned`.
+- **It is not an authorization boundary.** A gated connection still goes through full admission; an allowlisted connection gets no shortcut. Nothing in placement or trust reads the list: an allowlisted peer is not thereby `owned`.
 - The list is per node and local (invariant 3). There is no distribution mechanism, no revocation feed, and no bundle format.
 - Gating happens after the Noise handshake for inbound connections, because that is when the remote peer id is first known. A denied peer therefore still costs a TCP connection and a handshake; the allowlist is not a DoS defence.
 - Relayed and future DHT-discovered peers are gated by the same list. A relay in the middle is itself a peer id that has to be listed.
 
 ## Rejected alternatives
 
-- **Allowlisting `NodeId`s instead of `PeerId`s.** The connection layer only learns a peer id; mapping is one-way (ADR 0002), so a node id list could not be checked before the first envelope arrives — which is exactly the moment the gate exists for.
+- **Allowlisting `NodeId`s instead of `PeerId`s.** The connection layer only learns a peer id; mapping is one-way (ADR 0002), so a node id list could not be checked before the first envelope arrives: which is exactly the moment the gate exists for.
 - **Denying dials only.** Half a control, and the half that matters less: an exposed listener is the reachable surface.
 - **Defaulting the list to the configured `--peer` set.** Convenient, and wrong: it would silently turn every peer-list edit into a firewall edit, and it would break a gateway that expects clients to dial in.
 - **A deny list.** Enumerating the internet is not a design.

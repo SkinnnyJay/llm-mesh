@@ -2,7 +2,6 @@
 
 **Status:** Accepted  
 **Date:** 2026-12-17  
-**Deciders:** project design  
 **Related:** [ADR 0017](0017-checkpoint-push-proof.md), [ADR 0001](0001-protocol-wire-invariants.md)
 
 ## Context

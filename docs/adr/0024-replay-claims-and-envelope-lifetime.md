@@ -2,7 +2,6 @@
 
 **Status:** Accepted  
 **Date:** 2026-11-04  
-**Deciders:** project design  
 **Related:** [ADR 0018](0018-replay-memory-is-per-node.md), which scoped replay memory to one node
 
 ## Context

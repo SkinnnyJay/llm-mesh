@@ -2,7 +2,6 @@
 
 **Status:** Accepted  
 **Date:** 2026-07-28  
-**Deciders:** project design
 
 ## Context
 
@@ -14,9 +13,9 @@ text to spans, which would break the content-free rule.
 
 Non-negotiable invariants in scope:
 
-- Invariant 2: Claims ≠ facts — spans carry only structural metadata, never model outputs.
-- Invariant 9: Observability is content-free by default — span attributes are an allowlist; prompts, outputs, secrets, and payloads are explicitly excluded.
-- Invariant 6: Adapters stay out of core — SDK registration is app-edge only.
+- Invariant 2: Claims ≠ facts: spans carry only structural metadata, never model outputs.
+- Invariant 9: Observability is content-free by default: span attributes are an allowlist; prompts, outputs, secrets, and payloads are explicitly excluded.
+- Invariant 6: Adapters stay out of core: SDK registration is app-edge only.
 
 ---
 
@@ -26,11 +25,11 @@ Non-negotiable invariants in scope:
 
 A thin port that lives in `packages/observability`. It does **not** ship an SDK; it exports:
 
-- `MeshTracer` interface — one method: `startSpan(name, attrs?): MeshSpan`
-- `MeshSpan` interface — `end()` and `setError(code)` only
-- `SafeSpanAttributes` — the allowlist: `{ requestId?, sessionId?, peer? }`
-- `noopTracer()` — pure noop, zero allocation, no OTel dependency at runtime
-- `getMeshTracer(name)` — wraps the `@opentelemetry/api` global registry
+- `MeshTracer` interface: one method: `startSpan(name, attrs?): MeshSpan`
+- `MeshSpan` interface: `end()` and `setError(code)` only
+- `SafeSpanAttributes`: the allowlist: `{ requestId?, sessionId?, peer? }`
+- `noopTracer()`: pure noop, zero allocation, no OTel dependency at runtime
+- `getMeshTracer(name)`: wraps the `@opentelemetry/api` global registry
 
 The OTel API package (`@opentelemetry/api@1.9.1`) is added as a runtime dependency.
 Its global registry is a noop until an SDK is registered, making `getMeshTracer()`
@@ -43,9 +42,9 @@ all packages under `packages/`. SDK installation is an app-edge concern only.
 
 | Span name | Boundary | Attributes |
 |---|---|---|
-| `mesh.client.request` | `mesh-client/chat.ts` — wraps the full dial+execute | `mesh.request_id`, `mesh.session_id` |
-| `mesh.request.admit` | `node-core/handle-envelope.ts` — after `admitEnvelope` returns ok | `mesh.request_id`, `mesh.session_id` |
-| `mesh.peer.forward` | `node-core/forwarding.ts` — at each `peer.forward` log point | `mesh.request_id`, `mesh.peer` |
+| `mesh.client.request` | `mesh-client/chat.ts`: wraps the full dial+execute | `mesh.request_id`, `mesh.session_id` |
+| `mesh.request.admit` | `node-core/handle-envelope.ts`: after `admitEnvelope` returns ok | `mesh.request_id`, `mesh.session_id` |
+| `mesh.peer.forward` | `node-core/forwarding.ts`: at each `peer.forward` log point | `mesh.request_id`, `mesh.peer` |
 
 Spans are purely structural. No prompt text, model output, policy content, or
 session transcript may appear in any span name or attribute.
@@ -55,7 +54,7 @@ session transcript may appear in any span name or attribute.
 When `MESH_OTEL_ENDPOINT` is set in the environment, `mesh-node` and `mesh-client`
 register an OTLP HTTP exporter via `@opentelemetry/sdk-trace-node` and
 `@opentelemetry/exporter-trace-otlp-http`. If the endpoint is absent or the export
-fails, the global registry remains noop — mesh operation is never interrupted.
+fails, the global registry remains noop: mesh operation is never interrupted.
 
 Apps add:
 - `@opentelemetry/sdk-trace-node@2.10.0`
@@ -69,7 +68,7 @@ These packages are forbidden in any `packages/` workspace.
 
 1. `noopTracer()` never throws, even under repeated calls.
 2. An OTel-backed tracer creates spans whose serialized form does **not** contain a
-   distinctive prompt substring — proving the attribute allowlist is not accidentally
+   distinctive prompt substring: proving the attribute allowlist is not accidentally
    bypassed.
 3. `span.end()` catching exporter errors does not propagate them.
 4. `getMeshTracer()` returns a noop tracer when no SDK is registered (default state).

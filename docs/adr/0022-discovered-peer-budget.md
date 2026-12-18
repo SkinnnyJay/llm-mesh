@@ -2,7 +2,6 @@
 
 **Status:** Accepted  
 **Date:** 2026-11-04  
-**Deciders:** project design  
 **Related:** [ADR 0009](0009-nostr-discovery.md), which shipped Nostr discovery untested against a hostile relay
 
 ## Context

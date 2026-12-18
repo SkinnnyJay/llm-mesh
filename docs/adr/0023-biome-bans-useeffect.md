@@ -2,7 +2,6 @@
 
 **Status:** Accepted  
 **Date:** 2026-11-04  
-**Deciders:** project design
 
 Biome has since become the formatter and the full linter (see `biome.json`), so
 point 2 below describes the original, narrower setup.

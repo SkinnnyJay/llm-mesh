@@ -2,7 +2,6 @@
 
 **Status:** Accepted  
 **Date:** 2026-12-17  
-**Deciders:** project design  
 **Related:** [ADR 0024](0024-replay-claims-and-envelope-lifetime.md), [ADR 0001](0001-protocol-wire-invariants.md)
 
 ## Context

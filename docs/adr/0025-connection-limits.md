@@ -2,7 +2,6 @@
 
 **Status:** Accepted  
 **Date:** 2026-11-04  
-**Deciders:** project design  
 **Related:** [ADR 0024](0024-replay-claims-and-envelope-lifetime.md), which addressed slow clients
 
 ## Context

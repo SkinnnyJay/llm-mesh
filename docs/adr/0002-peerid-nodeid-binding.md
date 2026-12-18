@@ -2,7 +2,6 @@
 
 **Status:** Accepted  
 **Date:** 2026-07-26  
-**Deciders:** project design
 
 ## Context
 
@@ -28,17 +27,17 @@ Consequences for the transport: `createLibp2pPeerTransport({ seed | privateKey |
 
 ### Connection gating
 
-Gating stays **local and optional**, per invariant 3 (trust is local). The intended shape is an allowlist of `PeerId`s (and/or `NodeId`s resolved through the mapping above) checked at connection-gating time. This ADR fixes the identity binding that makes such a list meaningful; the check itself is deferred until a caller needs it — an allowlist enforced only at the connection layer is not a security boundary anyway, because envelope signature + admission remain the authority.
+Gating stays **local and optional**, per invariant 3 (trust is local). The intended shape is an allowlist of `PeerId`s (and/or `NodeId`s resolved through the mapping above) checked at connection-gating time. This ADR fixes the identity binding that makes such a list meaningful; the check itself is deferred until a caller needs it: an allowlist enforced only at the connection layer is not a security boundary anyway, because envelope signature + admission remain the authority.
 
 ## Consequences
 
 - A node's libp2p `PeerId` is as durable as its data directory, so static peer configs survive restarts.
 - Compromise of `identity.json` compromises both the signing identity and the transport identity. This was already true in effect (the same file gates all node authority) and is the reason the file is written `0600`.
-- Key rotation changes `NodeId` and `PeerId` together, which is the honest behaviour: it is a new node.
+- Key rotation changes `NodeId` and `PeerId` together, which is correct: it is a new node.
 - Nothing in core depends on libp2p. `@mesh/identity` exposes seed bytes only; `@libp2p/crypto` stays inside the adapter (invariant 6).
 
 ## Rejected alternatives
 
 - **Separate transport key persisted next to `identity.json`.** Two files, two rotation stories, and no verifiable link between `PeerId` and `NodeId`.
-- **Deriving the libp2p key via a KDF from the seed** (e.g. HKDF with a "libp2p" label). Cleaner key hygiene in theory, but it breaks the property we actually want — that the peer serving a stream and the node signing it are provably the same public key — and adds a derivation another language must reimplement (invariant 10).
+- **Deriving the libp2p key via a KDF from the seed** (e.g. HKDF with a "libp2p" label). Cleaner key hygiene in theory, but it breaks the property we actually want, that the peer serving a stream and the node signing it are provably the same public key, and adds a derivation another language must reimplement (invariant 10).
 - **Using the `PeerId` as the `NodeId`.** Would make the domain layer depend on a libp2p encoding and would leave HTTP-only nodes without an identity.
