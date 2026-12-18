@@ -47,27 +47,7 @@ log "full test suite"
 npm test
 
 log "attest sign→verify (local, no Cosign)"
-node - <<'EOF'
-import { createWebCryptoIdentity } from "./packages/identity/dist/index.js";
-import { signManifest } from "./packages/attest/dist/index.js";
-import { createHash } from "node:crypto";
-import { writeFileSync, unlinkSync } from "node:fs";
-
-const distContent = Buffer.from("dummy-dist-content-for-ci");
-const distSha256 = createHash("sha256").update(distContent).digest("hex");
-const identity = await createWebCryptoIdentity();
-const signed = await signManifest(identity, {
-  version: 1,
-  packageName: "@mesh/node-core",
-  packageVersion: "0.0.0",
-  distSha256,
-});
-writeFileSync("ci-signed-manifest.json", JSON.stringify(signed, null, 2));
-writeFileSync("ci-dummy-dist.bin", distContent);
-EOF
-node scripts/verify-release-manifest.mjs --manifest ci-signed-manifest.json
-node scripts/verify-release-manifest.mjs --manifest ci-signed-manifest.json --dist ci-dummy-dist.bin
-rm -f ci-signed-manifest.json ci-dummy-dist.bin
+bash scripts/attest-roundtrip.sh
 
 log "CLI smoke"
 node apps/mesh-node/dist/cli.js --help >/dev/null

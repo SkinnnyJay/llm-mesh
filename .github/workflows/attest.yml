@@ -35,33 +35,5 @@ jobs:
         run: npm run test:unit
 
       # Exercises the @mesh/attest sign and verify path (ADR 0003).
-      - name: Generate signed manifest and verify
-        run: |
-          node - <<'EOF'
-          import { createWebCryptoIdentity } from "./packages/identity/dist/index.js";
-          import { signManifest } from "./packages/attest/dist/index.js";
-          import { createHash } from "node:crypto";
-          import { writeFileSync } from "node:fs";
-
-          const distContent = Buffer.from("dummy-dist-content-for-ci");
-          const distSha256 = createHash("sha256").update(distContent).digest("hex");
-
-          const identity = await createWebCryptoIdentity();
-          const manifest = {
-            version: 1,
-            packageName: "@mesh/node-core",
-            packageVersion: "0.0.0",
-            distSha256,
-          };
-          const signed = await signManifest(identity, manifest);
-
-          writeFileSync("ci-signed-manifest.json", JSON.stringify(signed, null, 2));
-          writeFileSync("ci-dummy-dist.bin", distContent);
-          console.log("manifest signed, distSha256:", distSha256);
-          EOF
-
-      - name: Verify signed manifest (signature only)
-        run: node scripts/verify-release-manifest.mjs --manifest ci-signed-manifest.json
-
-      - name: Verify signed manifest against dist bytes
-        run: node scripts/verify-release-manifest.mjs --manifest ci-signed-manifest.json --dist ci-dummy-dist.bin
+      - name: Sign and verify a manifest
+        run: bash scripts/attest-roundtrip.sh

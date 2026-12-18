@@ -18,6 +18,7 @@ install and an attestation smoke test.
 | `check-test-count.mjs` | The test count the docs advertise matches reality |
 | `check-test-coverage.mjs` | Every test file is type-checked by exactly one project |
 | `verify-fresh.sh` | `npm run verify` — clean, install from the lockfile, build, typecheck, test, attest |
+| `attest-roundtrip.sh` | Sign a manifest with a throwaway key and verify it; CI and `npm run verify` both call it |
 
 ## Demos and proofs
 

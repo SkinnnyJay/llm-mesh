@@ -13,6 +13,7 @@ const OPERATOR_SCRIPTS = [
   { path: "scripts/demo-local-mesh.sh", executable: true },
   { path: "scripts/demo-libp2p-mesh.sh", executable: true },
   { path: "scripts/verify-fresh.sh", executable: true },
+  { path: "scripts/attest-roundtrip.sh", executable: true },
   { path: "scripts/typecheck.sh", executable: true },
   { path: "scripts/build.sh", executable: true },
   { path: "scripts/clean.sh", executable: true },
