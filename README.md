@@ -1,5 +1,9 @@
 # LLM Mesh
 
+<p align="center">
+  <a href="https://skinnnyjay.github.io/llm-mesh/"><img src="docs/assets/banner.png" alt="LLM Mesh: a signed request reaches node-b while node-a goes offline and node-b continues the stream" width="720"></a>
+</p>
+
 [![Test](https://github.com/SkinnnyJay/llm-mesh/actions/workflows/test.yml/badge.svg)](https://github.com/SkinnnyJay/llm-mesh/actions/workflows/test.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 

@@ -1,0 +1,36 @@
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+@media print {
+  .site-header,
+  .skip-link,
+  .actions,
+  .mesh {
+    display: none;
+  }
+
+  body,
+  .block,
+  .hero {
+    background: #fff;
+    color: #000;
+  }
+
+  pre {
+    background: #fff;
+    color: #000;
+    border: 1px solid #999;
+    white-space: pre-wrap;
+  }
+
+  a {
+    color: #000;
+  }
+
+  .block {
+    break-inside: avoid;
+  }
+}

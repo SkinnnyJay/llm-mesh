@@ -1,0 +1,270 @@
+/* Failover diagram */
+.mesh {
+  width: 100%;
+  height: auto;
+}
+
+.mesh text {
+  font: 500 15px var(--mono);
+  fill: var(--muted);
+}
+
+.mesh .node {
+  fill: var(--surface);
+  stroke: var(--text);
+  stroke-width: 2;
+}
+
+.mesh .node-live {
+  fill: var(--accent-fill);
+  stroke: var(--accent-fill);
+}
+
+.mesh .node-dead {
+  fill: none;
+  stroke: var(--dead);
+  stroke-dasharray: 4 5;
+}
+
+.mesh .name {
+  fill: var(--text);
+  font-weight: 700;
+}
+
+.mesh .name-live {
+  fill: var(--on-accent);
+}
+
+.mesh .link {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+
+.mesh .link-dead {
+  stroke: var(--dead);
+  stroke-width: 2;
+  stroke-dasharray: 2 7;
+}
+
+.mesh .link-live {
+  stroke: var(--accent);
+}
+
+.mesh .seal {
+  fill: var(--accent-fill);
+}
+
+.mesh .env {
+  fill: var(--surface);
+  stroke: var(--text);
+  stroke-width: 2;
+}
+
+.mesh .flap {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.mesh .cross {
+  stroke: var(--dead);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+.mesh .tick {
+  fill: var(--accent);
+}
+
+/* Sections */
+.block {
+  padding: clamp(2.5rem, 6vw, 4rem) 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.label {
+  margin: 0 0 0.5rem;
+  font: 600 0.8rem / 1 var(--mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+h2 {
+  margin: 0;
+  font-size: clamp(1.6rem, 4vw, 2.25rem);
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+}
+
+.intro {
+  max-width: 40rem;
+  margin: 0.75rem 0 1.5rem;
+  color: var(--muted);
+}
+
+.note {
+  max-width: 40rem;
+  margin: 1rem 0 0;
+  color: var(--muted);
+}
+
+/* What */
+.hero .facts-wrap {
+  display: block;
+  margin-top: 3rem;
+}
+
+.facts {
+  display: grid;
+  margin: 1.75rem 0 0;
+  border-top: 1px solid var(--line);
+}
+
+.facts div {
+  display: grid;
+  gap: 0.25rem 2rem;
+  padding: 1rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.facts dt {
+  font-weight: 700;
+}
+
+.facts dd {
+  margin: 0;
+  max-width: 40rem;
+  color: var(--muted);
+}
+
+@media (min-width: 48rem) {
+  .hero .wrap {
+    grid-template-columns: 1fr 1.05fr;
+  }
+
+  .facts div {
+    grid-template-columns: 12rem 1fr;
+  }
+}
+
+/* Code and tables */
+pre {
+  margin: 0;
+  padding: 1.1rem 1.25rem;
+  overflow-x: auto;
+  background: var(--code-bg);
+  color: var(--code-fg);
+  border-radius: 10px;
+  font-size: 0.875rem;
+  line-height: 1.6;
+}
+
+pre code {
+  font-size: inherit;
+  overflow-wrap: normal;
+}
+
+.table-scroll {
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th,
+td {
+  padding: 0.7rem 1rem 0.7rem 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+th {
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 0.85rem;
+}
+
+@media (min-width: 40rem) {
+  td:first-child {
+    min-width: 18rem;
+  }
+}
+
+@media (max-width: 39.99rem) {
+  thead {
+    display: none;
+  }
+
+  tr,
+  td {
+    display: block;
+  }
+
+  td {
+    padding: 0.2rem 0;
+    border: 0;
+  }
+
+  tr {
+    padding: 0.7rem 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  td:last-child {
+    color: var(--muted);
+  }
+}
+
+.links {
+  display: grid;
+  gap: 0 3rem;
+  margin: 1.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.links li {
+  padding: 0.6rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.links a {
+  font-weight: 700;
+}
+
+.links span {
+  display: block;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
+@media (min-width: 48rem) {
+  .links {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+/* Footer */
+.site-footer {
+  padding: 2rem 0 3rem;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
+.site-footer .wrap {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem 2rem;
+}
+
+.site-footer p {
+  margin: 0;
+}

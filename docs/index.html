@@ -1,39 +1,143 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>LLM Mesh</title>
-<meta name="description" content="Run AI inference across machines you own, and keep the conversation going when one of them dies.">
-<style>
-:root{color-scheme:light dark;--line:#8886}
-body{font:16px/1.6 system-ui,sans-serif;max-width:46rem;margin:0 auto;padding:1.5rem}
-pre{overflow-x:auto;padding:1rem;border:1px solid var(--line);border-radius:6px}
-code{font-family:ui-monospace,Menlo,monospace;font-size:.9em;overflow-wrap:anywhere}
-table{border-collapse:collapse;width:100%}
-td,th{border:1px solid var(--line);padding:.4rem .6rem;text-align:left;vertical-align:top}
-nav a{margin-right:1rem}
-</style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LLM Mesh: AI inference across machines you own</title>
+  <meta name="description" content="Run AI inference across machines you own, and keep the conversation going when one of them dies.">
+  <meta name="color-scheme" content="light dark">
+  <link rel="canonical" href="https://skinnnyjay.github.io/llm-mesh/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="LLM Mesh">
+  <meta property="og:title" content="LLM Mesh: AI inference across machines you own">
+  <meta property="og:description" content="Run AI inference across machines you own, and keep the conversation going when one of them dies.">
+  <meta property="og:url" content="https://skinnnyjay.github.io/llm-mesh/">
+  <meta property="og:image" content="https://skinnnyjay.github.io/llm-mesh/assets/banner.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="A signed request travels from a client to node-b while node-a goes offline and node-b continues the stream">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="LLM Mesh: AI inference across machines you own">
+  <meta name="twitter:description" content="Run AI inference across machines you own, and keep the conversation going when one of them dies.">
+  <meta name="twitter:image" content="https://skinnnyjay.github.io/llm-mesh/assets/banner.png">
+  <meta name="twitter:image:alt" content="A signed request travels from a client to node-b while node-a goes offline and node-b continues the stream">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/content.css">
+  <link rel="stylesheet" href="css/print.css">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="favicon.ico" sizes="32x32">
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32x32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="favicon-16x16.png">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
 </head>
 <body>
-<nav><a href="#what-it-is">What</a><a href="#setup">Setup</a><a href="#commands">Commands</a><a href="#example">Example</a><a href="#links">Links</a><a href="https://github.com/SkinnnyJay/llm-mesh">GitHub</a></nav>
-<main>
-<h1>LLM Mesh</h1>
-<p>Run AI inference across machines you own, and keep the conversation going when one of them dies.</p>
-<p>A proof of concept, not a product (<a href="https://github.com/SkinnnyJay/llm-mesh/blob/main/docs/LIMITATIONS.md#what-this-is-not-yet">what that means</a>).</p>
-<h2 id="what-it-is">What it is</h2>
-<ul><li>A protocol and TypeScript runtime: <code>mesh-node</code> serves requests, <code>mesh-client</code> sends them.</li><li>No required central service. Static peers and direct links always work; discovery and relays are optional.</li><li>Signed requests, admitted by local policy on each node; private work stays off public nodes.</li><li>Sessions move to another node through signed checkpoints when one disappears.</li><li>Executors: a fake echo (default), <a href="https://ollama.com">Ollama</a>, or a CLI coding agent.</li></ul>
-<h2 id="setup">Setup</h2>
-<p>Needs Node.js 22.12.0 or later, npm, and git. Ollama is optional.</p>
-<pre><code>git clone https://github.com/SkinnnyJay/llm-mesh.git
+  <a class="skip-link" href="#main-content">Skip to content</a>
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="#what" aria-label="LLM Mesh, top of page">
+        <img src="assets/logo-mark.svg" alt="" width="32" height="32">
+        LLM Mesh
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        <a href="#what">What</a>
+        <a href="#setup">Setup</a>
+        <a href="#commands">Commands</a>
+        <a href="#example">Example</a>
+        <a href="#links">Links</a>
+        <a href="https://github.com/SkinnnyJay/llm-mesh">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main-content">
+    <section class="hero" id="what" aria-labelledby="hero-title">
+      <div class="wrap">
+        <div>
+          <p class="eyebrow">Local-first inference mesh</p>
+          <h1 id="hero-title">LLM Mesh</h1>
+          <p class="lead">Run AI inference across machines you own, and keep the conversation going when one of them dies.</p>
+          <p class="caveat">A proof of concept, not a product. <a href="https://github.com/SkinnnyJay/llm-mesh/blob/main/docs/LIMITATIONS.md#what-this-is-not-yet">What that means</a>.</p>
+          <div class="actions">
+            <a class="button button-primary" href="#setup">Set it up</a>
+            <a class="button" href="https://github.com/SkinnnyJay/llm-mesh">View on GitHub</a>
+          </div>
+        </div>
+        <svg class="mesh" viewBox="0 0 520 340" role="img" aria-label="A client sends a signed request to node-b. Node-a is offline, but it had sent node-b a signed checkpoint, so node-b continues the stream.">
+          <path class="link link-dead" d="M62 160L240 84"/>
+          <path class="link link-live" d="M62 180L240 256"/>
+          <path class="link" d="M270 102V238" stroke-width="1.5"/>
+          <path class="link link-live" d="M302 270H500"/>
+          <circle class="node" cx="48" cy="170" r="16"/>
+          <text x="22" y="208">client</text>
+          <circle class="node node-dead" cx="270" cy="70" r="34"/>
+          <path class="cross" d="M258 58l24 24M282 58l-24 24"/>
+          <text x="316" y="66">node-a</text>
+          <text x="316" y="84">offline</text>
+          <circle class="node node-live" cx="270" cy="270" r="34"/>
+          <text class="name name-live" x="270" y="275" text-anchor="middle">node-b</text>
+          <rect class="env" x="132" y="198" width="34" height="24" rx="3"/>
+          <path class="flap" d="M132 201l17 12 17-12"/>
+          <circle class="seal" cx="149" cy="213" r="4"/>
+          <text x="78" y="258">signed request</text>
+          <text x="284" y="176">signed checkpoint</text>
+          <rect class="tick" x="340" y="288" width="36" height="8" rx="4"/>
+          <rect class="tick" x="388" y="288" width="60" height="8" rx="4"/>
+          <rect class="tick" x="460" y="288" width="40" height="8" rx="4"/>
+          <text x="340" y="318">stream continues</text>
+        </svg>
+      </div>
+      <div class="wrap facts-wrap">
+        <dl class="facts">
+          <div><dt>Protocol and runtime</dt><dd><code>mesh-node</code> serves requests and <code>mesh-client</code> sends them, in TypeScript.</dd></div>
+          <div><dt>No required service</dt><dd>Static peers and direct links always work. Discovery and relays are optional.</dd></div>
+          <div><dt>Signed, then admitted</dt><dd>Every request is signed and checked by local policy on each node. Private work stays off public nodes.</dd></div>
+          <div><dt>Sessions survive a node</dt><dd>Signed checkpoints let another node pick up a session when one disappears.</dd></div>
+          <div><dt>Executors</dt><dd>A fake echo (the default), <a href="https://ollama.com">Ollama</a>, or a CLI coding agent.</dd></div>
+        </dl>
+      </div>
+    </section>
+
+    <section class="block" id="setup" aria-labelledby="setup-title">
+      <div class="wrap">
+        <p class="label">Setup</p>
+        <h2 id="setup-title">Install</h2>
+        <p class="intro">You need Node.js 22.12.0 or later, npm and git. Ollama is optional.</p>
+        <pre><code>git clone https://github.com/SkinnnyJay/llm-mesh.git
 cd llm-mesh
 npm ci
 npm run build</code></pre>
-<h2 id="commands">Commands</h2>
-<table><tr><th>Command</th><th>Does</th></tr><tr><td><code>npm run mesh-node -- start --port 8787</code></td><td>Start a node</td></tr><tr><td><code>npm run mesh-node -- doctor --data-dir ./.mesh-data</code></td><td>Readiness report</td></tr><tr><td><code>npm run mesh-client -- ping --url http://127.0.0.1:8787</code></td><td>Signed ping</td></tr><tr><td><code>npm run mesh-client -- chat --url http://127.0.0.1:8787 --message "hi"</code></td><td>Chat with a node</td></tr><tr><td><code>./scripts/demo-local-mesh.sh</code></td><td>Failover demo: two nodes, a kill, a continued session</td></tr><tr><td><code>npm test</code></td><td>Full test suite</td></tr><tr><td><code>npm run lint</code></td><td>Build, typecheck, Biome, string and shell checks</td></tr><tr><td><code>npm run verify</code></td><td>Full gate: clean install, build, typecheck, test, attestation smoke test</td></tr></table>
-<h2 id="example">Example</h2>
-<p>The default executor echoes your prompt, so nothing else is needed to see the whole path work.</p>
-<pre><code># terminal 1
+      </div>
+    </section>
+
+    <section class="block" id="commands" aria-labelledby="commands-title">
+      <div class="wrap">
+        <p class="label">Commands</p>
+        <h2 id="commands-title">The ones you use most</h2>
+        <p class="intro">Every capability is driven from a terminal in the <a href="https://github.com/SkinnnyJay/llm-mesh/blob/main/docs/WALKTHROUGH.md">walkthrough</a>.</p>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th scope="col">Command</th><th scope="col">What it does</th></tr></thead>
+            <tbody>
+              <tr><td><code>npm run mesh-node -- start --port 8787</code></td><td>Start a node</td></tr>
+              <tr><td><code>npm run mesh-node -- doctor --data-dir ./.mesh-data</code></td><td>Readiness report</td></tr>
+              <tr><td><code>npm run mesh-client -- ping --url http://127.0.0.1:8787</code></td><td>Signed ping</td></tr>
+              <tr><td><code>npm run mesh-client -- chat --url http://127.0.0.1:8787 --message "hi"</code></td><td>Chat with a node</td></tr>
+              <tr><td><code>./scripts/demo-local-mesh.sh</code></td><td>Failover demo: two nodes, a kill, a continued session</td></tr>
+              <tr><td><code>npm test</code></td><td>Full test suite</td></tr>
+              <tr><td><code>npm run lint</code></td><td>Build, typecheck, Biome, string and shell checks</td></tr>
+              <tr><td><code>npm run verify</code></td><td>Full gate: clean install, build, typecheck, test, attestation smoke test</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="block" id="example" aria-labelledby="example-title">
+      <div class="wrap">
+        <p class="label">Example</p>
+        <h2 id="example-title">Chat with a node</h2>
+        <p class="intro">The default executor echoes your prompt, so nothing else is needed to see the whole path work.</p>
+        <pre><code># terminal 1
 npm run mesh-node -- start --port 8787
 # listening http://127.0.0.1:8787
 
@@ -41,9 +145,35 @@ npm run mesh-node -- start --port 8787
 npm run mesh-client -- chat --url http://127.0.0.1:8787 --message "hello mesh"
 # sessionId=session_...   (stderr; reuse it with --session-id)
 # hello mesh              (stdout)</code></pre>
-<p>For a real model, start the node with <code>--executor ollama --model llama3.2:3b</code>.</p>
-<h2 id="links">Links</h2>
-<table><tr><td><a href="https://github.com/SkinnnyJay/llm-mesh/blob/main/docs/WALKTHROUGH.md">Walkthrough</a></td><td>Sessions, failover, two-node routing, grants, public profiles, P2P</td></tr><tr><td><a href="https://github.com/SkinnnyJay/llm-mesh/blob/main/docs/ARCHITECTURE.md">Architecture</a></td><td>How a request flows and what guards it</td></tr><tr><td><a href="https://github.com/SkinnnyJay/llm-mesh/blob/main/docs/CONFIGURATION.md">Configuration</a></td><td>YAML files, <code>MESH_*</code> variables, precedence</td></tr><tr><td><a href="https://github.com/SkinnnyJay/llm-mesh/blob/main/docs/EXTENDING.md">Extending</a></td><td>Adding an executor or other adapter</td></tr><tr><td><a href="https://github.com/SkinnnyJay/llm-mesh/blob/main/docs/SETUP.md">Setup details</a></td><td>Repository layout and workspace conventions</td></tr><tr><td><a href="https://github.com/SkinnnyJay/llm-mesh/blob/main/docs/LIMITATIONS.md">Limitations</a></td><td>What this is not, what is unproven, and what is refused</td></tr><tr><td><a href="https://github.com/SkinnnyJay/llm-mesh/tree/main/docs/adr/">Decisions</a></td><td>Why each choice was made</td></tr><tr><td><a href="https://github.com/SkinnnyJay/llm-mesh/blob/main/docs/LIBRARIES.md">Dependencies</a></td><td>What is allowed in, and why</td></tr><tr><td><a href="https://github.com/SkinnnyJay/llm-mesh/blob/main/CONTRIBUTING.md">Contributing</a></td><td>How to make a change</td></tr><tr><td><a href="https://github.com/SkinnnyJay/llm-mesh/blob/main/SECURITY.md">Security</a></td><td>Reporting and known limitations</td></tr><tr><td><a href="https://github.com/SkinnnyJay/llm-mesh/blob/main/LICENSE">License</a></td><td>Apache-2.0, see <a href="https://github.com/SkinnnyJay/llm-mesh/blob/main/NOTICE">NOTICE</a></td></tr></table>
-</main>
+        <p class="note">For a real model, start the node with <code>--executor ollama --model llama3.2:3b</code>.</p>
+      </div>
+    </section>
+
+    <section class="block" id="links" aria-labelledby="links-title">
+      <div class="wrap">
+        <p class="label">Links</p>
+        <h2 id="links-title">Read more</h2>
+        <ul class="links">
+          <li><a href="https://github.com/SkinnnyJay/llm-mesh/blob/main/docs/WALKTHROUGH.md">Walkthrough</a><span>Sessions, failover, two-node routing, grants, public profiles, P2P</span></li>
+          <li><a href="https://github.com/SkinnnyJay/llm-mesh/blob/main/docs/ARCHITECTURE.md">Architecture</a><span>How a request flows and what guards it</span></li>
+          <li><a href="https://github.com/SkinnnyJay/llm-mesh/blob/main/docs/CONFIGURATION.md">Configuration</a><span>YAML files, <code>MESH_*</code> variables, precedence</span></li>
+          <li><a href="https://github.com/SkinnnyJay/llm-mesh/blob/main/docs/EXTENDING.md">Extending</a><span>Adding an executor or other adapter</span></li>
+          <li><a href="https://github.com/SkinnnyJay/llm-mesh/blob/main/docs/SETUP.md">Setup details</a><span>Repository layout and workspace conventions</span></li>
+          <li><a href="https://github.com/SkinnnyJay/llm-mesh/blob/main/docs/LIMITATIONS.md">Limitations</a><span>What this is not, what is unproven, and what is refused</span></li>
+          <li><a href="https://github.com/SkinnnyJay/llm-mesh/tree/main/docs/adr/">Decisions</a><span>Why each choice was made</span></li>
+          <li><a href="https://github.com/SkinnnyJay/llm-mesh/blob/main/docs/LIBRARIES.md">Dependencies</a><span>What is allowed in, and why</span></li>
+          <li><a href="https://github.com/SkinnnyJay/llm-mesh/blob/main/CONTRIBUTING.md">Contributing</a><span>How to make a change</span></li>
+          <li><a href="https://github.com/SkinnnyJay/llm-mesh/blob/main/SECURITY.md">Security</a><span>Reporting and known limitations</span></li>
+        </ul>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <p>LLM Mesh, repo <a href="https://github.com/SkinnnyJay/llm-mesh">SkinnnyJay/llm-mesh</a>. <a href="https://github.com/SkinnnyJay/llm-mesh/blob/main/LICENSE">Apache-2.0 license</a>, see <a href="https://github.com/SkinnnyJay/llm-mesh/blob/main/NOTICE">NOTICE</a>.</p>
+      <p><a href="#what">Back to top</a></p>
+    </div>
+  </footer>
 </body>
 </html>
