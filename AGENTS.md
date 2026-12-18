@@ -2,7 +2,8 @@
 
 Invariants and conventions for this repository. They bind human contributors and
 automated tools alike. [`CONTRIBUTING.md`](CONTRIBUTING.md) covers setup and the
-pull request process.
+pull request process. `CLAUDE.md` is a one-line pointer to this file, so there is one
+set of conventions.
 
 This repository builds a **decentralized AI compute mesh**: protocol + TypeScript runtime for discovering AI nodes, admitting work under local policy, routing inference, streaming results, and recovering sessions — with **no required central service**.
 

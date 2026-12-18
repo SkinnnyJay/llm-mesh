@@ -7,7 +7,7 @@ not trade away. Reading them first will save you a rewrite.
 
 1. [`AGENTS.md`](AGENTS.md) — invariants, architecture and forbidden shortcuts.
    It applies to every contributor and to any automated tool you point at the
-   repository.
+   repository. `CLAUDE.md` only points at it.
 2. [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md) — what this is not, what is unproven, and what is refused.
 3. [`docs/LIBRARIES.md`](docs/LIBRARIES.md) — what the project depends on. A new
    dependency needs an ADR.
