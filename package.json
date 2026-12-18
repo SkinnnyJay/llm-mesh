@@ -2,7 +2,7 @@
   "name": "llm-mesh",
   "version": "1.9.1",
   "private": true,
-  "description": "Local-first decentralized AI compute mesh — protocol, node runtime, and client SDK",
+  "description": "Local-first decentralized AI compute mesh: protocol, node runtime and client",
   "keywords": [
     "llm",
     "inference",

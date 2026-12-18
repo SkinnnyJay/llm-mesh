@@ -9,7 +9,7 @@
 
 Run AI inference across machines you own, and keep the conversation going when one of them dies.
 
-A proof of concept, not a product ([what that means](docs/LIMITATIONS.md#what-this-is-not-yet)).
+A proof of concept ([what that means](docs/LIMITATIONS.md#what-this-is-not-yet)).
 
 ## What it is
 

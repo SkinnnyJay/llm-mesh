@@ -1,10 +1,10 @@
 # Mesh Lab
 
-**Local insecure debug visualizer.** Not part of production mesh builds.
+A local debugging UI that runs a small mesh and shows each hop. Insecure by design and not part of production builds.
 
-Interactive concentric ring (clients → nodes → inference) with live wire hops,
-ShadCN chrome, and a supervisor that can spin nodes/clients up and down and send
-chat. Requires an explicit env gate.
+It draws clients, nodes and inference as concentric rings with live wire hops, and a
+supervisor starts and stops nodes and clients and sends chat. It refuses to start
+without an explicit env gate.
 
 ## Security
 

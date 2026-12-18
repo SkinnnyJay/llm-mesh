@@ -87,7 +87,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [1.9.0] - 2026-11-05
 
-First public release.
+First public release. Versions before 1.9.0 were internal and are not listed.
 
 ### Added
 
