@@ -120,9 +120,10 @@ describe("libp2p end to end", () => {
     });
 
     const sessionId = "e2e-failover";
-    await expect(chat({ url: gateway.baseUrl, message: "turn one", sessionId })).resolves.toBe(
-      "turn one",
-    );
+    const stateDir = await tempDir("client");
+    await expect(
+      chat({ url: gateway.baseUrl, message: "turn one", sessionId, stateDir }),
+    ).resolves.toBe("turn one");
     await expect(
       fetchCheckpointLibp2p(dialer(), defined(w1.libp2pUrl), sessionId),
     ).resolves.toMatchObject({
@@ -132,9 +133,9 @@ describe("libp2p end to end", () => {
 
     await kill(w1);
 
-    await expect(chat({ url: gateway.baseUrl, message: "turn two", sessionId })).resolves.toBe(
-      "turn two",
-    );
+    await expect(
+      chat({ url: gateway.baseUrl, message: "turn two", sessionId, stateDir }),
+    ).resolves.toBe("turn two");
 
     const continued = await fetchCheckpointLibp2p(dialer(), defined(w2.libp2pUrl), sessionId);
     expect(continued).toMatchObject({ issuerNodeId: w2.nodeId, version: 2 });

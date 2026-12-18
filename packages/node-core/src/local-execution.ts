@@ -1,5 +1,6 @@
 import { MeshErrorCode, publicError, type RequestId, type SessionId } from "@mesh/domain";
 import type { ExecutionEvent } from "@mesh/protocol";
+import type { AdmittedEnvelope } from "./admission.js";
 import { executeWithinBudget, nextSequence } from "./budgeted-execution.js";
 import { failureEvent } from "./events.js";
 import { executorScopeDenial, unknownExecutorDenial } from "./executor-scope.js";
@@ -8,8 +9,16 @@ import type { RoutedRequest } from "./peer-routing.js";
 import { DenialReason, denyRequest } from "./request-denial.js";
 import { rememberHistory } from "./session-cache.js";
 import { issueCheckpoint } from "./session-checkpoints.js";
-import { persistSession } from "./session-record.js";
+import { persistSession, sessionOwnerRefusal } from "./session-record.js";
 import { DEFAULT_MAX_CACHED_REQUESTS, type NodeExecutor } from "./types.js";
+
+function denySessionOwner(runtime: NodeRuntime, admitted: AdmittedEnvelope) {
+  return denyRequest(runtime.log, admitted.requestId as string, sessionOwnerRefusal(), {
+    sessionId: admitted.sessionId as string,
+    sender: admitted.sender,
+    reason: DenialReason.SessionOwner,
+  });
+}
 
 async function* runAndPersist(
   runtime: NodeRuntime,
@@ -19,6 +28,10 @@ async function* runAndPersist(
   const { options } = runtime;
   const { admitted, handleOptions, session } = request;
   const current = await options.sessionStore.get(admitted.sessionId as SessionId);
+  if (current?.ownerNodeId !== undefined && current.ownerNodeId !== admitted.sender) {
+    yield* denySessionOwner(runtime, admitted);
+    return;
+  }
   const history = current?.recentMessages ?? [];
 
   const result = yield* executeWithinBudget(
@@ -33,15 +46,7 @@ async function* runAndPersist(
   if (result === null) return;
   const { events } = result;
 
-  const persisted = await persistSession(
-    admitted.sessionId as SessionId,
-    current,
-    admitted.payload.prompt,
-    result.assistantText,
-    admitted.policyDigest,
-    admitted.payload.policy.sensitivity === "private",
-    options,
-  );
+  const persisted = await persistSession(admitted, current, result.assistantText, options);
   if (!persisted.ok) {
     // Continues the stream's numbering rather than restarting at 0. A client
     // tracks the highest sequence it has seen to resume from, so a terminal

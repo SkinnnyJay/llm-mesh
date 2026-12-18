@@ -1,6 +1,14 @@
-import { ok, type PublicMeshError, type Result, type SessionId } from "@mesh/domain";
+import {
+  MeshErrorCode,
+  ok,
+  type PublicMeshError,
+  publicError,
+  type Result,
+  type SessionId,
+} from "@mesh/domain";
 import type { CheckpointRole } from "@mesh/protocol";
 import type { SessionRecord } from "@mesh/sessions";
+import type { AdmittedEnvelope } from "./admission.js";
 import {
   type InProcessNodeOptions,
   MAX_SESSION_HISTORY_BYTES,
@@ -23,25 +31,32 @@ export function sessionPolicyDigest(
   return current.policyDigest;
 }
 
+/** What a sender sees when it names a session another sender opened. */
+export function sessionOwnerRefusal(): PublicMeshError {
+  return publicError(MeshErrorCode.PolicyDeny, "session belongs to another sender");
+}
+
 export async function persistSession(
-  sessionId: SessionId,
+  admitted: AdmittedEnvelope,
   current: SessionRecord | null,
-  prompt: string,
   assistantText: string,
-  policyDigest: string,
-  turnIsPrivate: boolean,
   options: InProcessNodeOptions,
 ): Promise<Result<SessionRecord, PublicMeshError>> {
   const record = {
-    sessionId,
+    sessionId: admitted.sessionId as SessionId,
     version: (current?.version ?? 0) + 1,
-    policyDigest: sessionPolicyDigest(current, policyDigest, turnIsPrivate),
+    policyDigest: sessionPolicyDigest(
+      current,
+      admitted.policyDigest,
+      admitted.payload.policy.sensitivity === "private",
+    ),
     recentMessages: trimRecentMessages([
       ...(current?.recentMessages ?? []),
-      { role: "user" as const, text: prompt },
+      { role: "user" as const, text: admitted.payload.prompt },
       { role: "assistant" as const, text: assistantText },
     ]),
     updatedAtMs: options.clock?.() ?? Date.now(),
+    ownerNodeId: current?.ownerNodeId ?? admitted.sender,
   } satisfies SessionRecord;
   const saved = await options.sessionStore.put(record, current?.version ?? 0);
 

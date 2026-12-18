@@ -15,6 +15,8 @@ export interface SessionRecord {
   policyDigest: string;
   recentMessages: readonly { role: CheckpointRole; text: string }[];
   updatedAtMs: number;
+  /** The sender that opened the session. Absent on records written before owners existed. */
+  ownerNodeId?: string;
 }
 
 export interface SessionStore {

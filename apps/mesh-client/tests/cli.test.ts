@@ -450,6 +450,7 @@ describe("mesh-client checkpoint CLI", () => {
 describe("mesh-client failover CLI", () => {
   it("migrates a session and continues chat on the replacement node", async () => {
     const nodeADir = await mkdtemp(path.join(os.tmpdir(), "mesh-fo-a-"));
+    const stateDir = await mkdtemp(path.join(os.tmpdir(), "mesh-fo-state-"));
     try {
       const nodeBUrl = await startNodeCli();
       const sessionId = "session_failover_cli";
@@ -461,6 +462,8 @@ describe("mesh-client failover CLI", () => {
         "hello world",
         "--session-id",
         sessionId,
+        "--state-dir",
+        stateDir,
       ]);
 
       const nodeA = await spawnNode([], { dataDir: nodeADir, label: "node A" });
@@ -476,6 +479,8 @@ describe("mesh-client failover CLI", () => {
         sessionId,
         "--message",
         "next turn",
+        "--state-dir",
+        stateDir,
       ]);
 
       expect(result.code).toBe(0);
@@ -483,6 +488,7 @@ describe("mesh-client failover CLI", () => {
       expect(result.stdout.trim()).toBeTruthy();
     } finally {
       await rm(nodeADir, { recursive: true, force: true });
+      await rm(stateDir, { recursive: true, force: true });
     }
   }, 30_000);
 
@@ -490,6 +496,7 @@ describe("mesh-client failover CLI", () => {
     const tmpDir = await mkdtemp(path.join(os.tmpdir(), "mesh-fo-cp-"));
     const cpFile = path.join(tmpDir, "cp.json");
     const nodeADir = await mkdtemp(path.join(os.tmpdir(), "mesh-fo-a2-"));
+    const stateDir = await mkdtemp(path.join(os.tmpdir(), "mesh-fo-state-"));
     try {
       const nodeB = await spawnNode();
       const nodeBUrl = nodeB.url;
@@ -502,6 +509,8 @@ describe("mesh-client failover CLI", () => {
         "hello world",
         "--session-id",
         sessionId,
+        "--state-dir",
+        stateDir,
       ]);
       await runClientCli([
         "checkpoint",
@@ -529,6 +538,8 @@ describe("mesh-client failover CLI", () => {
         sessionId,
         "--message",
         "continued after kill",
+        "--state-dir",
+        stateDir,
       ]);
 
       expect(result.code).toBe(0);
@@ -537,6 +548,7 @@ describe("mesh-client failover CLI", () => {
     } finally {
       await rm(tmpDir, { recursive: true, force: true });
       await rm(nodeADir, { recursive: true, force: true });
+      await rm(stateDir, { recursive: true, force: true });
     }
   }, 30_000);
 

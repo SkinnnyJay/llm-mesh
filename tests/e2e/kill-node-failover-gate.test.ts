@@ -116,12 +116,14 @@ async function seedSession(
 describe("kill-node checkpoint failover", () => {
   it("F6: chat on B, kill B, continue the same session on a fresh A", async () => {
     const sessionId = `session_${randomUUID()}`;
+    const stateDir = await tempDataDir();
     const nodeB = await start(await tempDataDir());
 
     const firstAnswer = await chat({
       url: nodeB.baseUrl,
       message: "hello world",
       sessionId,
+      stateDir,
     });
     expect(firstAnswer).toBe("hello world");
 
@@ -143,7 +145,9 @@ describe("kill-node checkpoint failover", () => {
     expect(checkpoint?.signature).toMatch(/^[0-9a-f]{128}$/);
 
     await kill(nodeB);
-    await expect(chat({ url: nodeB.baseUrl, message: "next turn", sessionId })).rejects.toThrow();
+    await expect(
+      chat({ url: nodeB.baseUrl, message: "next turn", sessionId, stateDir }),
+    ).rejects.toThrow();
 
     const dataDirA = await tempDataDir();
     const nodeA = await start(dataDirA);
@@ -153,6 +157,7 @@ describe("kill-node checkpoint failover", () => {
       url: nodeA.baseUrl,
       message: "next turn",
       sessionId,
+      stateDir,
     });
     expect(secondAnswer).toBe("next turn");
 

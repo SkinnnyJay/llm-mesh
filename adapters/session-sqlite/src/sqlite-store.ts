@@ -20,6 +20,7 @@ interface SessionsTable {
   policy_digest: string;
   recent_messages: string;
   updated_at_ms: number;
+  owner_node_id: string | null;
 }
 
 interface DB {
@@ -55,16 +56,40 @@ function openPrivateDatabase(dbPath: string): BetterSqlite3.Database {
   return sqlite;
 }
 
-function buildSessionStore(sqlite: BetterSqlite3.Database, db: Kysely<DB>): SessionStore {
+/** Databases written before sessions had an owner lack the column. */
+function addOwnerColumn(sqlite: BetterSqlite3.Database): void {
+  const columns = sqlite.pragma("table_info(sessions)") as { name: string }[];
+  if (columns.some((column) => column.name === "owner_node_id")) return;
+  sqlite.exec("ALTER TABLE sessions ADD COLUMN owner_node_id TEXT");
+}
+
+function createSessionsTable(sqlite: BetterSqlite3.Database): void {
   sqlite.exec(`
     CREATE TABLE IF NOT EXISTS sessions (
       session_id   TEXT PRIMARY KEY,
       version      INTEGER NOT NULL,
       policy_digest TEXT NOT NULL,
       recent_messages TEXT NOT NULL,
-      updated_at_ms INTEGER NOT NULL
+      updated_at_ms INTEGER NOT NULL,
+      owner_node_id TEXT
     )
   `);
+  addOwnerColumn(sqlite);
+}
+
+function toRecord(row: SessionsTable): SessionRecord {
+  return {
+    sessionId: row.session_id as SessionId,
+    version: row.version,
+    policyDigest: row.policy_digest,
+    recentMessages: JSON.parse(row.recent_messages) as SessionRecord["recentMessages"],
+    updatedAtMs: row.updated_at_ms,
+    ...(row.owner_node_id === null ? {} : { ownerNodeId: row.owner_node_id }),
+  };
+}
+
+function buildSessionStore(sqlite: BetterSqlite3.Database, db: Kysely<DB>): SessionStore {
+  createSessionsTable(sqlite);
 
   return {
     async get(sessionId: SessionId): Promise<SessionRecord | null> {
@@ -76,13 +101,7 @@ function buildSessionStore(sqlite: BetterSqlite3.Database, db: Kysely<DB>): Sess
 
       if (row === undefined) return null;
 
-      return {
-        sessionId: row.session_id as SessionId,
-        version: row.version,
-        policyDigest: row.policy_digest,
-        recentMessages: JSON.parse(row.recent_messages) as SessionRecord["recentMessages"],
-        updatedAtMs: row.updated_at_ms,
-      };
+      return toRecord(row);
     },
 
     async put(
@@ -113,6 +132,7 @@ function buildSessionStore(sqlite: BetterSqlite3.Database, db: Kysely<DB>): Sess
             policy_digest: record.policyDigest,
             recent_messages: JSON.stringify(record.recentMessages),
             updated_at_ms: record.updatedAtMs,
+            owner_node_id: record.ownerNodeId ?? null,
           })
           .onConflict((oc) =>
             oc.column("session_id").doUpdateSet({
@@ -120,6 +140,7 @@ function buildSessionStore(sqlite: BetterSqlite3.Database, db: Kysely<DB>): Sess
               policy_digest: record.policyDigest,
               recent_messages: JSON.stringify(record.recentMessages),
               updated_at_ms: record.updatedAtMs,
+              owner_node_id: record.ownerNodeId ?? null,
             }),
           )
           .execute();

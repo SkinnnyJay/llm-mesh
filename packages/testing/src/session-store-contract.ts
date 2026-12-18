@@ -67,6 +67,19 @@ function describeFirstWrite(withStore: WithStore): void {
   });
 }
 
+function describeOwner(withStore: WithStore): void {
+  it("keeps the owner on a record, and leaves it absent when none was set", async () => {
+    await withStore(async (store) => {
+      await store.put({ ...recordAt(1), ownerNodeId: "node_owner" }, 0);
+      await expect(store.get(SESSION)).resolves.toMatchObject({ ownerNodeId: "node_owner" });
+
+      await store.put(recordAt(2), 1);
+      const unowned = await store.get(SESSION);
+      expect(unowned?.ownerNodeId).toBeUndefined();
+    });
+  });
+}
+
 function describeCompareAndSet(withStore: WithStore): void {
   it("advances a session when the expected version matches", async () => {
     await withStore(async (store) => {
@@ -159,6 +172,7 @@ export function describeSessionStoreContract(
 
   describe(`SessionStore contract: ${name}`, () => {
     describeFirstWrite(withStore);
+    describeOwner(withStore);
     describeCompareAndSet(withStore);
     describeIsolation(withStore);
   });

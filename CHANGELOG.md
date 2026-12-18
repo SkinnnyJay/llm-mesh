@@ -10,6 +10,9 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - The minimum Node.js version is now 22.12.0. The previously declared 20.19.3
   could not run the libp2p transport.
+- Continuing a session across `mesh-client` calls now requires `--state-dir`, so
+  the calls share one key. Without it each call signs with a new key and is
+  refused as a different sender ([ADR 0028](docs/adr/0028-sessions-have-an-owner.md)).
 
 ### Fixed
 
@@ -18,6 +21,11 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Security
 
+- A session now belongs to the sender that opened it. Another sender naming the
+  same `sessionId` is refused with `POLICY_DENY` and no longer receives the
+  transcript as history. Checkpoints carry an optional signed `ownerNodeId`, so
+  the owner keeps the session on failover; SQLite stores gain an
+  `owner_node_id` column ([ADR 0028](docs/adr/0028-sessions-have-an-owner.md)).
 - The in-memory replay store refuses new envelopes when full of live ids
   (`RESOURCE_EXCEEDED`, logged as `replay.full`) instead of evicting the
   oldest. A flood of fresh keys could previously make a captured envelope run

@@ -3,7 +3,9 @@ import { stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { asSessionId, MeshErrorCode } from "@mesh/domain";
+import BetterSqlite3 from "better-sqlite3";
 import { afterEach, describe, expect, it } from "vitest";
+import { defined } from "../../../tests/support/defined.js";
 import { createSqliteMeshStore, createSqliteSessionStore } from "../src/index.js";
 
 function tempDbPath(): string {
@@ -174,5 +176,35 @@ it("releases the file when the mesh store is closed", async () => {
     });
   } finally {
     reopened.close();
+  }
+});
+
+it("adds the owner column to a database written before owners existed", async () => {
+  const dbPath = tempDbPath();
+  const legacy = new BetterSqlite3(dbPath);
+  legacy.exec(`
+    CREATE TABLE sessions (
+      session_id TEXT PRIMARY KEY,
+      version INTEGER NOT NULL,
+      policy_digest TEXT NOT NULL,
+      recent_messages TEXT NOT NULL,
+      updated_at_ms INTEGER NOT NULL
+    );
+    INSERT INTO sessions VALUES ('session_old', 3, 'digest', '[]', 7);
+  `);
+  legacy.close();
+
+  const store = createSqliteSessionStore(dbPath);
+  try {
+    const old = await store.get(asSessionId("session_old"));
+    expect(old).toMatchObject({ version: 3 });
+    expect(old?.ownerNodeId).toBeUndefined();
+
+    await store.put({ ...defined(old), version: 4, ownerNodeId: "node_owner" }, 3);
+    await expect(store.get(asSessionId("session_old"))).resolves.toMatchObject({
+      ownerNodeId: "node_owner",
+    });
+  } finally {
+    store.close();
   }
 });

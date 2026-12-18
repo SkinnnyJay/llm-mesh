@@ -210,11 +210,12 @@ describe("logging gate — markdown audit files without prompt text", () => {
     });
 
     const sessionId = "e2e-logging-failover";
-    await expect(chat({ url: n1.baseUrl, message: "turn one", sessionId })).resolves.toBe(
+    const stateDir = await tempDir("client");
+    await expect(chat({ url: n1.baseUrl, message: "turn one", sessionId, stateDir })).resolves.toBe(
       "turn one",
     );
     await kill(n3);
-    await expect(chat({ url: n1.baseUrl, message: "turn two", sessionId })).resolves.toBe(
+    await expect(chat({ url: n1.baseUrl, message: "turn two", sessionId, stateDir })).resolves.toBe(
       "turn two",
     );
 

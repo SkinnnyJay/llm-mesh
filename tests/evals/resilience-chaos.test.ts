@@ -112,11 +112,18 @@ describe("evals — resilience timing + revive (C2–C5)", () => {
     });
 
     const sessionId = "eval-c2";
-    await expectAnswer(chat({ url: n1.baseUrl, message: "turn one", sessionId }), "turn one");
+    const stateDir = await tempDir("client");
+    await expectAnswer(
+      chat({ url: n1.baseUrl, message: "turn one", sessionId, stateDir }),
+      "turn one",
+    );
     await kill(n3);
 
     const t0 = performance.now();
-    await expectAnswer(chat({ url: n1.baseUrl, message: "turn two", sessionId }), "turn two");
+    await expectAnswer(
+      chat({ url: n1.baseUrl, message: "turn two", sessionId, stateDir }),
+      "turn two",
+    );
     const failoverMs = performance.now() - t0;
     if (!LIVE) {
       expect(failoverMs).toBeLessThan(FAILOVER_BUDGET_MS);
@@ -140,9 +147,16 @@ describe("evals — resilience timing + revive (C2–C5)", () => {
     });
 
     const sessionId = "eval-c3";
-    await expectAnswer(chat({ url: n1.baseUrl, message: "turn one", sessionId }), "turn one");
+    const stateDir = await tempDir("client");
+    await expectAnswer(
+      chat({ url: n1.baseUrl, message: "turn one", sessionId, stateDir }),
+      "turn one",
+    );
     await kill(n3);
-    await expectAnswer(chat({ url: n1.baseUrl, message: "turn two", sessionId }), "turn two");
+    await expectAnswer(
+      chat({ url: n1.baseUrl, message: "turn two", sessionId, stateDir }),
+      "turn two",
+    );
 
     const t0 = performance.now();
     n3 = await start(executorOpts(dirN3));
@@ -152,7 +166,10 @@ describe("evals — resilience timing + revive (C2–C5)", () => {
     }
     expect(n3.baseUrl).toMatch(/^http:/);
 
-    await expectAnswer(chat({ url: n1.baseUrl, message: "turn three", sessionId }), "turn three");
+    await expectAnswer(
+      chat({ url: n1.baseUrl, message: "turn three", sessionId, stateDir }),
+      "turn three",
+    );
     const onN2 = await fetchCheckpoint(n2.baseUrl, sessionId);
     expect(onN2).not.toBeNull();
     expect(userMessages(defined(onN2).recentMessages)).toEqual([

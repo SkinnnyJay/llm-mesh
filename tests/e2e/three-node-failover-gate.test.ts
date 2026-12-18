@@ -87,7 +87,8 @@ describe("three-node failover: N1 + N2 + N3, kill N3, continue on N2", () => {
     });
 
     const sessionId = "e2e-n3-gateway";
-    await expect(chat({ url: n1.baseUrl, message: "turn one", sessionId })).resolves.toBe(
+    const stateDir = await tempDir("client");
+    await expect(chat({ url: n1.baseUrl, message: "turn one", sessionId, stateDir })).resolves.toBe(
       "turn one",
     );
 
@@ -99,7 +100,7 @@ describe("three-node failover: N1 + N2 + N3, kill N3, continue on N2", () => {
 
     await kill(n3);
 
-    await expect(chat({ url: n1.baseUrl, message: "turn two", sessionId })).resolves.toBe(
+    await expect(chat({ url: n1.baseUrl, message: "turn two", sessionId, stateDir })).resolves.toBe(
       "turn two",
     );
     await expect(fetchCheckpoint(n2.baseUrl, sessionId)).resolves.toMatchObject({

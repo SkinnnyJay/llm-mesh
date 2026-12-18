@@ -28,6 +28,7 @@ import { loggerFor } from "./logger.js";
 import { refusePush } from "./push-proof.js";
 import { ReplayMemoryFullError, replayFullRefusal } from "./replay-memory.js";
 import { type SessionCache, touchSession } from "./session-cache.js";
+import { sessionOwnerRefusal } from "./session-record.js";
 import type { InProcessNodeOptions } from "./types.js";
 
 export async function issueCheckpoint(
@@ -50,6 +51,7 @@ export async function issueCheckpoint(
     updatedAtMs: record.updatedAtMs,
     issuerNodeId: await options.identity.getNodeId(),
     issuerPublicKey: bytesToHex(await options.identity.getPublicKey()),
+    ...(record.ownerNodeId === undefined ? {} : { ownerNodeId: record.ownerNodeId }),
   };
 
   while (
@@ -91,24 +93,46 @@ function refuseIssuer(issuerNodeId: string, options: InProcessNodeOptions): Publ
   return null;
 }
 
+/** A checkpoint may not change a stored session's policy digest or owner. */
+function refuseConflict(
+  current: SessionRecord | null,
+  checkpoint: SessionCheckpoint,
+): PublicMeshError | null {
+  if (current === null) return null;
+  if (current.policyDigest !== checkpoint.policyDigest) {
+    return publicError(MeshErrorCode.PolicyDeny, "checkpoint policy digest mismatch");
+  }
+  const owner = checkpoint.ownerNodeId;
+  if (current.ownerNodeId !== undefined && owner !== undefined && current.ownerNodeId !== owner) {
+    return sessionOwnerRefusal();
+  }
+  return null;
+}
+
 async function adoptReplayMemory(
   checkpoint: SessionCheckpoint,
   options: InProcessNodeOptions,
-): Promise<void> {
+): Promise<PublicMeshError | null> {
   // Adopt the issuer's replay memory, so envelopes already acknowledged on the
   // dead node are refused here instead of being executed a second time. No
   // admissible envelope outlives the cap (ADR 0024), so an expiry past it can
   // only be a bad issuer, and replay memory never shortens an entry.
   const adoptedAtMs = options.clock?.() ?? Date.now();
   const latestExpiryMs = adoptedAtMs + ENVELOPE_CLOCK_SKEW_MS + MAX_ENVELOPE_LIFETIME_MS;
-  for (const consumed of checkpoint.consumedMessages) {
-    await options.replayMemory.remember(
-      consumed.sender,
-      consumed.messageId,
-      Math.min(consumed.expiresAtMs, latestExpiryMs),
-      adoptedAtMs,
-    );
+  try {
+    for (const consumed of checkpoint.consumedMessages) {
+      await options.replayMemory.remember(
+        consumed.sender,
+        consumed.messageId,
+        Math.min(consumed.expiresAtMs, latestExpiryMs),
+        adoptedAtMs,
+      );
+    }
+  } catch (error) {
+    if (!(error instanceof ReplayMemoryFullError)) throw error;
+    return replayFullRefusal();
   }
+  return null;
 }
 
 export async function rehydrateCheckpoint(
@@ -144,20 +168,16 @@ export async function rehydrateCheckpoint(
 
   const sessionId = checkpoint.sessionId as SessionId;
   const current = await options.sessionStore.get(sessionId);
-  if (current !== null && current.policyDigest !== checkpoint.policyDigest) {
-    return err(publicError(MeshErrorCode.PolicyDeny, "checkpoint policy digest mismatch"));
-  }
+  const conflict = refuseConflict(current, checkpoint);
+  if (conflict !== null) return err(conflict);
+  const ownerNodeId = checkpoint.ownerNodeId ?? current?.ownerNodeId;
 
   if (current !== null && current.version >= checkpoint.version) {
     return ok(undefined);
   }
 
-  try {
-    await adoptReplayMemory(checkpoint, options);
-  } catch (error) {
-    if (!(error instanceof ReplayMemoryFullError)) throw error;
-    return err(replayFullRefusal());
-  }
+  const unadopted = await adoptReplayMemory(checkpoint, options);
+  if (unadopted !== null) return err(unadopted);
 
   const saved = await options.sessionStore.put(
     {
@@ -166,6 +186,7 @@ export async function rehydrateCheckpoint(
       policyDigest: checkpoint.policyDigest,
       recentMessages: checkpoint.recentMessages,
       updatedAtMs: checkpoint.updatedAtMs,
+      ...(ownerNodeId === undefined ? {} : { ownerNodeId }),
     },
     current?.version ?? 0,
   );

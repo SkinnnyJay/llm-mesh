@@ -61,6 +61,8 @@ const SignableCheckpointFieldsSchema = z
     updatedAtMs: TimestampMsSchema,
     issuerNodeId: NonEmptyStringSchema,
     issuerPublicKey: NonEmptyStringSchema,
+    /** The sender that opened the session. Only that sender may continue it. */
+    ownerNodeId: NonEmptyStringSchema.optional(),
   })
   .strict();
 

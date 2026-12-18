@@ -264,6 +264,7 @@ describe("checkpoint rehydrate", () => {
       policyDigest: checkpoint.policyDigest,
       recentMessages: checkpoint.recentMessages,
       updatedAtMs: checkpoint.updatedAtMs,
+      ownerNodeId: checkpoint.ownerNodeId,
     });
     expect(target.exportCheckpoint(asSessionId("session_1"))).toEqual(checkpoint);
   });

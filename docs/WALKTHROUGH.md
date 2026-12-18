@@ -23,14 +23,21 @@ npm run mesh-client -- ping --url http://127.0.0.1:8787
 # → PONG!
 
 # Terminal 2 — chat (session-id printed to stderr; reuse with --session-id)
-npm run mesh-client -- chat --url http://127.0.0.1:8787 --message "hello world"
+# --state-dir keeps the client's key, so the session stays yours across calls
+npm run mesh-client -- chat --url http://127.0.0.1:8787 --message "hello world" \
+  --state-dir ./.mesh-client
 # stderr: sessionId=session_<uuid>
 # stdout: hello world
 
 # Terminal 2 — continue the same session
 npm run mesh-client -- chat --url http://127.0.0.1:8787 --message "next turn" \
-  --session-id session_<uuid>
+  --state-dir ./.mesh-client --session-id session_<uuid>
 ```
+
+A session belongs to the key that opened it ([ADR 0028](adr/0028-sessions-have-an-owner.md)).
+Without `--state-dir` every call signs with a new key, so a second call cannot
+continue the first call's session. The examples below pass it wherever they
+continue a session.
 
 ### Two-node mesh
 
@@ -43,7 +50,7 @@ npm run mesh-node -- start --port 8787 --data-dir ./.mesh-a --peer http://127.0.
 
 # Terminal 3 — chat via A; B does the work
 npm run mesh-client -- chat --url http://127.0.0.1:8787 --message "hello" \
-  --session-id my-session
+  --state-dir ./.mesh-client --session-id my-session
 ```
 
 ### Kill-node failover
@@ -51,7 +58,7 @@ npm run mesh-client -- chat --url http://127.0.0.1:8787 --message "hello" \
 ```bash
 # Step 1: chat on B with a fixed session-id
 npm run mesh-client -- chat --url http://127.0.0.1:8788 --message "hello" \
-  --session-id my-session
+  --state-dir ./.mesh-client --session-id my-session
 
 # Step 2: save B's checkpoint before killing it
 npm run mesh-client -- checkpoint get \
@@ -68,14 +75,14 @@ npm run mesh-node -- start --port 8789 --data-dir ./.mesh-c
 npm run mesh-client -- failover \
   --checkpoint /tmp/checkpoint.json \
   --to http://127.0.0.1:8789 \
-  --session-id my-session \
+  --state-dir ./.mesh-client --session-id my-session \
   --message "continued after kill"
 
 # OR: fetch+rehydrate+chat in one shot when B is still alive
 npm run mesh-client -- failover \
   --from http://127.0.0.1:8788 \
   --to http://127.0.0.1:8789 \
-  --session-id my-session \
+  --state-dir ./.mesh-client --session-id my-session \
   --message "continued"
 ```
 
@@ -199,7 +206,7 @@ Emitted events: `node.started`, `node.stopped`, `request.admitted`, `request.den
 
 ## Kill-node failover
 
-A session lives in a **signed portable checkpoint**, not in the node that produced it. After each turn the executing node signs `{ sessionId, version, policyDigest, recentMessages, issuerNodeId, issuerPublicKey }` with its Ed25519 identity and serves it at `GET /v1/sessions/:sessionId/checkpoint`. Any other owned node accepts it at `POST /v1/sessions/rehydrate`.
+A session lives in a **signed portable checkpoint**, not in the node that produced it. After each turn the executing node signs `{ sessionId, version, policyDigest, recentMessages, issuerNodeId, issuerPublicKey, ownerNodeId }` with its Ed25519 identity and serves it at `GET /v1/sessions/:sessionId/checkpoint`. Any other owned node accepts it at `POST /v1/sessions/rehydrate`.
 
 **The export is not public.** A checkpoint carries the transcript, so the route follows the node's reach: open on loopback, gated by `--checkpoint-token` / `MESH_CHECKPOINT_TOKEN` when one is set, and refused (`403 POLICY_DENY`) on a non-loopback bind that set neither — `--allow-open-checkpoints` reopens it for a demo. With a token set, a caller without it gets `401 POLICY_DENY` and the node is never asked for the session. The libp2p path enforces the same decision over `/mesh/1/checkpoint/get`, since a Noise-encrypted link authorizes nobody. Gateways and `mesh-client` present the token when pulling a peer's checkpoint.
 

@@ -453,6 +453,7 @@ describe("createInProcessNode", () => {
         { role: "assistant", text: "hello mesh world" },
       ],
       updatedAtMs: 1_000,
+      ownerNodeId: envelope.sender,
     });
   });
 });
