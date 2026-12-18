@@ -2,81 +2,157 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
     <title>mesh-inspector</title>
     <style>
       :root {
-        color-scheme: light;
-        --ink: #1a1a1a;
-        --mute: #5a5a5a;
-        --line: #d0d0d0;
-        --bg: #ffffff;
+        color-scheme: light dark;
+        --bg: #eef1f2;
+        --surface: #ffffff;
+        --ink: #11161a;
+        --mute: #46525a;
+        --line: #cdd5d9;
+        --ok: #2e5200;
+        --bad: #9c1c1c;
+        --wait: #46525a;
+        --mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+        --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0f1316;
+          --surface: #161c20;
+          --ink: #eceff0;
+          --mute: #a2afb6;
+          --line: #29333a;
+          --ok: #c3f03a;
+          --bad: #ff8a80;
+          --wait: #a2afb6;
+        }
+      }
+      * {
+        box-sizing: border-box;
       }
       body {
-        margin: 0;
-        font-family: "IBM Plex Sans", "Segoe UI", sans-serif;
+        margin: 0 auto;
+        max-width: 62rem;
+        padding: 2rem clamp(1rem, 4vw, 3rem) 3rem;
         background: var(--bg);
         color: var(--ink);
-        padding: 2rem clamp(1rem, 4vw, 3rem);
+        font: 1rem / 1.6 var(--sans);
+      }
+      header {
+        margin-bottom: 1.75rem;
       }
       h1 {
-        font-family: "IBM Plex Serif", Georgia, serif;
-        font-size: 1.75rem;
-        font-weight: 600;
-        letter-spacing: -0.02em;
         margin: 0 0 0.25rem;
+        font: 700 1.75rem / 1.15 var(--mono);
+        letter-spacing: -0.02em;
       }
-      p.lede {
-        color: var(--mute);
-        margin: 0 0 1.5rem;
+      .lede {
         max-width: 40rem;
+        margin: 0;
+        color: var(--mute);
+      }
+      .grid {
+        display: grid;
+        gap: 1rem;
+      }
+      @media (min-width: 48rem) {
+        .grid {
+          grid-template-columns: 1fr 1fr;
+        }
       }
       section {
-        border-top: 1px solid var(--line);
-        padding: 1rem 0;
-        max-width: 48rem;
+        min-width: 0;
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+      }
+      .head {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 1rem;
+        padding: 0.7rem 1rem;
+        border-bottom: 1px solid var(--line);
       }
       h2 {
-        font-size: 0.85rem;
+        margin: 0;
+        font: 600 0.85rem / 1 var(--mono);
         text-transform: uppercase;
         letter-spacing: 0.08em;
-        color: var(--mute);
-        margin: 0 0 0.5rem;
+      }
+      .status {
+        font: 600 0.8rem / 1 var(--mono);
+        color: var(--wait);
+      }
+      section[data-state="ok"] .status {
+        color: var(--ok);
+      }
+      section[data-state="error"] .status {
+        color: var(--bad);
       }
       pre {
         margin: 0;
+        padding: 1rem;
         white-space: pre-wrap;
-        word-break: break-word;
-        font-family: "IBM Plex Mono", ui-monospace, monospace;
-        font-size: 0.85rem;
-        line-height: 1.45;
+        overflow-wrap: anywhere;
+        font: 0.85rem / 1.55 var(--mono);
       }
-      .err {
-        color: #8b1e1e;
+      section[data-state="error"] pre {
+        color: var(--bad);
+      }
+      section[data-state="empty"] pre,
+      section[data-state="loading"] pre {
+        color: var(--mute);
+      }
+      footer {
+        margin-top: 1.25rem;
+        color: var(--mute);
+        font-size: 0.9rem;
+      }
+      :focus-visible {
+        outline: 3px solid #0b57d0;
+        outline-offset: 2px;
+      }
+      @media (prefers-color-scheme: dark) {
+        :focus-visible {
+          outline-color: #8ab4f8;
+        }
       }
     </style>
   </head>
   <body>
-    <h1>mesh-inspector</h1>
-    <p class="lede">
-      Read-only view of public node surfaces. Prompts, model output, and checkpoints
-      are never fetched.
-    </p>
-    <section>
-      <h2>health</h2>
-      <pre id="health">loading…</pre>
-    </section>
-    <section>
-      <h2>stats</h2>
-      <pre id="stats">loading…</pre>
-    </section>
-    <section>
-      <h2>profile</h2>
-      <pre id="profile">loading…</pre>
-    </section>
-    <section>
-      <h2>attestation</h2>
-      <pre id="attestation">loading…</pre>
-    </section>
+    <header>
+      <h1>mesh-inspector</h1>
+      <p class="lede">
+        Read-only view of public node surfaces. Prompts, model output, and checkpoints
+        are never fetched.
+      </p>
+    </header>
+    <main class="grid">
+      <section data-state="loading" aria-labelledby="h-health">
+        <div class="head"><h2 id="h-health">health</h2><span class="status" id="s-health">loading</span></div>
+        <pre id="health">Waiting for the node.</pre>
+      </section>
+      <section data-state="loading" aria-labelledby="h-stats">
+        <div class="head"><h2 id="h-stats">stats</h2><span class="status" id="s-stats">loading</span></div>
+        <pre id="stats">Waiting for the node.</pre>
+      </section>
+      <section data-state="loading" aria-labelledby="h-profile">
+        <div class="head"><h2 id="h-profile">profile</h2><span class="status" id="s-profile">loading</span></div>
+        <pre id="profile">Waiting for the node.</pre>
+      </section>
+      <section data-state="loading" aria-labelledby="h-attestation">
+        <div class="head"><h2 id="h-attestation">attestation</h2><span class="status" id="s-attestation">loading</span></div>
+        <pre id="attestation">Waiting for the node.</pre>
+      </section>
+    </main>
+    <footer>
+      <p id="refresh">Refreshes every 5 seconds.</p>
+    </footer>
     <script>
       const PATHS = {
         health: "/proxy/health",
@@ -87,20 +163,37 @@
 
       const FETCH_TIMEOUT_MS = 4000;
       const REFRESH_DELAY_MS = 5000;
+      const JSON_INDENT = 2;
+
+      function pretty(text) {
+        try {
+          return JSON.stringify(JSON.parse(text), null, JSON_INDENT);
+        } catch {
+          return text;
+        }
+      }
+
+      function show(id, state, label, body) {
+        const el = document.getElementById(id);
+        el.textContent = body;
+        el.closest("section").dataset.state = state;
+        document.getElementById(`s-${id}`).textContent = label;
+      }
 
       async function load(id, path) {
-        const el = document.getElementById(id);
-        let ok = false;
         try {
           const res = await fetch(path, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
           const text = await res.text();
-          ok = res.ok;
-          el.textContent = ok ? text : `HTTP ${res.status}: ${text}`;
+          if (!res.ok) {
+            show(id, "error", `HTTP ${res.status}`, text || `The node answered HTTP ${res.status}.`);
+          } else if (text.trim() === "") {
+            show(id, "empty", "empty", "The node returned no data for this surface.");
+          } else {
+            show(id, "ok", "ok", pretty(text));
+          }
         } catch (error) {
-          el.textContent = String(error);
+          show(id, "error", "unreachable", `Could not reach the node: ${String(error)}`);
         }
-        // toggle, not add: a panel that recovers must stop rendering red.
-        el.classList.toggle("err", !ok);
       }
 
       // One cycle at a time. A plain setInterval overlapped with itself once a
@@ -108,6 +201,8 @@
       // newer one.
       async function refreshAll() {
         await Promise.all(Object.entries(PATHS).map(([id, path]) => load(id, path)));
+        document.getElementById("refresh").textContent =
+          `Updated ${new Date().toLocaleTimeString()}. Refreshes every 5 seconds.`;
         setTimeout(refreshAll, REFRESH_DELAY_MS);
       }
       void refreshAll();
