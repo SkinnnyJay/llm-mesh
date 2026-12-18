@@ -274,13 +274,16 @@ describe("createHttpPeerTransport", () => {
       yield { requestId: envelope.requestId, sequence: 0, type: "accepted" };
       await abortedPromise;
     };
-    const transport = track(createHttpPeerTransport({ executionTimeoutMs: 20 }));
-    const { baseUrl } = await transport.listen(handler);
-    const connection = await transport.dial(baseUrl);
+    // Only the server gets the short deadline. Its timer starts once the handler runs, so the
+    // abort cannot fire before the request arrives (a 20ms client deadline can, under load).
+    const server = track(createHttpPeerTransport({ executionTimeoutMs: 20 }));
+    const { baseUrl } = await server.listen(handler);
+    const connection = await track(createHttpPeerTransport()).dial(baseUrl);
 
-    await expect(
-      collect(connection.execute(await buildEnvelope("deadline", "req_deadline", "msg_deadline"))),
-    ).rejects.toThrow(/timeout/i);
+    const events = await collect(
+      connection.execute(await buildEnvelope("deadline", "req_deadline", "msg_deadline")),
+    );
+    expect(events.map((event) => event.type)).toEqual(["accepted"]);
     await expect.poll(() => aborted, { timeout: 15_000 }).toBe(true);
     await connection.close();
   });

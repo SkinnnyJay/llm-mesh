@@ -3,6 +3,8 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { connect, type Socket } from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 import { asRequestId, asSessionId, defined } from "@mesh/domain";
 import { createIdentityFromSeed, type IdentityProvider } from "@mesh/identity";
 import {
@@ -27,6 +29,14 @@ afterEach(async () => {
 });
 
 const CAP = 32;
+
+/** Heap still reachable after a full collection, so allocator slack and garbage do not count. */
+function retainedHeap(): number {
+  setFlagsFromString("--expose-gc");
+  const collect = runInNewContext("gc") as () => void;
+  collect();
+  return process.memoryUsage().heapUsed;
+}
 
 async function node(options: { maxConnections?: number } = {}): Promise<RunningNode> {
   const dataDir = await mkdtemp(
@@ -125,19 +135,20 @@ describe("pressure — hostile traffic", () => {
         ),
     ];
 
-    const rssBefore = process.memoryUsage().rss;
+    const heapBefore = retainedHeap();
     for (let wave = 0; wave < 20; wave += 1) {
       const refused = await Promise.all(
         Array.from({ length: 50 }, (_, i) => defined(kinds[i % kinds.length])()),
       );
       expect(refused.every(Boolean)).toBe(true);
     }
-    const grewBy = process.memoryUsage().rss - rssBefore;
+    const grewBy = retainedHeap() - heapBefore;
 
     expect((await fetch(`${target.baseUrl}/health`)).ok).toBe(true);
     const honest = await createIdentityFromSeed(randomBytes(32));
     expect(served(await execute(target.baseUrl, await signed(honest)))).toBe(true);
-    expect(grewBy).toBeLessThan(256 * 1024 * 1024);
+    // Measured about 4.6 MiB retained; 1000 leaked requests would hold gigabytes.
+    expect(grewBy).toBeLessThan(32 * 1024 * 1024);
   });
 
   it("runs one envelope once when fifty copies arrive together", { timeout: 60_000 }, async () => {
