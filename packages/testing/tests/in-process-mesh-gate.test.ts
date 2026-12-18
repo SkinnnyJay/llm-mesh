@@ -12,19 +12,8 @@ import {
 import { createMemorySessionStore } from "@mesh/sessions";
 import { ed25519 } from "@noble/curves/ed25519.js";
 import { describe, expect, it } from "vitest";
+import { bytesToHex, collect } from "../src/helpers.js";
 import { createFakeExecutor, MeshTestHarness } from "../src/index.js";
-
-async function collect<T>(iterable: AsyncIterable<T>): Promise<T[]> {
-  const values: T[] = [];
-  for await (const value of iterable) {
-    values.push(value);
-  }
-  return values;
-}
-
-function bytesToHex(bytes: Uint8Array): string {
-  return Buffer.from(bytes).toString("hex");
-}
 
 async function createSignedEnvelope(
   prompt: string,

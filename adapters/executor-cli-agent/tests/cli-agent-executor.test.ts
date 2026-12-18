@@ -2,17 +2,12 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { asRequestId, MeshErrorCode } from "@mesh/domain";
 import type { ExecutionEvent } from "@mesh/node-core";
+import { collect } from "@mesh/testing";
 import { describeExecutorContract } from "@mesh/testing/executor-contract";
 import { describe, expect, it } from "vitest";
 import { buildCliAgentArgv, createCliAgentExecutor, normalizeCliAgentName } from "../src/index.js";
 
 const FAKE_ACPX = resolve(fileURLToPath(import.meta.url), "../../tests/bin/fake-acpx.mjs");
-
-async function collect(events: AsyncIterable<ExecutionEvent>): Promise<ExecutionEvent[]> {
-  const out: ExecutionEvent[] = [];
-  for await (const ev of events) out.push(ev);
-  return out;
-}
 
 function makeExecutor(agent: "claude" | "codex" | "cursor" = "claude") {
   return createCliAgentExecutor({

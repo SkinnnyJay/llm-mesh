@@ -1,5 +1,6 @@
 import { asRequestId, MeshErrorCode } from "@mesh/domain";
 import type { ExecutionEvent } from "@mesh/node-core";
+import { collect } from "@mesh/testing";
 import { describeExecutorContract } from "@mesh/testing/executor-contract";
 import { describe, expect, it, vi } from "vitest";
 import { createOllamaExecutor, MAX_OLLAMA_STREAM_BUFFER_BYTES } from "../src/index.js";
@@ -36,14 +37,6 @@ function chunk(content: string, done = false): string {
 
 function stubFetch(responder: () => Response | Promise<Response>): typeof globalThis.fetch {
   return vi.fn(async () => responder()) as unknown as typeof globalThis.fetch;
-}
-
-async function collect(events: AsyncIterable<ExecutionEvent>): Promise<ExecutionEvent[]> {
-  const observed: ExecutionEvent[] = [];
-  for await (const event of events) {
-    observed.push(event);
-  }
-  return observed;
 }
 
 describe("createOllamaExecutor", () => {

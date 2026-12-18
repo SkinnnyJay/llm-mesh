@@ -9,18 +9,9 @@ import {
 } from "@mesh/protocol";
 import { createMemorySessionStore } from "@mesh/sessions";
 import { describe, expect, it } from "vitest";
+import { bytesToHex, collect } from "../src/helpers.js";
 import { createInProcessTransport } from "../src/in-process-transport.js";
 import { describePeerTransportContract } from "../src/transport-contract.js";
-
-async function collect<T>(gen: AsyncIterable<T>): Promise<T[]> {
-  const out: T[] = [];
-  for await (const item of gen) out.push(item);
-  return out;
-}
-
-function hex(bytes: Uint8Array): string {
-  return Buffer.from(bytes).toString("hex");
-}
 
 const CLOCK = 1_000;
 const CLIENT_SEED = Uint8Array.from({ length: 32 }, (_, i) => i + 1);
@@ -39,7 +30,7 @@ async function buildEnvelope(
     protocol: "mesh/1",
     messageId,
     sender,
-    senderPublicKey: hex(pk),
+    senderPublicKey: bytesToHex(pk),
     payloadType: "chat",
     issuedAtMs: CLOCK,
     expiresAtMs: CLOCK + 60_000,
@@ -50,7 +41,7 @@ async function buildEnvelope(
     payload: { prompt, policy },
   };
   const sig = await senderIdentity.sign(canonicalBytes(base));
-  return { ...base, signature: hex(sig) };
+  return { ...base, signature: bytesToHex(sig) };
 }
 
 async function makeNode() {

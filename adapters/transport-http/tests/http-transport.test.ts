@@ -14,7 +14,7 @@ import {
   type SignableEnvelope,
 } from "@mesh/protocol";
 import { createMemorySessionStore } from "@mesh/sessions";
-import { createFakeExecutor } from "@mesh/testing";
+import { bytesToHex, collect, createFakeExecutor } from "@mesh/testing";
 import { afterEach, describe, expect, it } from "vitest";
 import { createHttpPeerTransport } from "../src/index.js";
 
@@ -35,16 +35,6 @@ function track(transport: PeerTransport): PeerTransport {
   return transport;
 }
 
-async function collect<T>(source: AsyncIterable<T>): Promise<T[]> {
-  const out: T[] = [];
-  for await (const item of source) out.push(item);
-  return out;
-}
-
-function hex(bytes: Uint8Array): string {
-  return Buffer.from(bytes).toString("hex");
-}
-
 async function buildEnvelope(
   prompt: string,
   requestId = "req_h1",
@@ -56,7 +46,7 @@ async function buildEnvelope(
     protocol: "mesh/1",
     messageId,
     sender: await senderIdentity.getNodeId(),
-    senderPublicKey: hex(await senderIdentity.getPublicKey()),
+    senderPublicKey: bytesToHex(await senderIdentity.getPublicKey()),
     payloadType: "chat",
     issuedAtMs: CLOCK,
     expiresAtMs: CLOCK + 60_000,
@@ -67,7 +57,7 @@ async function buildEnvelope(
     payload: { prompt, policy },
   };
   const signature = await senderIdentity.sign(canonicalBytes(base));
-  return { ...base, signature: hex(signature) };
+  return { ...base, signature: bytesToHex(signature) };
 }
 
 async function makeNodeHandler(): Promise<IncomingExecuteHandler> {

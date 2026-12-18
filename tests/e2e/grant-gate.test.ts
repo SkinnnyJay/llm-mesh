@@ -13,6 +13,7 @@ import {
   type SignableEnvelope,
   type SignedGrant,
 } from "@mesh/protocol";
+import { bytesToHex } from "@mesh/testing";
 import { createHttpPeerTransport, rehydrateCheckpointHttp } from "@mesh/transport-http";
 import { afterEach, describe, expect, it } from "vitest";
 import { grantRoot, issueGrant } from "../../apps/mesh-node/src/grant.js";
@@ -34,10 +35,6 @@ async function tempDir(): Promise<string> {
   return dir;
 }
 
-function hex(bytes: Uint8Array): string {
-  return Buffer.from(bytes).toString("hex");
-}
-
 async function signEnvelope(
   sender: IdentityProvider,
   grant?: SignedGrant,
@@ -49,7 +46,7 @@ async function signEnvelope(
     protocol: "mesh/1",
     messageId: `msg_${randomUUID()}`,
     sender: await sender.getNodeId(),
-    senderPublicKey: hex(await sender.getPublicKey()),
+    senderPublicKey: bytesToHex(await sender.getPublicKey()),
     payloadType: "chat",
     issuedAtMs,
     expiresAtMs: issuedAtMs + 60_000,
@@ -60,7 +57,7 @@ async function signEnvelope(
     ...(grant === undefined ? {} : { grant }),
     payload: { prompt: "PING!", policy },
   };
-  return { ...unsigned, signature: hex(await sender.sign(canonicalBytes(unsigned))) };
+  return { ...unsigned, signature: bytesToHex(await sender.sign(canonicalBytes(unsigned))) };
 }
 
 async function executeAgainst(baseUrl: string, envelope: Envelope): Promise<ExecutionEvent[]> {
@@ -96,7 +93,7 @@ describe("grant gate — a node executes only for principals its root vouched fo
     running.push(node);
 
     const client = await createIdentityFromSeed(Uint8Array.from({ length: 32 }, (_, i) => i + 7));
-    const subjectPublicKey = hex(await client.getPublicKey());
+    const subjectPublicKey = bytesToHex(await client.getPublicKey());
     const common = { subjectPublicKey, executors: ["fake"], ttlSeconds: 3_600 };
 
     const granted = await executeAgainst(
@@ -130,7 +127,7 @@ describe("grant gate — a node executes only for principals its root vouched fo
     const client = await createIdentityFromSeed(Uint8Array.from({ length: 32 }, (_, i) => i + 11));
     const expired = await issueGrant({
       rootKeyPath: rootKey,
-      subjectPublicKey: hex(await client.getPublicKey()),
+      subjectPublicKey: bytesToHex(await client.getPublicKey()),
       executors: ["fake"],
       ttlSeconds: 60,
       now: Date.now() - 3_600_000,
@@ -173,7 +170,7 @@ describe("grant gate — a node executes only for principals its root vouched fo
     const client = await createIdentityFromSeed(Uint8Array.from({ length: 32 }, (_, i) => i + 23));
     const grant = await issueGrant({
       rootKeyPath: rootKey,
-      subjectPublicKey: hex(await client.getPublicKey()),
+      subjectPublicKey: bytesToHex(await client.getPublicKey()),
       executors: ["fake"],
       ttlSeconds: 3_600,
     });
@@ -231,7 +228,7 @@ describe("grant gate — a node executes only for principals its root vouched fo
     const client = await createIdentityFromSeed(Uint8Array.from({ length: 32 }, (_, i) => i + 31));
     const grant = await issueGrant({
       rootKeyPath: rootKey,
-      subjectPublicKey: hex(await client.getPublicKey()),
+      subjectPublicKey: bytesToHex(await client.getPublicKey()),
       executors: ["fake"],
       ttlSeconds: 3_600,
     });
@@ -257,7 +254,7 @@ describe("grant gate — a node executes only for principals its root vouched fo
     const client = await createIdentityFromSeed(Uint8Array.from({ length: 32 }, (_, i) => i + 17));
     const grant = await issueGrant({
       rootKeyPath: rootKey,
-      subjectPublicKey: hex(await client.getPublicKey()),
+      subjectPublicKey: bytesToHex(await client.getPublicKey()),
       executors: ["fake"],
       ttlSeconds: 3_600,
     });
@@ -313,7 +310,7 @@ describe("failover does not weaken policy (invariant 8)", () => {
     const client = await createIdentityFromSeed(Uint8Array.from({ length: 32 }, (_, i) => i + 37));
     const grant = await issueGrant({
       rootKeyPath: rootKey,
-      subjectPublicKey: hex(await client.getPublicKey()),
+      subjectPublicKey: bytesToHex(await client.getPublicKey()),
       executors: ["fake"],
       ttlSeconds: 3_600,
     });
@@ -439,7 +436,7 @@ describe("checkpointPush scope end to end", () => {
     const gatewayIdentityPath = path.join(await tempDir(), "identity.json");
     const { loadOrCreateIdentity } = await import("@mesh/identity");
     const gatewayIdentity = await loadOrCreateIdentity(gatewayIdentityPath);
-    const gatewayKey = hex(await gatewayIdentity.getPublicKey());
+    const gatewayKey = bytesToHex(await gatewayIdentity.getPublicKey());
 
     const withPush = path.join(dir, "gateway-push.grant.json");
     await writeFile(

@@ -12,7 +12,7 @@ import {
   type SignableEnvelope,
 } from "@mesh/protocol";
 import { createSqliteSessionStore } from "@mesh/session-sqlite";
-import { createFakeExecutor } from "@mesh/testing";
+import { bytesToHex, collect, createFakeExecutor } from "@mesh/testing";
 import { createHttpPeerTransport } from "@mesh/transport-http";
 import BetterSqlite3 from "better-sqlite3";
 import { afterEach, describe, expect, it } from "vitest";
@@ -27,16 +27,6 @@ function tempDbPath(): string {
   return path.join(os.tmpdir(), `mesh-${randomBytes(8).toString("hex")}.db`);
 }
 
-async function collect<T>(source: AsyncIterable<T>): Promise<T[]> {
-  const out: T[] = [];
-  for await (const item of source) out.push(item);
-  return out;
-}
-
-function hex(bytes: Uint8Array): string {
-  return Buffer.from(bytes).toString("hex");
-}
-
 async function buildEnvelope(
   prompt: string,
   sessionId = "session_m1b",
@@ -49,7 +39,7 @@ async function buildEnvelope(
     protocol: "mesh/1",
     messageId,
     sender: await senderIdentity.getNodeId(),
-    senderPublicKey: hex(await senderIdentity.getPublicKey()),
+    senderPublicKey: bytesToHex(await senderIdentity.getPublicKey()),
     payloadType: "chat",
     issuedAtMs: CLOCK,
     expiresAtMs: EXPIRES,
@@ -60,7 +50,7 @@ async function buildEnvelope(
     payload: { prompt, policy },
   };
   const signature = await senderIdentity.sign(canonicalBytes(base));
-  return { ...base, signature: hex(signature) };
+  return { ...base, signature: bytesToHex(signature) };
 }
 
 const openTransports: PeerTransport[] = [];

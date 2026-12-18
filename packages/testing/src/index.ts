@@ -3,5 +3,6 @@
 // Import them via "@mesh/testing/executor-contract" and
 // "@mesh/testing/transport-contract".
 export { createFakeExecutor, type FakeExecutorOptions } from "@mesh/node-core";
+export { bytesToHex, collect } from "./helpers.js";
 export { createInProcessTransport } from "./in-process-transport.js";
 export { MeshTestHarness } from "./mesh-test-harness.js";

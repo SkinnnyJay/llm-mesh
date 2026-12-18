@@ -13,7 +13,7 @@ import {
   type SignableEnvelope,
 } from "@mesh/protocol";
 import { createMemorySessionStore } from "@mesh/sessions";
-import { createFakeExecutor } from "@mesh/testing";
+import { bytesToHex, createFakeExecutor } from "@mesh/testing";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   createLibp2pPeerTransport,
@@ -44,10 +44,6 @@ function track(transport: Libp2pPeerTransport): Libp2pPeerTransport {
   return transport;
 }
 
-function hex(bytes: Uint8Array): string {
-  return Buffer.from(bytes).toString("hex");
-}
-
 async function buildEnvelope(prompt: string): Promise<Envelope> {
   const senderIdentity = await createIdentityFromSeed(CLIENT_SEED);
   const policy = { localOnly: false };
@@ -55,7 +51,7 @@ async function buildEnvelope(prompt: string): Promise<Envelope> {
     protocol: "mesh/1",
     messageId: "msg_p1",
     sender: await senderIdentity.getNodeId(),
-    senderPublicKey: hex(await senderIdentity.getPublicKey()),
+    senderPublicKey: bytesToHex(await senderIdentity.getPublicKey()),
     payloadType: "chat",
     issuedAtMs: CLOCK,
     expiresAtMs: CLOCK + 60_000,
@@ -66,7 +62,7 @@ async function buildEnvelope(prompt: string): Promise<Envelope> {
     payload: { prompt, policy },
   };
   const signature = await senderIdentity.sign(canonicalBytes(base));
-  return { ...base, signature: hex(signature) };
+  return { ...base, signature: bytesToHex(signature) };
 }
 
 async function makeNode(seed: Uint8Array, options: { requireCheckpointProof?: boolean } = {}) {
