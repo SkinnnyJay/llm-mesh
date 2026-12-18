@@ -1,6 +1,7 @@
 import { MeshErrorCode, type PublicMeshError, publicError } from "@mesh/domain";
 import type { AdmittedEnvelope } from "./admission.js";
 import { type NodeRuntime, now } from "./node-runtime.js";
+import { ReplayMemoryFullError, replayFullRefusal } from "./replay-memory.js";
 import { type DenialContext, DenialReason } from "./request-denial.js";
 import { DEFAULT_MAX_CONCURRENT_PER_SENDER } from "./types.js";
 
@@ -60,12 +61,18 @@ export async function passSenderGates(
   // record. Copies arriving together all pass it, so this claim decides. It
   // comes after the quota gates, so a request refused for volume has not used
   // up its message id and the sender can retry the same envelope.
-  const claimed = await options.replayMemory.remember(
-    admitted.sender,
-    admitted.messageId,
-    admitted.expiresAtMs,
-    now(options),
-  );
+  let claimed: boolean;
+  try {
+    claimed = await options.replayMemory.remember(
+      admitted.sender,
+      admitted.messageId,
+      admitted.expiresAtMs,
+      now(options),
+    );
+  } catch (error) {
+    if (!(error instanceof ReplayMemoryFullError)) throw error;
+    return refuse(admitted, replayFullRefusal(), DenialReason.ReplayFull);
+  }
   if (!claimed) {
     const denial = publicError(MeshErrorCode.Replay, "duplicate message id");
     return refuse(admitted, denial, DenialReason.ConcurrentReplay);

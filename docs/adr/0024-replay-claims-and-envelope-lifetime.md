@@ -23,7 +23,7 @@ arrangement:
    ADR 0017 did not hold under concurrency.
 3. **Nothing bounded an envelope's lifetime.** Replay memory has to hold a
    message id until its envelope expires. An envelope valid until 2099 holds a
-   SQLite row until 2099. The in-memory store, which evicts its oldest entry
+   SQLite row until 2099. The in-memory store, which evicted its oldest entry
    when full, could be flushed by a burst of fresh envelopes from throwaway
    keys, after which a still-valid victim envelope would replay.
 
@@ -60,11 +60,7 @@ arrangement:
 
 ## Consequences
 
-Replay memory now holds an id for at most 10 minutes plus skew. A flood of
-fresh envelopes can still fill the in-memory store and evict the oldest live
-entries. With the cap, the window in which an evicted envelope could replay is
-at most that long, and production nodes use SQLite, which never evicts a live
-entry.
+Replay memory now holds an id for at most 10 minutes plus skew.
 
 Clients in this repository send 60-second envelopes and are unaffected.
 `client-core` now throws when `expiresInMs` is above 10 minutes, so a caller
@@ -73,3 +69,16 @@ learns that at construction instead of from every request failing.
 A node whose clock runs more than a minute behind its clients refuses their
 envelopes as not yet valid. That is the same operational cost grants already
 carry, and the message names the cause.
+
+## Update, 2026-12-17: a full store refuses instead of evicting
+
+The in-memory store no longer evicts a live entry. When it holds
+`maxEntries` live ids, `remember` throws `ReplayMemoryFullError` for a new id
+(an expired id is dropped first, and a live id can still be extended). The
+node answers `RESOURCE_EXCEEDED` ("node is not accepting new requests"),
+logs a `request.denied` warning with reason `replay.full`, and refuses a
+checkpoint push or rehydration the same way, because adopting consumed ids it
+cannot hold would reopen their replay window. A node under such a flood
+refuses new work until entries expire, at most 10 minutes plus skew. That is
+a denial of service the attacker pays for with signed envelopes, and it
+stays bounded, where evicting would have turned it into double execution.

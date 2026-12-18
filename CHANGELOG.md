@@ -18,6 +18,11 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Security
 
+- The in-memory replay store refuses new envelopes when full of live ids
+  (`RESOURCE_EXCEEDED`, logged as `replay.full`) instead of evicting the
+  oldest. A flood of fresh keys could previously make a captured envelope run
+  again. `ReplayMemory.remember` may now throw `ReplayMemoryFullError`
+  ([ADR 0024](docs/adr/0024-replay-claims-and-envelope-lifetime.md)).
 - A resume (`Last-Event-ID` or `resumeFromSequence`) now counts against the
   per-sender rate limit. A held envelope could previously pull cached output
   without bound ([ADR 0027](docs/adr/0027-resume-is-rate-limited.md)).

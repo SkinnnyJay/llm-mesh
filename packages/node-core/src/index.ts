@@ -17,7 +17,7 @@ export { createInProcessNode } from "./in-process-node.js";
 export type { PeerRef, TrustProfile } from "./placement.js";
 export { selectPeers } from "./placement.js";
 export type { ReplayMemory } from "./replay-memory.js";
-export { createMemoryReplayMemory } from "./replay-memory.js";
+export { createMemoryReplayMemory, ReplayMemoryFullError } from "./replay-memory.js";
 export type { InProcessNode } from "./types.js";
 export {
   DEFAULT_MAX_CONCURRENT_PER_SENDER,

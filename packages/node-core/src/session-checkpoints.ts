@@ -26,6 +26,7 @@ import { signCheckpoint, verifyCheckpoint } from "./checkpoint.js";
 import { bytesToHex } from "./hex.js";
 import { loggerFor } from "./logger.js";
 import { refusePush } from "./push-proof.js";
+import { ReplayMemoryFullError, replayFullRefusal } from "./replay-memory.js";
 import { type SessionCache, touchSession } from "./session-cache.js";
 import type { InProcessNodeOptions } from "./types.js";
 
@@ -151,6 +152,13 @@ export async function rehydrateCheckpoint(
     return ok(undefined);
   }
 
+  try {
+    await adoptReplayMemory(checkpoint, options);
+  } catch (error) {
+    if (!(error instanceof ReplayMemoryFullError)) throw error;
+    return err(replayFullRefusal());
+  }
+
   const saved = await options.sessionStore.put(
     {
       sessionId,
@@ -165,7 +173,6 @@ export async function rehydrateCheckpoint(
     return saved;
   }
 
-  await adoptReplayMemory(checkpoint, options);
   const session = touchSession(sessions, sessionId, maxCachedSessions);
   session.consumed = [...checkpoint.consumedMessages];
   session.checkpoint = checkpoint;

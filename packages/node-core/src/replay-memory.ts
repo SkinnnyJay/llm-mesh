@@ -1,3 +1,5 @@
+import { MeshErrorCode, type PublicMeshError, publicError } from "@mesh/domain";
+
 export interface ReplayMemory {
   has(sender: string, messageId: string, now?: number): Promise<boolean>;
   /**
@@ -7,8 +9,24 @@ export interface ReplayMemory {
    * The check and the write must be one atomic step. Copies of one envelope
    * that arrive together all pass `has` before any of them is recorded, so
    * this result, not `has`, is what decides which copy runs.
+   *
+   * Throws `ReplayMemoryFullError` when a new id would not fit. A live entry is
+   * never evicted to make room: that would let a burst of fresh envelopes
+   * reopen the replay window of an earlier one.
    */
   remember(sender: string, messageId: string, expiresAtMs: number, now?: number): Promise<boolean>;
+}
+
+/** What a caller sees when the replay memory cannot take another id. */
+export function replayFullRefusal(): PublicMeshError {
+  return publicError(MeshErrorCode.ResourceExceeded, "node is not accepting new requests");
+}
+
+export class ReplayMemoryFullError extends Error {
+  constructor() {
+    super("replay memory is full of live entries");
+    this.name = "ReplayMemoryFullError";
+  }
 }
 
 const DEFAULT_MAX_REPLAY_ENTRIES = 4_096;
@@ -40,12 +58,8 @@ export function createMemoryReplayMemory(options: { maxEntries?: number } = {}):
       for (const [other, expiry] of seen) {
         if (expiry < now) seen.delete(other);
       }
-      seen.delete(key);
+      if (!live && seen.size >= maxEntries) throw new ReplayMemoryFullError();
       seen.set(key, live ? Math.max(existing, expiresAtMs) : expiresAtMs);
-      for (const oldest of seen.keys()) {
-        if (seen.size <= maxEntries) break;
-        seen.delete(oldest);
-      }
       return !live;
     },
   };

@@ -10,6 +10,7 @@ export const DenialReason = {
   RateQuota: "quota.rate",
   SenderQuota: "quota.sender",
   ConcurrentReplay: "replay.concurrent",
+  ReplayFull: "replay.full",
 } as const;
 
 export interface DenialContext {

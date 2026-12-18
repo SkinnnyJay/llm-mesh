@@ -13,6 +13,7 @@ import {
   type SignedGrant,
 } from "@mesh/protocol";
 import { hexToBytes } from "./hex.js";
+import { ReplayMemoryFullError, replayFullRefusal } from "./replay-memory.js";
 import type { InProcessNodeOptions } from "./types.js";
 
 function grantClaimRefusal(
@@ -102,6 +103,30 @@ async function verifiedPusherKey(proof: CheckpointPushProof): Promise<Uint8Array
   return verified ? pusherKey : null;
 }
 
+/**
+ * Consumes the proof through the replay memory this node already keeps, so a
+ * proof works exactly once and nothing new has to be bounded or expired. The
+ * claim is atomic, so two pushes of one proof arriving together cannot both win.
+ */
+async function claimProof(
+  proof: CheckpointPushProof,
+  options: InProcessNodeOptions,
+  now: number,
+): Promise<PublicMeshError | null> {
+  try {
+    const claimed = await options.replayMemory.remember(
+      CHECKPOINT_PUSH_REPLAY_SENDER,
+      proof.nonce,
+      proof.expiresAtMs,
+      now,
+    );
+    return claimed ? null : publicError(MeshErrorCode.Replay, "push proof already used");
+  } catch (error) {
+    if (!(error instanceof ReplayMemoryFullError)) throw error;
+    return replayFullRefusal();
+  }
+}
+
 export async function refusePush(
   checkpoint: SessionCheckpoint,
   proof: CheckpointPushProof | undefined,
@@ -138,17 +163,5 @@ export async function refusePush(
     if (refusal !== null) return refusal;
   }
 
-  // Consumed through the replay memory this node already keeps, so a proof
-  // works exactly once and nothing new has to be bounded or expired. The claim
-  // is atomic, so two pushes of one proof arriving together cannot both win.
-  const claimed = await options.replayMemory.remember(
-    CHECKPOINT_PUSH_REPLAY_SENDER,
-    proof.nonce,
-    proof.expiresAtMs,
-    now,
-  );
-  if (!claimed) {
-    return publicError(MeshErrorCode.Replay, "push proof already used");
-  }
-  return null;
+  return claimProof(proof, options, now);
 }
