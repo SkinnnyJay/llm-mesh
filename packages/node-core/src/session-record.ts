@@ -36,6 +36,15 @@ export function sessionOwnerRefusal(): PublicMeshError {
   return publicError(MeshErrorCode.PolicyDeny, "session belongs to another sender");
 }
 
+/**
+ * What a sender sees when the session was stored before sessions had owners.
+ * Nobody can be shown to have opened it, so nobody continues it until an
+ * operator records the owner (ADR 0028).
+ */
+export function unownedSessionRefusal(): PublicMeshError {
+  return publicError(MeshErrorCode.PolicyDeny, "session has no recorded owner");
+}
+
 export async function persistSession(
   admitted: AdmittedEnvelope,
   current: SessionRecord | null,

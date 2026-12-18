@@ -16,6 +16,11 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- A session stored before sessions had owners can no longer be claimed by the
+  next sender to name it. It is refused (`POLICY_DENY`, "session has no recorded
+  owner") until an operator records the owner with the command in
+  [ADR 0028](docs/adr/0028-sessions-have-an-owner.md).
+
 - A missing or unlaunchable CLI agent binary now fails the request. It used to
   raise an unhandled `error` event that terminated the node.
 

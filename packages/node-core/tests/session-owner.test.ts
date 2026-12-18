@@ -141,4 +141,34 @@ describe("a session belongs to the sender that opened it", () => {
 
     expect(result.ok).toBe(false);
   });
+
+  it("never lets a sender claim a session stored without an owner", async () => {
+    const seen: string[][] = [];
+    const sessionStore = createMemorySessionStore();
+    await sessionStore.put(
+      {
+        sessionId: SESSION,
+        version: 1,
+        policyDigest: await computePolicyDigest({ localOnly: false }),
+        recentMessages: [{ role: "user", text: "LEGACY SECRET" }],
+        updatedAtMs: 1,
+      },
+      0,
+    );
+    const node = await createInProcessNode({
+      identity: await identity(1),
+      executor: transcriptExecutor(seen),
+      replayMemory: createMemoryReplayMemory(),
+      sessionStore,
+      clock: () => 1_000,
+    });
+
+    const refused = await collect(
+      node.handle(await envelopeFrom(await identity(101), "msg_claim", "repeat")),
+    );
+
+    expect(failureCode(refused)).toBe(MeshErrorCode.PolicyDeny);
+    expect(seen).toEqual([]);
+    expect((await sessionStore.get(SESSION))?.ownerNodeId).toBeUndefined();
+  });
 });

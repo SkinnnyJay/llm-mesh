@@ -1,4 +1,10 @@
-import { MeshErrorCode, publicError, type RequestId, type SessionId } from "@mesh/domain";
+import {
+  MeshErrorCode,
+  type PublicMeshError,
+  publicError,
+  type RequestId,
+  type SessionId,
+} from "@mesh/domain";
 import type { ExecutionEvent } from "@mesh/protocol";
 import type { AdmittedEnvelope } from "./admission.js";
 import { executeWithinBudget, nextSequence } from "./budgeted-execution.js";
@@ -9,11 +15,15 @@ import type { RoutedRequest } from "./peer-routing.js";
 import { DenialReason, denyRequest } from "./request-denial.js";
 import { rememberHistory } from "./session-cache.js";
 import { issueCheckpoint } from "./session-checkpoints.js";
-import { persistSession, sessionOwnerRefusal } from "./session-record.js";
+import { persistSession, sessionOwnerRefusal, unownedSessionRefusal } from "./session-record.js";
 import { DEFAULT_MAX_CACHED_REQUESTS, type NodeExecutor } from "./types.js";
 
-function denySessionOwner(runtime: NodeRuntime, admitted: AdmittedEnvelope) {
-  return denyRequest(runtime.log, admitted.requestId as string, sessionOwnerRefusal(), {
+function denySessionOwner(
+  runtime: NodeRuntime,
+  admitted: AdmittedEnvelope,
+  denial: PublicMeshError,
+) {
+  return denyRequest(runtime.log, admitted.requestId as string, denial, {
     sessionId: admitted.sessionId as string,
     sender: admitted.sender,
     reason: DenialReason.SessionOwner,
@@ -28,8 +38,12 @@ async function* runAndPersist(
   const { options } = runtime;
   const { admitted, handleOptions, session } = request;
   const current = await options.sessionStore.get(admitted.sessionId as SessionId);
-  if (current?.ownerNodeId !== undefined && current.ownerNodeId !== admitted.sender) {
-    yield* denySessionOwner(runtime, admitted);
+  if (current !== null && current.ownerNodeId === undefined) {
+    yield* denySessionOwner(runtime, admitted, unownedSessionRefusal());
+    return;
+  }
+  if (current !== null && current.ownerNodeId !== admitted.sender) {
+    yield* denySessionOwner(runtime, admitted, sessionOwnerRefusal());
     return;
   }
   const history = current?.recentMessages ?? [];

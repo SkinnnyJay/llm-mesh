@@ -14,6 +14,7 @@ import {
 import { createSqliteSessionStore } from "@mesh/session-sqlite";
 import { createFakeExecutor } from "@mesh/testing";
 import { createHttpPeerTransport } from "@mesh/transport-http";
+import BetterSqlite3 from "better-sqlite3";
 import { afterEach, describe, expect, it } from "vitest";
 import { defined } from "../support/defined.js";
 
@@ -148,6 +149,49 @@ describe("SQLite session persisted after ping", () => {
     expect(record).not.toBeNull();
     expect(defined(record).sessionId).toBe(sessionId);
     expect(defined(record).recentMessages).toContainEqual({ role: "user", text: "PING!" });
+  });
+});
+
+describe("a session stored before owners existed", () => {
+  it("is refused to every sender, including the one that wrote it", async () => {
+    const dbPath = tempDbPath();
+    const legacy = new BetterSqlite3(dbPath);
+    legacy.exec(`
+      CREATE TABLE sessions (
+        session_id TEXT PRIMARY KEY,
+        version INTEGER NOT NULL,
+        policy_digest TEXT NOT NULL,
+        recent_messages TEXT NOT NULL,
+        updated_at_ms INTEGER NOT NULL
+      )
+    `);
+    const policyDigest = await computePolicyDigest({ localOnly: false });
+    legacy
+      .prepare("INSERT INTO sessions VALUES (?, 1, ?, ?, 1)")
+      .run(
+        "session_legacy",
+        policyDigest,
+        JSON.stringify([{ role: "user", text: "LEGACY SECRET" }]),
+      );
+    legacy.close();
+    const sessionStore = createSqliteSessionStore(dbPath);
+    const node = createInProcessNode({
+      identity: await createIdentityFromSeed(NODE_SEED),
+      executor: createFakeExecutor(),
+      replayMemory: createMemoryReplayMemory(),
+      sessionStore,
+      clock: () => CLOCK,
+    });
+
+    const events = await collect(
+      node.handle(await buildEnvelope("hi", "session_legacy", "req_legacy", "msg_legacy")),
+    );
+    const record = await sessionStore.get(asSessionId("session_legacy"));
+    sessionStore.close();
+
+    expect(events).toMatchObject([{ type: "failed", error: { code: MeshErrorCode.PolicyDeny } }]);
+    expect(defined(record).ownerNodeId).toBeUndefined();
+    expect(defined(record).version).toBe(1);
   });
 });
 

@@ -37,7 +37,8 @@ npm run mesh-client -- chat --url http://127.0.0.1:8787 --message "next turn" \
 A session belongs to the key that opened it ([ADR 0028](adr/0028-sessions-have-an-owner.md)).
 Without `--state-dir` every call signs with a new key, so a second call cannot
 continue the first call's session. The examples below pass it wherever they
-continue a session.
+continue a session. A session stored before owners existed is refused to every
+sender until an operator adopts it; the command is in the ADR.
 
 ### Two-node mesh
 
