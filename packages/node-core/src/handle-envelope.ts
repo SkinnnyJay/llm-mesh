@@ -6,7 +6,7 @@ import { type NodeRuntime, now } from "./node-runtime.js";
 import { routeToPeers } from "./peer-routing.js";
 import { denyRequest } from "./request-denial.js";
 import { isResumeWithCache, replayFromHistory } from "./resume-replay.js";
-import { passSenderGates } from "./sender-gates.js";
+import { passSenderGates, refuseIfRateLimited } from "./sender-gates.js";
 import { rememberConsumed, type SessionCache, touchSession } from "./session-cache.js";
 import type { HandleOptions } from "./types.js";
 
@@ -118,6 +118,11 @@ export async function* handleEnvelope(
     resumeAfter !== undefined &&
     isResumeWithCache(runtime, resumeAfter, value.requestId, value.sender)
   ) {
+    const limited = refuseIfRateLimited(runtime, value);
+    if (limited !== null) {
+      yield* denyRequest(runtime.log, envelope.requestId, limited.denial, limited.context);
+      return;
+    }
     yield* replayFromHistory(runtime, value, resumeAfter);
     return;
   }

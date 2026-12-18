@@ -18,6 +18,9 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Security
 
+- A resume (`Last-Event-ID` or `resumeFromSequence`) now counts against the
+  per-sender rate limit. A held envelope could previously pull cached output
+  without bound ([ADR 0027](docs/adr/0027-resume-is-rate-limited.md)).
 - Upgraded the libp2p set, including GossipSub 16 to 17, which bounds the
   topic subscriptions tracked per peer (GHSA-x2vm-cf3p-m2w8), and
   `@libp2p/crypto` 5.2.1 (GHSA-rvfr-cqwq-rc4j). Updated `semver`

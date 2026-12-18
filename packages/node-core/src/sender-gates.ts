@@ -4,20 +4,33 @@ import { type NodeRuntime, now } from "./node-runtime.js";
 import { type DenialContext, DenialReason } from "./request-denial.js";
 import { DEFAULT_MAX_CONCURRENT_PER_SENDER } from "./types.js";
 
-export type SenderGate =
-  | { ok: true; inFlight: number }
-  | { ok: false; denial: PublicMeshError; context: DenialContext };
+export type SenderRefusal = { ok: false; denial: PublicMeshError; context: DenialContext };
+export type SenderGate = { ok: true; inFlight: number } | SenderRefusal;
 
 function refuse(
   admitted: AdmittedEnvelope,
   denial: PublicMeshError,
   reason: NonNullable<DenialContext["reason"]>,
-): SenderGate {
+): SenderRefusal {
   return {
     ok: false,
     denial,
     context: { sessionId: admitted.sessionId as string, sender: admitted.sender, reason },
   };
+}
+
+/**
+ * The per-sender rate limit alone. A resume replays cached output without
+ * executing or claiming a message id, so this is the only quota it can pass,
+ * and it keeps an envelope's holder from pulling that output without bound.
+ */
+export function refuseIfRateLimited(
+  runtime: NodeRuntime,
+  admitted: AdmittedEnvelope,
+): SenderRefusal | null {
+  if (runtime.rateLimiter.admit(admitted.sender, now(runtime.options))) return null;
+  const denial = publicError(MeshErrorCode.ResourceExceeded, "sender is sending too fast");
+  return refuse(admitted, denial, DenialReason.RateQuota);
 }
 
 /**
@@ -31,10 +44,8 @@ export async function passSenderGates(
   const { options } = runtime;
   const senderId = admitted.sender;
 
-  if (!runtime.rateLimiter.admit(senderId, now(options))) {
-    const denial = publicError(MeshErrorCode.ResourceExceeded, "sender is sending too fast");
-    return refuse(admitted, denial, DenialReason.RateQuota);
-  }
+  const limited = refuseIfRateLimited(runtime, admitted);
+  if (limited !== null) return limited;
 
   const perSenderCap = options.maxConcurrentPerSender ?? DEFAULT_MAX_CONCURRENT_PER_SENDER;
   const inFlight = runtime.inFlightBySender.get(senderId) ?? 0;

@@ -37,3 +37,4 @@ and a `Date`.
 | [0024](0024-replay-claims-and-envelope-lifetime.md) | Replay memory is a claim, and an envelope's lifetime is bounded | Accepted |
 | [0025](0025-connection-limits.md) | Cap the sockets one address, and the whole node, may hold | Accepted |
 | [0026](0026-executors-report-usage.md) | Executors report the usage their models track | Accepted |
+| [0027](0027-resume-is-rate-limited.md) | A resume passes the sender's rate limit | Accepted |

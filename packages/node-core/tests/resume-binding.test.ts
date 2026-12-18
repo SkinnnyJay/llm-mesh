@@ -107,4 +107,35 @@ describe("resume is bound to the sender whose output it is", () => {
       resumed.some((event) => event.type === "failed" && event.error.code === MeshErrorCode.Replay),
     ).toBe(false);
   });
+
+  it("rate-limits resumes, so a held envelope cannot pull output without bound", async () => {
+    const node = createInProcessNode({
+      identity: await createIdentityFromSeed(NODE_SEED),
+      executor: countingExecutor(),
+      replayMemory: createMemoryReplayMemory(),
+      sessionStore: createMemorySessionStore(),
+      maxRequestsPerMinutePerSender: 3,
+      clock: () => 1_000,
+    });
+    const author = await createIdentityFromSeed(AUTHOR_SEED);
+    const held = await envelopeFrom(author, "msg_held");
+    await collect(node.handle(held));
+
+    let served = 0;
+    let refused = 0;
+    for (let i = 0; i < 10; i++) {
+      const events = await collect(node.handle(held, { resumeFromSequence: 0 }));
+      if (events.some((event) => event.type === "token")) served += 1;
+      if (
+        events.some(
+          (event) => event.type === "failed" && event.error.code === MeshErrorCode.ResourceExceeded,
+        )
+      ) {
+        refused += 1;
+      }
+    }
+
+    expect(served).toBe(2);
+    expect(refused).toBe(8);
+  });
 });
