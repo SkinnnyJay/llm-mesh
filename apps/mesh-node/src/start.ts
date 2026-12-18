@@ -1,7 +1,7 @@
 import { chmod, mkdir, readFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { type NodeId, OWNER_ONLY_DIR_MODE } from "@mesh/domain";
+import { defined, type NodeId, OWNER_ONLY_DIR_MODE } from "@mesh/domain";
 import { type IdentityProvider, loadOrCreateIdentity } from "@mesh/identity";
 import { createSilentLogger, type MeshLogger } from "@mesh/logging";
 import type { InProcessNode } from "@mesh/node-core";
@@ -11,7 +11,6 @@ import { announceAndDiscover } from "./announce.js";
 import { createCheckpointHooks } from "./checkpoint-hooks.js";
 import { createCoreNode } from "./core-node.js";
 import { NODE_NAME } from "./defaults.js";
-import { defined } from "./defined.js";
 import { createDisposers, type Disposers } from "./disposers.js";
 import { describeNode, type ExecutorSet, selectExecutors } from "./executor-set.js";
 import { createGossipedExecutors } from "./gossiped-executors.js";

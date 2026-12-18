@@ -1,11 +1,11 @@
 import type { Libp2p } from "@libp2p/interface";
 import { peerIdFromString } from "@libp2p/peer-id";
+import { defined } from "@mesh/domain";
 import type { ExecutionEvent, PeerConnection } from "@mesh/protocol";
 import { type Multiaddr, multiaddr } from "@multiformats/multiaddr";
 import { ABORT_EVENT } from "./abort-event.js";
 import { isPeerIdOnlyAddress, pickDialAddress } from "./addresses.js";
 import { streamExecute } from "./client.js";
-import { defined } from "./defined.js";
 import type { LazyHost } from "./host.js";
 import {
   BOOTSTRAP_DIAL_TIMEOUT_MS,

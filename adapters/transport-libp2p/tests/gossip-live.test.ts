@@ -1,7 +1,7 @@
+import { defined } from "@mesh/domain";
 import { createIdentityFromSeed } from "@mesh/identity";
 import type { NodeCapabilities } from "@mesh/protocol";
 import { afterEach, describe, expect, it } from "vitest";
-import { defined } from "../../../tests/support/defined.js";
 import {
   type CapabilityRecord,
   createLibp2pPeerTransport,

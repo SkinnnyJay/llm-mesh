@@ -1,4 +1,4 @@
-import { MeshErrorCode, publicError } from "@mesh/domain";
+import { defined, MeshErrorCode, publicError } from "@mesh/domain";
 import { createIdentityFromSeed } from "@mesh/identity";
 import { createInProcessNode, createMemoryReplayMemory, type Executor } from "@mesh/node-core";
 import { type PeerConnection, PeerRefusedError } from "@mesh/protocol";
@@ -12,7 +12,6 @@ import {
   type TurnOutcome,
 } from "@mesh/testing/chaos-harness";
 import { describe, expect, it } from "vitest";
-import { defined } from "../support/defined.js";
 
 const GATEWAY_SEED = Uint8Array.from({ length: 32 }, (_, i) => i + 1);
 

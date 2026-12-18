@@ -2,10 +2,9 @@ import { randomBytes } from "node:crypto";
 import { stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { asSessionId, MeshErrorCode } from "@mesh/domain";
+import { asSessionId, defined, MeshErrorCode } from "@mesh/domain";
 import BetterSqlite3 from "better-sqlite3";
 import { afterEach, describe, expect, it } from "vitest";
-import { defined } from "../../../tests/support/defined.js";
 import { createSqliteMeshStore, createSqliteSessionStore } from "../src/index.js";
 
 function tempDbPath(): string {

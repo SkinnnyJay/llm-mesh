@@ -1,10 +1,10 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { defined } from "@mesh/domain";
 import { describe, expect, it } from "vitest";
 // @ts-expect-error -- plain .mjs build script, no declarations
 import { buildOrder } from "../scripts/build-topo.mjs";
-import { defined } from "./support/defined.js";
 
 const repoRoot = fileURLToPath(new URL("../", import.meta.url));
 

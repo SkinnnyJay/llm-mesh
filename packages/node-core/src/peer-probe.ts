@@ -1,5 +1,4 @@
-import { MS_PER_MINUTE } from "@mesh/domain";
-import { defined } from "./defined.js";
+import { defined, MS_PER_MINUTE } from "@mesh/domain";
 import type { PeerRef } from "./placement.js";
 import type { InProcessNodeOptions } from "./types.js";
 

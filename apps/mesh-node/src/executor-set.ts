@@ -1,8 +1,8 @@
 import { createSoftwareAttestationProvider, issueNodeProfile } from "@mesh/attest";
 import type { NodeId } from "@mesh/domain";
+import { defined } from "@mesh/domain";
 import type { IdentityProvider } from "@mesh/identity";
 import { DEFAULT_TRUST_PROFILE, type NodeCapabilities } from "@mesh/protocol";
-import { defined } from "./defined.js";
 import { selectExecutor } from "./executor-factory.js";
 import type { ParsedStartNodeOptions } from "./options.js";
 

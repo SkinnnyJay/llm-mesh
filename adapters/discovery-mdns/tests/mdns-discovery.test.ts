@@ -1,5 +1,5 @@
+import { defined } from "@mesh/domain";
 import { describe, expect, it, vi } from "vitest";
-import { defined } from "../../../tests/support/defined.js";
 import type { DiscoveredPeer } from "../src/mdns-discovery.js";
 import { createMdnsDiscovery } from "../src/mdns-discovery.js";
 

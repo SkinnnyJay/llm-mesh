@@ -1,4 +1,4 @@
-import { asRequestId, asSessionId, MeshErrorCode } from "@mesh/domain";
+import { asRequestId, asSessionId, defined, MeshErrorCode } from "@mesh/domain";
 import { createIdentityFromSeed } from "@mesh/identity";
 import {
   canonicalBytes,
@@ -10,7 +10,6 @@ import {
 } from "@mesh/protocol";
 import { createMemorySessionStore } from "@mesh/sessions";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { defined } from "../../../tests/support/defined.js";
 import {
   FAILED_PEER_PROBE_TTL_MS,
   MAX_CACHED_PEER_PROBES,

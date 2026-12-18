@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { asRequestId, asSessionId } from "@mesh/domain";
+import { asRequestId, asSessionId, defined } from "@mesh/domain";
 import { createIdentityFromSeed } from "@mesh/identity";
 import { createInProcessNode, createMemoryReplayMemory } from "@mesh/node-core";
 import {
@@ -24,7 +24,6 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { chat } from "../../apps/mesh-client/src/index.js";
 import { type RunningNode, startNode } from "../../apps/mesh-node/src/start.js";
-import { defined } from "../support/defined.js";
 
 const running: RunningNode[] = [];
 const dataDirs: string[] = [];

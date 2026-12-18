@@ -1,5 +1,5 @@
 import { createServer } from "node:http";
-import { asRequestId, asSessionId, MeshErrorCode } from "@mesh/domain";
+import { asRequestId, asSessionId, defined, MeshErrorCode } from "@mesh/domain";
 import { createIdentityFromSeed } from "@mesh/identity";
 import { createInProcessNode, createMemoryReplayMemory } from "@mesh/node-core";
 import {
@@ -16,7 +16,6 @@ import {
 import { createMemorySessionStore } from "@mesh/sessions";
 import { createFakeExecutor } from "@mesh/testing";
 import { afterEach, describe, expect, it } from "vitest";
-import { defined } from "../../../tests/support/defined.js";
 import { createHttpPeerTransport } from "../src/index.js";
 
 const CLOCK = 1_000;

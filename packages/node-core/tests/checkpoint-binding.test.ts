@@ -1,3 +1,4 @@
+import { defined } from "@mesh/domain";
 import { createIdentityFromSeed } from "@mesh/identity";
 import {
   buildSignableCheckpoint,
@@ -6,7 +7,6 @@ import {
   type SessionCheckpoint,
 } from "@mesh/protocol";
 import { describe, expect, it } from "vitest";
-import { defined } from "../../../tests/support/defined.js";
 import { cachePeerCheckpoint, type ForwardContext, handOverCheckpoint } from "../src/forwarding.js";
 import { verifyCheckpoint } from "../src/index.js";
 

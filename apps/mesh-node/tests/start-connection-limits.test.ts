@@ -2,8 +2,8 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { connect, type Socket } from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { defined } from "@mesh/domain";
 import { afterEach, describe, expect, it } from "vitest";
-import { defined } from "../../../tests/support/defined.js";
 import { type RunningNode, startNode } from "../src/start.js";
 
 const running: RunningNode[] = [];

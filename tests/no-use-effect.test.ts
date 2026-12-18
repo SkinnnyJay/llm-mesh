@@ -2,8 +2,8 @@ import { spawnSync } from "node:child_process";
 import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { defined } from "@mesh/domain";
 import { afterEach, describe, expect, it } from "vitest";
-import { defined } from "./support/defined.js";
 
 const root = path.resolve(import.meta.dirname, "..");
 const BIOME = path.join(root, "node_modules", ".bin", "biome");

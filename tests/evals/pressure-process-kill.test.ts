@@ -4,7 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { asRequestId, asSessionId } from "@mesh/domain";
+import { asRequestId, asSessionId, defined } from "@mesh/domain";
 import { createWebCryptoIdentity, type IdentityProvider } from "@mesh/identity";
 import {
   canonicalBytes,
@@ -16,7 +16,6 @@ import {
 import { createSqliteSessionStore } from "@mesh/session-sqlite";
 import { createHttpPeerTransport } from "@mesh/transport-http";
 import { afterEach, describe, expect, it } from "vitest";
-import { defined } from "../support/defined.js";
 
 const LIVE = process.env.MESH_PRESSURE_LIVE === "1";
 const repoRoot = path.dirname(path.dirname(path.dirname(fileURLToPath(import.meta.url))));

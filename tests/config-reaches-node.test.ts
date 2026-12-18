@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
+import { defined } from "@mesh/domain";
 import { describe, expect, it } from "vitest";
-import { defined } from "./support/defined.js";
 
 const repoRoot = new URL("../", import.meta.url);
 

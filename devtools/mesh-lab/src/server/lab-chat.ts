@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
+import { defined } from "@mesh/domain";
 import { chat, NodeRejectedError } from "mesh-client";
 import type { ClientRegistry } from "./client-registry.js";
-import { defined } from "./defined.js";
 import { type LabActor, type LabEventBus, previewText } from "./events.js";
 import type { NodeRegistry } from "./node-registry.js";
 import type { ManagedClient, ManagedNode } from "./state.js";

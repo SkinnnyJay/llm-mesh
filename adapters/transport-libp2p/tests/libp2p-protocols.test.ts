@@ -1,4 +1,4 @@
-import { asRequestId, asSessionId } from "@mesh/domain";
+import { asRequestId, asSessionId, defined } from "@mesh/domain";
 import { createIdentityFromSeed } from "@mesh/identity";
 import {
   createInProcessNode,
@@ -15,7 +15,6 @@ import {
 import { createMemorySessionStore } from "@mesh/sessions";
 import { createFakeExecutor } from "@mesh/testing";
 import { afterEach, describe, expect, it } from "vitest";
-import { defined } from "../../../tests/support/defined.js";
 import {
   createLibp2pPeerTransport,
   fetchCapabilitiesLibp2p,

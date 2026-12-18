@@ -3,8 +3,8 @@ import { mkdtemp, rm } from "node:fs/promises";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { defined } from "@mesh/domain";
 import { afterEach, expect, it, vi } from "vitest";
-import { defined } from "../../../tests/support/defined.js";
 
 vi.mock("@mesh/discovery-mdns", () => ({
   createMdnsDiscovery: () => ({

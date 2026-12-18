@@ -1,8 +1,8 @@
 import { createSoftwareAttestationProvider } from "@mesh/attest";
+import { defined } from "@mesh/domain";
 import { createWebCryptoIdentity } from "@mesh/identity";
 import { AttestationEvidenceSchema } from "@mesh/protocol";
 import { afterEach, describe, expect, it } from "vitest";
-import { defined } from "../../../tests/support/defined.js";
 import { createHttpPeerTransport } from "../src/index.js";
 
 const openTransports: Array<{ close(): Promise<void> }> = [];

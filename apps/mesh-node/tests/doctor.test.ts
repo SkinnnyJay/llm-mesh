@@ -4,9 +4,9 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { type ReleaseManifest, signManifest } from "@mesh/attest";
+import { defined } from "@mesh/domain";
 import { createWebCryptoIdentity } from "@mesh/identity";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { defined } from "../../../tests/support/defined.js";
 import { runDoctor } from "../src/doctor.js";
 import { type RunningNode, startNode } from "../src/start.js";
 

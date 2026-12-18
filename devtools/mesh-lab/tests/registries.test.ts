@@ -1,5 +1,5 @@
+import { defined } from "@mesh/domain";
 import { afterEach, describe, expect, it } from "vitest";
-import { defined } from "../../../tests/support/defined.js";
 import { ClientRegistry } from "../src/server/client-registry.js";
 import { LabEventBus } from "../src/server/events.js";
 import { NodeRegistry } from "../src/server/node-registry.js";

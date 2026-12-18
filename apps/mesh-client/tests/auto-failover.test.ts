@@ -2,9 +2,9 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { defined } from "@mesh/domain";
 import { type RunningNode, startNode } from "mesh-node";
 import { afterEach, describe, expect, it } from "vitest";
-import { defined } from "../../../tests/support/defined.js";
 import { chatWithFailover } from "../src/auto-failover.js";
 import { fetchCheckpoint } from "../src/failover.js";
 

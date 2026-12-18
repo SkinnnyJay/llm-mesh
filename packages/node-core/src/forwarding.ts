@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { MeshErrorCode, publicError } from "@mesh/domain";
+import { defined, MeshErrorCode, publicError } from "@mesh/domain";
 import type { MeshLogger } from "@mesh/logging";
 import { getMeshTracer } from "@mesh/observability";
 import {
@@ -12,7 +12,6 @@ import {
   transcriptContainsSecretLike,
 } from "@mesh/protocol";
 import { signCheckpointPushProof, verifyCheckpoint } from "./checkpoint.js";
-import { defined } from "./defined.js";
 import { failureEvent } from "./events.js";
 import { denyNoOwnedPeer } from "./forward-denials.js";
 import { PEER_UNAVAILABLE_EVENT } from "./log-events.js";

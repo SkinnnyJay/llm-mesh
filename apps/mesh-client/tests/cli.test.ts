@@ -4,9 +4,9 @@ import { createServer, type Server } from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { defined } from "@mesh/domain";
 import { ed25519 } from "@noble/curves/ed25519.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { defined } from "../../../tests/support/defined.js";
 
 const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
 const nodeCli = path.join(repoRoot, "apps/mesh-node/dist/cli.js");

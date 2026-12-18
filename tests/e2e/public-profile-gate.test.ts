@@ -3,12 +3,11 @@ import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { verifyNodeProfile } from "@mesh/attest";
-import { MeshErrorCode } from "@mesh/domain";
+import { defined, MeshErrorCode } from "@mesh/domain";
 import { SignedNodeProfileSchema } from "@mesh/protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { fetchNodeProfile } from "../../apps/mesh-client/src/profile.js";
 import { type RunningNode, startNode } from "../../apps/mesh-node/src/start.js";
-import { defined } from "../support/defined.js";
 
 const running: RunningNode[] = [];
 const dataDirs: string[] = [];

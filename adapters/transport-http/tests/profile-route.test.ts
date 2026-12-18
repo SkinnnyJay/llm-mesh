@@ -1,8 +1,8 @@
 import { issueNodeProfile, verifyNodeProfile } from "@mesh/attest";
+import { defined } from "@mesh/domain";
 import { createIdentityFromSeed } from "@mesh/identity";
 import { SignedNodeProfileSchema } from "@mesh/protocol";
 import { afterEach, describe, expect, it } from "vitest";
-import { defined } from "../../../tests/support/defined.js";
 import { createHttpPeerTransport, type HttpPeerTransportOptions } from "../src/index.js";
 
 const NODE_SEED = Uint8Array.from({ length: 32 }, (_, i) => i + 7);

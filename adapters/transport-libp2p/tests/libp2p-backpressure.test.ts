@@ -1,6 +1,6 @@
+import { defined } from "@mesh/domain";
 import type { Envelope } from "@mesh/protocol";
 import { afterEach, describe, expect, it } from "vitest";
-import { defined } from "../../../tests/support/defined.js";
 import {
   createLibp2pPeerTransport,
   type Libp2pPeerTransport,

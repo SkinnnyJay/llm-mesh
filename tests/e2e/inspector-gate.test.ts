@@ -3,10 +3,10 @@ import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { defined } from "@mesh/domain";
 import { afterEach, describe, expect, it } from "vitest";
 import { chat } from "../../apps/mesh-client/src/index.js";
 import { type RunningNode, startNode } from "../../apps/mesh-node/src/start.js";
-import { defined } from "../support/defined.js";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const INSPECTOR_CLI = path.join(REPO, "apps/mesh-inspector/dist/cli.js");

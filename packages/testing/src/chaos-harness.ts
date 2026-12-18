@@ -1,4 +1,4 @@
-import { asRequestId, asSessionId, ED25519_KEY_BYTES, MS_PER_MINUTE } from "@mesh/domain";
+import { asRequestId, asSessionId, defined, ED25519_KEY_BYTES, MS_PER_MINUTE } from "@mesh/domain";
 import { createIdentityFromSeed, type IdentityProvider } from "@mesh/identity";
 import {
   canonicalBytes,
@@ -7,7 +7,6 @@ import {
   type ExecutionEvent,
   type SignableEnvelope,
 } from "@mesh/protocol";
-import { defined } from "./defined.js";
 
 export { checkInvariants, type InvariantViolation } from "./chaos-invariants.js";
 

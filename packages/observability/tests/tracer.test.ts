@@ -1,3 +1,4 @@
+import { defined } from "@mesh/domain";
 import { SpanStatusCode, trace } from "@opentelemetry/api";
 import {
   BasicTracerProvider,
@@ -5,7 +6,6 @@ import {
   SimpleSpanProcessor,
 } from "@opentelemetry/sdk-trace-base";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { defined } from "../../../tests/support/defined.js";
 import { getMeshTracer, noopTracer } from "../src/index.js";
 
 let provider: BasicTracerProvider | null = null;

@@ -1,6 +1,6 @@
 import { connect, type Socket } from "node:net";
+import { defined } from "@mesh/domain";
 import { afterEach, describe, expect, it } from "vitest";
-import { defined } from "../../../tests/support/defined.js";
 import { connectionKey } from "../src/connection-limits.js";
 import { createHttpPeerTransport, type HttpPeerTransportOptions } from "../src/index.js";
 

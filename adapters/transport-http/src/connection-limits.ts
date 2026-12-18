@@ -1,7 +1,7 @@
 import type { IncomingMessage, Server } from "node:http";
 import type { Socket } from "node:net";
 import { BlockList, isIP, isIPv4 } from "node:net";
-import { defined } from "./defined.js";
+import { defined } from "@mesh/domain";
 import { UNKNOWN_NAME } from "./unknown.js";
 
 const HEX_RADIX = 16;

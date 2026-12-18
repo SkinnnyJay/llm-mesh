@@ -1,5 +1,5 @@
 import { connect, type Socket } from "node:net";
-import { asRequestId, asSessionId } from "@mesh/domain";
+import { asRequestId, asSessionId, defined } from "@mesh/domain";
 import { createIdentityFromSeed } from "@mesh/identity";
 import {
   canonicalBytes,
@@ -10,7 +10,6 @@ import {
   type SignableEnvelope,
 } from "@mesh/protocol";
 import { afterEach, describe, expect, it } from "vitest";
-import { defined } from "../../../tests/support/defined.js";
 import { createHttpPeerTransport, type HttpPeerTransportOptions } from "../src/index.js";
 
 const openTransports: Array<{ close(): Promise<void> }> = [];

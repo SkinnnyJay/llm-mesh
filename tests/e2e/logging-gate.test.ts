@@ -4,11 +4,11 @@ import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { defined } from "@mesh/domain";
 import { createLogger } from "@mesh/logging";
 import { afterEach, describe, expect, it } from "vitest";
 import { chat, chatWithFailover } from "../../apps/mesh-client/src/index.js";
 import { type RunningNode, startNode } from "../../apps/mesh-node/src/start.js";
-import { defined } from "../support/defined.js";
 
 const repoRoot = fileURLToPath(new URL("../../", import.meta.url));
 const nodeCli = path.join(repoRoot, "apps/mesh-node/dist/cli.js");

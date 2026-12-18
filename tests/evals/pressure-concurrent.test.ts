@@ -1,3 +1,4 @@
+import { defined } from "@mesh/domain";
 import { createIdentityFromSeed } from "@mesh/identity";
 import { createInProcessNode, createMemoryReplayMemory, type Executor } from "@mesh/node-core";
 import { createMemorySessionStore } from "@mesh/sessions";
@@ -10,7 +11,6 @@ import {
   type TurnOutcome,
 } from "@mesh/testing/chaos-harness";
 import { describe, expect, it } from "vitest";
-import { defined } from "../support/defined.js";
 
 const NODE_SEED = Uint8Array.from({ length: 32 }, (_, i) => i + 1);
 

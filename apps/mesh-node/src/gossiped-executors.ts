@@ -1,5 +1,5 @@
+import { defined } from "@mesh/domain";
 import { toMultiaddr } from "./addresses.js";
-import { defined } from "./defined.js";
 
 /** Most peers remembered. Gossip is open to the whole mesh, so this is bounded. */
 export const MAX_GOSSIPED_PEERS = 1_024;

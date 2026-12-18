@@ -1,9 +1,8 @@
-import { err, MeshErrorCode, ok } from "@mesh/domain";
+import { defined, err, MeshErrorCode, ok } from "@mesh/domain";
 import { createIdentityFromSeed } from "@mesh/identity";
 import { signCheckpoint } from "@mesh/node-core";
 import { MESH_PROTOCOL, type SessionCheckpoint } from "@mesh/protocol";
 import { afterEach, describe, expect, it } from "vitest";
-import { defined } from "../../../tests/support/defined.js";
 import {
   createHttpPeerTransport,
   fetchCheckpointHttp,

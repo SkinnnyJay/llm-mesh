@@ -1,4 +1,4 @@
-import { asRequestId, asSessionId } from "@mesh/domain";
+import { asRequestId, asSessionId, defined } from "@mesh/domain";
 import { createIdentityFromSeed } from "@mesh/identity";
 import {
   canonicalBytes,
@@ -9,7 +9,6 @@ import {
 } from "@mesh/protocol";
 import { createMemorySessionStore } from "@mesh/sessions";
 import { describe, expect, it } from "vitest";
-import { defined } from "../../../tests/support/defined.js";
 import {
   createInProcessNode,
   createMemoryReplayMemory,

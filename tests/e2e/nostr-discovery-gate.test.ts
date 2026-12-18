@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { asSessionId } from "@mesh/domain";
+import { asSessionId, defined } from "@mesh/domain";
 import { createIdentityFromSeed, loadOrCreateIdentity } from "@mesh/identity";
 import { canonicalBytes } from "@mesh/protocol";
 import { createSqliteSessionStore } from "@mesh/session-sqlite";
@@ -19,7 +19,6 @@ import {
 } from "../../adapters/discovery-nostr/tests/fake-relay-pool.js";
 import { chat, NodeRejectedError } from "../../apps/mesh-client/src/index.js";
 import { type RunningNode, startNode } from "../../apps/mesh-node/src/start.js";
-import { defined } from "../support/defined.js";
 
 const RELAY = "wss://relay.invalid";
 

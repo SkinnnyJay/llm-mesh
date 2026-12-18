@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { asRequestId, asSessionId, MeshErrorCode } from "@mesh/domain";
+import { asRequestId, asSessionId, defined, MeshErrorCode } from "@mesh/domain";
 import { createWebCryptoIdentity, type IdentityProvider } from "@mesh/identity";
 import {
   canonicalBytes,
@@ -16,7 +16,6 @@ import { createSqliteSessionStore } from "@mesh/session-sqlite";
 import { createHttpPeerTransport } from "@mesh/transport-http";
 import { afterEach, describe, expect, it } from "vitest";
 import { type RunningNode, startNode } from "../../apps/mesh-node/src/start.js";
-import { defined } from "../support/defined.js";
 
 const PRIVATE_POLICY: DataPolicy = { localOnly: false, sensitivity: "private" };
 const NORMAL_POLICY: DataPolicy = { localOnly: false };

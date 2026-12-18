@@ -1,9 +1,9 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { defined } from "@mesh/domain";
 import { type RunningNode, startNode } from "mesh-node";
 import { newNodeActor, peerRefsFor, probeNodeActor } from "./actors.js";
-import { defined } from "./defined.js";
 import {
   colorForId,
   type LabEventBus,

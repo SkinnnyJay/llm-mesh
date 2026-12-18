@@ -4,11 +4,11 @@ import { createServer, type Server } from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { createSoftwareAttestationProvider } from "@mesh/attest";
+import { defined } from "@mesh/domain";
 import { createWebCryptoIdentity } from "@mesh/identity";
 import type { AttestationEvidence } from "@mesh/protocol";
 import { type RunningNode, startNode } from "mesh-node";
 import { afterEach, describe, expect, it } from "vitest";
-import { defined } from "../../../tests/support/defined.js";
 import { fetchAndVerifyAttestation, formatAttestation } from "../src/attest.js";
 
 let running: RunningNode | null = null;

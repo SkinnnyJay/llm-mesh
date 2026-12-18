@@ -1,3 +1,4 @@
+import { defined } from "@mesh/domain";
 import type { PeerConnection, PeerTransport } from "@mesh/protocol";
 import {
   createHttpPeerConnection,
@@ -8,7 +9,6 @@ import {
   readResponseBytesWithLimit,
   rehydrateCheckpointHttp,
 } from "./client.js";
-import { defined } from "./defined.js";
 import { type HttpServer, type NodeRouteHooks, startHttpServer } from "./server.js";
 
 export {

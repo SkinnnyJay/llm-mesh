@@ -1,7 +1,6 @@
-import { asSessionId, type SessionId } from "@mesh/domain";
+import { asSessionId, defined, type SessionId } from "@mesh/domain";
 import type { SessionRecord, SessionStore } from "@mesh/sessions";
 import type { TurnOutcome } from "./chaos-harness.js";
-import { defined } from "./defined.js";
 
 export interface InvariantViolation {
   invariant: string;

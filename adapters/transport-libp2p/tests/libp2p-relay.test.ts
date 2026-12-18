@@ -2,11 +2,11 @@ import { noise } from "@chainsafe/libp2p-noise";
 import { yamux } from "@chainsafe/libp2p-yamux";
 import { RELAY_V2_HOP_CODEC } from "@libp2p/circuit-relay-v2";
 import { tcp } from "@libp2p/tcp";
+import { defined } from "@mesh/domain";
 import type { Envelope } from "@mesh/protocol";
 import { multiaddr } from "@multiformats/multiaddr";
 import { createLibp2p } from "libp2p";
 import { afterEach, describe, expect, it } from "vitest";
-import { defined } from "../../../tests/support/defined.js";
 import { createLibp2pPeerTransport, type Libp2pPeerTransport } from "../src/index.js";
 
 const ENVELOPE = {

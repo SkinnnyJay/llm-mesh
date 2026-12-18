@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { defined } from "@mesh/domain";
 import { createIdentityFromSeed, type IdentityProvider } from "@mesh/identity";
 import { canonicalBytes } from "@mesh/protocol";
 import type { Event as NostrEvent } from "nostr-tools/core";
@@ -18,7 +19,6 @@ import {
 } from "../../adapters/discovery-nostr/tests/fake-relay-pool.js";
 import { MAX_DISCOVERED_PEERS_PER_SOURCE } from "../../apps/mesh-node/src/discovery.js";
 import { type RunningNode, startNode } from "../../apps/mesh-node/src/start.js";
-import { defined } from "../support/defined.js";
 
 const RELAY = "wss://relay.invalid";
 

@@ -1,6 +1,6 @@
+import { defined } from "@mesh/domain";
 import type { NodeCapabilities } from "@mesh/protocol";
 import { afterEach, describe, expect, it } from "vitest";
-import { defined } from "../../../tests/support/defined.js";
 import {
   allowedPeerId,
   createLibp2pPeerTransport,

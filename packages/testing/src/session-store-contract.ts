@@ -1,7 +1,6 @@
-import { asSessionId, MeshErrorCode } from "@mesh/domain";
+import { asSessionId, defined, MeshErrorCode } from "@mesh/domain";
 import type { SessionRecord, SessionStore } from "@mesh/sessions";
 import { describe, expect, it } from "vitest";
-import { defined } from "./defined.js";
 
 const DIGEST_HEX_CHARS = 64;
 const BASE_UPDATED_AT_MS = 1_000;

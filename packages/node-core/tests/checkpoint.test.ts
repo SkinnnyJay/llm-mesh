@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { asRequestId, asSessionId, MeshErrorCode } from "@mesh/domain";
+import { asRequestId, asSessionId, defined, MeshErrorCode } from "@mesh/domain";
 import { createIdentityFromSeed, type IdentityProvider } from "@mesh/identity";
 import {
   buildSignableCheckpoint,
@@ -12,7 +12,6 @@ import {
 } from "@mesh/protocol";
 import { createMemorySessionStore, type SessionStore } from "@mesh/sessions";
 import { describe, expect, it } from "vitest";
-import { defined } from "../../../tests/support/defined.js";
 import {
   admitEnvelope,
   createInProcessNode,

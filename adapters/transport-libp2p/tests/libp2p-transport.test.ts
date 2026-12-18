@@ -1,7 +1,7 @@
+import { defined } from "@mesh/domain";
 import type { Envelope } from "@mesh/protocol";
 import { describePeerTransportContract } from "@mesh/testing/transport-contract";
 import { afterEach, expect, it } from "vitest";
-import { defined } from "../../../tests/support/defined.js";
 import { createLibp2pPeerTransport } from "../src/index.js";
 
 describePeerTransportContract("libp2p (tcp + noise + yamux)", async () => ({

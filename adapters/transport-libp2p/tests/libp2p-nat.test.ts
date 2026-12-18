@@ -2,7 +2,7 @@ import { noise } from "@chainsafe/libp2p-noise";
 import { yamux } from "@chainsafe/libp2p-yamux";
 import { multicodec as DCUTR_CODEC } from "@libp2p/dcutr";
 import { tcp } from "@libp2p/tcp";
-import { asRequestId, asSessionId } from "@mesh/domain";
+import { asRequestId, asSessionId, defined } from "@mesh/domain";
 import { createIdentityFromSeed } from "@mesh/identity";
 import { createInProcessNode, createMemoryReplayMemory } from "@mesh/node-core";
 import {
@@ -16,7 +16,6 @@ import { createFakeExecutor } from "@mesh/testing";
 import { multiaddr } from "@multiformats/multiaddr";
 import { createLibp2p } from "libp2p";
 import { afterEach, describe, expect, it } from "vitest";
-import { defined } from "../../../tests/support/defined.js";
 import { createLibp2pPeerTransport, type Libp2pPeerTransport } from "../src/index.js";
 
 const AUTONAT_CODEC = "/libp2p/autonat/1.0.0";

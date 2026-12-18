@@ -1,13 +1,13 @@
 import { spawn } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { defined } from "@mesh/domain";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   assertLabEnv,
   resolveLabBind,
   startLabServer,
 } from "../../devtools/mesh-lab/src/server/index.js";
-import { defined } from "../support/defined.js";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const LAB_CLI = path.join(REPO, "devtools/mesh-lab/dist/cli.js");

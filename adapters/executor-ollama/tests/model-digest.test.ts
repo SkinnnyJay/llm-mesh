@@ -1,6 +1,6 @@
 import { createServer } from "node:http";
+import { defined } from "@mesh/domain";
 import { afterEach, describe, expect, it } from "vitest";
-import { defined } from "../../../tests/support/defined.js";
 import { probeOllamaModelDigest } from "../src/model-digest.js";
 
 let stub: ReturnType<typeof createServer> | null = null;

@@ -1,9 +1,9 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { defined } from "@mesh/domain";
 import { deriveNodeIdFromPublicKey, verifyEd25519 } from "@mesh/identity";
 import { describe, expect, it } from "vitest";
-import { defined } from "../../../../tests/support/defined.js";
 import {
   AttestationEvidenceSchema,
   buildSignableAttestationEvidence,

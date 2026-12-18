@@ -2,11 +2,11 @@ import { randomBytes } from "node:crypto";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { defined } from "@mesh/domain";
 import type { SessionCheckpoint } from "@mesh/protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { chat, chatWithFailover, fetchCheckpoint } from "../../apps/mesh-client/src/index.js";
 import { type RunningNode, startNode } from "../../apps/mesh-node/src/start.js";
-import { defined } from "../support/defined.js";
 
 const LIVE = process.env.MESH_CLI_AGENT_LIVE === "1";
 const AGENT = (process.env.MESH_CLI_AGENT_NAME ?? "claude") as "claude" | "codex" | "cursor";

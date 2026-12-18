@@ -1,4 +1,4 @@
-import { asRequestId, asSessionId, MeshErrorCode, publicError } from "@mesh/domain";
+import { asRequestId, asSessionId, defined, MeshErrorCode, publicError } from "@mesh/domain";
 import { createIdentityFromSeed, verifyEd25519 } from "@mesh/identity";
 import {
   canonicalBytes,
@@ -12,7 +12,6 @@ import {
 } from "@mesh/protocol";
 import { createMemorySessionStore } from "@mesh/sessions";
 import { describe, expect, it, vi } from "vitest";
-import { defined } from "../../../tests/support/defined.js";
 import type { PeerRef } from "../src/index.js";
 import {
   createInProcessNode,

@@ -2,14 +2,13 @@ import { randomBytes } from "node:crypto";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { asSessionId } from "@mesh/domain";
+import { asSessionId, defined } from "@mesh/domain";
 import type { SessionCheckpoint } from "@mesh/protocol";
 import { createSqliteSessionStore } from "@mesh/session-sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 import { chat, chatWithFailover, fetchCheckpoint } from "../../apps/mesh-client/src/index.js";
 import { pingDetailed } from "../../apps/mesh-client/src/ping.js";
 import { type RunningNode, startNode } from "../../apps/mesh-node/src/start.js";
-import { defined } from "../support/defined.js";
 
 const running: RunningNode[] = [];
 const dataDirs: string[] = [];

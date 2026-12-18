@@ -1,6 +1,6 @@
+import { defined } from "@mesh/domain";
 import type { ExecutionEvent } from "@mesh/protocol";
 import type { AdmittedEnvelope } from "./admission.js";
-import { defined } from "./defined.js";
 import { executorScopeDenial, unknownExecutorDenial } from "./executor-scope.js";
 import type { NodeRuntime } from "./node-runtime.js";
 import { DenialReason, denyRequest } from "./request-denial.js";

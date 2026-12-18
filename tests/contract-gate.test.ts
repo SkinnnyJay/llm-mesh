@@ -1,8 +1,8 @@
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { defined } from "@mesh/domain";
 import { describe, expect, it } from "vitest";
-import { defined } from "./support/defined.js";
 
 const repoRoot = fileURLToPath(new URL("../", import.meta.url));
 const CONTRACT_MARKERS = /describeExecutorContract|describePeerTransportContract/;

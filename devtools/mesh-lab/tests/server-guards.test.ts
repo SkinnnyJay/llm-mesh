@@ -1,5 +1,5 @@
+import { defined } from "@mesh/domain";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { defined } from "../../../tests/support/defined.js";
 import { assertLabEnv, resolveLabBind, startLabServer } from "../src/server/index.js";
 
 const labs: Array<Awaited<ReturnType<typeof startLabServer>>> = [];

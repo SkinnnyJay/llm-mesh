@@ -1,9 +1,9 @@
+import { defined } from "@mesh/domain";
 import { createIdentityFromSeed } from "@mesh/identity";
 import { canonicalBytes } from "@mesh/protocol";
 import type { Event as NostrEvent } from "nostr-tools/core";
 import { finalizeEvent, generateSecretKey, verifyEvent } from "nostr-tools/pure";
 import { describe, expect, it, vi } from "vitest";
-import { defined } from "../../../tests/support/defined.js";
 import type { DiscoveredPeer } from "../src/announcement.js";
 import { createNostrDiscovery, MESH_NOSTR_D_TAG, MESH_NOSTR_KIND } from "../src/nostr-discovery.js";
 import { createFakeRelayPool, type FakeRelayPool } from "./fake-relay-pool.js";

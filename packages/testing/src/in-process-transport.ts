@@ -1,11 +1,10 @@
+import { defined } from "@mesh/domain";
 import type {
   ExecutionEvent,
   IncomingExecuteHandler,
   PeerConnection,
   PeerTransport,
 } from "@mesh/protocol";
-
-import { defined } from "./defined.js";
 
 const IN_PROCESS_URL = "inprocess://local";
 

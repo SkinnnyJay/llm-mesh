@@ -1,7 +1,7 @@
 import { access } from "node:fs/promises";
+import { defined } from "@mesh/domain";
 import { startNode } from "mesh-node";
 import { afterEach, describe, expect, it } from "vitest";
-import { defined } from "../../../tests/support/defined.js";
 import { LabEventBus } from "../src/server/events.js";
 import { LabSupervisor } from "../src/server/supervisor.js";
 import type { LabNodeActor } from "../src/shared/lab-types.js";

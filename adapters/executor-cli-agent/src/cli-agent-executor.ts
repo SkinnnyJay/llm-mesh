@@ -1,8 +1,8 @@
 import { spawn } from "node:child_process";
+import { defined } from "@mesh/domain";
 import type { ExecutionEvent, Executor, ExecutorRequest } from "@mesh/node-core";
 import { buildEnv, killTree, waitForExit } from "./cli-agent-process.js";
 import { createEventCursor, streamChild } from "./cli-agent-stream.js";
-import { defined } from "./defined.js";
 
 export { parseCliAgentLine } from "./cli-agent-parse.js";
 

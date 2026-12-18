@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
+import { defined } from "@mesh/domain";
 import { describe, expect, it } from "vitest";
 import {
   MeshClientFileConfigSchema,
@@ -11,7 +12,6 @@ import {
   parseMeshNodeYaml,
   presentNodeEnvOverrides,
 } from "../apps/mesh-node/src/file-config.js";
-import { defined } from "./support/defined.js";
 
 const repoRoot = fileURLToPath(new URL("../", import.meta.url));
 

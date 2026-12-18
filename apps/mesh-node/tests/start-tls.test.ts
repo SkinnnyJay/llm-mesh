@@ -1,5 +1,3 @@
-import { defined } from "../../../tests/support/defined.js";
-
 // Test-only: lets fetch accept the self-signed certificate these tests generate.
 process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
 
@@ -8,7 +6,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { asRequestId, asSessionId } from "@mesh/domain";
+import { asRequestId, asSessionId, defined } from "@mesh/domain";
 import { createWebCryptoIdentity } from "@mesh/identity";
 import {
   canonicalBytes,
