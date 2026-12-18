@@ -1,6 +1,10 @@
+import { StringDecoder } from "node:string_decoder";
 import { BYTES_PER_KIB, MeshErrorCode, publicError } from "@mesh/domain";
 import type { ExecutionEvent, ExecutorRequest } from "@mesh/node-core";
 import { parseCliAgentLine } from "./cli-agent-parse.js";
+
+/** The child never ran: a missing binary or an unusable working directory. */
+export const SPAWN_FAILED = "spawn-failed";
 
 const MAX_STDOUT_BUFFER_KIB = 256;
 const MAX_STDOUT_BUFFER_BYTES = MAX_STDOUT_BUFFER_KIB * BYTES_PER_KIB;
@@ -65,13 +69,16 @@ async function* readStdout(
   stdout: AsyncIterable<unknown>,
 ): AsyncGenerator<ExecutionEvent, StdoutEnd> {
   let buffer = "";
+  // A multibyte character can be split across two chunks; decoding each chunk
+  // on its own turns both halves into U+FFFD.
+  const decoder = new StringDecoder("utf8");
   for await (const chunk of stdout) {
     if (cursor.isAborted()) {
       yield cursor.cancelled();
       return "stopped";
     }
 
-    buffer += (chunk as Buffer).toString("utf8");
+    buffer += decoder.write(chunk as Buffer);
     if (Buffer.byteLength(buffer, "utf8") > MAX_STDOUT_BUFFER_BYTES) {
       yield cursor.failure(
         MeshErrorCode.ResourceExceeded,
@@ -86,6 +93,7 @@ async function* readStdout(
 
   // stdout closed: a final line without a trailing newline is still a real
   // line. Dropping it reported success for a failed run.
+  buffer += decoder.end();
   const concluded = buffer.length > 0 && (yield* emitLine(cursor, buffer));
   return concluded ? "concluded" : "open";
 }
@@ -94,7 +102,7 @@ async function* readStdout(
 export async function* streamChild(
   cursor: EventCursor,
   stdout: AsyncIterable<unknown>,
-  exit: () => Promise<number>,
+  exit: () => Promise<number | typeof SPAWN_FAILED>,
 ): AsyncIterable<ExecutionEvent> {
   let end: StdoutEnd;
   try {
@@ -116,7 +124,9 @@ export async function* streamChild(
   if (end === "concluded") return;
 
   const exitCode = await exit();
-  if (exitCode === 0) {
+  if (exitCode === SPAWN_FAILED) {
+    yield cursor.failure(MeshErrorCode.ExecutorUnavailable, "cli-agent could not be started");
+  } else if (exitCode === 0) {
     yield cursor.completed();
   } else {
     yield cursor.failure(MeshErrorCode.Internal, `cli-agent process exited with code ${exitCode}`);

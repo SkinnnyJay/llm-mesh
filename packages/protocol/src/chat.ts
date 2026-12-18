@@ -15,8 +15,9 @@ export const ChatRequestPayloadSchema = z
     policy: DataPolicySchema,
     /**
      * Which executor kind the sender wants (ADR 0019). Inside the signed
-     * payload so `policyDigest` covers it and a peer in the path cannot
-     * redirect a prompt to a different executor without breaking a signature.
+     * payload so the envelope signature covers it and a peer in the path
+     * cannot redirect a prompt to a different executor. `policyDigest` covers
+     * only `payload.policy`, not this field.
      *
      * Absent means the node's default, which is never a tool-executing
      * executor: reaching one is always something a request asked for.

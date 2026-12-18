@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { SPAWN_FAILED } from "./cli-agent-stream.js";
 
 export function buildEnv(allowedKeys: Set<string>): NodeJS.ProcessEnv {
   const result: NodeJS.ProcessEnv = {};
@@ -30,9 +31,11 @@ export function killTree(pid: number | undefined): void {
   }
 }
 
-export function waitForExit(child: ReturnType<typeof spawn>): Promise<number> {
+export function waitForExit(
+  child: ReturnType<typeof spawn>,
+): Promise<number | typeof SPAWN_FAILED> {
   return new Promise((resolve) => {
     child.once("exit", (code) => resolve(code ?? 1));
-    child.once("error", () => resolve(1));
+    child.once("error", () => resolve(SPAWN_FAILED));
   });
 }

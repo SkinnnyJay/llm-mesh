@@ -1,5 +1,7 @@
 export function hexToBytes(value: string): Uint8Array | null {
-  if (value.length === 0 || value.length % 2 !== 0) {
+  // Buffer.from stops at the first non-hex character instead of failing, so a
+  // key or signature with trailing junk would decode to a shorter value.
+  if (value.length === 0 || value.length % 2 !== 0 || !/^[0-9a-fA-F]+$/.test(value)) {
     return null;
   }
 

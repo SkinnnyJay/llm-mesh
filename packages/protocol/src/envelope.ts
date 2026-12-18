@@ -4,7 +4,8 @@ import { SignedGrantSchema } from "./grant.js";
 import {
   NonEmptyStringSchema,
   ProtocolSchema,
-  SignatureSchema,
+  PublicKeyHexSchema,
+  SignatureHexSchema,
   TimestampMsSchema,
 } from "./schemas.js";
 
@@ -32,7 +33,7 @@ export const SignableEnvelopeSchema = z
     protocol: ProtocolSchema,
     messageId: NonEmptyStringSchema,
     sender: NonEmptyStringSchema,
-    senderPublicKey: NonEmptyStringSchema,
+    senderPublicKey: PublicKeyHexSchema,
     payloadType: NonEmptyStringSchema,
     issuedAtMs: TimestampMsSchema,
     expiresAtMs: TimestampMsSchema,
@@ -60,7 +61,7 @@ export const SignableEnvelopeSchema = z
  * at parse, before the more expensive signature check.
  */
 export const EnvelopeSchema = SignableEnvelopeSchema.extend({
-  signature: SignatureSchema,
+  signature: SignatureHexSchema,
 }).strict();
 
 export type Envelope = z.infer<typeof EnvelopeSchema>;

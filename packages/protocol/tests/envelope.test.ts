@@ -11,7 +11,7 @@ const minimalEnvelope = {
   protocol: "mesh/1",
   messageId: "msg_1",
   sender: "node_a",
-  senderPublicKey: "abcd",
+  senderPublicKey: "ab".repeat(32),
   payloadType: "execute",
   issuedAtMs: 1,
   expiresAtMs: 2,
@@ -22,7 +22,7 @@ const minimalEnvelope = {
   payload: { prompt: "hello" },
 } as const;
 
-const signedEnvelope = { ...minimalEnvelope, signature: "signed_value" } as const;
+const signedEnvelope = { ...minimalEnvelope, signature: "cd".repeat(64) } as const;
 
 describe("SignableEnvelopeSchema", () => {
   it("accepts the envelope as it is signed, without a signature", () => {
@@ -37,6 +37,16 @@ describe("SignableEnvelopeSchema", () => {
 describe("EnvelopeSchema", () => {
   it("accepts a signed envelope", () => {
     expect(EnvelopeSchema.parse(signedEnvelope)).toEqual(signedEnvelope);
+  });
+
+  it.each([
+    ["a signature that is not hex", { signature: `${"cd".repeat(63)}zz` }],
+    ["a short signature", { signature: "cd".repeat(8) }],
+    ["an uppercase signature", { signature: "CD".repeat(64) }],
+    ["a public key that is not hex", { senderPublicKey: `${"ab".repeat(31)}zz` }],
+    ["a short public key", { senderPublicKey: "abcd" }],
+  ])("refuses %s", (_name, override) => {
+    expect(() => EnvelopeSchema.parse({ ...signedEnvelope, ...override })).toThrow();
   });
 
   it("refuses an envelope with no signature", () => {

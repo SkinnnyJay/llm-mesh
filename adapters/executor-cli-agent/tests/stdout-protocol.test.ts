@@ -1,4 +1,5 @@
-import { asRequestId } from "@mesh/domain";
+import { Readable } from "node:stream";
+import { asRequestId, MeshErrorCode } from "@mesh/domain";
 import type { ExecutionEvent } from "@mesh/node-core";
 import { describe, expect, it } from "vitest";
 import { createCliAgentExecutor } from "../src/index.js";
@@ -155,5 +156,62 @@ describe("cli-agent stdout — malformed input", () => {
     const events = await run([`{"type":"text","text":"partial"}`], 0);
 
     expect(events.at(-1)?.type).toBe("completed");
+  });
+});
+
+describe("cli-agent stdout — chunk boundaries", () => {
+  it("keeps a multibyte character that arrives split across two chunks", async () => {
+    const line = Buffer.from(
+      `${JSON.stringify({ type: "text", text: "héllo 日本語" })}\n{"type":"done"}\n`,
+    );
+    // Cut inside the 3-byte "日".
+    const cut = line.indexOf(Buffer.from("日")) + 1;
+    const stdout = Readable.from([line.subarray(0, cut), line.subarray(cut)], {
+      objectMode: false,
+    });
+    const executor = createCliAgentExecutor({
+      agent: "claude",
+      workspaceRoot: "/tmp",
+      omitDefaultAgentEnv: true,
+      timeoutSeconds: 0,
+      spawn: (() => fakeChild(stdout, 0)) as never,
+    });
+
+    const events: ExecutionEvent[] = [];
+    for await (const event of executor.execute({
+      requestId: asRequestId("req-split"),
+      prompt: "hi",
+    })) {
+      events.push(event);
+    }
+
+    expect(tokens(events)).toEqual(["héllo 日本語"]);
+  });
+});
+
+describe("cli-agent spawn failure", () => {
+  it.each([
+    ["a missing binary", { binary: "/nonexistent/mesh-agent-binary", workspaceRoot: "/tmp" }],
+    ["an unusable working directory", { workspaceRoot: "/nonexistent/mesh-workspace" }],
+  ])("reports %s as EXECUTOR_UNAVAILABLE", async (_name, overrides) => {
+    const executor = createCliAgentExecutor({
+      agent: "claude",
+      omitDefaultAgentEnv: true,
+      timeoutSeconds: 0,
+      ...overrides,
+    });
+
+    const events: ExecutionEvent[] = [];
+    for await (const event of executor.execute({
+      requestId: asRequestId("req-enoent"),
+      prompt: "hi",
+    })) {
+      events.push(event);
+    }
+
+    expect(events.at(-1)).toMatchObject({
+      type: "failed",
+      error: { code: MeshErrorCode.ExecutorUnavailable },
+    });
   });
 });
