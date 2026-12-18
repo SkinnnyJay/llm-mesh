@@ -135,6 +135,29 @@ async function adoptReplayMemory(
   return null;
 }
 
+const MAX_NAMED_FIELDS = 5;
+const MAX_FIELD_NAME_CHARS = 40;
+
+type CheckpointParseError = Extract<
+  ReturnType<typeof SessionCheckpointSchema.safeParse>,
+  { success: false }
+>["error"];
+
+/**
+ * A checkpoint from a newer node carries fields this node's strict schema does
+ * not know. Naming them tells an operator the cause is a version mismatch
+ * (upgrade this node) and not a corrupt checkpoint. Field names come from the
+ * schema's own issue, never from the checkpoint's values.
+ */
+function invalidCheckpointMessage(error: CheckpointParseError): string {
+  const unknown = error.issues
+    .flatMap((issue) => (issue.code === "unrecognized_keys" ? issue.keys : []))
+    .slice(0, MAX_NAMED_FIELDS)
+    .map((key) => key.slice(0, MAX_FIELD_NAME_CHARS));
+  if (unknown.length === 0) return "invalid checkpoint";
+  return `invalid checkpoint: unrecognized field ${unknown.join(", ")} (issued by a newer node; upgrade this node)`;
+}
+
 export async function rehydrateCheckpoint(
   candidate: SessionCheckpoint,
   options: InProcessNodeOptions,
@@ -145,7 +168,7 @@ export async function rehydrateCheckpoint(
 ): Promise<Result<void, PublicMeshError>> {
   const parsed = SessionCheckpointSchema.safeParse(candidate);
   if (!parsed.success) {
-    return err(publicError(MeshErrorCode.SchemaInvalid, "invalid checkpoint"));
+    return err(publicError(MeshErrorCode.SchemaInvalid, invalidCheckpointMessage(parsed.error)));
   }
 
   const checkpoint = parsed.data;

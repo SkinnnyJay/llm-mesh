@@ -315,6 +315,23 @@ describe("checkpoint rehydrate", () => {
     });
   });
 
+  it("names the unrecognized field of a checkpoint from a newer node", async () => {
+    const source = createNode(await createNodeIdentity(101), createMemorySessionStore());
+    const checkpoint = await chatOnce(source);
+    const target = createNode(await createNodeIdentity(202), createMemorySessionStore());
+
+    await expect(
+      target.rehydrateCheckpoint({ ...checkpoint, futureField: 1 } as unknown as SessionCheckpoint),
+    ).resolves.toEqual({
+      ok: false,
+      error: {
+        code: MeshErrorCode.SchemaInvalid,
+        message:
+          "invalid checkpoint: unrecognized field futureField (issued by a newer node; upgrade this node)",
+      },
+    });
+  });
+
   it("denies a checkpoint whose policyDigest differs from the stored session", async () => {
     const source = createNode(await createNodeIdentity(101), createMemorySessionStore());
     const checkpoint = await chatOnce(source);

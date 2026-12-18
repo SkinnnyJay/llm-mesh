@@ -213,6 +213,8 @@ A session lives in a **signed portable checkpoint**, not in the node that produc
 
 The receiving node re-derives the issuer's node id from the embedded public key and verifies the signature over canonical JSON, so a tampered transcript is refused with `INVALID_SIGNATURE`. If it already holds that session under a different `policyDigest` it refuses with `POLICY_DENY` — **failover never renegotiates policy** — and a checkpoint older than local state is a no-op rather than a rollback.
 
+**Upgrade order.** A node that predates `ownerNodeId` refuses checkpoints that carry it (`SCHEMA_INVALID`), while an upgraded node loads old checkpoints and names an unknown field when it refuses one. Upgrade every node that may receive a checkpoint before upgraded nodes issue them, or failover from an upgraded node to an old one fails ([ADR 0028](adr/0028-sessions-have-an-owner.md)).
+
 A session's stored digest only ever tightens: a turn signed `sensitivity: "private"` writes its own digest, and a later normal turn leaves that stricter digest in place. A session opened private therefore stays private on disk and keeps accepting its own checkpoints, while placement still evaluates each turn under that turn's effective policy.
 
 The narrative, end to end ([`tests/e2e/kill-node-failover-gate.test.ts`](../tests/e2e/kill-node-failover-gate.test.ts)):

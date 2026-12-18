@@ -48,7 +48,14 @@ needs a persistent key, and the CLI and docs now say so.
 
 The checkpoint wire format gains one optional field. A node that predates it
 rejects a checkpoint that carries it, because checkpoints are strict, so
-fail-over between mixed versions needs both nodes upgraded. Another
+fail-over between mixed versions needs both nodes upgraded. A node that has this
+change names the unrecognized field when it refuses such a checkpoint ("invalid
+checkpoint: unrecognized field ... upgrade this node"); a node that predates it
+can only answer `SCHEMA_INVALID` ("invalid checkpoint"), and no later release
+can change that. Upgrade every node that may receive a checkpoint before any
+upgraded node issues one: a checkpoint from an old node loads on a new node, but
+not the reverse. In a rolling upgrade, failover from an upgraded node to a node
+not yet upgraded fails until that node is upgraded. Another
 implementation of the format must carry the field to keep ownership across a
 handover (invariant 10).
 

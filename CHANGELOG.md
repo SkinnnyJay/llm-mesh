@@ -16,6 +16,13 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- A checkpoint carrying a field the receiving node does not know is refused with
+  a message that names the field and says to upgrade, instead of a bare
+  "invalid checkpoint". Nodes that predate `ownerNodeId` still answer
+  `SCHEMA_INVALID` to checkpoints that carry it, so upgrade every node that may
+  receive a checkpoint before upgraded nodes issue them
+  ([ADR 0028](docs/adr/0028-sessions-have-an-owner.md)).
+
 - A session stored before sessions had owners can no longer be claimed by the
   next sender to name it. It is refused (`POLICY_DENY`, "session has no recorded
   owner") until an operator records the owner with the command in
