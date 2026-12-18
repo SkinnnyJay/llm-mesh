@@ -1,6 +1,6 @@
 # Setup
 
-Prerequisites, repository layout, and workspace conventions. `npm test` runs 1,516 tests. The ones that need something live are skipped: Ollama, multicast, a Nostr relay, Docker multi-host, a NAT, or a CLI agent.
+Prerequisites, repository layout, and workspace conventions. `npm test` runs 1,546 tests. The ones that need something live are skipped: Ollama, multicast, a Nostr relay, Docker multi-host, a NAT, or a CLI agent.
 
 ## Prerequisites
 
@@ -78,7 +78,7 @@ There is no `utils` package, and there should not be one.
 npm ci
 npm run build
 npm run typecheck
-npm test              # 1,516 tests
+npm test              # 1,546 tests
 npm run test:unit     # no e2e, no evals
 npm run verify        # clean, install, build, typecheck, test, attest smoke test
 

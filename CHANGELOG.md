@@ -8,6 +8,22 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- The libp2p transport now enforces an execution deadline (120 s), a first-line
+  read deadline (10 s) and a node-wide cap on executions (32), as the HTTP
+  transport does; the Ollama executor cancels a request after 120 s
+  (`timeoutMs`).
+- The SQLite store keeps at most 10,000 sessions (`maxSessions`), dropping the
+  least recently updated.
+- `mesh-inspector` refuses a Host other than its bound address, proxies only
+  `/health`, `/v1/stats`, `/v1/profile`, `/v1/attestation` and
+  `/v1/capabilities`, serves them as non-sniffable JSON with a CSP, and answers
+  errors with a constant body. `mesh-lab` refuses a foreign Host or Origin.
+- The cli-agent executor no longer corrupts a multibyte character split across
+  stdout chunks, and reports a missing binary or bad working directory as
+  `EXECUTOR_UNAVAILABLE`.
+- Envelope `senderPublicKey` and `signature` must be lowercase hex of the exact
+  Ed25519 length, and hex decoding rejects non-hex input. Clients that sent
+  other values were already refused at signature verification.
 - The checkpoint export token is sent only to owned peers over https, libp2p or
   loopback, never to a public or discovered peer, and a gateway now forwards its
   grant when it pushes a checkpoint, so failover works with `trustedGrantRoots`

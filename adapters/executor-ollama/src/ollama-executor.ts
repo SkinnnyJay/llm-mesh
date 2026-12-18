@@ -8,11 +8,14 @@ export { MAX_OLLAMA_STREAM_BUFFER_BYTES } from "./ollama-stream.js";
 
 const DEFAULT_BASE_URL = "http://127.0.0.1:11434";
 const DEFAULT_MODEL = "llama3.2";
+const DEFAULT_TIMEOUT_MS = 120_000;
 
 export interface OllamaExecutorOptions {
   baseUrl?: string;
   model?: string;
   fetch?: typeof globalThis.fetch;
+  /** Cancels a request that is still running after this long. Defaults to 120 s, like the transports. */
+  timeoutMs?: number;
 }
 
 function chatMessages(
@@ -29,10 +32,15 @@ interface OllamaTarget {
   url: string;
   model: string;
   fetch: typeof globalThis.fetch;
+  timeoutMs: number;
 }
 
 function postChat(target: OllamaTarget, request: ExecutorRequest): Promise<Response> {
-  const { signal } = request;
+  // A model that stalls would otherwise hold the node's execution slot for as
+  // long as the caller stays connected.
+  const deadline = AbortSignal.timeout(target.timeoutMs);
+  const signal =
+    request.signal === undefined ? deadline : AbortSignal.any([request.signal, deadline]);
   return target.fetch(target.url, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -41,7 +49,7 @@ function postChat(target: OllamaTarget, request: ExecutorRequest): Promise<Respo
       stream: true,
       messages: chatMessages(request),
     }),
-    ...(signal === undefined ? {} : { signal }),
+    signal,
   });
 }
 
@@ -87,6 +95,7 @@ export function createOllamaExecutor(options: OllamaExecutorOptions = {}): Execu
     url: `${baseUrl}/api/chat`,
     model: options.model ?? DEFAULT_MODEL,
     fetch: options.fetch ?? globalThis.fetch,
+    timeoutMs: options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
   };
   return { execute: (request) => runChat(target, request) };
 }

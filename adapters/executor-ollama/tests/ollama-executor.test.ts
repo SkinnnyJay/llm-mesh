@@ -305,3 +305,28 @@ describeExecutorContract("createOllamaExecutor (mock fetch, reporting usage)", (
     ),
   }),
 );
+
+describe("ollama execution deadline", () => {
+  it("fails a request whose model stalls instead of holding the slot", async () => {
+    const TIMEOUT_MS = 100;
+    const stalling = vi.fn(async (_url: unknown, init?: RequestInit) => {
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          init?.signal?.addEventListener("abort", () => controller.error(init.signal?.reason), {
+            once: true,
+          });
+        },
+      });
+      return new Response(body, { status: 200 });
+    }) as unknown as typeof globalThis.fetch;
+    const executor = createOllamaExecutor({ fetch: stalling, timeoutMs: TIMEOUT_MS });
+    const startedAt = Date.now();
+
+    const events = await collect(
+      executor.execute({ requestId: asRequestId("request_stall"), prompt: "hi" }),
+    );
+
+    expect(events.at(-1)?.type).toBe("failed");
+    expect(Date.now() - startedAt).toBeGreaterThanOrEqual(TIMEOUT_MS * 0.75);
+  });
+});

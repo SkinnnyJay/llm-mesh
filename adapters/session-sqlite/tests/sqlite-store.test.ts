@@ -207,3 +207,46 @@ it("adds the owner column to a database written before owners existed", async ()
     store.close();
   }
 });
+
+describe("sqlite session bound", () => {
+  it("drops the least recently updated sessions past the cap", async () => {
+    const store = createSqliteMeshStore(tempDbPath(), { maxSessions: 3 });
+    try {
+      for (let i = 1; i <= 5; i += 1) {
+        const saved = await store.sessionStore.put(
+          {
+            sessionId: asSessionId(`session_${i}`),
+            version: 1,
+            policyDigest: "digest",
+            recentMessages: [],
+            updatedAtMs: i,
+          },
+          0,
+        );
+        expect(saved.ok).toBe(true);
+      }
+
+      expect(await store.sessionCount()).toBe(3);
+      expect(await store.sessionStore.get(asSessionId("session_1"))).toBeNull();
+      expect(await store.sessionStore.get(asSessionId("session_2"))).toBeNull();
+      expect(await store.sessionStore.get(asSessionId("session_5"))).not.toBeNull();
+    } finally {
+      store.close();
+    }
+  });
+
+  it("keeps updating a session that is already stored", async () => {
+    const store = createSqliteMeshStore(tempDbPath(), { maxSessions: 1 });
+    try {
+      const id = asSessionId("session_a");
+      const record = { sessionId: id, policyDigest: "d", recentMessages: [], updatedAtMs: 1 };
+      await store.sessionStore.put({ ...record, version: 1 }, 0);
+      const second = await store.sessionStore.put({ ...record, version: 2, updatedAtMs: 2 }, 1);
+
+      expect(second.ok).toBe(true);
+      expect((await store.sessionStore.get(id))?.version).toBe(2);
+    } finally {
+      store.close();
+    }
+  });
+});

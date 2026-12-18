@@ -154,7 +154,7 @@ npm run mesh-client -- chat --url http://127.0.0.1:8787 --message "our api key" 
 | `mesh-client chat --fallback-url <node> --state-dir <dir>` | Client-side auto-failover: caches the signed checkpoint per session and rehydrates a fallback when the primary is unreachable (repeat `--fallback-url` for more). A node that *refuses* the work stops the attempt — only `EXECUTOR_UNAVAILABLE` moves on |
 | `mesh-client --checkpoint-token <token>` | Presented by `chat`, `checkpoint get`, and `failover --from` to a node that guards its export. Also `MESH_CHECKPOINT_TOKEN` |
 | `mesh-client attest --url <node> [--expect-node-id <id>] [--json]` | Challenge-response check of the node's software evidence; `--advisory` skips the challenge. `chat` and `failover` run it first with `--require-attestation` |
-| `mesh-inspector --url <node> [--port 8799]` | Read-only web page showing a node's health, stats, profile and attestation. Also `mesh-node inspector --url <node>`; run it from the repository with `npm run mesh-inspector -- --url <node>` |
+| `mesh-inspector --url <node> [--port 8799]` | Read-only web page showing a node's health, stats, profile and attestation. Binds `127.0.0.1` and answers only to that Host; `--host 0.0.0.0` warns, because anyone who can reach it can read the node's stats. Also `mesh-node inspector --url <node>`; run it from the repository with `npm run mesh-inspector -- --url <node>` |
 | `mesh-node doctor --check-cli-agent` | Fails if the CLI-agent binary (`acpx` by default) is not on `PATH` |
 | `mesh-client failover --private` | Keeps the continued turn private, so migrating a session cannot quietly downgrade its sensitivity |
 

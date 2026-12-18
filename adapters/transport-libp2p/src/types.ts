@@ -41,6 +41,15 @@ export const OVER_RELAY = { runOnLimitedConnection: true } as const;
 /** Cap concurrent inbound execute streams so a flood cannot exhaust memory. */
 export const MAX_INBOUND_EXECUTE_STREAMS = 32;
 
+/** How long an accepted execute stream may run before it is cancelled. Matches the HTTP transport. */
+export const DEFAULT_EXECUTION_TIMEOUT_MS = 120_000;
+
+/** Node-wide cap on executions in flight, across every connection. Matches the HTTP transport. */
+export const DEFAULT_MAX_CONCURRENT_EXECUTIONS = 32;
+
+/** How long a stream may take to send its first request line before it is reset. */
+export const DEFAULT_REQUEST_READ_TIMEOUT_MS = 10_000;
+
 export interface Libp2pPeerTransportOptions {
   /** Multiaddr to listen on. Defaults to an ephemeral loopback TCP port. */
   listenAddress?: string;
@@ -147,6 +156,12 @@ export interface Libp2pPeerTransportOptions {
    * Defaults to {@link MAX_INBOUND_EXECUTE_STREAMS}.
    */
   maxInboundExecuteStreams?: number;
+  /** Cancels an execute stream still running after this long. Defaults to {@link DEFAULT_EXECUTION_TIMEOUT_MS}. */
+  executionTimeoutMs?: number;
+  /** Executions in flight across all connections. Defaults to {@link DEFAULT_MAX_CONCURRENT_EXECUTIONS}. */
+  maxConcurrentExecutions?: number;
+  /** Resets a stream that has not sent its request line by then. Defaults to {@link DEFAULT_REQUEST_READ_TIMEOUT_MS}. */
+  requestReadTimeoutMs?: number;
   /**
    * Budget for one `request` exchange, dial included.
    * Defaults to {@link CONTROL_PLANE_TIMEOUT_MS}.

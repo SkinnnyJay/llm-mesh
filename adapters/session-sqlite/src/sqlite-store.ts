@@ -12,7 +12,7 @@ import {
 } from "@mesh/domain";
 import type { SessionRecord, SessionStore } from "@mesh/sessions";
 import BetterSqlite3 from "better-sqlite3";
-import { Kysely, SqliteDialect } from "kysely";
+import { Kysely, SqliteDialect, type Transaction } from "kysely";
 
 interface SessionsTable {
   session_id: string;
@@ -25,6 +25,17 @@ interface SessionsTable {
 
 interface DB {
   sessions: SessionsTable;
+}
+
+/**
+ * Sessions kept before the least recently updated are dropped. Without a bound
+ * every new session id a hostile sender invents stays on disk for ever; a node
+ * that serves strangers should also require grants (`trustedGrantRoots`).
+ */
+export const DEFAULT_MAX_SESSIONS = 10_000;
+
+export interface SqliteStoreOptions {
+  maxSessions?: number;
 }
 
 export interface SqliteSessionStore extends SessionStore {
@@ -88,7 +99,31 @@ function toRecord(row: SessionsTable): SessionRecord {
   };
 }
 
-function buildSessionStore(sqlite: BetterSqlite3.Database, db: Kysely<DB>): SessionStore {
+/** Keeps the newest `maxSessions` rows by update time; never drops the row just written. */
+async function dropOldestSessions(
+  trx: Transaction<DB>,
+  keep: string,
+  maxSessions: number,
+): Promise<void> {
+  await trx
+    .deleteFrom("sessions")
+    .where("session_id", "!=", keep)
+    .where("session_id", "in", (sub) =>
+      sub
+        .selectFrom("sessions")
+        .select("session_id")
+        .orderBy("updated_at_ms", "desc")
+        .limit(-1)
+        .offset(maxSessions),
+    )
+    .execute();
+}
+
+function buildSessionStore(
+  sqlite: BetterSqlite3.Database,
+  db: Kysely<DB>,
+  maxSessions: number,
+): SessionStore {
   createSessionsTable(sqlite);
 
   return {
@@ -144,6 +179,8 @@ function buildSessionStore(sqlite: BetterSqlite3.Database, db: Kysely<DB>): Sess
             }),
           )
           .execute();
+
+        if (existing === undefined) await dropOldestSessions(trx, record.sessionId, maxSessions);
       });
 
       if (conflict) {
@@ -223,14 +260,30 @@ function buildReplayMemory(sqlite: BetterSqlite3.Database): SqliteReplayMemory {
   };
 }
 
-export function createSqliteSessionStore(dbPath: string): SqliteSessionStore {
-  const { sqlite, db, close } = openMeshDatabase(dbPath);
-  return { ...buildSessionStore(sqlite, db), close };
+function checkedMaxSessions(options: SqliteStoreOptions): number {
+  const maxSessions = options.maxSessions ?? DEFAULT_MAX_SESSIONS;
+  if (!Number.isInteger(maxSessions) || maxSessions < 1) {
+    throw new TypeError("maxSessions must be a positive integer");
+  }
+  return maxSessions;
 }
 
-export function createSqliteMeshStore(dbPath: string): SqliteMeshStore {
+export function createSqliteSessionStore(
+  dbPath: string,
+  options: SqliteStoreOptions = {},
+): SqliteSessionStore {
+  const maxSessions = checkedMaxSessions(options);
   const { sqlite, db, close } = openMeshDatabase(dbPath);
-  const sessionStore = buildSessionStore(sqlite, db);
+  return { ...buildSessionStore(sqlite, db, maxSessions), close };
+}
+
+export function createSqliteMeshStore(
+  dbPath: string,
+  options: SqliteStoreOptions = {},
+): SqliteMeshStore {
+  const maxSessions = checkedMaxSessions(options);
+  const { sqlite, db, close } = openMeshDatabase(dbPath);
+  const sessionStore = buildSessionStore(sqlite, db, maxSessions);
   const replayMemory = buildReplayMemory(sqlite);
   const stmtCount = sqlite.prepare<[], { count: number }>(`SELECT COUNT(*) AS count FROM sessions`);
 

@@ -1,8 +1,11 @@
 import type { Libp2p } from "@libp2p/interface";
 import { MeshErrorCode } from "@mesh/domain";
 import { decideCheckpointExport, type IncomingExecuteHandler } from "@mesh/protocol";
-import { errorFrame, notFound, serveRequest, serveStream } from "./serve.js";
+import { errorFrame, notFound, type ServeLimits, serveRequest, serveStream } from "./serve.js";
 import {
+  DEFAULT_EXECUTION_TIMEOUT_MS,
+  DEFAULT_MAX_CONCURRENT_EXECUTIONS,
+  DEFAULT_REQUEST_READ_TIMEOUT_MS,
   type Libp2pPeerTransportOptions,
   MAX_INBOUND_EXECUTE_STREAMS,
   OVER_RELAY,
@@ -62,10 +65,16 @@ export async function registerProtocolHandlers(
   options: Libp2pPeerTransportOptions,
   handler: IncomingExecuteHandler,
 ): Promise<void> {
+  const limits: ServeLimits = {
+    executionTimeoutMs: options.executionTimeoutMs ?? DEFAULT_EXECUTION_TIMEOUT_MS,
+    requestReadTimeoutMs: options.requestReadTimeoutMs ?? DEFAULT_REQUEST_READ_TIMEOUT_MS,
+    maxConcurrentExecutions: options.maxConcurrentExecutions ?? DEFAULT_MAX_CONCURRENT_EXECUTIONS,
+    active: { count: 0 },
+  };
   await libp2p.handle(
     EXECUTE_PROTOCOL,
     (stream) => {
-      void serveStream(stream, handler);
+      void serveStream(stream, handler, limits);
     },
     {
       ...OVER_RELAY,
@@ -75,21 +84,29 @@ export async function registerProtocolHandlers(
   await libp2p.handle(
     CAPABILITIES_PROTOCOL,
     (stream) => {
-      void serveRequest(stream, () => answerCapabilities(options));
+      void serveRequest(stream, () => answerCapabilities(options), limits.requestReadTimeoutMs);
     },
     OVER_RELAY,
   );
   await libp2p.handle(
     CHECKPOINT_GET_PROTOCOL,
     (stream) => {
-      void serveRequest(stream, (raw) => answerCheckpointGet(options, raw));
+      void serveRequest(
+        stream,
+        (raw) => answerCheckpointGet(options, raw),
+        limits.requestReadTimeoutMs,
+      );
     },
     OVER_RELAY,
   );
   await libp2p.handle(
     CHECKPOINT_REHYDRATE_PROTOCOL,
     (stream) => {
-      void serveRequest(stream, (raw) => answerRehydrate(options, raw));
+      void serveRequest(
+        stream,
+        (raw) => answerRehydrate(options, raw),
+        limits.requestReadTimeoutMs,
+      );
     },
     OVER_RELAY,
   );
