@@ -190,14 +190,18 @@ describe("evals — resilience timing + revive (C2–C5)", () => {
     });
 
     const sessionId = "eval-c4";
-    await expectAnswer(chat({ url: n1.baseUrl, message: "turn one", sessionId }), "turn one");
+    const stateDir = await tempDir("client");
+    await expectAnswer(
+      chat({ url: n1.baseUrl, message: "turn one", sessionId, stateDir }),
+      "turn one",
+    );
     await kill(n3);
     await kill(n2);
 
     const t0 = performance.now();
-    await expect(chat({ url: n1.baseUrl, message: "turn two", sessionId })).rejects.toThrow(
-      /EXECUTOR_UNAVAILABLE/,
-    );
+    await expect(
+      chat({ url: n1.baseUrl, message: "turn two", sessionId, stateDir }),
+    ).rejects.toThrow(/EXECUTOR_UNAVAILABLE/);
     const elapsed = performance.now() - t0;
     if (!LIVE) {
       expect(elapsed).toBeLessThan(UNAVAILABLE_BUDGET_MS);
