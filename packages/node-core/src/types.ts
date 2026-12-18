@@ -9,6 +9,7 @@ import type {
   PeerConnection,
   SessionCheckpoint,
   SignedGrant,
+  TrustProfile,
 } from "@mesh/protocol";
 import type { SessionStore } from "@mesh/sessions";
 import type { Executor } from "./executor.js";
@@ -44,7 +45,12 @@ export interface InProcessNodeOptions {
    * Reads a peer's signed checkpoint after it streamed for this node, so a
    * forwarding node can hand the transcript to the next peer it picks.
    */
-  fetchPeerCheckpoint?: (baseUrl: string, sessionId: string) => Promise<SessionCheckpoint | null>;
+  fetchPeerCheckpoint?: (
+    baseUrl: string,
+    sessionId: string,
+    /** Lets the host withhold credentials from a peer that is not owned. */
+    trustProfile?: TrustProfile,
+  ) => Promise<SessionCheckpoint | null>;
   /**
    * Asks a peer which executor kinds it runs, so placement can prefer one that
    * serves the requested kind (ADR 0019). Omitted leaves every peer unprobed,

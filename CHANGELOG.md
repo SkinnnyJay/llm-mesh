@@ -8,6 +8,10 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- The checkpoint export token is sent only to owned peers over https, libp2p or
+  loopback, never to a public or discovered peer, and a gateway now forwards its
+  grant when it pushes a checkpoint, so failover works with `trustedGrantRoots`
+  and `requireCheckpointProof`.
 - A gateway no longer hands a private transcript to a public peer after a
   restart or cache eviction: a cached checkpoint whose policy digest is not the
   current turn's is treated as owned-peer-only.

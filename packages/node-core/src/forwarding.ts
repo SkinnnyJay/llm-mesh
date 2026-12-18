@@ -271,7 +271,11 @@ export async function cachePeerCheckpoint(peer: PeerRef, context: ForwardContext
   const fetchPeerCheckpoint = context.node.fetchPeerCheckpoint;
   if (fetchPeerCheckpoint === undefined) return;
 
-  const checkpoint = await fetchPeerCheckpoint(peer.baseUrl, context.sessionId).catch(() => null);
+  const checkpoint = await fetchPeerCheckpoint(
+    peer.baseUrl,
+    context.sessionId,
+    peer.trustProfile ?? DEFAULT_TRUST_PROFILE,
+  ).catch(() => null);
   if (checkpoint === null) return;
   if (!(await verifyCheckpoint(checkpoint))) return;
   // The signature proves who wrote it, never that it answers the session that
