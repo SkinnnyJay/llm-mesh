@@ -6,6 +6,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.9.1] - 2026-12-17
+
 ### Changed
 
 - The minimum Node.js version is now 22.12.0. The previously declared 20.19.3
@@ -80,5 +82,6 @@ First public release.
 Known limitations are listed in [SECURITY.md](SECURITY.md) and the
 [limitations](docs/LIMITATIONS.md#not-proven).
 
-[Unreleased]: https://github.com/SkinnnyJay/llm-mesh/compare/v1.9.0...HEAD
+[Unreleased]: https://github.com/SkinnnyJay/llm-mesh/compare/v1.9.1...HEAD
+[1.9.1]: https://github.com/SkinnnyJay/llm-mesh/compare/v1.9.0...v1.9.1
 [1.9.0]: https://github.com/SkinnnyJay/llm-mesh/releases/tag/v1.9.0
