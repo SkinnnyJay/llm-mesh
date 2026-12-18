@@ -16,7 +16,6 @@ projects=(
   packages/client-core/tsconfig.json
   packages/testing/tsconfig.json
   packages/attest/tsconfig.json
-  packages/sdk/tsconfig.json
   adapters/session-sqlite/tsconfig.json
   adapters/transport-http/tsconfig.json
   adapters/transport-libp2p/tsconfig.json

@@ -1,6 +1,6 @@
 # Setup
 
-Prerequisites, repository layout, and workspace conventions. `npm test` runs 1,491 tests. The ones that need something live are skipped: Ollama, multicast, a Nostr relay, Docker multi-host, a NAT, or a CLI agent.
+Prerequisites, repository layout, and workspace conventions. `npm test` runs 1,490 tests. The ones that need something live are skipped: Ollama, multicast, a Nostr relay, Docker multi-host, a NAT, or a CLI agent.
 
 ## Prerequisites
 
@@ -22,7 +22,7 @@ llm-mesh/
 │   ├── mesh-client/    # client binary
 │   └── mesh-inspector/ # read-only UI proxy
 ├── packages/           # protocol, domain, identity, sessions, node-core,
-│                       # client-core, testing, logging, observability, attest, sdk
+│                       # client-core, testing, logging, observability, attest
 ├── adapters/           # transport-http, transport-libp2p, session-sqlite,
 │                       # discovery-mdns, discovery-nostr, executor-ollama,
 │                       # executor-cli-agent
@@ -78,7 +78,7 @@ There is no `utils` package, and there should not be one.
 npm ci
 npm run build
 npm run typecheck
-npm test              # 1,491 tests
+npm test              # 1,490 tests
 npm run test:unit     # no e2e, no evals
 npm run verify        # clean, install, build, typecheck, test, attest smoke test
 
