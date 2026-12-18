@@ -24,30 +24,6 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
-    },
-    "./chat": {
-      "types": "./dist/chat.d.ts",
-      "import": "./dist/chat.js"
-    },
-    "./ping": {
-      "types": "./dist/ping.d.ts",
-      "import": "./dist/ping.js"
-    },
-    "./failover": {
-      "types": "./dist/failover.d.ts",
-      "import": "./dist/failover.js"
-    },
-    "./auto-failover": {
-      "types": "./dist/auto-failover.d.ts",
-      "import": "./dist/auto-failover.js"
-    },
-    "./profile": {
-      "types": "./dist/profile.d.ts",
-      "import": "./dist/profile.js"
-    },
-    "./attest": {
-      "types": "./dist/attest.d.ts",
-      "import": "./dist/attest.js"
     }
   },
   "scripts": {
