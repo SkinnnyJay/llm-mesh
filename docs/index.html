@@ -44,7 +44,7 @@
         <a href="#commands">Commands</a>
         <a href="#example">Example</a>
         <a href="#links">Links</a>
-        <a href="https://github.com/SkinnnyJay/llm-mesh">GitHub</a>
+        <a class="nav-ext" href="https://github.com/SkinnnyJay/llm-mesh">GitHub</a>
       </nav>
     </div>
   </header>
@@ -73,17 +73,17 @@
           <path class="cross" d="M258 58l24 24M282 58l-24 24"/>
           <text x="316" y="66">node-a</text>
           <text x="316" y="84">offline</text>
-          <circle class="node node-live" cx="270" cy="270" r="34"/>
+          <circle class="node node-live" cx="270" cy="270" r="38"/>
           <text class="name name-live" x="270" y="275" text-anchor="middle">node-b</text>
           <rect class="env" x="132" y="198" width="34" height="24" rx="3"/>
           <path class="flap" d="M132 201l17 12 17-12"/>
           <circle class="seal" cx="149" cy="213" r="4"/>
-          <text x="78" y="258">signed request</text>
+          <text x="24" y="258">signed request</text>
           <text x="284" y="176">signed checkpoint</text>
           <rect class="tick" x="340" y="288" width="36" height="8" rx="4"/>
           <rect class="tick" x="388" y="288" width="60" height="8" rx="4"/>
           <rect class="tick" x="460" y="288" width="40" height="8" rx="4"/>
-          <text x="340" y="318">stream continues</text>
+          <text x="500" y="318" text-anchor="end">stream continues</text>
         </svg>
       </div>
       <div class="wrap facts-wrap">
@@ -123,12 +123,10 @@ npm run build</code></pre>
               <tr><td><code>npm run mesh-client -- ping --url http://127.0.0.1:8787</code></td><td>Signed ping</td></tr>
               <tr><td><code>npm run mesh-client -- chat --url http://127.0.0.1:8787 --message "hi"</code></td><td>Chat with a node</td></tr>
               <tr><td><code>./scripts/demo-local-mesh.sh</code></td><td>Failover demo: two nodes, a kill, a continued session</td></tr>
-              <tr><td><code>npm test</code></td><td>Full test suite</td></tr>
-              <tr><td><code>npm run lint</code></td><td>Build, typecheck, Biome, string and shell checks</td></tr>
-              <tr><td><code>npm run verify</code></td><td>Full gate: clean install, build, typecheck, test, attestation smoke test</td></tr>
             </tbody>
           </table>
         </div>
+        <p class="intro">Running the tests and the full gate (<code>npm test</code>, <code>npm run verify</code>) is covered in <a href="https://github.com/SkinnnyJay/llm-mesh/blob/main/CONTRIBUTING.md">CONTRIBUTING</a>.</p>
       </div>
     </section>
 

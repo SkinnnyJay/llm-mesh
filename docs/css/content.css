@@ -198,6 +198,9 @@ th {
 }
 
 @media (max-width: 39.99rem) {
+  .mesh text {
+    font-size: 19px;
+  }
   thead {
     display: none;
   }
