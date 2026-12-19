@@ -58,6 +58,6 @@
     "@mesh/sessions": "0.0.0"
   },
   "devDependencies": {
-    "vitest": "^4.1.10"
+    "vitest": "^5.1.2"
   }
 }

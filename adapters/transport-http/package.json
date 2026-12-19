@@ -30,10 +30,10 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@fastify/sse": "0.5.0",
+    "@fastify/sse": "0.6.4",
     "@mesh/domain": "0.0.0",
     "@mesh/protocol": "0.0.0",
-    "fastify": "5.12.8"
+    "fastify": "5.12.10"
   },
   "devDependencies": {
     "@mesh/attest": "0.0.0",
