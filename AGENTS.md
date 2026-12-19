@@ -176,7 +176,7 @@ Rules for evidence:
 - A flaky test is never skipped, retried until green, or patched with a sleep. Find the cause, or delete the test and say why.
 - Check the current repository state before trusting a saved plan or earlier notes.
 - A mock or a single test is not an end-to-end claim. Say what was exercised and what was not.
-- After adding or removing tests, update the test count in `docs/SETUP.md`; `node scripts/check-test-count.mjs` (run by CI and the pre-commit hook) checks it.
+- After adding or removing tests, update the test count in `docs/SETUP.md`; `node scripts/check-test-count.mjs` (run by the pre-commit hook) checks it.
 - Merge gates: architecture (no central requirement, no adapter imports in core), security (authn, replay, bounded schemas), reliability (failover), maintainability (fast unit tests, actionable failures, `mesh-node doctor`). The test pyramid runs unit, contract, integration, e2e, property/fuzz, resilience.
 
 ---

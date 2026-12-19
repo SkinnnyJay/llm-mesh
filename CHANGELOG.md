@@ -6,8 +6,32 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.9.1] - 2026-12-18
+
+### Changed
+
+- The minimum Node.js version is now 22.12.0. The previously declared 20.19.3
+  could not run the libp2p transport.
+- Continuing a session across `mesh-client` calls now requires `--state-dir`, so
+  the calls share one key. Without it each call signs with a new key and is
+  refused as a different sender ([ADR 0028](docs/adr/0028-sessions-have-an-owner.md)).
+
 ### Fixed
 
+- A checkpoint carrying a field the receiving node does not know is refused with
+  a message that names the field and says to upgrade, instead of a bare
+  "invalid checkpoint". Nodes that predate `ownerNodeId` still answer
+  `SCHEMA_INVALID` to checkpoints that carry it, so upgrade every node that may
+  receive a checkpoint before upgraded nodes issue them
+  ([ADR 0028](docs/adr/0028-sessions-have-an-owner.md)).
+
+- A session stored before sessions had owners can no longer be claimed by the
+  next sender to name it. It is refused (`POLICY_DENY`, "session has no recorded
+  owner") until an operator records the owner with the command in
+  [ADR 0028](docs/adr/0028-sessions-have-an-owner.md).
+
+- A missing or unlaunchable CLI agent binary now fails the request. It used to
+  raise an unhandled `error` event that terminated the node.
 - The libp2p transport now enforces an execution deadline (120 s), a first-line
   read deadline (10 s) and a node-wide cap on executions (32), as the HTTP
   transport does; the Ollama executor cancels a request after 120 s
@@ -37,33 +61,6 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A session with 64 live envelopes refuses the next (`RESOURCE_EXCEEDED`)
   instead of dropping the oldest replay id from its checkpoint, which let a
   failed-over node execute that envelope again. No wire change.
-
-## [1.9.1] - 2026-12-17
-
-### Changed
-
-- The minimum Node.js version is now 22.12.0. The previously declared 20.19.3
-  could not run the libp2p transport.
-- Continuing a session across `mesh-client` calls now requires `--state-dir`, so
-  the calls share one key. Without it each call signs with a new key and is
-  refused as a different sender ([ADR 0028](docs/adr/0028-sessions-have-an-owner.md)).
-
-### Fixed
-
-- A checkpoint carrying a field the receiving node does not know is refused with
-  a message that names the field and says to upgrade, instead of a bare
-  "invalid checkpoint". Nodes that predate `ownerNodeId` still answer
-  `SCHEMA_INVALID` to checkpoints that carry it, so upgrade every node that may
-  receive a checkpoint before upgraded nodes issue them
-  ([ADR 0028](docs/adr/0028-sessions-have-an-owner.md)).
-
-- A session stored before sessions had owners can no longer be claimed by the
-  next sender to name it. It is refused (`POLICY_DENY`, "session has no recorded
-  owner") until an operator records the owner with the command in
-  [ADR 0028](docs/adr/0028-sessions-have-an-owner.md).
-
-- A missing or unlaunchable CLI agent binary now fails the request. It used to
-  raise an unhandled `error` event that terminated the node.
 
 ### Security
 
