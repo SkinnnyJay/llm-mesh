@@ -128,12 +128,12 @@ Before you push:
 npm run lint      # typecheck, Biome, magic-string and shell-size checks
 npm run format    # apply Biome formatting and safe fixes
 npm test          # the whole suite
-npm run verify    # the full gate CI approximates
+npm run verify    # the full gate
 ```
 
 ## Style
 
-`npm run lint` must pass, and CI runs the same checks. `npm run format` applies
+`npm run lint` must pass. `npm run format` applies
 Biome's formatting and safe fixes. `biome.json` holds the rules: the recommended
 set as errors, no explicit `any`, no magic numbers, at most 300 lines a file, 60
 a function, and a cognitive complexity of 15. Tests are exempt from the size and
