@@ -23,7 +23,9 @@ WORKER_URL="http://127.0.0.1:${MESH_WORKER_HOST_PORT:-18790}"
 CLIENT_CLI="$REPO_ROOT/apps/mesh-client/dist/cli.js"
 NODE_CLI="$REPO_ROOT/apps/mesh-node/dist/cli.js"
 
-export MESH_CHECKPOINT_TOKEN="${MESH_CHECKPOINT_TOKEN:-multihost-token}"
+# A fresh shared secret per run unless the caller supplies one.
+MESH_CHECKPOINT_TOKEN="${MESH_CHECKPOINT_TOKEN:-$(node -e 'process.stdout.write(require("node:crypto").randomBytes(16).toString("hex"))')}"
+export MESH_CHECKPOINT_TOKEN
 # Compose interpolates the whole file on every command, and the worker's
 # `--relay-peer` needs a peer id that does not exist until the relay is up.
 # Exporting it empty keeps `build` and `up relay` working; the real value is
