@@ -40,10 +40,10 @@
     "@mesh/observability": "0.0.0",
     "@mesh/protocol": "0.0.0",
     "@mesh/transport-http": "0.0.0",
-    "@opentelemetry/exporter-trace-otlp-http": "0.221.0",
-    "@opentelemetry/sdk-trace-node": "2.10.0",
-    "commander": "15.0.0",
-    "yaml": "2.9.0",
+    "@opentelemetry/exporter-trace-otlp-http": "0.303.0",
+    "@opentelemetry/sdk-trace-node": "2.12.0",
+    "commander": "15.1.0",
+    "yaml": "2.9.1",
     "zod": "^4.4.3"
   },
   "devDependencies": {
