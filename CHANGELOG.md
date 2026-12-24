@@ -6,6 +6,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.9.2] - 2026-12-24
+
 ### Fixed
 
 - `vite` is raised to 7.3.8, which fixes a dev-server advisory.
@@ -121,6 +123,7 @@ First public release. Versions before 1.9.0 were internal and are not listed.
 Known limitations are listed in [SECURITY.md](SECURITY.md) and the
 [limitations](docs/LIMITATIONS.md#not-proven).
 
-[Unreleased]: https://github.com/SkinnnyJay/llm-mesh/compare/v1.9.1...HEAD
+[Unreleased]: https://github.com/SkinnnyJay/llm-mesh/compare/v1.9.2...HEAD
+[1.9.2]: https://github.com/SkinnnyJay/llm-mesh/compare/v1.9.1...v1.9.2
 [1.9.1]: https://github.com/SkinnnyJay/llm-mesh/compare/v1.9.0...v1.9.1
 [1.9.0]: https://github.com/SkinnnyJay/llm-mesh/releases/tag/v1.9.0
