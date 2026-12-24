@@ -6,6 +6,16 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- `vite` is raised to 7.3.8, which fixes a dev-server advisory.
+
+### Changed
+
+- Dependencies are current within their ranges, including the libp2p packages and OpenTelemetry. Biome and `nostr-tools` stay pinned.
+- The project site has a mobile layout, reduced-motion support and better contrast.
+- Dependabot runs monthly and skips major updates.
+
 ## [1.9.1] - 2026-12-18
 
 ### Changed

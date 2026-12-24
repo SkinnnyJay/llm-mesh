@@ -131,6 +131,10 @@ npm test          # the whole suite
 npm run verify    # the full gate
 ```
 
+## Releasing
+
+Maintainers cut a release with `npm run release -- <patch|minor|major>`. It bumps every manifest at the current version, moves the `Unreleased` notes under the new version, and opens a `release/vX.Y.Z` pull request. Squash-merge it, then run `npm run release -- --publish` to tag the commit and create the GitHub release. Add `--dry-run` to either step to print what it would do.
+
 ## Style
 
 `npm run lint` must pass. `npm run format` applies
