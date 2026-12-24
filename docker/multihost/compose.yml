@@ -13,8 +13,8 @@
 # why the relay announces `/dns4/relay/tcp/4001`: one address string that both
 # halves of the topology can dial, the way a real relay has one public name.
 #
-# Driven by scripts/prove-multihost.sh, which fills MESH_RELAY_PEER_ID and
-# MESH_GATEWAY_ARGS. Not a deployment template: --insecure and
+# Driven by scripts/prove-multihost.sh, which fills MESH_RELAY_PEER_ID,
+# MESH_CHECKPOINT_TOKEN (a fresh random value per run) and MESH_GATEWAY_ARGS. Not a deployment template: --insecure and
 # --allow-open-rehydrate are here because this is a sealed test topology.
 
 name: mesh-multihost
@@ -82,8 +82,8 @@ services:
       test:
         - CMD
         - node
-        - -e
-        - fetch('http://127.0.0.1:7447/').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))
+        - scripts/healthcheck.mjs
+        - http://127.0.0.1:7447/
       interval: 2s
       timeout: 3s
       retries: 15
@@ -104,7 +104,7 @@ services:
     ports:
       - "127.0.0.1:${MESH_WORKER_HOST_PORT:-18790}:8787"
     environment:
-      MESH_CHECKPOINT_TOKEN: ${MESH_CHECKPOINT_TOKEN:-multihost-token}
+      MESH_CHECKPOINT_TOKEN: ${MESH_CHECKPOINT_TOKEN:?start this topology with scripts/prove-multihost.sh, which generates one}
     command:
       - node
       - apps/mesh-node/dist/cli.js
@@ -139,7 +139,7 @@ services:
     ports:
       - "127.0.0.1:${MESH_GATEWAY_HOST_PORT:-18787}:8787"
     environment:
-      MESH_CHECKPOINT_TOKEN: ${MESH_CHECKPOINT_TOKEN:-multihost-token}
+      MESH_CHECKPOINT_TOKEN: ${MESH_CHECKPOINT_TOKEN:?start this topology with scripts/prove-multihost.sh, which generates one}
     entrypoint:
       - /bin/sh
       - -c
@@ -153,8 +153,8 @@ services:
       test:
         - CMD
         - node
-        - -e
-        - fetch('http://127.0.0.1:8787/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))
+        - scripts/healthcheck.mjs
+        - http://127.0.0.1:8787/health
       interval: 2s
       timeout: 3s
       retries: 20

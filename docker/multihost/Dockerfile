@@ -4,7 +4,8 @@
 # decides which by overriding the command. Debian rather than Alpine because
 # better-sqlite3 publishes prebuilt binaries for glibc; the toolchain below is
 # the fallback for platforms it does not cover.
-FROM node:22-bookworm-slim
+ARG NODE_VERSION=22
+FROM node:${NODE_VERSION}-bookworm-slim
 
 RUN apt-get update \
   && apt-get install -y --no-install-recommends python3 make g++ \

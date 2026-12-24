@@ -45,6 +45,7 @@ Two suites carry their own opt-in flags rather than a script:
 | `clean.sh` | Remove `dist/` and build info |
 | `verify-release-manifest.mjs`, `cosign-verify-blob.sh` | Verify a signed release manifest |
 | `nostr-relay-mock.mjs` | In-memory relay for the discovery tests |
+| `healthcheck.mjs` | Container health probe: `node scripts/healthcheck.mjs <url>` exits 0 on a 2xx answer |
 
 ## Shared
 
