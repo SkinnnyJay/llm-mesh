@@ -31,6 +31,6 @@
   },
   "dependencies": {
     "@mesh/domain": "0.0.0",
-    "bonjour-service": "1.4.3"
+    "bonjour-service": "1.4.4"
   }
 }

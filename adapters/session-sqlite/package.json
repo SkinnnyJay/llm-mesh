@@ -32,8 +32,8 @@
   "dependencies": {
     "@mesh/domain": "0.0.0",
     "@mesh/sessions": "0.0.0",
-    "better-sqlite3": "13.0.1",
-    "kysely": "0.29.4"
+    "better-sqlite3": "13.2.0",
+    "kysely": "0.29.10"
   },
   "devDependencies": {
     "@mesh/testing": "0.0.0",
